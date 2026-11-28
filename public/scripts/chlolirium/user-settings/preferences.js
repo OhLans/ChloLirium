@@ -4,7 +4,6 @@ const sections = {
     chat: [
         ['chat-composer', 'Composer', 'Sending, drafts, and keyboard shortcuts', 'pen'],
         ['chat-history', 'History & Editing', 'Loading, swipes, and message editing', 'clock-rotate-left'],
-        ['chat-streaming', 'Streaming', 'How new replies appear', 'wave-square'],
         ['chat-automation', 'Auto-replies', 'Auto-continue and auto-swipe', 'arrows-rotate'],
     ],
     general: [
@@ -96,14 +95,6 @@ function populateChat(pages) {
         encode_tags: 'Allow HTML formatting in replies',
         pin_styles: 'Keep styling from the greeting',
     });
-
-    // Keep the smoothing controls as siblings so the existing dependency rules apply.
-    const streaming = group(pages['chat-streaming'], 'Live text');
-    nativeRange(streaming, 'streaming_fps', 'Streaming refresh rate (FPS)');
-    switches(streaming, 'smooth_streaming');
-    renamedSwitches(streaming, { smooth_streaming_no_think: 'Skip smoothing in reasoning blocks' });
-    labelInput(byId('smooth_streaming_speed'), 'Smooth streaming speed');
-    move(streaming, byId('smooth_streaming_speed_control'));
 
     const autoContinue = group(pages['chat-automation'], 'Auto-continue');
     renamedSwitches(autoContinue, {

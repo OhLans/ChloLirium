@@ -17,7 +17,12 @@ test.beforeAll(async () => {
     const user = path.join(dataRoot, 'default-user');
     await mkdir(user, { recursive: true });
     const settings = JSON.parse(await readFile(path.join(root, 'default/content/settings.json'), 'utf8'));
-    settings.main_api = 'openai';
+    settings.main_api = 'textgenerationwebui';
+    settings.power_user.smooth_streaming = true;
+    settings.extension_settings.connectionManager = {
+        selectedProfile: 'legacy',
+        profiles: [{ id: 'legacy', mode: 'tc', name: 'Legacy Local', api: 'koboldcpp' }],
+    };
     settings.firstRun = false;
     const { integratedFeatures } = await import('../../public/scripts/chlolirium/legacy-extensions.js');
     settings.extension_settings.disabledExtensions = integratedFeatures.flatMap(f => [f.id, `third-party/${f.folders[0]}`]);
@@ -140,7 +145,7 @@ test('all native interface features work when the entire extension system is dis
     await expect(page.locator('em-emoji-picker').locator('input[type="search"]')).toBeVisible();
     await page.locator('[data-rn-key="api"]').click();
     const connections = page.getByRole('region', { name: 'API Connections' });
-    await expect(connections.getByLabel('API', { exact: true })).toBeVisible();
+    await expect(connections.getByLabel('Chat Completion Source')).toBeVisible();
     await expect(connections.locator('#chlo-connection-profiles')).toBeHidden();
 });
 
@@ -236,21 +241,123 @@ test('API Connections docks beside chat and keeps profiles and provider controls
     await expect(launcher).toBeFocused();
 });
 
+test('legacy settings load in Chat Completion and Advanced Formatting only shows chat controls', async ({ page }) => {
+    const effective = await page.evaluate(async () => {
+        const script = await import('/script.js');
+        const { CONNECT_API_MAP } = await import('/scripts/slash-commands.js');
+        const ctx = SillyTavern.getContext();
+        return {
+            api: script.main_api,
+            legacyApiOffered: Object.hasOwn(CONNECT_API_MAP, 'openrouter-text'),
+            selected: ctx.extensionSettings.connectionManager.selectedProfile,
+            profiles: ctx.extensionSettings.connectionManager.profiles.map(profile => profile.id),
+            smoothing: Object.hasOwn(ctx.powerUserSettings, 'smooth_streaming'),
+        };
+    });
+    expect(effective).toEqual({ api: 'openai', legacyApiOffered: false, selected: '', profiles: ['legacy'], smoothing: false });
+    const launcher = page.locator('[data-rn-key="formatting"]');
+    const drawer = page.getByRole('region', { name: 'Advanced Formatting' });
+    await launcher.click();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'true');
+    await expect(drawer.getByText('Reply cleanup', { exact: true })).toBeVisible();
+    await expect(drawer.getByText('Reasoning', { exact: true })).toBeVisible();
+    await expect(drawer.locator('#instruct_select')).toBeHidden();
+    await expect(drawer.locator('#tokenizer')).toBeHidden();
+    await drawer.getByRole('button', { name: 'Close Advanced Formatting' }).click();
+    await expect(drawer).toBeHidden();
+});
+
+test('streaming preserves existing markup, final text and the reading position', async ({ page }) => {
+    const paragraphs = Array.from({ length: 55 }, (_, i) => `Paragraph ${i + 1}: The archivist closes a ledger and walks toward the next shelf.`);
+    paragraphs[0] = 'The archivist **opens** the ledger.';
+    const initial = paragraphs.slice(0, 14).join('\n\n');
+    const reply = paragraphs.join('\n\n') + ' The last line is here.';
+    await page.evaluate(async () => {
+        const script = await import('/script.js');
+        const { oai_settings } = await import('/scripts/openai.js');
+        const { power_user } = await import('/scripts/power-user.js');
+        const ctx = SillyTavern.getContext();
+        const form = new FormData();
+        form.set('ch_name', 'Stream QA Archivist');
+        form.set('first_mes', 'Welcome to the archive.');
+        const response = await fetch('/api/characters/create', { method: 'POST', headers: ctx.getRequestHeaders({ omitContentType: true }), body: form });
+        if (!response.ok) throw new Error(`Could not create streaming fixture: ${response.status}`);
+        await ctx.getCharacters();
+        await ctx.selectCharacterById(ctx.characters.findIndex(c => c.name === 'Stream QA Archivist'));
+        oai_settings.stream_openai = true;
+        oai_settings.chat_completion_source = 'openrouter';
+        oai_settings.show_thoughts = true;
+        power_user.auto_scroll_chat_to_bottom = true;
+        power_user.waifuMode = false;
+        power_user.play_message_sound = false;
+        script.setOnlineStatus('Connected');
+
+        const mockBody = new ReadableStream({ start(controller) { window.qaStream = controller; } });
+        const originalFetch = window.fetch;
+        window.fetch = (input, options) => {
+            if (String(input) === '/api/backends/chat-completions/generate') {
+                window.qaRequest = JSON.parse(options.body);
+                window.fetch = originalFetch;
+                return Promise.resolve(new Response(mockBody, { headers: { 'content-type': 'text/event-stream' } }));
+            }
+            return originalFetch(input, options);
+        };
+        window.qaChunk = delta => window.qaStream.enqueue(new TextEncoder().encode(
+            `data: ${JSON.stringify({ choices: [{ index: 0, delta }] })}\n\n`,
+        ));
+        document.getElementById('send_textarea').value = 'What did you find?';
+        window.qaGeneration = script.Generate('normal');
+    });
+
+    await page.waitForFunction(() => window.qaRequest?.stream === true);
+    await page.evaluate(initial => {
+        window.qaChunk({ reasoning: 'Check the archive first.' });
+        window.qaChunk({ content: initial });
+    }, initial);
+
+    const chat = page.locator('#chat');
+    const live = chat.locator('.mes.last_mes[is_user="false"] .mes_text');
+    await expect(live).toContainText('Paragraph 14:');
+    await expect(live.locator('strong')).toHaveText('opens');
+    await expect.poll(() => chat.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(5);
+    await live.locator('p').first().evaluate(node => { window.qaFirstParagraph = node; });
+    await chat.evaluate(el => { el.scrollTop = 0; });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.evaluate(additions => {
+        for (const paragraph of additions) window.qaChunk({ content: '\n\n' + paragraph });
+    }, paragraphs.slice(14));
+
+    await expect(live).toContainText('Paragraph 55:');
+    expect(await live.locator('p').first().evaluate(node => node === window.qaFirstParagraph)).toBe(true);
+    await expect.poll(() => chat.evaluate(el => el.scrollTop)).toBeLessThan(5);
+
+    const saved = await page.evaluate(async () => {
+        window.qaChunk({ content: ' The last line is here.' });
+        window.qaStream.enqueue(new TextEncoder().encode('data: [DONE]\n\n'));
+        window.qaStream.close();
+        await window.qaGeneration;
+        const message = SillyTavern.getContext().chat.at(-1);
+        return { body: message.mes, reasoning: message.extra.reasoning };
+    });
+    expect(saved).toEqual({ body: reply, reasoning: 'Check the archive first.' });
+    await expect(live).toContainText('The last line is here.');
+    expect(await live.locator('p').first().evaluate(node => node === window.qaFirstParagraph)).toBe(true);
+    await expect.poll(() => chat.evaluate(el => el.scrollTop)).toBeLessThan(5);
+});
+
 test.describe('narrow viewport', () => {
     test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-    test('API Connections fits a phone and keeps Text Completion available', async ({ page }) => {
+    test('API Connections fits a phone and shows only Chat Completion', async ({ page }) => {
         const drawer = page.locator('#rm_api_block');
         await page.locator('#API-status-top').click();
         await expect(drawer.getByRole('heading', { name: 'API Connections' })).toBeVisible();
         await expect.poll(async () => Math.abs((await drawer.boundingBox()).x)).toBeLessThanOrEqual(1);
         const box = await drawer.boundingBox();
         expect(box.width).toBeCloseTo(390, 0);
-        await page.route('**/api/settings/save', route => route.fulfill({ status: 200 }));
-        await page.route('**/api/backends/text-completions/status', route => route.fulfill({ json: { result: 'test' } }));
-        await drawer.getByLabel('API', { exact: true }).selectOption('textgenerationwebui');
-        await expect(drawer.locator('#textgenerationwebui_api')).toBeVisible();
-        await expect(drawer.getByLabel('Chat Completion Source')).toBeHidden();
+        await expect(drawer.getByLabel('Chat Completion Source')).toBeVisible();
+        await expect(drawer.locator('#main_api')).toBeHidden();
+        await expect(drawer.locator('#textgenerationwebui_api')).toBeHidden();
         const scroll = drawer.locator('.chlo-connection-scroll');
         expect(await scroll.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
         await drawer.getByRole('button', { name: 'Close API Connections' }).click();
@@ -264,20 +371,13 @@ test('settings overviews route to working controls and search returns to its res
     await page.locator('[data-rn-key="usersettings"]').click();
 
     await drawer.getByRole('button', { name: /^Chat & Messages/ }).click();
-    await expect(drawer.locator('[data-settings-page="chat"]').getByRole('button')).toHaveCount(4);
+    await expect(drawer.locator('[data-settings-page="chat"]').getByRole('button')).toHaveCount(3);
     await expect(drawer.getByLabel('Enter to send')).toBeHidden();
     await drawer.getByRole('button', { name: /^Composer/ }).click();
     await drawer.getByLabel('Enter to send').selectOption('-1');
     await expect.poll(async () => JSON.parse(await readFile(path.join(dataRoot, 'default-user/settings.json'), 'utf8')).power_user.send_on_enter).toBe(-1);
     await back.click();
-    await drawer.getByRole('button', { name: /^Streaming/ }).click();
-    const smooth = drawer.getByLabel('Smooth Streaming', { exact: true });
-    await smooth.check();
-    await expect(drawer.getByLabel('Smooth streaming speed')).toBeVisible();
-    await smooth.uncheck();
-    await expect(drawer.getByLabel('Smooth streaming speed')).toBeHidden();
-
-    await back.click();
+    await expect(drawer.getByRole('button', { name: /^Streaming/ })).toHaveCount(0);
     await back.click();
     await drawer.getByRole('button', { name: /^General/ }).click();
     await drawer.getByRole('button', { name: /^Imports/ }).click();

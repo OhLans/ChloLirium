@@ -151,9 +151,12 @@ function getNamedArguments(args = {}) {
 }
 
 /** @type {() => SlashCommandEnumValue[]} */
+// Keep any saved legacy profiles intact, but never offer them as a connection.
+const chatProfiles = () => extension_settings.connectionManager.profiles.filter(p => p.mode !== 'tc');
+
 const profilesProvider = () => [
     new SlashCommandEnumValue(NONE),
-    ...extension_settings.connectionManager.profiles.map(p => new SlashCommandEnumValue(p.name, null, enumTypes.name, enumIcons.server)),
+    ...chatProfiles().map(p => new SlashCommandEnumValue(p.name, null, enumTypes.name, enumIcons.server)),
 ];
 
 /**
@@ -188,14 +191,14 @@ const profilesProvider = () => [
  */
 function findProfileByName(value) {
     // Try to find exact match
-    const profile = extension_settings.connectionManager.profiles.find(p => p.name === value);
+    const profile = chatProfiles().find(p => p.name === value);
 
     if (profile) {
         return profile;
     }
 
     // Try to find fuzzy match
-    const fuse = new Fuse(extension_settings.connectionManager.profiles, { keys: ['name'] });
+    const fuse = new Fuse(chatProfiles(), { keys: ['name'] });
     const results = fuse.search(value);
 
     if (results.length === 0) {
@@ -390,15 +393,14 @@ function makeFancyProfile(profile) {
  * @returns {Promise<void>}
  */
 async function applyConnectionProfile(profile) {
-    if (!profile) {
+    if (!profile || profile.mode === 'tc') {
         return;
     }
 
     // Abort any ongoing profile application
     ConnectionManagerSpinner.abort();
 
-    const mode = profile.mode;
-    const commands = mode === 'cc' ? CC_COMMANDS : TC_COMMANDS;
+    const commands = CC_COMMANDS;
     const spinner = new ConnectionManagerSpinner();
     spinner.start();
 
@@ -446,7 +448,7 @@ function renderConnectionProfiles(profiles) {
     noneOption.selected = !extension_settings.connectionManager.selectedProfile;
     profiles.appendChild(noneOption);
 
-    for (const profile of extension_settings.connectionManager.profiles.sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const profile of chatProfiles().sort((a, b) => a.name.localeCompare(b.name))) {
         const option = document.createElement('option');
         option.value = profile.id;
         option.textContent = profile.name;
@@ -560,7 +562,7 @@ async function generateStreamCallback(args, value) {
         // Use the currently selected profile if no profile specified
         let effectiveProfileId = context.extensionSettings.connectionManager.selectedProfile;
 
-        const profiles = context.extensionSettings.connectionManager.profiles;
+        const profiles = chatProfiles();
 
         if (profileIdOrName) {
             // Use try to find profile by id first, then fuse search
@@ -711,6 +713,10 @@ export async function init() {
         if (extension_settings.connectionManager[key] === undefined) {
             extension_settings.connectionManager[key] = DEFAULT_SETTINGS[key];
         }
+    }
+
+    if (!chatProfiles().some(p => p.id === extension_settings.connectionManager.selectedProfile)) {
+        extension_settings.connectionManager.selectedProfile = '';
     }
 
     const container = document.getElementById('chlo-connection-profiles');
@@ -968,7 +974,7 @@ export async function init() {
         name: 'profile-list',
         helpString: 'List all connection profile names.',
         returns: 'list of profile names',
-        callback: () => JSON.stringify(extension_settings.connectionManager.profiles.map(p => p.name)),
+        callback: () => JSON.stringify(chatProfiles().map(p => p.name)),
     }));
 
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({

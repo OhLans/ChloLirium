@@ -261,7 +261,7 @@ export function populateAppearance(pages, navRow, navigate) {
     ]);
     const messages = fold(chat, 'Message details & layout').body;
     selectRow(messages, 'media_display', 'Media style');
-    move(messages, ...['waifuMode', 'expandMessageActions', 'messageTimerEnabled', 'messageTimestampsEnabled', 'messageModelIconEnabled', 'mesIDDisplayEnabled', 'messageTokensEnabled', 'show_swipe_num_all_messages', 'quick_continue', 'quick_impersonate', 'show_group_chat_queue', 'stream_fade_in'].map(check));
+    move(messages, ...['waifuMode', 'expandMessageActions', 'messageTimerEnabled', 'messageTimestampsEnabled', 'messageModelIconEnabled', 'mesIDDisplayEnabled', 'messageTokensEnabled', 'show_swipe_num_all_messages', 'quick_continue', 'quick_impersonate', 'show_group_chat_queue'].map(check));
     addByCategory(messages, 'chat-general', 'visual-novel');
     const layouts = fold(chat, 'Chat layout details').body;
     for (const [category, title] of [

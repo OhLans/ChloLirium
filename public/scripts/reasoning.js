@@ -15,7 +15,7 @@ import { commonEnumProviders, enumIcons } from './slash-commands/SlashCommandCom
 import { enumTypes, SlashCommandEnumValue } from './slash-commands/SlashCommandEnumValue.js';
 import { SlashCommandParser } from './slash-commands/SlashCommandParser.js';
 import { textgen_types, textgenerationwebui_settings } from './textgen-settings.js';
-import { applyStreamFadeIn } from './util/stream-fadein.js';
+import { patchChatStreamHtml } from './util/chat-stream-render.js';
 import { copyText, escapeRegex, isFalseBoolean, isTrueBoolean, setDatasetProperty, stringToRange, trimSpaces } from './utils.js';
 
 /**
@@ -310,6 +310,7 @@ export class ReasoningHandler {
         this.messageReasoningDetailsDom = null;
         /** @type {HTMLElement} Reasoning content DOM element `.mes_reasoning` */
         this.messageReasoningContentDom = null;
+        this.renderedReasoningHtml = null;
         /** @type {HTMLElement} Reasoning header DOM element `.mes_reasoning_header_title` */
         this.messageReasoningHeaderDom = null;
     }
@@ -558,9 +559,10 @@ export class ReasoningHandler {
      * Toggles the CSS class, updates states, reasoning message, and duration.
      *
      * @param {number} messageId - The ID of the message to update
+     * @param {HTMLElement?} [messageElement] - The mounted element for an active stream
      */
-    updateDom(messageId) {
-        this.#checkDomElements(messageId);
+    updateDom(messageId, messageElement = null) {
+        this.#checkDomElements(messageId, messageElement);
 
         // Main CSS class to show this message includes reasoning
         this.messageDom.classList.toggle('reasoning', this.state !== ReasoningState.None);
@@ -579,10 +581,9 @@ export class ReasoningHandler {
         setDatasetProperty(this.messageReasoningDetailsDom, 'hasContent', hasReasoningContent ? 'true' : null);
         const displayReasoning = messageFormatting(reasoning, '', false, false, messageId, {}, true);
 
-        if (power_user.stream_fade_in) {
-            applyStreamFadeIn(this.messageReasoningContentDom, displayReasoning);
-        } else {
-            this.messageReasoningContentDom.innerHTML = displayReasoning;
+        if (this.renderedReasoningHtml !== displayReasoning) {
+            patchChatStreamHtml(this.messageReasoningContentDom, displayReasoning);
+            this.renderedReasoningHtml = displayReasoning;
         }
 
         // Update tooltip for hidden reasoning edit
@@ -604,17 +605,16 @@ export class ReasoningHandler {
      * Finds and caches reasoning-related DOM elements for the given message.
      *
      * @param {number} messageId - The ID of the message to cache the DOM elements for
+     * @param {HTMLElement?} messageElement - The mounted element, if known
      */
-    #checkDomElements(messageId) {
-        // Make sure we reset dom elements if we are checking for a different message (shouldn't happen, but be sure)
-        if (this.messageDom !== null && this.messageDom.getAttribute('mesid') !== messageId.toString()) {
-            this.messageDom = null;
-        }
-
-        // Cache the DOM elements once
-        if (this.messageDom === null) {
-            this.messageDom = document.querySelector(`#chat .mes[mesid="${messageId}"]`);
+    #checkDomElements(messageId, messageElement) {
+        if ((messageElement && this.messageDom !== messageElement) || this.messageDom?.getAttribute('mesid') !== String(messageId)) {
+            this.messageDom = messageElement ?? document.querySelector(`#chat .mes[mesid="${messageId}"]`);
             if (this.messageDom === null) throw new Error('message dom does not exist');
+            this.messageReasoningDetailsDom = null;
+            this.messageReasoningContentDom = null;
+            this.messageReasoningHeaderDom = null;
+            this.renderedReasoningHtml = null;
         }
         if (this.messageReasoningDetailsDom === null) {
             this.messageReasoningDetailsDom = this.messageDom.querySelector('.mes_reasoning_details');
