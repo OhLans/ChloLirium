@@ -1,4 +1,8 @@
 /* Each bar has one backdrop filter and a soft sheen on the same surface. */
+:root {
+    --chlo-glass-seam: color-mix(in srgb, var(--SmartThemeBodyColor, #ddd) 3%, transparent);
+}
+
 body :is(#top-bar, #rn-top-bar, #rn-left-rail) {
     --chlo-glass-highlight: color-mix(in srgb, var(--SmartThemeBodyColor, #eee) 8%, transparent);
     --chlo-glass-filter: var(--chloTopBarBlur, blur(12px));
