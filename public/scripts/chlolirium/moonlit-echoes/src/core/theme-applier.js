@@ -2,12 +2,19 @@ import { EXTENSION_FOLDER_PATH } from '../config/theme-info.js';
 
 /**
  * Update an appearance variable and any stylesheet controlled by that setting.
- * @param {{ varId: string, cssBlock?: string, cssFile?: string }} setting - Appearance control definition.
+ * @param {{ varId: string, cssBlock?: string, cssFile?: string, dataAttribute?: string, options?: {value: string}[], default?: string }} setting - Appearance control definition.
  * @param {string|number|boolean} value - Current control value.
  * @returns {boolean} Whether anything was changed.
  */
-export function applyAppearanceProperty({ varId, cssBlock, cssFile }, value) {
-    const root = document.documentElement.style;
+export function applyAppearanceProperty({ varId, cssBlock, cssFile, dataAttribute, options, default: initial }, value) {
+    const documentRoot = document.documentElement;
+    if (dataAttribute) {
+        const selected = options?.some(option => option.value === value) ? String(value) : initial;
+        if (documentRoot.getAttribute(dataAttribute) === selected) return false;
+        documentRoot.setAttribute(dataAttribute, selected);
+        return true;
+    }
+    const root = documentRoot.style;
     const property = `--${varId}`;
     const cssValue = String(value);
     let changed = root.getPropertyValue(property).trim() !== cssValue.trim() || root.getPropertyPriority(property) !== 'important';

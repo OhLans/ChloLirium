@@ -42,6 +42,7 @@ export function initEmojiPicker() {
     const button = document.getElementById('addEmojiButton');
     const composer = document.getElementById('send_form');
     if (!(textarea instanceof HTMLTextAreaElement) || !button || !composer || document.getElementById('chlo-emoji-panel')) return;
+    const chat = document.getElementById('sheld') || composer;
 
     const language = document.documentElement.lang || navigator.language || 'en';
     const english = language.toLowerCase().split('-')[0] === 'en';
@@ -264,24 +265,28 @@ export function initEmojiPicker() {
         const viewY = view?.offsetTop || 0;
         const viewWidth = view?.width || window.innerWidth;
         const viewHeight = view?.height || window.innerHeight;
+        const endX = viewX + viewWidth;
         const endY = viewY + viewHeight;
-        const compact = viewWidth <= 600;
         const zoom = panel.currentCSSZoom || 1;
-        // Desktop keeps the original viewport corner. On phones the picker
-        // stays above both the composer and the keyboard.
-        const bottom = compact ? Math.min(endY - 8, Math.max(viewY + 8, composer.getBoundingClientRect().top - 8)) : endY - 3;
+        const composerRect = composer.getBoundingClientRect();
+        const rightOfChat = Math.max(chat.getBoundingClientRect().right, composerRect.right) + 12;
         panel.style.setProperty('--chlo-emoji-max-width', `${Math.max(0, viewWidth - 16) / zoom}px`);
+        const width = panel.getBoundingClientRect().width;
+        const besideChat = viewWidth > 600 && rightOfChat + width <= endX - 8;
+        // Keep the familiar corner when there's space, but never cross into the
+        // chat. Narrow layouts and wide chats get an above-composer popover.
+        const left = besideChat ? Math.max(rightOfChat, endX - 124 - width) :
+            Math.max(viewX + 8, Math.min(endX - 8 - width, composerRect.right - width));
+        const bottom = besideChat ? endY - 3 : Math.min(endY - 8, Math.max(viewY + 8, composerRect.top - 8));
         const maxHeight = Math.max(0, bottom - viewY - 8) / zoom;
         panel.style.setProperty('--chlo-emoji-max-height', `${maxHeight}px`);
         panel.toggleAttribute('data-short', maxHeight < 260);
-        const { width, height } = panel.getBoundingClientRect();
-        const gutter = Math.min(compact ? 8 : 124, Math.max(8, viewWidth - width - 8));
-        panel.style.right = `${(window.innerWidth - viewX - viewWidth + gutter) / zoom}px`;
+        panel.style.right = `${(window.innerWidth - left - width) / zoom}px`;
         if (useTopLayer) {
             panel.style.bottom = `${(window.innerHeight - bottom) / zoom}px`;
         } else {
             panel.style.bottom = 'auto';
-            panel.style.top = `${(bottom - height) / zoom}px`;
+            panel.style.top = `${(bottom - panel.getBoundingClientRect().height) / zoom}px`;
         }
     }
 
@@ -349,6 +354,7 @@ export function initEmojiPicker() {
 
     function closePicker() {
         if (panel.hidden) return;
+        layoutChanges.disconnect();
         setToneMenu(false);
         if (useTopLayer) panel.hidePopover();
         panel.hidden = true;
@@ -362,6 +368,7 @@ export function initEmojiPicker() {
         panel.hidden = false;
         if (useTopLayer) panel.showPopover();
         button.setAttribute('aria-expanded', 'true');
+        for (const target of layoutTargets) layoutChanges.observe(target, { attributes: true, attributeFilter: ['class', 'style'] });
         positionPanel();
         refreshPanel();
         prepareCatalog();
@@ -452,10 +459,15 @@ export function initEmojiPicker() {
         if (selected) insertEmoji(selected.dataset.emoji);
     });
 
+    const layoutTargets = [chat, document.body, ...document.querySelectorAll(
+        '#left-nav-panel, #chlo-regex-drawer, #user-settings-block, #rm_api_block, #AdvancedFormatting, #WorldInfo, #Backgrounds',
+    )];
+    const layoutChanges = new MutationObserver(positionPanel);
     const resize = new ResizeObserver(items => {
-        if (items.some(item => item.target === composer) || !useTopLayer) positionPanel();
+        if (items.some(item => item.target !== grid) || !useTopLayer) positionPanel();
         paintGrid();
     });
+    resize.observe(chat);
     resize.observe(composer);
     resize.observe(grid);
     window.addEventListener('resize', positionPanel);
