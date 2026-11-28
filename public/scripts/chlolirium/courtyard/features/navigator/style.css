@@ -40,7 +40,7 @@
         padding: 0 5px 8px;
         color: var(--rn-text);
         background-color: var(--rn-surface);
-        border-right: 1px solid var(--rn-line);
+        border-right: 1px solid var(--chlo-glass-seam);
         box-shadow: none !important;
         contain: layout style;
         isolation: isolate;
@@ -64,7 +64,7 @@
         box-sizing: border-box;
         color: var(--rn-text);
         background-color: var(--chlo-top-bar-tint);
-        border-bottom: 1.25px solid var(--rn-line);
+        border-bottom: 1px solid var(--chlo-glass-seam);
         box-shadow: none !important;
         contain: layout style;
         isolation: isolate;
@@ -698,6 +698,7 @@
      */
     body.rivelle-navigator-enabled #top-settings-holder {
         pointer-events: none !important;
+        border-bottom-color: transparent;
     }
 
     /*
