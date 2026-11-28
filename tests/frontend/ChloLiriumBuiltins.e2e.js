@@ -694,13 +694,14 @@ test('glass surfaces retain independent tints and blur in UI themes', async ({ p
     for (const [selector, radius] of [['#rn-top-bar', 6], ['#rn-left-rail', 3]]) {
         const style = await page.locator(selector).evaluate(e => {
             const rules = getComputedStyle(e);
-            return { blur: rules.backdropFilter, sheen: rules.backgroundImage, shadow: rules.boxShadow };
+            return { blur: rules.backdropFilter, backgroundImage: rules.backgroundImage, shadow: rules.boxShadow };
         });
         expect(style.blur).toBe(`blur(${radius}px)`);
-        expect(style.sheen).toContain('linear-gradient');
+        expect(style.backgroundImage).toBe('none');
         expect(style.shadow).toBe('none');
     }
     expect(await filter('#top-bar')).toBe('blur(6px)');
+    expect(await picker.evaluate(e => getComputedStyle(e).backgroundImage)).toContain('linear-gradient');
 
     await colors.locator('summary').filter({ hasText: /^Emoji picker$/ }).click();
     const mode = colors.getByLabel('Emoji picker background', { exact: true });
