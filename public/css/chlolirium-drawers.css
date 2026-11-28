@@ -1,0 +1,91 @@
+body {
+    --chlo-settings-inset: 0px;
+    --chlo-settings-chat-edge: calc((100dvw - var(--sheldWidth)) / 2);
+    --chlo-settings-width: clamp(310px, calc(var(--chlo-settings-chat-edge) - var(--chlo-settings-inset)), 485px);
+}
+
+@media (min-width: 1050px) {
+    body.rivelle-navigator-enabled:not(.rn-collapsed) {
+        --chlo-settings-inset: var(--rn-rail, 48px);
+    }
+}
+
+:is(
+    #left-nav-panel.fillLeft,
+    #chlo-regex-drawer.fillLeft,
+    #user-settings-block.chlo-user-settings,
+    #rm_api_block.chlo-connection-drawer,
+    #AdvancedFormatting.chlo-formatting-drawer,
+    #WorldInfo.chlo-lorebooks
+) {
+    --settings-accent: var(--customThemeColor, var(--SmartThemeQuoteColor, #bb9b9b));
+    --settings-line: color-mix(in srgb, var(--SmartThemeBodyColor) 19%, transparent);
+    --settings-surface: color-mix(in srgb, var(--SmartThemeBodyColor) 6%, transparent);
+    box-sizing: border-box;
+    position: fixed;
+    inset: var(--topBarBlockSize) auto auto var(--chlo-settings-inset);
+    width: var(--chlo-settings-width);
+    height: calc(100dvh - var(--topBarBlockSize));
+    max-height: calc(100dvh - var(--topBarBlockSize)) !important;
+    padding: var(--chlo-drawer-padding, 0);
+    margin: 0;
+    overflow: hidden;
+    border-radius: 0;
+    border-block: 0;
+    border-inline-start: 0;
+    z-index: 3000;
+    transition-property: transform, display;
+    transition-duration: var(--animation-duration, 180ms);
+    transform: translateX(-100%);
+
+    &.openDrawer {
+        display: flex;
+        transform: translateX(0);
+        animation: none;
+
+        @starting-style {
+            transform: translateX(-100%);
+        }
+    }
+
+    @media (max-width: 1000px) {
+        width: 100dvw;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        transition: none;
+    }
+
+    body.reduced-motion & {
+        transition: none;
+    }
+}
+
+@media (min-width: 1001px) {
+    body:not(.movingUI):has(:is(
+        #left-nav-panel.fillLeft,
+        #chlo-regex-drawer.fillLeft,
+        #user-settings-block.chlo-user-settings,
+        #rm_api_block.chlo-connection-drawer,
+        #AdvancedFormatting.chlo-formatting-drawer,
+        #WorldInfo.chlo-lorebooks
+    ).openDrawer) #sheld {
+        left: max(var(--chlo-settings-chat-edge), calc(var(--chlo-settings-inset) + var(--chlo-settings-width)));
+        right: auto;
+        width: min(var(--sheldWidth), calc(100dvw - var(--chlo-settings-inset) - var(--chlo-settings-width)));
+        margin-inline: 0;
+    }
+}
+
+@media (max-width: 1000px) {
+    html:has(:is(
+        #left-nav-panel.fillLeft,
+        #chlo-regex-drawer.fillLeft,
+        #user-settings-block.chlo-user-settings,
+        #rm_api_block.chlo-connection-drawer,
+        #AdvancedFormatting.chlo-formatting-drawer,
+        #WorldInfo.chlo-lorebooks
+    ).openDrawer) {
+        overflow-x: clip;
+    }
+}

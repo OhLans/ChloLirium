@@ -129,14 +129,6 @@
     gap: 6px;
 }
 
-@media (max-width: 1000px) {
-    /* The root is a containing block for fixed drawers. Keep the toolbar's
-       overflow from scrolling the viewport sideways under the open drawer. */
-    html:has(:is(#rm_api_block.chlo-connection-drawer, #AdvancedFormatting.chlo-formatting-drawer).openDrawer) {
-        overflow-x: clip;
-    }
-}
-
 @media (max-width: 450px) {
     #rm_api_block .chlo-connection-profile-actions {
         grid-template-columns: repeat(2, minmax(0, 1fr));

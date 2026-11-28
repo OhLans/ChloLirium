@@ -1,4 +1,8 @@
-/* Keep the native drawer placement and inherit the active theme. */
+/* Keep the configuration controls inset within the shared drawer. */
+#left-nav-panel.fillLeft {
+    --chlo-drawer-padding: 0 1em;
+}
+
 #left-nav-panel.chlo-preset-panel {
     --chlo-preset-line: color-mix(in srgb, var(--SmartThemeBodyColor) 16%, transparent);
     --chlo-preset-surface: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transparent);

@@ -7,6 +7,7 @@ const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selec
 const AI_CONFIG = {
     key: 'aiconfig',
     title: 'AI Response Configuration',
+    disclosure: true,
     click: '#ai-config-button > .drawer-toggle',
     icon: '#leftNavDrawerIcon',
     panel: '#left-nav-panel',
@@ -609,11 +610,6 @@ function syncOneActiveState(item) {
     if (button) {
         toggleClass(button, 'active', open);
         if (item.available || item.disclosure) setAttribute(button, 'aria-expanded', String(open));
-    }
-    if (item === AI_CONFIG) {
-        // Reuse the native panel observer: no click-derived state, DOM moves,
-        // layout reads, or extra observers are needed for the header shift.
-        toggleClass(document.body, 'rn-ai-config-open', open);
     }
 }
 
