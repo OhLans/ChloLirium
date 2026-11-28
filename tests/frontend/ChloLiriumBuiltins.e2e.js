@@ -33,6 +33,16 @@ test.beforeAll(async () => {
         presets: { 'Courtyard QA': { customThemeColor: 'rgba(174, 149, 149, 1)', customTopBarColor: 'rgba(30, 30, 30, 0.5)', rawCustomCss: ':root { --qa-preserved-css: 1; }' } },
     };
     await writeFile(path.join(user, 'settings.json'), JSON.stringify(settings));
+    await mkdir(path.join(user, 'worlds'), { recursive: true });
+    const harborEntry = { uid: 0, comment: 'Harbor district', key: ['harbor'], content: 'Ships dock beneath the lanterns.', position: 4, role: 1, depth: 2, order: 87, probability: 40, useProbability: true, extensions: { preserveMe: true } };
+    await writeFile(path.join(user, 'worlds', 'City notes.json'), JSON.stringify({
+        entries: {
+            0: harborEntry,
+            1: { uid: 1, comment: 'Bell tower', key: ['bell'], content: 'The bell rings once an hour.', order: 40, disable: true },
+        },
+        originalData: { entries: [{ uid: 0, comment: harborEntry.comment, content: harborEntry.content, extensions: { preserveMe: true } }] },
+    }));
+    await writeFile(path.join(user, 'worlds', 'Travel notes.json'), JSON.stringify({ entries: {} }));
     await mkdir(path.join(user, 'User Avatars'), { recursive: true });
     await copyFile(path.join(root, 'default/content/user-default.png'), path.join(user, 'User Avatars/qa-second.png'));
     // Installed originals remain untouched; none may execute alongside core.
@@ -598,4 +608,106 @@ test('native character and persona drawers, Courtyard layouts and character swit
     await choice.click();
     await expect.poll(() => page.evaluate(() => SillyTavern.getContext().name2)).toBe('QA Second Character');
     await expect(page.locator('.stis--ctxMenu')).toHaveCount(0);
+});
+
+
+test('Lorebooks uses a docked library, compact entries, and a split editor with isolated drafts', async ({ page }) => {
+    await page.setViewportSize({ width: 1520, height: 900 });
+    await page.locator('#rn-left-rail [data-rn-key="worldinfo"]').click();
+    const drawer = page.locator('#WorldInfo');
+    const library = drawer.getByRole('tabpanel', { name: 'Library' });
+    await expect(library).toBeVisible();
+    await expect(library.getByText('Open a chat to attach a lorebook.')).toBeVisible();
+    await library.getByRole('searchbox', { name: 'Find a lorebook' }).fill('city');
+    await expect(library.getByRole('button', { name: 'Travel notes' })).toHaveCount(0);
+    await library.getByRole('button', { name: 'City notes' }).click();
+
+    const entries = drawer.getByRole('tabpanel', { name: 'Entries' });
+    const harbor = entries.getByRole('button', { name: /Harbor district/ });
+    await expect(harbor).toBeVisible();
+    await expect(entries.getByRole('button', { name: /Bell tower.*Disabled/ })).toBeVisible();
+    await expect(entries.locator('input[name="order"]')).toHaveCount(0);
+    await harbor.click();
+
+    const editor = drawer.getByRole('region', { name: 'Edit entry' });
+    const content = editor.getByRole('textbox', { name: /Content/ });
+    await expect(content).toHaveValue('Ships dock beneath the lanterns.');
+    const [listRect, editorRect, chatRect] = await Promise.all([entries.boundingBox(), editor.boundingBox(), page.locator('#sheld').boundingBox()]);
+    expect(editorRect.x).toBeGreaterThan(listRect.x + 250);
+    expect(chatRect.x).toBeGreaterThanOrEqual(editorRect.x + editorRect.width - 2);
+
+    await content.fill('Discard these words.');
+    await editor.getByRole('button', { name: 'Cancel' }).click();
+    await expect(editor).toBeHidden();
+    await harbor.click();
+    await expect(content).toHaveValue('Ships dock beneath the lanterns.');
+    await content.fill('The harbor lanterns are blue.');
+    await editor.getByRole('tab', { name: 'Activation' }).click();
+    await expect(editor.getByRole('spinbutton', { name: 'Insertion order' })).toHaveValue('87');
+    await expect(editor.getByRole('spinbutton', { name: 'Depth' })).toHaveValue('2');
+    await expect(editor.getByRole('spinbutton', { name: 'Trigger chance (%)' })).toHaveValue('40');
+    await editor.getByRole('button', { name: 'Save entry' }).click();
+    await expect(editor).toBeHidden();
+
+    await entries.locator('summary').click();
+    await entries.getByLabel('Sort entries').selectOption('1');
+    await expect(entries.locator('.chlo-lore-entry-button').first()).toContainText('Bell tower');
+    const data = await page.evaluate(async () => {
+        const { getRequestHeaders } = await import('/script.js');
+        const response = await fetch('/api/worldinfo/get', { method: 'POST', headers: getRequestHeaders(), body: JSON.stringify({ name: 'City notes' }) });
+        return response.json();
+    });
+    expect(data.entries['0']).toMatchObject({ content: 'The harbor lanterns are blue.', order: 87, position: 4, role: 1, depth: 2, probability: 40, extensions: { preserveMe: true } });
+    expect(data.originalData.entries[0]).toEqual({ uid: 0, comment: 'Harbor district', content: 'The harbor lanterns are blue.', extensions: { preserveMe: true } });
+
+    await drawer.getByRole('tab', { name: 'Settings' }).click();
+    await expect(drawer.getByRole('tabpanel', { name: 'Settings' }).locator('#world_info_depth')).toBeVisible();
+    await expect(entries).toBeHidden();
+});
+
+test('Lorebooks opens a linked book and uses a single-pane editor on narrow screens', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 840 });
+    await page.evaluate(async () => (await import('/scripts/world-info.js')).openWorldInfoEditor('Travel notes'));
+    const drawer = page.locator('#WorldInfo');
+    const entries = drawer.getByRole('tabpanel', { name: 'Entries' });
+    await expect(entries).toBeVisible();
+    await expect(entries.getByText('This lorebook is empty.')).toBeVisible();
+    await entries.getByRole('button', { name: 'Add entry' }).click();
+    const editor = drawer.getByRole('region', { name: 'New entry' });
+    await expect(editor).toBeVisible();
+    await expect(entries).toBeHidden();
+    await editor.getByRole('textbox', { name: 'Title' }).fill('Trail guide');
+    await editor.getByRole('textbox', { name: /Content/ }).fill('Keep to the marked route.');
+    await editor.getByRole('button', { name: 'Save entry' }).click();
+    await expect(entries.getByRole('button', { name: /Trail guide/ })).toBeVisible();
+    await entries.getByRole('searchbox', { name: 'Search entries' }).fill('missing');
+    await expect(entries.getByText('No entries match your search.')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+
+test('Lorebooks can attach a book to the current chat without activating it globally', async ({ page }) => {
+    await page.setViewportSize({ width: 1520, height: 900 });
+    await page.evaluate(async () => {
+        const ctx = SillyTavern.getContext();
+        const form = new FormData();
+        form.set('ch_name', 'Lorebook QA Guide');
+        form.set('first_mes', 'Welcome to the city.');
+        const response = await fetch('/api/characters/create', { method: 'POST', headers: ctx.getRequestHeaders({ omitContentType: true }), body: form });
+        if (!response.ok) throw new Error(`Could not create QA character: ${response.status}`);
+        await ctx.getCharacters();
+        await ctx.selectCharacterById(ctx.characters.findIndex(c => c.name === 'Lorebook QA Guide'));
+    });
+    await page.locator('#rn-left-rail [data-rn-key="worldinfo"]').click();
+    const library = page.locator('#WorldInfo').getByRole('tabpanel', { name: 'Library' });
+    const attached = library.getByLabel('Lorebook attached to this chat');
+    await expect(attached).toBeEnabled();
+    await attached.selectOption('City notes');
+    await expect(library.getByRole('button', { name: 'City notes This chat' })).toBeVisible();
+    expect(await page.evaluate(async () => {
+        const { selected_world_info } = await import('/scripts/world-info.js');
+        return selected_world_info.includes('City notes');
+    })).toBe(false);
+    await library.getByRole('button', { name: 'Open', exact: true }).click();
+    await expect(page.locator('#WorldInfo').getByRole('tabpanel', { name: 'Entries' }).getByRole('button', { name: /Harbor district/ })).toBeVisible();
 });

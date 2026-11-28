@@ -1,0 +1,332 @@
+import { t } from '../../i18n.js';
+import { Popup } from '../../popup.js';
+
+const byId = id => document.getElementById(id);
+const drawer = () => byId('WorldInfo');
+let editor = null;
+let renderLibrary = () => {};
+
+function node(tag, className, text) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+}
+
+function icon(name, className = '') {
+    const element = node('i', `fa-solid fa-${name} ${className}`.trim());
+    element.setAttribute('aria-hidden', 'true');
+    return element;
+}
+
+function setTab(list, tab, focus = false) {
+    for (const button of list.querySelectorAll('[role="tab"]')) {
+        const active = button === tab;
+        button.setAttribute('aria-selected', String(active));
+        button.tabIndex = active ? 0 : -1;
+        byId(button.getAttribute('aria-controls')).hidden = !active;
+    }
+    if (focus) tab.focus();
+}
+
+function wireTabs(list, activate) {
+    list.addEventListener('click', event => {
+        const tab = event.target.closest('[role="tab"]');
+        if (tab) void activate(tab);
+    });
+    list.addEventListener('keydown', event => {
+        const tabs = [...list.querySelectorAll('[role="tab"]')];
+        const index = tabs.indexOf(event.target);
+        const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1 }[event.key];
+        if (index < 0 || next === undefined) return;
+        event.preventDefault();
+        void activate(tabs[(next + tabs.length) % tabs.length], true);
+    });
+}
+
+export function showLorebookEntriesTab() {
+    setTab(drawer().querySelector('.chlo-lore-main > .chlo-lore-tabs'), byId('chlo-lore-entries-tab'));
+}
+
+export function initLorebookDrawer({ getChatBook, setChatBook }) {
+    const libraryTabs = drawer().querySelector('.chlo-lore-main > .chlo-lore-tabs');
+    const bookSelect = byId('world_editor_select');
+    const globalSelect = byId('world_info');
+    const chatSelect = byId('chlo-lore-chat-book');
+    const openChat = byId('chlo-lore-open-chat-book');
+    const search = byId('chlo-lore-book-search');
+    const list = byId('chlo-lore-books');
+    const note = byId('chlo-lore-chat-note');
+
+    function openBook(option) {
+        if (bookSelect.value !== option.value) $(bookSelect).val(option.value).trigger('change');
+        else showLorebookEntriesTab();
+    }
+
+    wireTabs(libraryTabs, async (tab, focus) => {
+        if (tab.id !== 'chlo-lore-entries-tab' && !await dismissLorebookEntry()) return;
+        setTab(libraryTabs, tab, focus);
+    });
+
+    byId('chlo-close-lorebooks').addEventListener('click', async () => {
+        if (await dismissLorebookEntry()) $('#WIDrawerIcon').trigger('click');
+    });
+    byId('chlo-close-lore-editor').addEventListener('click', () => dismissLorebookEntry({ restoreFocus: true }));
+    byId('chlo-cancel-lore-entry').addEventListener('click', () => dismissLorebookEntry({ confirm: false, restoreFocus: true }));
+    byId('chlo-save-lore-entry').addEventListener('click', () => saveEntry());
+    byId('chlo-lore-editor').addEventListener('keydown', event => {
+        if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+            event.preventDefault();
+            void saveEntry();
+        }
+    });
+
+    function renderBooks() {
+        const { name, hasChat } = getChatBook();
+        const options = Array.from(bookSelect.options).filter(option => option.value !== '');
+        const global = new Set(Array.from(globalSelect.selectedOptions, option => option.text));
+        const matches = options.filter(option => option.text.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()));
+        byId('chlo-lore-book-count').textContent = options.length ? `· ${options.length}` : '';
+        byId('chlo-lore-global-count').textContent = global.size ? `· ${global.size}` : '';
+        list.replaceChildren();
+        if (!matches.length) {
+            list.append(node('p', 'chlo-lore-muted', options.length ? t`No lorebooks match your search.` : t`Create or import a lorebook to begin.`));
+        }
+        for (const option of matches) {
+            const button = node('button', 'chlo-lore-book');
+            button.type = 'button';
+            const title = node('span', 'chlo-lore-row-title', option.text);
+            const badges = [hasChat && option.text === name ? t`This chat` : '', global.has(option.text) ? t`Global` : ''].filter(Boolean);
+            button.append(icon('book', 'chlo-lore-row-icon'), title);
+            if (badges.length) button.append(node('small', 'chlo-lore-badge', badges.join(' · ')));
+            button.append(icon('chevron-right'));
+            button.addEventListener('click', () => openBook(option));
+            list.append(button);
+        }
+    }
+
+    renderLibrary = () => {
+        const { name, hasChat } = getChatBook();
+        const options = Array.from(bookSelect.options).filter(option => option.value !== '');
+        const attached = options.find(option => option.text === name);
+        chatSelect.replaceChildren(new Option(t`No lorebook attached`, ''), ...options.map(option => new Option(option.text, option.text)));
+        chatSelect.disabled = !hasChat;
+        chatSelect.value = attached ? name : '';
+        openChat.hidden = !hasChat || !attached;
+        note.textContent = hasChat ? t`An attached book applies to this chat only.` : t`Open a chat to attach a lorebook.`;
+        renderBooks();
+    };
+
+    chatSelect.addEventListener('change', () => {
+        setChatBook(chatSelect.value);
+        renderLibrary();
+    });
+    openChat.addEventListener('click', () => {
+        const attached = Array.from(bookSelect.options).find(option => option.value && option.text === getChatBook().name);
+        if (attached) openBook(attached);
+    });
+    search.addEventListener('input', renderBooks);
+    new MutationObserver(renderLibrary).observe(bookSelect, { childList: true });
+    renderLibrary();
+}
+
+export function refreshLorebookLibrary() {
+    renderLibrary();
+}
+
+export function updateLorebookEntryList(hasBook, count = 0, hasSearch = false, message = '') {
+    const empty = byId('chlo-lore-entry-empty');
+    empty.textContent = message || (!hasBook ? t`Choose a lorebook to see its entries.`
+        : count ? ''
+            : hasSearch ? t`No entries match your search.` : t`This lorebook is empty. Add an entry to start writing.`);
+    for (const id of ['world_popup_new', 'world_info_search', 'world_info_sort_order', 'world_refresh', 'world_backfill_memos', 'world_apply_current_sorting', 'world_popup_export', 'world_popup_name_button', 'world_duplicate', 'world_popup_delete']) {
+        byId(id).disabled = !hasBook;
+    }
+}
+
+export function createLorebookRow(entry, isCustomOrder, open) {
+    const row = node('div', 'world_entry chlo-lore-entry-row');
+    row.setAttribute('uid', String(entry.uid));
+    $(row).data('uid', entry.uid);
+    if (isCustomOrder) {
+        const handle = node('span', 'drag-handle', '☰');
+        handle.title = t`Rearrange the list without changing insertion order`;
+        handle.setAttribute('aria-hidden', 'true');
+        row.append(handle);
+    }
+    const button = node('button', 'chlo-lore-entry-button');
+    button.type = 'button';
+    button.setAttribute('aria-controls', 'chlo-lore-editor');
+    button.setAttribute('aria-expanded', String(editor?.uid === entry.uid));
+    const strategy = entry.disable ? 'disabled' : entry.constant ? 'constant' : entry.vectorized ? 'vectorized' : 'keyword';
+    const status = { disabled: t`Disabled`, constant: t`Always active`, vectorized: t`Vectorized`, keyword: t`Keyword triggered` }[strategy];
+    const details = node('span', 'chlo-lore-row-details');
+    details.append(
+        node('span', 'chlo-lore-row-title', entry.comment?.trim() || entry.key.slice(0, 3).join(', ') || t`Untitled entry`),
+        node('small', 'chlo-lore-muted', status),
+    );
+    button.append(node('span', `chlo-lore-dot chlo-lore-dot-${strategy}`), details, icon('chevron-right'));
+    button.addEventListener('click', () => {
+        if (editor?.uid === entry.uid) byId('chlo-lore-editor-title').focus();
+        else void open(button);
+    });
+    row.append(button);
+    return row;
+}
+
+function editorTab(id, title, selected) {
+    const tab = node('button', '', title);
+    tab.type = 'button';
+    tab.id = `${id}-tab`;
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-controls', id);
+    tab.setAttribute('aria-selected', String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    const section = node('section', 'chlo-lore-editor-page');
+    section.id = id;
+    section.setAttribute('role', 'tabpanel');
+    section.setAttribute('aria-labelledby', tab.id);
+    section.hidden = !selected;
+    return { tab, section };
+}
+
+function field(label, control) {
+    const wrapper = node('label', 'chlo-lore-field', label);
+    wrapper.append(control);
+    return wrapper;
+}
+
+function layoutEditor(row, activationSelected) {
+    const form = row.querySelector('form');
+    form.addEventListener('submit', event => event.preventDefault());
+    const legacyHeading = row.querySelector('.inline-drawer-header');
+    const legacyForm = row.querySelector('.world_entry_edit');
+    const legacyContent = legacyForm.querySelector('[name="contentAndCharFilterBlock"]');
+    const title = row.querySelector('textarea[name="comment"]');
+    const tabs = node('div', 'chlo-lore-tabs');
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', t`Entry editor`);
+    const content = editorTab('chlo-lore-editor-content', t`Content`, !activationSelected);
+    const activation = editorTab('chlo-lore-editor-activation', t`Activation`, activationSelected);
+    tabs.append(content.tab, activation.tab);
+
+    const recursion = legacyContent.querySelector('input[name="excludeRecursion"]').closest('.flexFlowColumn').parentElement;
+    recursion.classList.add('chlo-lore-recursion');
+    const text = legacyContent.querySelector('textarea[name="content"]');
+    const contentLabel = legacyContent.querySelector('label');
+    contentLabel.htmlFor = text.id;
+    content.section.append(field(t`Title`, title), legacyContent);
+
+    const controls = node('div', 'chlo-lore-placement');
+    const strategy = legacyHeading.querySelector('select[name="entryStateSelector"]');
+    Array.from(strategy.options).forEach(option => { option.text = { constant: t`Always active`, normal: t`Keywords`, vectorized: t`Vectorized` }[option.value]; });
+    const position = legacyHeading.querySelector('select[name="position"]');
+    const positions = {
+        '0': t`Before character definitions`, '1': t`After character definitions`, '2': t`Before author’s note`, '3': t`After author’s note`,
+        '4:0': t`At depth · System`, '4:1': t`At depth · User`, '4:2': t`At depth · Assistant`, '5': t`Before example messages`,
+        '6': t`After example messages`, '7': t`Named outlet`,
+    };
+    Array.from(position.options).forEach(option => { option.text = positions[option.dataset.role ? `${option.value}:${option.dataset.role}` : option.value] ?? option.text; });
+    const toggle = legacyHeading.querySelector('[name="entryKillSwitch"]');
+    const enabled = node('input');
+    enabled.type = 'checkbox';
+    enabled.checked = toggle.classList.contains('fa-toggle-on');
+    enabled.addEventListener('change', () => toggle.click());
+    const enabledLabel = node('label', 'checkbox_label chlo-lore-enabled', t`Entry enabled`);
+    enabledLabel.prepend(enabled);
+    controls.append(
+        field(t`Trigger strategy`, strategy),
+        field(t`Insert at`, position),
+        field(t`Depth`, row.querySelector('input[name="depth"]')),
+        field(t`Insertion order`, row.querySelector('input[name="order"]')),
+        field(t`Trigger chance (%)`, row.querySelector('input[name="probability"]')),
+    );
+    const keywords = legacyForm.querySelector('[name="keywordsAndLogicBlock"]');
+    keywords.classList.add('chlo-lore-keywords');
+    const advanced = node('details', 'chlo-lore-card chlo-lore-advanced');
+    advanced.append(node('summary', '', t`Advanced activation rules`), recursion, legacyForm);
+    activation.section.append(enabledLabel, keywords, controls, advanced);
+    const actions = node('details', 'chlo-lore-card chlo-lore-advanced chlo-lore-entry-actions');
+    actions.append(node('summary', '', t`Manage entry`));
+    const actionRow = node('div', 'chlo-lore-action-row');
+    for (const [selector, text] of [['.move_entry_button', t`Move / copy`], ['.duplicate_entry_button', t`Duplicate`], ['.delete_entry_button', t`Delete`]]) {
+        const original = legacyHeading.querySelector(selector);
+        const button = node('button', 'chlo-settings-button', text);
+        button.type = 'button';
+        button.addEventListener('click', () => original.click());
+        actionRow.append(button);
+    }
+    actions.append(actionRow);
+    actions.hidden = editor.isNew;
+    activation.section.append(actions);
+    form.append(tabs, content.section, activation.section);
+    // Keep the hidden native action elements inside the form for their existing handlers.
+    wireTabs(tabs, (tab, focus) => setTab(tabs, tab, focus));
+}
+
+function clearEditorForm() {
+    const form = $(byId('chlo-lore-editor-form'));
+    form.find('select.select2-hidden-accessible').each((_, element) => {
+        if ($(element).data('select2')) $(element).select2('destroy');
+    });
+    form.find('.ui-autocomplete-input').each((_, element) => {
+        if ($(element).autocomplete('instance')) $(element).autocomplete('destroy');
+    });
+    return form.empty();
+}
+
+export function mountLorebookEntry(state, row, { activation = false, focus = true } = {}) {
+    editor = state;
+    layoutEditor(row, activation);
+    const form = byId('chlo-lore-editor-form');
+    clearEditorForm().append(row);
+    byId('chlo-lore-editor-book').textContent = state.name;
+    const heading = byId('chlo-lore-editor-title');
+    heading.textContent = state.isNew ? t`New entry` : t`Edit entry`;
+    byId('chlo-lore-editor').hidden = false;
+    drawer().classList.add('chlo-lorebooks-editing');
+    state.opener?.setAttribute('aria-expanded', 'true');
+    form.scrollTop = 0;
+    if (focus) (state.isNew ? row.querySelector('textarea[name="comment"]') : heading).focus();
+}
+
+export async function dismissLorebookEntry({ confirm = true, restoreFocus = false } = {}) {
+    const active = editor;
+    if (!active) return true;
+    if (active.saving) return false;
+    if (byId('chlo-lore-editor-form').contains(document.activeElement)) document.activeElement.blur();
+    // Native keyword/title inputs commit their values on blur or after resizing.
+    await Promise.resolve();
+    if (confirm && active.isDirty() && !await Popup.show.confirm(t`Discard unsaved entry changes?`, t`You can stay in the editor and save them instead.`)) return false;
+    if (active !== editor) return false;
+    editor = null;
+    byId('chlo-lore-editor').hidden = true;
+    drawer().classList.remove('chlo-lorebooks-editing');
+    clearEditorForm();
+    active.opener?.setAttribute('aria-expanded', 'false');
+    drawer().querySelectorAll('.chlo-lore-entry-button[aria-expanded="true"]').forEach(button => button.setAttribute('aria-expanded', 'false'));
+    if (restoreFocus) {
+        const replacement = drawer().querySelector(`.chlo-lore-entry-row[uid="${Number(active.uid)}"] > button`);
+        (active.opener?.isConnected ? active.opener : replacement ?? byId('world_popup_new')).focus();
+    }
+    return true;
+}
+
+async function saveEntry() {
+    const active = editor;
+    if (!active || active.saving) return;
+    if (byId('chlo-lore-editor-form').contains(document.activeElement)) document.activeElement.blur();
+    await Promise.resolve();
+    const button = byId('chlo-save-lore-entry');
+    button.disabled = active.saving = true;
+    try {
+        await active.commit();
+        active.saving = false;
+        if (editor === active) await dismissLorebookEntry({ confirm: false, restoreFocus: true });
+    } catch (error) {
+        console.error('Could not save lorebook entry', error);
+        toastr.error(t`Could not save this entry. Your changes are still in the editor.`);
+    } finally {
+        button.disabled = active.saving = false;
+    }
+}

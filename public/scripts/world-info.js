@@ -22,6 +22,7 @@ import { StructuredCloneMap } from './util/StructuredCloneMap.js';
 import { renderTemplateAsync } from './templates.js';
 import { t } from './i18n.js';
 import { accountStorage } from './util/AccountStorage.js';
+import { initLorebookDrawer, refreshLorebookLibrary, showLorebookEntriesTab, updateLorebookEntryList, createLorebookRow, mountLorebookEntry, dismissLorebookEntry } from './chlolirium/lorebooks/drawer.js';
 import { getOrCreatePersonaDescriptor, setPersonaDescription, user_avatar } from './personas.js';
 
 export const world_info_insertion_strategy = {
@@ -58,6 +59,10 @@ export const scan_state = {
      */
     MIN_ACTIVATIONS: 3,
 };
+
+const lorebookDrafts = new WeakSet();
+let lorebookSelectionRequest = 0;
+let displayedLorebook = '';
 
 const WI_ENTRY_HEADER_TEMPLATE = $('#entry_edit_template .world_entry');
 const WI_ENTRY_EDIT_TEMPLATE = $('#entry_edit_template .world_entry_edit');
@@ -1003,7 +1008,7 @@ export function setWorldInfoSettings(settings, data) {
 
     world_names.forEach((item, i) => {
         $('#world_info').append(`<option value='${i}'${selected_world_info.includes(item) ? ' selected' : ''}>${item}</option>`);
-        $('#world_editor_select').append(`<option value='${i}'>${item}</option>`);
+        $('#world_editor_select').append(new Option(item, String(i)));
     });
 
     $('#world_info_sort_order').val(accountStorage.getItem(SORT_ORDER_KEY) || '0');
@@ -2311,10 +2316,10 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
     updateEditor = async (navigation, flashOnNav = true) => await displayWorldEntries(name, data, navigation, flashOnNav);
 
     const worldEntriesList = $('#world_popup_entries_list');
-    clearEntryList(worldEntriesList);
-    worldEntriesList.show();
+    worldEntriesList.empty().show();
 
     if (!data || !('entries' in data)) {
+        updateLorebookEntryList(false);
         $('#world_popup_new').off('click').on('click', nullWorldInfo);
         $('#world_popup_name_button').off('click').on('click', nullWorldInfo);
         $('#world_popup_export').off('click').on('click', nullWorldInfo);
@@ -2352,6 +2357,8 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
         await deleteWorldInfo(name);
     });
 
+    updateLorebookEntryList(true);
+
     // Before printing the WI, we check if we should enable/disable search sorting
     verifyWorldInfoSearchSortRule();
 
@@ -2374,6 +2381,8 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
         // Cache keys
         const keys = entriesArray.flatMap(entry => [...entry.key, ...entry.keysecondary]);
         updateWorldEntryKeyOptionsCache(keys, { reset: true });
+
+        updateLorebookEntryList(true, entriesArray.length, !!$('#world_info_search').val());
 
         // Run the callback for printing this
         typeof callback === 'function' && callback(entriesArray);
@@ -2408,44 +2417,14 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
         nextText: '>',
         formatNavigator: PAGINATION_TEMPLATE,
         showNavigator: true,
-        callback: async function (/** @type {object[]} */ page) {
-            try {
-                clearEntryList(worldEntriesList);
-
-                const keywordHeaders = await renderTemplateAsync('worldInfoKeywordHeaders');
-                const blocks = [];
-
-                for (const entry of page) {
-                    try {
-                        const block = await getWorldEntry(name, data, entry);
-                        if (block) {
-                            blocks.push(block);
-                        }
-                    } catch (error) {
-                        console.error(`Error while processing entry ${entry.uid}:`, error);
-                    }
-                }
-
-                const isCustomOrder = $('#world_info_sort_order').find(':selected').data('rule') === 'custom';
-                if (!isCustomOrder) {
-                    blocks.forEach(block => {
-                        block.find('.drag-handle').remove();
-                    });
-                }
-
-                worldEntriesList.append(keywordHeaders);
-                worldEntriesList.append(blocks);
-            } catch (error) {
-                console.error('Error while rendering WI entries:', error);
-            }
+        callback: function (/** @type {object[]} */ page) {
+            worldEntriesList.empty();
+            const isCustomOrder = $('#world_info_sort_order').find(':selected').data('rule') === 'custom';
+            const rows = page.map(entry => createLorebookRow(entry, isCustomOrder, opener => editLorebookEntry(name, data, entry, { opener })));
+            worldEntriesList.append(rows);
         },
         afterSizeSelectorChange: function (e) {
             accountStorage.setItem(storageKey, e.target.value);
-        },
-        afterPaging: function () {
-            $('#world_popup_entries_list textarea[name="comment"]').each(function () {
-                initScrollHeight($(this));
-            });
         },
     });
 
@@ -2459,17 +2438,15 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
                 return;
             }
 
-            const elementOffset = element.offset();
-            const parentOffset = element.parent().offset();
-            const scrollOffset = elementOffset.top - parentOffset.top;
-            $('#WorldInfo').scrollTop(scrollOffset);
+            element[0].scrollIntoView({ block: 'nearest' });
             if (flashOnNav) flashHighlight(element);
         });
     }
 
     $('#world_popup_new').off('click').on('click', () => {
-        const entry = createWorldInfoEntry(name, data);
-        if (entry) updateEditor(entry.uid);
+        // A new entry only joins the book once its editor is saved.
+        const entry = createWorldInfoEntry(name, { entries: { ...data.entries } });
+        if (entry) void editLorebookEntry(name, data, entry, { isNew: true });
     });
 
     $('#world_popup_name_button').off('click').on('click', async () => {
@@ -2658,9 +2635,9 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
         delay: getSortableDelay(),
         handle: '.drag-handle',
         stop: async function (_event, _ui) {
-            const firstEntryUid = $('#world_popup_entries_list .world_entry').first().data('uid');
-            const minDisplayIndex = data?.entries[firstEntryUid]?.displayIndex ?? 0;
-            $('#world_popup_entries_list .world_entry').each(function (index) {
+            const orderedRows = worldEntriesList.children('.world_entry');
+            const displayIndices = orderedRows.toArray().map(row => data.entries[$(row).data('uid')]?.displayIndex ?? 0).sort((a, b) => a - b);
+            orderedRows.each(function (index) {
                 const uid = $(this).data('uid');
 
                 // Update the display index in the data array
@@ -2671,7 +2648,7 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
                     return;
                 }
 
-                item.displayIndex = minDisplayIndex + index;
+                item.displayIndex = displayIndices[index];
                 setWIOriginalDataValue(data, uid, 'extensions.display_index', item.displayIndex);
             });
 
@@ -3359,7 +3336,7 @@ function setCommentPlaceholder(keys, commentInput) {
  * @param {object} data - The world info data object.
  * @param {object} entry - The entry object to be edited.
  */
-export async function getWorldEntry(name, data, entry) {
+export async function getWorldEntry(name, data, entry, { split = false, actionsData = data, beforeAction = async () => true, onKeyFormatChanged = null } = {}) {
     if (!data.entries[entry.uid]) return;
 
     const headerTemplate = WI_ENTRY_HEADER_TEMPLATE.clone();
@@ -3454,25 +3431,28 @@ export async function getWorldEntry(name, data, entry) {
     // Duplicate/delete/move buttons
     headerTemplate.find('.duplicate_entry_button').data('uid', entry.uid).on('click', async function () {
         const uid = $(this).data('uid');
-        const entryDup = duplicateWorldInfoEntry(data, uid);
+        if (!await beforeAction()) return;
+        const entryDup = duplicateWorldInfoEntry(actionsData, uid);
         if (entryDup) {
-            await saveWorldInfo(name, data);
+            await saveWorldInfo(name, actionsData);
             updateEditor(entryDup.uid);
         }
     });
     headerTemplate.find('.delete_entry_button').data('uid', entry.uid).on('click', async function (e) {
         e.stopPropagation();
         const uid = $(this).data('uid');
-        const deleted = await deleteWorldInfoEntry(data, uid);
+        if (!await beforeAction()) return;
+        const deleted = await deleteWorldInfoEntry(actionsData, uid);
         if (!deleted) return;
-        deleteWIOriginalDataValue(data, uid);
-        await saveWorldInfo(name, data);
+        deleteWIOriginalDataValue(actionsData, uid);
+        await saveWorldInfo(name, actionsData);
         updateEditor(navigation_option.previous);
     });
     headerTemplate.find('.move_entry_button').attr('data-uid', entry.uid).attr('data-current-world', name).on('click', async function (e) {
         e.stopPropagation();
         const sourceUid = $(this).attr('data-uid');
         const sourceWorld = $(this).attr('data-current-world');
+        if (!await beforeAction()) return;
         const sourceWorldInfo = await loadWorldInfo(sourceWorld);
         if (!sourceWorldInfo) return;
         const sourceName = sourceWorldInfo.entries[sourceUid]?.comment;
@@ -3568,6 +3548,10 @@ export async function getWorldEntry(name, data, entry) {
         editTemplate.find('.switch_input_type_icon').on('click', function () {
             power_user.wi_key_input_plaintext = !power_user.wi_key_input_plaintext;
             saveSettingsDebounced();
+            if (onKeyFormatChanged) {
+                void onKeyFormatChanged();
+                return;
+            }
             const uid = ($(this).parents('.world_entry')).data('uid');
             updateEditor(uid, false);
             $(`.world_entry[uid="${uid}"] .inline-drawer-icon`).trigger('click');
@@ -3867,9 +3851,109 @@ export async function getWorldEntry(name, data, entry) {
         editOutlet.append(editTemplate);
     }
 
+    if (split) addEditorDrawerContent();
     headerTemplate.find('.inline-drawer-content').css('display', 'none');
 
     return headerTemplate;
+}
+
+
+/**
+ * Copy only edited fields back to a live entry. Input initialization normalizes
+ * the draft, so use the initialized form as the comparison baseline.
+ */
+function applyLorebookDraft(current, baseline, draft) {
+    const result = { ...current };
+    for (const key of new Set([...Object.keys(baseline), ...Object.keys(draft)])) {
+        if (JSON.stringify(baseline[key]) === JSON.stringify(draft[key])) continue;
+        if (!Object.hasOwn(draft, key)) {
+            delete result[key];
+        } else if (baseline[key]?.constructor === Object && draft[key]?.constructor === Object) {
+            result[key] = applyLorebookDraft(result[key], baseline[key], draft[key]);
+        } else {
+            result[key] = draft[key];
+        }
+    }
+    return result;
+}
+
+async function editLorebookEntry(name, data, entry, { opener = null, isNew = false } = {}) {
+    const request = lorebookSelectionRequest;
+    if (!await dismissLorebookEntry() || request !== lorebookSelectionRequest) return;
+    const uid = entry.uid;
+    const draftEntry = structuredClone(entry);
+    const draft = { ...data, entries: { ...data.entries, [uid]: draftEntry } };
+    const index = Array.isArray(data.originalData?.entries) ? data.originalData.entries.findIndex(item => item.uid === uid) : -1;
+    if (index >= 0) {
+        const entries = [...data.originalData.entries];
+        entries[index] = structuredClone(entries[index]);
+        draft.originalData = { ...data.originalData, entries };
+    }
+    lorebookDrafts.add(draft);
+
+    let baseline;
+    let originalBaseline;
+    const state = {
+        uid, name, opener, isNew,
+        isDirty: () => JSON.stringify(draftEntry) !== baseline,
+        commit: async () => {
+            if (!isNew && !state.isDirty()) return;
+            if (!isNew && !Object.hasOwn(data.entries, uid)) throw new Error('The lorebook entry was removed');
+            if (isNew && Object.hasOwn(data.entries, uid)) throw new Error('The new entry UID is already in use');
+            const nextEntry = isNew ? { ...draftEntry } : applyLorebookDraft(data.entries[uid], JSON.parse(baseline), draftEntry);
+            if (isNew) {
+                nextEntry.displayIndex = Object.values(data.entries)
+                    .reduce((max, item) => Math.max(max, item?.displayIndex ?? item?.uid ?? -1), -1) + 1;
+            }
+            const next = { ...data, entries: { ...data.entries, [uid]: nextEntry } };
+            if (index >= 0) {
+                const originalEntries = [...data.originalData.entries];
+                const originalIndex = originalEntries.findIndex(item => item.uid === uid);
+                if (originalIndex >= 0) originalEntries[originalIndex] = applyLorebookDraft(originalEntries[originalIndex], originalBaseline, draft.originalData.entries[index]);
+                next.originalData = { ...data.originalData, entries: originalEntries };
+            }
+            try {
+                await saveWorldInfo(name, next, true, { checkResponse: true });
+            } catch (error) {
+                worldInfoCache.set(name, data);
+                throw error;
+            }
+            Object.assign(data, next);
+            if (currentLorebookName() !== name) return;
+            if (isNew) {
+                // Reveal the new entry even if the previous search would have hidden it.
+                $('#world_info_search').val('');
+                worldInfoFilter.setFilterData(FILTER_TYPES.WORLD_INFO_SEARCH, '', true);
+            }
+            await displayWorldEntries(name, data, isNew ? uid : navigation_option.previous, false);
+        },
+    };
+    async function buildEditor({ activation = false } = {}) {
+        const row = await getWorldEntry(name, draft, draftEntry, {
+            split: true,
+            actionsData: data,
+            beforeAction: async () => {
+                if (state.isDirty()) {
+                    toastr.info(t`Save or cancel your changes before managing this entry.`);
+                    return false;
+                }
+                return dismissLorebookEntry({ confirm: false });
+            },
+            onKeyFormatChanged: () => buildEditor({ activation: true }),
+        });
+        if (!row || request !== lorebookSelectionRequest) return;
+        if (baseline === undefined) {
+            baseline = JSON.stringify(draftEntry);
+            if (index >= 0) originalBaseline = structuredClone(draft.originalData.entries[index]);
+        }
+        mountLorebookEntry(state, row[0], { activation, focus: !activation });
+    }
+    await buildEditor();
+}
+
+function currentLorebookName() {
+    const selection = $('#world_editor_select').val();
+    return selection == null || selection === '' ? '' : (world_names[Number(selection)] ?? '');
 }
 
 
@@ -4148,15 +4232,16 @@ export function createWorldInfoEntry(_name, data) {
     return newEntry;
 }
 
-async function _save(name, data) {
+async function _save(name, data, { checkResponse = false } = {}) {
     // Prevent double saving if both immediate and debounced save are called
     cancelDebounce(saveWorldDebounced);
 
-    await fetch('/api/worldinfo/edit', {
+    const response = await fetch('/api/worldinfo/edit', {
         method: 'POST',
         headers: getRequestHeaders(),
         body: JSON.stringify({ name: name, data: data }),
     });
+    if (checkResponse && !response.ok) throw new Error(`Lorebook save failed: ${response.status}`);
     await eventSource.emit(event_types.WORLDINFO_UPDATED, name, data);
 }
 
@@ -4172,10 +4257,11 @@ async function _save(name, data) {
  * @param {string} name - The name of the world info
  * @param {any} data - The data to be saved
  * @param {boolean} [immediately=false] - Whether to save immediately or use debouncing
+ * @param {{ checkResponse?: boolean }} [options] - Whether to report a rejected save
  * @return {Promise<void>} A promise that resolves when the world info is saved
  */
-export async function saveWorldInfo(name, data, immediately = false) {
-    if (!name || !data) {
+export async function saveWorldInfo(name, data, immediately = false, options = {}) {
+    if (!name || !data || lorebookDrafts.has(data)) {
         return;
     }
 
@@ -4183,7 +4269,7 @@ export async function saveWorldInfo(name, data, immediately = false) {
     worldInfoCache.set(name, data);
 
     if (immediately) {
-        return await _save(name, data);
+        return await _save(name, data, options);
     }
 
     saveWorldDebounced(name, data);
@@ -5759,12 +5845,7 @@ export async function importEmbeddedWorldInfo(skipPopup = false) {
     toastr.success(t`The world '${bookName}' has been imported and linked to the character successfully.`, t`World/Lorebook imported`);
 
     const newIndex = world_names.indexOf(bookName);
-    if (newIndex >= 0) {
-        //show&draw the WI panel before..
-        $('#WIDrawerIcon').trigger('click');
-        //..auto-opening the new imported WI
-        $('#world_editor_select').val(newIndex).trigger('change');
-    }
+    if (newIndex >= 0) openWorldInfoEditor(bookName);
 
     setWorldInfoButtonClass(chid, true);
 }
@@ -5940,7 +6021,15 @@ export function openWorldInfoEditor(worldName) {
         $('#WIDrawerIcon').trigger('click');
     }
     const index = world_names.indexOf(worldName);
-    $('#world_editor_select').val(index).trigger('change');
+    if (index >= 0) $('#world_editor_select').val(index).trigger('change');
+}
+
+function setChatLorebook(name) {
+    if (name) chat_metadata[METADATA_KEY] = name;
+    else delete chat_metadata[METADATA_KEY];
+    $('.chat_lorebook_button').toggleClass('world_set', !!name);
+    saveMetadata();
+    refreshLorebookLibrary();
 }
 
 /**
@@ -5971,17 +6060,7 @@ export async function assignLorebookToChat({ shiftKey, altKey }) {
     }
 
     worldSelect.on('change', function () {
-        const worldName = $(this).val();
-
-        if (worldName) {
-            chat_metadata[METADATA_KEY] = worldName;
-            $('.chat_lorebook_button').addClass('world_set');
-        } else {
-            delete chat_metadata[METADATA_KEY];
-            $('.chat_lorebook_button').removeClass('world_set');
-        }
-
-        saveMetadata();
+        setChatLorebook(String($(this).val() ?? ''));
     });
 
     await callGenericPopup(template, POPUP_TYPE.TEXT);
@@ -6173,6 +6252,12 @@ function updateAuxBooks(fileName, computeNext) {
 }
 
 export function initWorldInfo() {
+    initLorebookDrawer({
+        getChatBook: () => ({ name: chat_metadata[METADATA_KEY], hasChat: !!getCurrentChatId() }),
+        setChatBook: setChatLorebook,
+    });
+    eventSource.on(event_types.CHAT_CHANGED, refreshLorebookLibrary);
+    eventSource.on(event_types.WORLDINFO_SETTINGS_UPDATED, refreshLorebookLibrary);
     $('#world_info').on('mousedown change', async function (e) {
         // If there's no world names, don't do anything
         if (world_names.length === 0) {
@@ -6211,15 +6296,36 @@ export function initWorldInfo() {
     });
 
     $('#world_editor_select').on('change', async () => {
+        const request = ++lorebookSelectionRequest;
+        const name = currentLorebookName();
+        if (!await dismissLorebookEntry()) {
+            if (request === lorebookSelectionRequest) {
+                const previousIndex = world_names.indexOf(displayedLorebook);
+                $('#world_editor_select').val(previousIndex < 0 ? '' : previousIndex);
+            }
+            return;
+        }
+        if (request !== lorebookSelectionRequest) return;
+        displayedLorebook = name;
         $('#world_info_search').val('');
         worldInfoFilter.setFilterData(FILTER_TYPES.WORLD_INFO_SEARCH, '', true);
-        const selectedIndex = String($('#world_editor_select').find(':selected').val());
-
-        if (selectedIndex === '') {
+        if (!name) {
             await hideWorldEditor();
-        } else {
-            const worldName = world_names[selectedIndex];
-            showWorldEditor(worldName);
+            return;
+        }
+        showLorebookEntriesTab();
+        updateLorebookEntryList(false, 0, false, t`Loading lorebook…`);
+        $('#world_popup_entries_list, #world_info_pagination').empty();
+        try {
+            const data = await loadWorldInfo(name);
+            if (request !== lorebookSelectionRequest) return;
+            await displayWorldEntries(name, data);
+            if (!data) updateLorebookEntryList(false, 0, false, t`Could not load this lorebook.`);
+        } catch (error) {
+            if (request !== lorebookSelectionRequest) return;
+            await hideWorldEditor();
+            updateLorebookEntryList(false, 0, false, t`Could not load this lorebook.`);
+            console.error(error);
         }
     });
 
@@ -6336,12 +6442,12 @@ export function initWorldInfo() {
         $(this).trigger($.Event('click', { shiftKey: true }));
     });
 
-    const debouncedWorldInfoSearch = debounce((searchQuery) => {
-        worldInfoFilter.setFilterData(FILTER_TYPES.WORLD_INFO_SEARCH, searchQuery);
+    const debouncedWorldInfoSearch = debounce((searchQuery, request) => {
+        if (request === lorebookSelectionRequest) worldInfoFilter.setFilterData(FILTER_TYPES.WORLD_INFO_SEARCH, searchQuery);
     });
     $('#world_info_search').on('input', function () {
         const searchQuery = $(this).val();
-        debouncedWorldInfoSearch(searchQuery);
+        debouncedWorldInfoSearch(searchQuery, lorebookSelectionRequest);
     });
 
     $('#world_refresh').on('click', () => {
@@ -6367,14 +6473,6 @@ export function initWorldInfo() {
 
     // Not needed on mobile
     if (!isMobile()) {
-        $('#world_editor_select').select2({
-            placeholder: t`--- Pick to Edit ---`,
-            searchInputPlaceholder: t`Search...`,
-            allowClear: true,
-            closeOnSelect: true,
-            multiple: false,
-        });
-
         $('#world_info').select2({
             width: '100%',
             placeholder: t`No Worlds active. Click here to select.`,
@@ -6396,7 +6494,7 @@ export function initWorldInfo() {
         }, { buttonStyle: true, closeDrawer: true });
     }
 
-    $('#WorldInfo').on('scroll', () => {
+    $('#chlo-lore-editor-form').on('scroll', () => {
         $('.world_entry input[name="group"], .world_entry input[name="automationId"]').each((_, el) => {
             const instance = $(el).autocomplete('instance');
 

@@ -31,7 +31,8 @@ const LEFT_NAV = [
     },
     {
         key: 'worldinfo',
-        title: 'World Info',
+        title: 'Lorebooks',
+        disclosure: true,
         click: '#WI-SP-button > .drawer-toggle',
         icon: '#WIDrawerIcon',
         panel: '#WorldInfo',
