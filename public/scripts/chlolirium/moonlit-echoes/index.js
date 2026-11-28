@@ -4,7 +4,7 @@ export { THEME_VERSION } from './src/config/theme-info.js';
 
 import { t } from '../../i18n.js';
 import { power_user, refreshLegacyThemeOptions, registerThemeAppearance } from '../../power-user.js';
-import { appearanceSnapshot, withoutLegacyAppearanceToggle } from '../user-settings/theme-data.js';
+import { appearanceSnapshot, resolveLeftRailBackground, withoutLegacyAppearanceToggle } from '../user-settings/theme-data.js';
 import { themeCustomSettings } from './src/config/theme-settings.js';
 import { settingsKey, getSettings as getExtensionSettings, saveSettings as saveExtensionSettings } from './src/services/settings-service.js';
 import { initializeSlashCommands } from './src/services/slash-commands.js';
@@ -67,7 +67,8 @@ function removeLegacyAppearance(name) {
 
 function normalizeExtendedAppearance(values) {
     const { useOriginalAvatarImages } = getExtensionSettings();
-    return appearanceSnapshot(values, themeCustomSettings, { useOriginalAvatarImages });
+    const appearance = { ...values, chloLeftRailBackgroundMode: resolveLeftRailBackground(values) };
+    return appearanceSnapshot(appearance, themeCustomSettings, { useOriginalAvatarImages });
 }
 
 function applyAppearanceSnapshot(values) {

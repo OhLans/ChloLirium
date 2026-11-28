@@ -1,4 +1,5 @@
 import { themeCustomSettings } from './theme-settings.js';
+import { isThemeObject, resolveLeftRailBackground } from '../../../user-settings/theme-data.js';
 
 /**
  * Generate default settings snapshot used for initial bootstrapping.
@@ -36,9 +37,17 @@ export function ensureSettingsStructure(settings) {
     }
 
     for (const appearance of [settings, ...Object.values(settings.presets)]) {
-        if (appearance && Object.hasOwn(appearance, 'enabled')) {
+        if (!isThemeObject(appearance)) continue;
+        if (Object.hasOwn(appearance, 'enabled')) {
             delete appearance.enabled;
             changed = true;
+        }
+        if (Object.hasOwn(appearance, 'chloLeftRailTint')) {
+            const mode = resolveLeftRailBackground(appearance);
+            if (appearance.chloLeftRailBackgroundMode !== mode) {
+                appearance.chloLeftRailBackgroundMode = mode;
+                changed = true;
+            }
         }
     }
 
