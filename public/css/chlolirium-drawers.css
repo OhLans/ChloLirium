@@ -16,7 +16,8 @@ body {
     #user-settings-block.chlo-user-settings,
     #rm_api_block.chlo-connection-drawer,
     #AdvancedFormatting.chlo-formatting-drawer,
-    #WorldInfo.chlo-lorebooks
+    #WorldInfo.chlo-lorebooks,
+    #Backgrounds.bg-drawer-layout
 ) {
     --settings-accent: var(--customThemeColor, var(--SmartThemeQuoteColor, #bb9b9b));
     --settings-line: color-mix(in srgb, var(--SmartThemeBodyColor) 19%, transparent);
@@ -68,7 +69,8 @@ body {
         #user-settings-block.chlo-user-settings,
         #rm_api_block.chlo-connection-drawer,
         #AdvancedFormatting.chlo-formatting-drawer,
-        #WorldInfo.chlo-lorebooks
+        #WorldInfo.chlo-lorebooks,
+        #Backgrounds.bg-drawer-layout
     ).openDrawer) #sheld {
         left: max(var(--chlo-settings-chat-edge), calc(var(--chlo-settings-inset) + var(--chlo-settings-width)));
         right: auto;
@@ -84,7 +86,8 @@ body {
         #user-settings-block.chlo-user-settings,
         #rm_api_block.chlo-connection-drawer,
         #AdvancedFormatting.chlo-formatting-drawer,
-        #WorldInfo.chlo-lorebooks
+        #WorldInfo.chlo-lorebooks,
+        #Backgrounds.bg-drawer-layout
     ).openDrawer) {
         overflow-x: clip;
     }

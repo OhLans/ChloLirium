@@ -730,3 +730,110 @@ test('Lorebooks can attach a book to the current chat without activating it glob
     await library.getByRole('button', { name: 'Open', exact: true }).click();
     await expect(page.locator('#WorldInfo').getByRole('tabpanel', { name: 'Entries' }).getByRole('button', { name: /Harbor district/ })).toBeVisible();
 });
+
+test('Compact Backgrounds gallery docks beside chat and keeps folder tools available', async ({ page }) => {
+    await page.setViewportSize({ width: 1520, height: 900 });
+    const rail = page.locator('#rn-left-rail');
+    const nav = rail.locator('[data-rn-key="backgrounds"]');
+    await nav.click();
+    const drawer = page.getByRole('region', { name: 'Backgrounds' });
+    const grid = drawer.locator('#bg_menu_content');
+    await expect(nav).toHaveAttribute('aria-expanded', 'true');
+    await expect(grid.getByRole('button', { name: 'bedroom clean', exact: true })).toBeVisible();
+    const dockGap = async () => {
+        const panel = await drawer.boundingBox();
+        const sidebar = await rail.boundingBox();
+        return panel.x - (sidebar.x + sidebar.width);
+    };
+    await expect.poll(dockGap).toBeCloseTo(0, 0);
+    await expect.poll(async () => {
+        const panel = await drawer.boundingBox();
+        const chat = await page.locator('#sheld').boundingBox();
+        return chat.x - (panel.x + panel.width);
+    }).toBeGreaterThanOrEqual(-1);
+    const cards = grid.locator('.bg_example');
+    const [first, second, third] = await Promise.all([0, 1, 2].map(index => cards.nth(index).boundingBox()));
+    expect(first.y).toBeCloseTo(second.y, 0);
+    expect(third.y).toBeGreaterThan(first.y);
+    expect(third.x).toBeCloseTo(first.x, 0);
+    expect(first.width / first.height).toBeCloseTo(16 / 9, 1);
+
+    const search = drawer.getByRole('searchbox');
+    await expect(search).toBeHidden();
+    await drawer.getByRole('button', { name: 'Search backgrounds' }).click();
+    await expect(search).toBeFocused();
+    await search.fill('bedroom clean');
+    await expect(grid.locator('.bg_example:visible')).toHaveCount(1);
+    await grid.getByRole('button', { name: 'bedroom clean', exact: true }).click();
+    await expect(grid.locator('.selected-background').getByText('In use', { exact: true })).toBeVisible();
+    await search.press('Escape');
+    await expect(search).toBeHidden();
+    await expect(grid.locator('.bg_example:visible')).not.toHaveCount(1);
+
+    const tools = drawer.getByLabel('Background tools');
+    await tools.click();
+    await expect(drawer.getByRole('button', { name: 'Auto-select' })).toBeVisible();
+    await drawer.getByRole('button', { name: 'Folders', exact: true }).click();
+    await expect(grid).toBeHidden();
+    await drawer.getByRole('button', { name: 'New Folder' }).click();
+    const popup = page.locator('dialog[open]');
+    await popup.locator('.popup-input').fill('Gallery QA');
+    await popup.locator('.popup-button-ok').click();
+    await expect(drawer.getByRole('button', { name: 'Gallery QA' })).toBeVisible();
+    await drawer.getByRole('button', { name: 'Back to all backgrounds' }).click();
+
+    const tile = grid.locator('.bg_example[bgfile="bedroom clean.jpg"]');
+    await tile.hover();
+    await tile.getByRole('button', { name: 'Background actions' }).click();
+    await tile.getByRole('button', { name: 'Add to folder' }).click();
+    await popup.getByRole('checkbox', { name: 'Gallery QA' }).check();
+    await popup.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Folder assignment updated')).toBeVisible();
+    await tools.click();
+    await drawer.getByRole('button', { name: 'Folders', exact: true }).click();
+    await drawer.getByRole('button', { name: 'Gallery QA' }).click();
+    await expect(grid.locator('.bg_example')).toHaveCount(1);
+    await expect(grid.locator('.selected-background')).toHaveAttribute('bgfile', 'bedroom clean.jpg');
+    await drawer.getByRole('button', { name: 'Close Backgrounds' }).click();
+    await expect(drawer).toBeHidden();
+});
+
+test('Compact Backgrounds gallery fits mobile and shows the active chat override', async ({ page }) => {
+    await page.evaluate(async () => {
+        const ctx = SillyTavern.getContext();
+        const form = new FormData();
+        form.set('ch_name', 'Compact Gallery QA');
+        form.set('first_mes', 'Hello from the Backgrounds test.');
+        const response = await fetch('/api/characters/create', { method: 'POST', headers: ctx.getRequestHeaders({ omitContentType: true }), body: form });
+        if (!response.ok) throw new Error(`Could not create QA character: ${response.status}`);
+        await ctx.getCharacters();
+        await ctx.selectCharacterById(ctx.characters.findIndex(c => c.name === 'Compact Gallery QA'));
+    });
+    await page.setViewportSize({ width: 390, height: 840 });
+    await page.locator('#backgrounds-drawer-toggle').evaluate(button => button.click());
+    const drawer = page.getByRole('region', { name: 'Backgrounds' });
+    await expect(drawer).toBeVisible();
+    expect((await drawer.boundingBox()).width).toBeLessThanOrEqual(390);
+    const global = drawer.locator('.bg_example[bgfile="landscape mountain lake.jpg"]');
+    const alternate = drawer.locator('.bg_example[bgfile="bedroom tatami.jpg"]');
+    await global.getByRole('button', { name: 'landscape mountain lake' }).click();
+    await alternate.hover();
+    await alternate.getByRole('button', { name: 'Background actions' }).click();
+    await alternate.getByRole('button', { name: 'Lock', exact: true }).click();
+    await expect(alternate.getByText('In use', { exact: true })).toBeVisible();
+    await expect(global.getByText('In use', { exact: true })).toBeHidden();
+    await drawer.getByRole('tab', { name: 'Chat', exact: true }).click();
+    await drawer.getByRole('button', { name: 'Use global' }).click();
+    await drawer.getByRole('tab', { name: 'Global', exact: true }).click();
+    await expect(global.getByText('In use', { exact: true })).toBeVisible();
+    await expect(alternate.getByText('In use', { exact: true })).toBeHidden();
+
+    await drawer.getByRole('tab', { name: 'Chat', exact: true }).click();
+    await drawer.locator('#add_bg_button').setInputFiles(path.join(root, 'default/content/backgrounds/_white.jpg'));
+    const uploaded = drawer.locator('#bg_custom_content .bg_example');
+    await expect(uploaded).toHaveCount(1);
+    await uploaded.locator('.bg-tile-select').click();
+    await expect(uploaded.getByText('In use', { exact: true })).toBeVisible();
+    await expect(drawer.getByRole('button', { name: 'Use global' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

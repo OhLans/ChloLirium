@@ -14,7 +14,6 @@ const buttonSelectors = [
     '.character_select',
     '.tags .tag',
     '.jg-menu .jg-button',
-    '.bg_example .mobile-only-menu-toggle',
     '.paginationjs-pages li a',
     '#show_more_messages',
 ].join(', ');
@@ -44,7 +43,7 @@ const listItemSelectors = [
     '.recentChatList .recentChat',
     '.dataMaidCategoryContent .dataMaidItem',
     '#userList .userSelect',
-    '.bg_list .bg_example',
+    '.bg_list .bg_example, .bg_list .bg_folder_tile',
 ].join(', ');
 
 const toolbarSelectors = [

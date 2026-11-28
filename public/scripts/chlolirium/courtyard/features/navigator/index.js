@@ -48,6 +48,7 @@ const LEFT_NAV = [
     {
         key: 'backgrounds',
         title: 'Backgrounds',
+        disclosure: true,
         click: '#backgrounds-drawer-toggle',
         icon: '#backgrounds-drawer-toggle .drawer-icon',
         panel: '#Backgrounds',
