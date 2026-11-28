@@ -265,20 +265,24 @@ export function initEmojiPicker() {
         const viewWidth = view?.width || window.innerWidth;
         const viewHeight = view?.height || window.innerHeight;
         const endY = viewY + viewHeight;
-        const buttonRect = button.getBoundingClientRect();
-        const composerTop = composer.getBoundingClientRect().top;
+        const compact = viewWidth <= 600;
         const zoom = panel.currentCSSZoom || 1;
-        // Keep the panel above both the composer and the phone keyboard.
-        const bottom = Math.min(endY - 8, Math.max(viewY + 8, composerTop - 8));
+        // Desktop keeps the original viewport corner. On phones the picker
+        // stays above both the composer and the keyboard.
+        const bottom = compact ? Math.min(endY - 8, Math.max(viewY + 8, composer.getBoundingClientRect().top - 8)) : endY - 3;
         panel.style.setProperty('--chlo-emoji-max-width', `${Math.max(0, viewWidth - 16) / zoom}px`);
         const maxHeight = Math.max(0, bottom - viewY - 8) / zoom;
         panel.style.setProperty('--chlo-emoji-max-height', `${maxHeight}px`);
         panel.toggleAttribute('data-short', maxHeight < 260);
         const { width, height } = panel.getBoundingClientRect();
-        const left = Math.max(viewX + 8, Math.min(buttonRect.right + 32 - width, viewX + viewWidth - width - 8));
-        panel.style.left = `${left / zoom}px`;
-        if (useTopLayer) panel.style.bottom = `${(window.innerHeight - bottom) / zoom}px`;
-        else panel.style.top = `${(bottom - height) / zoom}px`;
+        const gutter = Math.min(compact ? 8 : 124, Math.max(8, viewWidth - width - 8));
+        panel.style.right = `${(window.innerWidth - viewX - viewWidth + gutter) / zoom}px`;
+        if (useTopLayer) {
+            panel.style.bottom = `${(window.innerHeight - bottom) / zoom}px`;
+        } else {
+            panel.style.bottom = 'auto';
+            panel.style.top = `${(bottom - height) / zoom}px`;
+        }
     }
 
     function moveActive(index) {

@@ -24,8 +24,9 @@ styles. Theme styles remain switchable with the appearance setting.
   collection, parameters and prompts into pages. Changing API and presets uses
   native events, with no polling timer.
 - The persona selector and emoji button belong to the chat composer. The emoji
-  picker anchors above it, shows recent emoji immediately, and stays open while
-  typing and selecting multiple emojis. Close and Escape dismiss it.
+  picker opens in the lower right on desktop and above the composer on phones.
+  It shows recent emoji immediately and stays open while typing and selecting
+  multiple emojis. Close and Escape dismiss it.
 
 ## Native preset panel and generation settings
 
