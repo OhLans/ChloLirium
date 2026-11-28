@@ -24,8 +24,8 @@ styles. Theme styles remain switchable with the appearance setting.
   collection, parameters and prompts into pages. Changing API and presets uses
   native events, with no polling timer.
 - The persona selector and emoji button belong to the chat composer. The emoji
-  picker loads local Emoji Mart/data on first use and stays open while typing
-  and selecting multiple emojis. Close and Escape dismiss it.
+  picker anchors above it, shows recent emoji immediately, and stays open while
+  typing and selecting multiple emojis. Close and Escape dismiss it.
 
 ## Native preset panel and generation settings
 
@@ -183,7 +183,7 @@ imply extension loading:
 | Courtyard | `extension_settings.moonlitCourtyardSuit` and existing Navigator/browser view preferences |
 | Identity | `extension_settings.identitySwitch`, with `charSwitch`/`charSwitchx` fallbacks; `showPersonaAvatar` defaults to true |
 | Completion tabs | `extension_settings.ChatCompletionTabs`; the opening page defaults to Presets |
-| Emoji | Emoji Mart browser storage for frequent emoji and skin tone |
+| Emoji | Imports existing Emoji Mart recents and retains the browser's skin tone preference |
 | Quick Persona | Native persona, avatar, title and default-persona data |
 
 ## Updating an existing installation
@@ -203,9 +203,8 @@ marker. It preserves original third-party checkbox choices and feature-level
 preferences, including a deliberately disabled Moonlit theme or completion
 tabs. Old standalone folders may be removed after verifying the native UI.
 
-The former `em-emoji-picker` positioning/color snippet is included and can be
-removed from custom CSS. The core picker also tolerates it remaining during
-the transition.
+The former `em-emoji-picker` positioning/color snippet no longer applies and
+can be removed from custom CSS.
 
 ## Retained fixes and maintenance
 
@@ -213,9 +212,10 @@ the transition.
   both toolbar layouts. Fractional character-only positioning and geometry
   animations remain removed. Narrow toolbar observers and native events
   replace Identity's polling interval.
-- Emoji Mart/data remain local and load on demand. The picker instance is
-  reused; insertion respects the caret and keeps the picker open. Manual
-  popover positioning handles transformed page roots and phone keyboards.
+- The native picker uses the local Emoji Mart catalog and prepares its search
+  index when idle or on demand. It draws only the selected category's visible
+  rows and a small buffer. Insertion respects the caret. Popover positioning
+  handles transformed page roots and phone keyboards.
 - Quick Persona retains asynchronous menu safeguards and native persona events.
   Identity discards stale asynchronous character portraits.
 - Theme presets, color/alpha controls, checkbox CSS rules and avatar settings
@@ -223,8 +223,8 @@ the transition.
   global. Original authorship, licenses and translation files are retained.
 
 Exact source revisions and the supplied Identity archive hash are recorded in
-`builtin-sources.json`. Emoji Mart 5.6.0 and `@emoji-mart/data` 1.2.1 are
-MIT-licensed. Courtyard's original MingCute assets retain Apache 2.0 attribution;
+`builtin-sources.json`. Emoji Mart translations and `@emoji-mart/data` 1.2.1
+are MIT-licensed. Courtyard's original MingCute assets retain Apache 2.0 attribution;
 shared icons use the fork's Lucide mappings. No CDN or new package install is
 required at runtime.
 

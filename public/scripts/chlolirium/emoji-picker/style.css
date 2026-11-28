@@ -1,26 +1,57 @@
 #chlo-emoji-panel {
+    --chlo-emoji-text: var(--SmartThemeBodyColor, #ede1d9);
+    --chlo-emoji-accent: var(--customThemeColor, var(--SmartThemeQuoteColor, #c1a9a9));
+    --chlo-emoji-muted: color-mix(in srgb, var(--chlo-emoji-text) 62%, var(--chlo-emoji-accent));
+    --chlo-emoji-line: color-mix(in srgb, var(--chlo-emoji-muted) 21%, transparent);
+    --chlo-emoji-highlight: color-mix(in srgb, var(--chlo-emoji-accent) 20%, transparent);
+    --chlo-emoji-surface: color-mix(in srgb, #2c2522 90%, var(--chlo-emoji-accent));
     position: fixed;
-    inset: auto 124px 3px auto;
+    inset: auto auto 8px 8px;
     z-index: 9999;
     display: flex;
     flex-direction: column;
-    width: 352px;
+    box-sizing: border-box;
+    width: 364px;
+    height: 394px;
+    max-width: var(--chlo-emoji-max-width, calc(100vw - 16px));
+    max-height: var(--chlo-emoji-max-height, calc(100dvh - 16px));
     margin: 0;
-    padding: 0;
-    max-width: calc(100vw - 16px);
-    max-height: calc(var(--chlo-emoji-viewport-height, 100dvh) - 16px);
+    padding: 8px 11px 10px;
     overflow: hidden;
-    border: 1px solid #ffffff1a;
-    border-radius: 12px;
-    background: rgba(30, 30, 30, 0.5);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
-    color: rgb(222, 222, 221);
+    border: 1px solid var(--chlo-emoji-line);
+    border-radius: 14px;
+    background: var(--chlo-emoji-surface);
+    color: var(--chlo-emoji-text);
+    box-shadow: 0 12px 32px #0005;
+    font: inherit;
+    text-shadow: none;
+}
+
+@supports (color: rgb(from #000 r g b / 1)) {
+    #chlo-emoji-panel {
+        --chlo-emoji-surface: color-mix(in srgb, rgb(from var(--SmartThemeBlurTintColor, #2c2522) r g b / 1) 90%, var(--chlo-emoji-accent));
+    }
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    body:not(.no-blur) #chlo-emoji-panel {
+        background: color-mix(in srgb, var(--chlo-emoji-surface) 86%, transparent);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+    }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    body:not(.no-blur) #chlo-emoji-panel {
+        background: var(--chlo-emoji-surface);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
 }
 
 #chlo-emoji-panel[hidden],
-#chlo-emoji-panel [hidden] {
+#chlo-emoji-panel [hidden],
+#chlo-emoji-panel[data-short] .chlo-emoji-recents {
     display: none !important;
 }
 
@@ -28,44 +59,218 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 4px 8px 4px 12px;
-    font-size: 13px;
+    flex: 0 0 auto;
+    padding-inline: 3px 0;
+    margin-bottom: 5px;
+    font-size: 15px;
+    font-weight: 650;
 }
 
-.chlo-emoji-close {
+#chlo-emoji-panel button {
+    box-sizing: border-box;
+    appearance: none;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+    text-shadow: none;
+}
+
+#chlo-emoji-panel :is(button, #chlo-emoji-grid):focus-visible {
+    outline: 1px solid var(--chlo-emoji-accent);
+    outline-offset: -1px;
+}
+
+#chlo-emoji-panel .chlo-emoji-tool {
     display: grid;
     place-items: center;
     width: 28px;
     height: 28px;
+    color: var(--chlo-emoji-muted);
+}
+
+.chlo-emoji-icon {
+    display: block;
+    width: 16px;
+    height: 16px;
+    background-color: currentColor;
+    mask: var(--chlo-emoji-icon-image) center / contain no-repeat;
+}
+
+.chlo-emoji-icon-history { --chlo-emoji-icon-image: url('../../../icons/lucide/history.svg'); }
+.chlo-emoji-icon-smile { --chlo-emoji-icon-image: url('../../../icons/lucide/smile.svg'); }
+.chlo-emoji-icon-squirrel { --chlo-emoji-icon-image: url('../../../icons/lucide/squirrel.svg'); }
+.chlo-emoji-icon-trophy { --chlo-emoji-icon-image: url('../../../icons/lucide/trophy.svg'); }
+.chlo-emoji-icon-globe { --chlo-emoji-icon-image: url('../../../icons/lucide/globe.svg'); }
+.chlo-emoji-icon-lightbulb { --chlo-emoji-icon-image: url('../../../icons/lucide/lightbulb.svg'); }
+.chlo-emoji-icon-asterisk { --chlo-emoji-icon-image: url('../../../icons/lucide/asterisk.svg'); }
+.chlo-emoji-icon-flag { --chlo-emoji-icon-image: url('../../../icons/lucide/flag.svg'); }
+.chlo-emoji-icon-search { --chlo-emoji-icon-image: url('../../../icons/lucide/search.svg'); }
+.chlo-emoji-icon-x { --chlo-emoji-icon-image: url('../../../icons/lucide/x.svg'); }
+.chlo-emoji-icon-coffee { --chlo-emoji-icon-image: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M3 9h14v6a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9Zm14 1h2a2 2 0 1 1 0 4h-2M2 22h17M7 3v3m4-4v4m4-3v3%22/%3E%3C/svg%3E'); }
+.chlo-emoji-icon-hand { --chlo-emoji-icon-image: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M8 13V5a1.5 1.5 0 0 1 3 0v6m0 0V4a1.5 1.5 0 0 1 3 0v7m0 0V6a1.5 1.5 0 0 1 3 0v6m0 0V9a1.5 1.5 0 0 1 3 0v6a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.5l-3.6-5a1.6 1.6 0 0 1 2.4-2.1L8 15%22/%3E%3C/svg%3E'); }
+
+.chlo-emoji-search-row {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    gap: 6px;
+    flex: 0 0 34px;
+    min-width: 0;
+}
+
+.chlo-emoji-search-box {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    gap: 7px;
+    padding-inline: 8px 3px;
+    background: color-mix(in srgb, var(--chlo-emoji-text) 4%, transparent);
+    border: 1px solid var(--chlo-emoji-line);
+    border-radius: 9px;
+    color: var(--chlo-emoji-muted);
+}
+
+.chlo-emoji-search-box:focus-within {
+    border-color: color-mix(in srgb, var(--chlo-emoji-accent) 64%, transparent);
+}
+
+#chlo-emoji-panel input[type="search"] {
+    flex: 1;
+    min-width: 0;
+    width: auto;
     padding: 0;
+    margin: 0;
     border: 0;
+    border-radius: 0;
     background: transparent;
-    color: inherit;
-    cursor: pointer;
+    color: var(--chlo-emoji-text);
+    box-shadow: none;
+    outline: none;
+    font: inherit;
+    font-size: 13px;
+}
+
+#chlo-emoji-panel input[type="search"]::placeholder {
+    color: var(--chlo-emoji-muted);
+    opacity: .82;
+}
+
+#chlo-emoji-panel input[type="search"]::-webkit-search-cancel-button {
+    appearance: none;
+}
+
+#chlo-emoji-panel .chlo-emoji-tone {
+    width: 34px;
+    height: auto;
+    border: 1px solid var(--chlo-emoji-line);
+    border-radius: 9px;
+}
+
+#chlo-emoji-tones {
+    position: absolute;
+    z-index: 1;
+    inset: calc(100% + 4px) 0 auto auto;
+    display: flex;
+    padding: 3px;
+    border: 1px solid var(--chlo-emoji-line);
+    border-radius: 10px;
+    background: var(--chlo-emoji-surface);
+    box-shadow: 0 6px 16px #0004;
+}
+
+.chlo-emoji-categories {
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    flex: 0 0 auto;
+    gap: 2px;
+    margin-block: 6px 8px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid var(--chlo-emoji-line);
+}
+
+#chlo-emoji-panel .chlo-emoji-categories button {
+    width: 100%;
+    height: 29px;
+}
+
+#chlo-emoji-panel :is(button:hover, button[aria-pressed="true"], button[aria-expanded="true"], #chlo-emoji-grid:focus-visible [data-active] button) {
+    color: var(--chlo-emoji-text);
+    background-color: var(--chlo-emoji-highlight);
+}
+
+#chlo-emoji-panel .chlo-emoji-categories button[aria-pressed="true"] {
+    color: var(--chlo-emoji-accent);
+    box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--chlo-emoji-accent) 65%, transparent);
+}
+
+.chlo-emoji-caption {
+    padding-inline: 3px;
+    color: var(--chlo-emoji-muted);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 20px;
+    flex: 0 0 auto;
+}
+
+.chlo-emoji-recents {
+    flex: 0 0 auto;
+    margin-bottom: 4px;
+}
+
+.chlo-emoji-recents-row {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+
+#chlo-emoji-panel .chlo-emoji-glyph {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: var(--chlo-emoji-row-height);
+    font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
+    font-size: 22px;
+    line-height: 1;
+}
+
+#chlo-emoji-tones .chlo-emoji-glyph {
+    width: 31px;
+    font-size: 18px;
+}
+
+#chlo-emoji-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    overflow-x: hidden;
+    overflow-anchor: none;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--chlo-emoji-line) transparent;
+    scrollbar-gutter: stable;
+    border-radius: 6px;
+    outline: none;
+}
+
+.chlo-emoji-grid-space {
+    position: relative;
+}
+
+.chlo-emoji-grid-row {
+    position: absolute;
+    inset-inline: 0;
+    display: grid;
+    grid-template-columns: repeat(var(--chlo-emoji-grid-columns), minmax(0, 1fr));
+    height: var(--chlo-emoji-row-height);
 }
 
 .chlo-emoji-status {
-    padding: 18px;
-}
-
-#chlo-emoji-panel em-emoji-picker {
-    /* Override the former standalone positioning snippet, if still installed. */
-    position: relative !important;
-    inset: auto !important;
-    transform: none !important;
-    width: 100% !important;
-    height: min(435px, calc(var(--chlo-emoji-viewport-height, 100dvh) - 60px));
-    min-height: 0;
-    flex: 1 1 auto;
-    border: 0 !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
-    --rgb-background: 30, 30, 30;
-    --rgb-color: 222, 222, 221;
-    --rgb-accent: 174, 149, 149;
-    --rgb-input: 15, 15, 15;
-    --color-border: #ffffff1a;
-    --color-border-over: #ffffff33;
+    padding: 14px 3px;
+    color: var(--chlo-emoji-muted);
+    font-size: 13px;
 }
 
 #addEmojiButton {
@@ -76,15 +281,24 @@
     height: var(--bottomFormBlockSize, 32px);
     padding: 0;
     border: 0;
+    border-radius: 8px;
     background: transparent;
     color: inherit;
-    font-size: inherit;
     cursor: pointer;
 }
 
+#addEmojiButton[aria-expanded="true"] {
+    color: var(--customThemeColor, var(--SmartThemeQuoteColor, #c1a9a9));
+    background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+#addEmojiButton .chlo-emoji-icon {
+    width: 18px;
+    height: 18px;
+}
+
 @media (max-width: 600px) {
-    #chlo-emoji-panel {
-        right: 8px;
-        bottom: max(3px, env(safe-area-inset-bottom));
+    #chlo-emoji-panel input[type="search"] {
+        font-size: 16px;
     }
 }
