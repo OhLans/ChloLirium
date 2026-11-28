@@ -13,6 +13,7 @@ import { deleteMediaFromServer } from './chats.js';
 
 const BG_METADATA_KEY = 'custom_background';
 const LIST_METADATA_KEY = 'chat_backgrounds';
+const STOCK_SWATCHES = new Set(['__transparent.png', '_black.jpg', '_white.jpg']);
 
 /** @type {Array<{id: string, name: string, thumbnailFile: string}>} */
 let folderList = [];
@@ -29,11 +30,6 @@ let isBackgroundSelectionMode = false;
 const PNG_PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 const PNG_PIXEL_BLOB = new Blob([Uint8Array.from(atob(PNG_PIXEL), c => c.charCodeAt(0))], { type: 'image/png' });
 const PLACEHOLDER_IMAGE = `url('data:image/png;base64,${PNG_PIXEL}')`;
-
-const THUMBNAIL_COLUMNS_MIN = 2;
-const THUMBNAIL_COLUMNS_MAX = 8;
-const THUMBNAIL_COLUMNS_DEFAULT_DESKTOP = 5;
-const THUMBNAIL_COLUMNS_DEFAULT_MOBILE = 3;
 
 /**
  * Storage for frontend-generated background thumbnails.
@@ -163,15 +159,12 @@ function createThumbnailElement(imageData) {
     clipper.className = 'thumbnail-clipper lazy-load-background';
     clipper.style.backgroundImage = PLACEHOLDER_IMAGE;
 
-    // Apply dominant color and aspect ratio as placeholder if available
+    // Keep thumbnail sizes consistent while the image is loading.
     const metadataKey = isCustom ? bg : `backgrounds/${bg}`;
     const metadata = METADATA_CACHE.get(metadataKey);
     if (metadata) {
         if (metadata.dominantColor) {
             clipper.style.backgroundColor = metadata.dominantColor;
-        }
-        if (metadata.aspectRatio) {
-            thumbnail.css('aspect-ratio', metadata.aspectRatio);
         }
     }
 
@@ -181,7 +174,7 @@ function createThumbnailElement(imageData) {
 
     const url = generateUrlParameter(bg, isCustom);
     const title = isCustom ? bg.split('/').pop() : bg;
-    const friendlyTitle = String(title || '').slice(0, title.lastIndexOf('.'));
+    const friendlyTitle = title?.replace(/\.[^.]+$/, '') || bg;
 
     thumbnail.attr('title', title);
     thumbnail.attr('bgfile', bg);
@@ -189,23 +182,9 @@ function createThumbnailElement(imageData) {
     thumbnail.attr('animated', String(isAnimated));
     thumbnail.data('url', url);
     titleElement.text(friendlyTitle);
+    thumbnail.find('.bg-tile-select').attr({ 'aria-label': friendlyTitle, 'aria-pressed': 'false' });
 
     return thumbnail.get(0);
-}
-
-/**
- * Applies the thumbnail column count to the CSS and updates button states.
- * @param {number} count - The number of columns to display.
- */
-function applyThumbnailColumns(count) {
-    const newCount = Math.max(THUMBNAIL_COLUMNS_MIN, Math.min(count, THUMBNAIL_COLUMNS_MAX));
-    background_settings.thumbnailColumns = newCount;
-    document.documentElement.style.setProperty('--bg-thumb-columns', newCount.toString());
-
-    $('#bg_thumb_zoom_in').prop('disabled', newCount <= THUMBNAIL_COLUMNS_MIN);
-    $('#bg_thumb_zoom_out').prop('disabled', newCount >= THUMBNAIL_COLUMNS_MAX);
-
-    saveSettingsDebounced();
 }
 
 export function loadBackgroundSettings(settings) {
@@ -223,16 +202,12 @@ export function loadBackgroundSettings(settings) {
         backgroundSettings.sortOrder = BG_SORT_OPTIONS.AZ;
     }
 
-    // If a value is already saved, use it. Otherwise, determine default based on screen size.
-    let columns = backgroundSettings.thumbnailColumns;
-    if (!columns) {
-        const isNarrowScreen = window.matchMedia('(max-width: 480px)').matches;
-        columns = isNarrowScreen ? THUMBNAIL_COLUMNS_DEFAULT_MOBILE : THUMBNAIL_COLUMNS_DEFAULT_DESKTOP;
+    // Keep the legacy preference in saved settings for older clients.
+    if (Object.hasOwn(backgroundSettings, 'thumbnailColumns')) {
+        background_settings.thumbnailColumns = backgroundSettings.thumbnailColumns;
     }
-    background_settings.thumbnailColumns = columns;
     background_settings.sortOrder = backgroundSettings.sortOrder;
     background_settings.animation = backgroundSettings.animation;
-    applyThumbnailColumns(background_settings.thumbnailColumns);
 
     setBackground(backgroundSettings.name, backgroundSettings.url);
     setFittingClass(backgroundSettings.fitting);
@@ -257,7 +232,7 @@ async function forceSetBackground(backgroundInfo) {
     saveMetadataDebounced();
     renderChatBackgrounds();
     highlightNewBackground(bg);
-    highlightLockedBackground();
+    highlightSelectedBackground();
 }
 
 async function onChatChanged() {
@@ -266,7 +241,6 @@ async function onChatChanged() {
     $('#bg1').css('background-image', lockedUrl || background_settings.url);
 
     renderChatBackgrounds();
-    highlightLockedBackground();
     highlightSelectedBackground();
 }
 
@@ -300,18 +274,6 @@ function getBackgroundRelativePath(file) {
 }
 
 
-function highlightLockedBackground() {
-    $('.bg_example.locked-background').removeClass('locked-background');
-
-    const lockedBackgroundUrl = chat_metadata[BG_METADATA_KEY];
-
-    if (lockedBackgroundUrl) {
-        $('.bg_example').filter(function () {
-            return $(this).data('url') === lockedBackgroundUrl;
-        }).addClass('locked-background');
-    }
-}
-
 /**
  * Locks the background for the current chat
  * @param {Event|null} event
@@ -328,7 +290,6 @@ function onLockBackgroundClick(event = null) {
     $('#bg1').css('background-image', urlToLock);
 
     // Update UI states to reflect the new lock.
-    highlightLockedBackground();
     highlightSelectedBackground();
 }
 
@@ -344,7 +305,6 @@ function onUnlockBackgroundClick(_event = null) {
     $('#bg1').css('background-image', background_settings.url);
 
     // Update UI states to reflect the removal of the lock.
-    highlightLockedBackground();
     highlightSelectedBackground();
 }
 
@@ -387,7 +347,6 @@ function onSelectBackgroundClick(e) {
     }
 
     // Update UI highlights to reflect the changes.
-    highlightLockedBackground();
     highlightSelectedBackground();
 }
 
@@ -613,7 +572,6 @@ async function onDeleteBackgroundClick(e) {
             await saveMetadata();
         }
 
-        highlightLockedBackground();
         highlightSelectedBackground();
         syncGroupSelectionUi();
     }
@@ -663,12 +621,9 @@ function renderSystemBackgrounds(backgrounds) {
     const container = $('#bg_menu_content');
     container.empty();
 
-    if (sourceList.length === 0) {
-        syncGroupSelectionUi();
-        return;
-    }
-
     const sortedList = sortBackgrounds(sourceList.map(bg => bg.filename), false);
+    // Keep solid color choices available, below the photo gallery.
+    if (!activeFolderId) sortedList.sort((a, b) => Number(STOCK_SWATCHES.has(a)) - Number(STOCK_SWATCHES.has(b)));
     const metadataByFilename = new Map(sourceList.map(bg => [bg.filename, bg]));
     sortedList.forEach(filename => {
         const bg = metadataByFilename.get(filename);
@@ -678,6 +633,8 @@ function renderSystemBackgrounds(backgrounds) {
     });
 
     syncGroupSelectionUi();
+    onBackgroundFilterInput();
+    highlightSelectedBackground(container.children());
     activateLazyLoader();
 }
 
@@ -689,10 +646,6 @@ function renderChatBackgrounds(backgrounds) {
     const sourceList = backgrounds ?? (chat_metadata[LIST_METADATA_KEY] || []);
     const container = $('#bg_custom_content');
     container.empty();
-    $('#bg_chat_hint').toggle(!sourceList.length);
-
-    if (sourceList.length === 0) return;
-
     const sortedList = sortBackgrounds(sourceList, true);
     sortedList.forEach(bg => {
         // For custom backgrounds, infer isAnimated from extension since we don't have server metadata
@@ -702,6 +655,8 @@ function renderChatBackgrounds(backgrounds) {
         container.append(thumbnail);
     });
 
+    onBackgroundFilterInput();
+    highlightSelectedBackground(container.children());
     activateLazyLoader();
 }
 
@@ -729,7 +684,6 @@ export async function getBackgrounds() {
 
         // Render only filtered images if inside a folder, otherwise all
         renderSystemBackgrounds(getFilteredImages());
-        highlightSelectedBackground();
     }
 }
 
@@ -811,14 +765,11 @@ function renderFolderGrid() {
     const container = $('#bg_folder_grid');
     container.empty();
 
-    if (folderList.length === 0 && !activeFolderId) {
-        return;
-    }
-
     for (const folder of folderList) {
         const tile = createFolderTileElement(folder);
         container.append(tile);
     }
+    onBackgroundFilterInput();
 }
 
 /**
@@ -830,6 +781,7 @@ function createFolderTileElement(folder) {
     const tile = $('#bg_folder_tile_template .bg_folder_tile').clone();
     tile.attr('data-folder-id', folder.id);
     tile.find('.bg_folder_tile_name').text(folder.name);
+    tile.find('.bg-tile-select').attr('aria-label', folder.name);
 
     // Set cover image (async, update when resolved)
     getFolderCoverUrl(folder).then(coverUrl => {
@@ -882,10 +834,10 @@ function onFolderDrillIn(folderId) {
 
     clearBackgroundGroupSelection();
     activeFolderId = folderId;
-    $('#Backgrounds').addClass('in-folder-view');
+    $('#Backgrounds').removeClass('bg-folders-open').addClass('in-folder-view');
+    $('#bg_global_tab').scrollTop(0);
 
-    // Hide folder grid, show breadcrumb
-    $('#bg_folder_grid').hide();
+    // Show the selected folder's breadcrumb.
     $('#bg_folder_breadcrumb').show();
     $('#bg_current_folder_name').text(folder.name);
 
@@ -898,18 +850,21 @@ function onFolderDrillIn(folderId) {
  * Returns to the root folder overview.
  */
 function onBackToFolders() {
-    clearBackgroundGroupSelection();
     activeFolderId = null;
-    $('#Backgrounds').removeClass('in-folder-view');
-
-    // Show folder grid, hide breadcrumb
-    $('#bg_folder_grid').show();
+    setBackgroundSelectionMode(false);
+    $('#Backgrounds').removeClass('in-folder-view').addClass('bg-folders-open');
     $('#bg_folder_breadcrumb').hide();
     $('#bg_current_folder_name').text('');
-
-    // Show all images
+    $('#bg_global_tab').scrollTop(0);
     renderSystemBackgrounds(getFilteredImages());
-    highlightSelectedBackground();
+}
+
+/**
+ * Returns to the gallery from the folder overview.
+ */
+function onShowAllBackgrounds() {
+    $('#Backgrounds').removeClass('bg-folders-open');
+    $('#bg_global_tab').scrollTop(0);
 }
 
 /**
@@ -922,15 +877,17 @@ function syncGroupSelectionUi() {
     const showRemoveFromCurrentFolderButton = isGlobalTab && Boolean(activeFolderId) && isBackgroundSelectionMode && selectedCount > 0;
 
     $('#Backgrounds').toggleClass('bg-selection-mode', isBackgroundSelectionMode);
-    $('#bg_selection_mode_button').toggleClass('active', isBackgroundSelectionMode);
-    $('#bg_group_select_count').text(selectedCount > 0 ? ` (${selectedCount})` : '').toggle(selectedCount > 0);
+    $('#bg_selection_mode_button').attr('aria-pressed', String(isBackgroundSelectionMode));
+    $('#bg_group_select_count').text(t`${selectedCount} selected`);
 
     $('#bg_group_add_to_folder_button').toggle(showAddButton);
     $('#bg_folder_remove_selected_button').toggle(showRemoveFromCurrentFolderButton);
 
     $('#bg_menu_content .bg_example').each(function () {
         const bgFile = String($(this).attr('bgfile') || '');
-        $(this).toggleClass('folder-group-selected', selectedSystemBackgroundFiles.has(bgFile));
+        const selected = selectedSystemBackgroundFiles.has(bgFile);
+        $(this).toggleClass('folder-group-selected', selected);
+        $(this).find('.bg-tile-select').attr('aria-pressed', String(isBackgroundSelectionMode ? selected : $(this).hasClass('selected-background')));
     });
 }
 
@@ -943,8 +900,7 @@ function setBackgroundSelectionMode(enabled) {
     if (!enabled) {
         selectedSystemBackgroundFiles.clear();
     }
-    // Clear any open mobile menus
-    $('#bg_menu_content .bg_example.mobile-menu-open').removeClass('mobile-menu-open');
+    closeBackgroundTileMenus();
     syncGroupSelectionUi();
 }
 
@@ -975,7 +931,7 @@ function clearBackgroundGroupSelection() {
  */
 function updateGroupFolderControlsVisibility() {
     const isGlobalTab = getActiveBackgroundTab() === BG_SOURCES.GLOBAL;
-    $('#bg_selection_mode_button').toggle(isGlobalTab);
+    $('#bg_selection_mode_button, #bg-browse-folders').toggle(isGlobalTab);
 
     if (!isGlobalTab && isBackgroundSelectionMode) {
         setBackgroundSelectionMode(false);
@@ -1608,7 +1564,6 @@ async function uploadChatBackground(formData) {
         await saveMetadata();
         renderChatBackgrounds();
         highlightNewBackground(imagePath);
-        highlightLockedBackground();
         highlightSelectedBackground();
     } catch (error) {
         console.error('Error uploading chat background:', error);
@@ -1619,9 +1574,9 @@ async function uploadChatBackground(formData) {
  * @param {string} bg
  */
 function highlightNewBackground(bg) {
-    const newBg = $(`.bg_example[bgfile="${bg}"]`);
-    const scrollOffset = newBg.offset().top - newBg.parent().offset().top;
-    $('#Backgrounds').scrollTop(scrollOffset);
+    const newBg = $('#Backgrounds .bg_example').filter((_, tile) => tile.getAttribute('bgfile') === bg && $(tile).is(':visible')).first();
+    if (!newBg.length) return;
+    newBg[0].scrollIntoView({ block: 'nearest' });
     flashHighlight(newBg);
 }
 
@@ -1637,43 +1592,104 @@ function setFittingClass(fitting) {
     background_settings.fitting = fitting;
 }
 
-function highlightSelectedBackground() {
-    $('.bg_example.selected-background').removeClass('selected-background');
-
-    // The "selected" highlight should always reflect the global background setting.
-    const activeUrl = background_settings.url;
-
-    if (activeUrl) {
-        // Find the thumbnail whose data-url attribute matches the active URL
-        $('.bg_example').filter(function () {
-            return $(this).data('url') === activeUrl;
-        }).addClass('selected-background');
-    }
+function highlightSelectedBackground(tiles = $('#Backgrounds .bg_example')) {
+    const chatUrl = chat_metadata[BG_METADATA_KEY];
+    const activeUrl = chatUrl || background_settings.url;
+    tiles.each(function () {
+        const tile = $(this);
+        const url = tile.data('url');
+        const active = !!url && url === activeUrl;
+        tile.toggleClass('selected-background', active);
+        tile.toggleClass('locked-background', !!chatUrl && url === chatUrl);
+        const selecting = isBackgroundSelectionMode && tile.attr('custom') !== 'true';
+        tile.find('.bg-tile-select').attr('aria-pressed', String(selecting ? tile.hasClass('folder-group-selected') : active));
+    });
+    $('#bg-chat-default').prop('hidden', !chatUrl);
 }
 
 function onBackgroundFilterInput() {
-    const filterValue = String($('#bg-filter').val()).toLowerCase();
-    $('#bg_menu_content > .bg_example, #bg_custom_content > .bg_example').each(function () {
-        const $bg = $(this);
-        const title = $bg.attr('title') || '';
-        const hasMatch = title.toLowerCase().includes(filterValue);
-        $bg.toggle(hasMatch);
-    });
-
-    // Show/hide folder tiles based on whether folder name matches the filter
-    if (!activeFolderId) {
-        $('#bg_folder_grid .bg_folder_tile').each(function () {
-            const $tile = $(this);
-            const folderId = $tile.attr('data-folder-id');
-            if (!folderId || !filterValue) {
-                $tile.show();
-                return;
-            }
-            const folder = folderList.find(f => f.id === folderId);
-            const folderName = folder ? folder.name.toLowerCase() : '';
-            $tile.toggle(folderName.includes(filterValue));
-        });
+    const needle = String($('#bg-filter').val() ?? '').trim().toLocaleLowerCase();
+    function filter(collection, title) {
+        let count = 0;
+        for (const tile of collection) {
+            const match = title(tile).toLocaleLowerCase().includes(needle);
+            tile.hidden = !match;
+            count += Number(match);
+        }
+        return count;
     }
+    const globalTiles = $('#bg_menu_content > .bg_example').toArray();
+    const chatTiles = $('#bg_custom_content > .bg_example').toArray();
+    const folderTiles = $('#bg_folder_grid > .bg_folder_tile').toArray();
+    const backgroundTitle = tile => tile.getAttribute('title') ?? '';
+    const globalCount = filter(globalTiles, backgroundTitle);
+    const chatCount = filter(chatTiles, backgroundTitle);
+    const folderCount = filter(folderTiles, tile => tile.querySelector('.bg_folder_tile_name')?.textContent ?? '');
+    $('#bg-global-empty').prop('hidden', globalCount > 0);
+    $('#bg_chat_hint').prop('hidden', chatTiles.length > 0);
+    $('#bg-chat-no-results').prop('hidden', !chatTiles.length || chatCount > 0);
+    $('#bg-folders-empty').prop('hidden', folderCount > 0);
+}
+
+function closeBackgroundTileMenus() {
+    $('#Backgrounds .bg-menu-open').removeClass('bg-menu-open').children('.bg-tile-actions').attr('aria-expanded', 'false');
+}
+
+function initBackgroundToolbar() {
+    const drawer = document.getElementById('Backgrounds');
+    const tools = document.getElementById('bg-gallery-tools');
+    const search = document.getElementById('bg-filter');
+    const searchRow = document.getElementById('bg-search-row');
+    const searchToggle = document.getElementById('bg-search-toggle');
+    function toggleSearch(open) {
+        searchRow.hidden = !open;
+        searchToggle.setAttribute('aria-expanded', String(open));
+        if (open) {
+            tools.open = false;
+            search.focus();
+        } else {
+            search.value = '';
+            onBackgroundFilterInput();
+            searchToggle.focus();
+        }
+    }
+    searchToggle.addEventListener('click', () => toggleSearch(searchRow.hidden));
+    $('#bg-search-close').on('click', () => toggleSearch(false));
+    $('#bg-close').on('click', () => $('#backgrounds-drawer-toggle').trigger('click'));
+    $('#add_background_button_top').on('click', () => document.getElementById('add_bg_button').click());
+    $('#bg-use-global').on('click', () => onUnlockBackgroundClick());
+    $('#bg-browse-folders').on('click', () => {
+        tools.open = false;
+        onBackToFolders();
+        document.getElementById('bg-all-backgrounds').focus();
+    });
+    $('#bg-all-backgrounds').on('click', () => {
+        onShowAllBackgrounds();
+        tools.querySelector('summary').focus();
+    });
+    $('#bg_selection_mode_button, #auto_background').on('click', () => { tools.open = false; });
+    $('#bg-selection-done').on('click', () => setBackgroundSelectionMode(false));
+    document.addEventListener('click', event => {
+        if (tools.open && !tools.contains(event.target)) tools.open = false;
+        if (!(event.target instanceof Element) || !event.target.closest('#Backgrounds .bg-menu-open')) closeBackgroundTileMenus();
+    });
+    drawer.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        const tileMenu = drawer.querySelector('.bg-menu-open .bg-tile-actions');
+        if (tileMenu) {
+            closeBackgroundTileMenus();
+            tileMenu.focus();
+        } else if (tools.open) {
+            tools.open = false;
+            tools.querySelector('summary').focus();
+        } else if (!searchRow.hidden) {
+            toggleSearch(false);
+        } else {
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+    });
 }
 
 const debouncedOnBackgroundFilterInput = debounce(onBackgroundFilterInput, debounce_timeout.standard);
@@ -1691,6 +1707,7 @@ export function getActiveBackgroundTab() {
 }
 
 export function initBackgrounds() {
+    initBackgroundToolbar();
     eventSource.on(event_types.CHAT_CHANGED, onChatChanged);
     eventSource.on(event_types.FORCE_SET_BACKGROUND, forceSetBackground);
 
@@ -1716,35 +1733,18 @@ export function initBackgrounds() {
             e.stopPropagation();
             const folderId = $(this).closest('.bg_folder_tile').attr('data-folder-id');
             if (folderId) onDeleteFolder(folderId);
-        })
-        .on('click', '.bg_folder_tile .mobile-only-menu-toggle', function (e) {
-            e.stopPropagation();
-            const $context = $(this).closest('.bg_folder_tile');
-            const wasOpen = $context.hasClass('mobile-menu-open');
-            // Close all other open menus before opening a new one.
-            $('.bg_folder_tile.mobile-menu-open').removeClass('mobile-menu-open');
-            $('.bg_example.mobile-menu-open').removeClass('mobile-menu-open');
-            if (!wasOpen) {
-                $context.addClass('mobile-menu-open');
-            }
         });
 
     $(document)
         .off('click', '.bg_example').on('click', '.bg_example', onSelectBackgroundClick)
-        .off('click', '.bg_example .mobile-only-menu-toggle').on('click', '.bg_example .mobile-only-menu-toggle', function (e) {
+        .on('click', '#Backgrounds .bg-tile-actions', function (e) {
             e.stopPropagation();
-            const $context = $(this).closest('.bg_example');
-            const wasOpen = $context.hasClass('mobile-menu-open');
-            // Close all other open menus before opening a new one.
-            $('.bg_example.mobile-menu-open').removeClass('mobile-menu-open');
-            $('.bg_folder_tile.mobile-menu-open').removeClass('mobile-menu-open');
+            const tile = $(this).parent();
+            const wasOpen = tile.hasClass('bg-menu-open');
+            closeBackgroundTileMenus();
             if (!wasOpen) {
-                $context.addClass('mobile-menu-open');
-            }
-        })
-        .off('blur', '.bg_example.mobile-menu-open').on('blur', '.bg_example.mobile-menu-open', function () {
-            if (!$(this).is(':focus-within')) {
-                $(this).removeClass('mobile-menu-open');
+                tile.addClass('bg-menu-open');
+                this.setAttribute('aria-expanded', 'true');
             }
         })
         .off('click', '.jg-button').on('click', '.jg-button', function (e) {
@@ -1753,6 +1753,7 @@ export function initBackgrounds() {
                 return;
             }
             const action = $(this).data('action');
+            closeBackgroundTileMenus();
 
             switch (action) {
                 case 'lock':
@@ -1787,12 +1788,6 @@ export function initBackgrounds() {
             }
         });
 
-    $('#bg_thumb_zoom_in').on('click', () => {
-        applyThumbnailColumns(background_settings.thumbnailColumns - 1);
-    });
-    $('#bg_thumb_zoom_out').on('click', () => {
-        applyThumbnailColumns(background_settings.thumbnailColumns + 1);
-    });
     $('#auto_background').on('click', autoBackgroundCommand);
     $('#bg_selection_mode_button').on('click', () => setBackgroundSelectionMode(!isBackgroundSelectionMode));
     $('#bg_group_add_to_folder_button').on('click', onAddSelectedToFolder);
@@ -1805,10 +1800,6 @@ export function initBackgrounds() {
         // Re-render both galleries with new sort order (respecting active folder filter)
         renderSystemBackgrounds(getFilteredImages());
         renderChatBackgrounds();
-        highlightSelectedBackground();
-        highlightLockedBackground();
-        // Re-apply any active search filter
-        onBackgroundFilterInput();
     });
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
         name: 'lockbg',
@@ -1859,7 +1850,10 @@ export function initBackgrounds() {
     });
 
     $('#bg_tabs').tabs();
-    $('#bg_tabs').on('tabsactivate', () => updateGroupFolderControlsVisibility());
+    $('#bg_tabs').on('tabsactivate', () => {
+        closeBackgroundTileMenus();
+        updateGroupFolderControlsVisibility();
+    });
     updateGroupFolderControlsVisibility();
     syncGroupSelectionUi();
 }

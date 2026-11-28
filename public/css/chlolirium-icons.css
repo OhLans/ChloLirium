@@ -705,7 +705,6 @@ html[data-icon-set="lucide"] .cl-icon {
 /* Native controls that draw an icon directly in a pseudo-element. */
 html[data-icon-set="lucide"] .menu_button.toggleable::before,
 html[data-icon-set="lucide"] .bg_example.locked-background::after,
-html[data-icon-set="lucide"] .bg_example.selected-background::before,
 html[data-icon-set="lucide"] #Backgrounds.bg-selection-mode #bg_menu_content .bg_example.folder-group-selected::before,
 html[data-icon-set="lucide"] .rm_tag_bogus_drilldown .tag:not(:first-child)::before {
     content: "";
@@ -719,7 +718,6 @@ html[data-icon-set="lucide"] .rm_tag_bogus_drilldown .tag:not(:first-child)::bef
 }
 
 html[data-icon-set="lucide"] .menu_button.toggleable.toggled::before,
-html[data-icon-set="lucide"] .bg_example.selected-background::before,
 html[data-icon-set="lucide"] #Backgrounds.bg-selection-mode #bg_menu_content .bg_example.folder-group-selected::before {
     --cl-icon: var(--cl-lucide-check);
 }
