@@ -1,5 +1,25 @@
 import { t } from '../../../../i18n.js';
 
+function glassBlur(varId, displayText) {
+    const defaultBlur = 12;
+    const maxBlur = 20;
+    return {
+        type: 'slider',
+        varId,
+        displayText,
+        default: String(defaultBlur),
+        min: 0,
+        max: maxBlur,
+        step: 1,
+        category: 'theme-colors',
+        formatCssValue(value) {
+            const number = Number(value);
+            const blur = Number.isFinite(number) && String(value).trim() !== '' ? Math.min(maxBlur, Math.max(0, Math.round(number))) : defaultBlur;
+            return blur === 0 ? 'none' : `blur(${blur}px)`;
+        },
+    };
+}
+
 /**
  * Theme settings configuration
  * Reorganized into more logical categories
@@ -77,6 +97,9 @@ export const themeCustomSettings = [
         default: 'rgba(44, 37, 34, 0.55)',
         category: 'theme-colors',
     },
+    glassBlur('chloTopBarBlur', t`Top bar blur`),
+    glassBlur('chloLeftRailBlur', t`Left rail blur`),
+    glassBlur('chloEmojiBlur', t`Emoji picker blur`),
     {
         'type': 'color',
         'varId': 'Drawer-iconColor',

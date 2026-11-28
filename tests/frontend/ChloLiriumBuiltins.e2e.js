@@ -663,7 +663,7 @@ test('Composer Glass stays clear of wide chats and the phone keyboard', async ({
     await expect(picker.getByRole('grid')).toBeVisible();
 });
 
-test('navigation glass tints independently and the emoji match mode follows the top bar in exported themes', async ({ page }) => {
+test('glass surfaces retain independent tints and blur in UI themes', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1000 });
     await page.evaluate(() => document.body.classList.remove('no-blur'));
     await page.locator('#addEmojiButton').click();
@@ -674,24 +674,33 @@ test('navigation glass tints independently and the emoji match mode follows the 
     const colors = drawer.locator('[data-settings-page="appearance-colors"]');
     const picker = page.locator('#chlo-emoji-panel');
 
-    async function editColor(name, color, opacity) {
+    const blur = name => colors.getByLabel(`${name} · blur`, { exact: true });
+    const filter = selector => page.locator(selector).evaluate(e => getComputedStyle(e).backdropFilter);
+    async function editSurface(name, color, opacity, radius) {
         const fold = colors.locator('summary').filter({ hasText: new RegExp(`^${name}$`) });
         await fold.click();
         const hex = colors.getByLabel(`${name} · hex value`, { exact: true });
         await hex.fill(color);
         await hex.press('Tab');
         await colors.getByLabel(`${name} · opacity`, { exact: true }).fill(opacity);
+        await expect(blur(name)).toHaveValue('12');
+        await blur(name).fill(radius);
     }
-    await editColor('Top bar', '#46352c', '54');
-    await editColor('Left rail', '#2d3641', '68');
+    await editSurface('Top bar', '#46352c', '54', '6');
+    await editSurface('Left rail', '#2d3641', '68', '3');
     const surface = selector => page.locator(selector).evaluate(e => getComputedStyle(e).backgroundColor);
     expect(await surface('#rn-top-bar')).toBe('rgba(70, 53, 44, 0.54)');
     expect(await surface('#rn-left-rail')).toBe('rgba(45, 54, 65, 0.68)');
-    for (const selector of ['#rn-top-bar', '#rn-left-rail']) {
-        const style = await page.locator(selector).evaluate(e => ({ blur: getComputedStyle(e).backdropFilter, sheen: getComputedStyle(e).backgroundImage }));
-        expect(style.blur).toBe('blur(12px)');
+    for (const [selector, radius] of [['#rn-top-bar', 6], ['#rn-left-rail', 3]]) {
+        const style = await page.locator(selector).evaluate(e => {
+            const rules = getComputedStyle(e);
+            return { blur: rules.backdropFilter, sheen: rules.backgroundImage, shadow: rules.boxShadow };
+        });
+        expect(style.blur).toBe(`blur(${radius}px)`);
         expect(style.sheen).toContain('linear-gradient');
+        expect(style.shadow).toBe('none');
     }
+    expect(await filter('#top-bar')).toBe('blur(6px)');
 
     await colors.locator('summary').filter({ hasText: /^Emoji picker$/ }).click();
     const mode = colors.getByLabel('Emoji picker background', { exact: true });
@@ -699,16 +708,30 @@ test('navigation glass tints independently and the emoji match mode follows the 
     await mode.selectOption({ label: 'Match top bar' });
     await expect(opacity).toBeHidden();
     expect(await surface('#chlo-emoji-panel')).toBe(await surface('#rn-top-bar'));
+    await blur('Emoji picker').fill('0');
+    expect(await filter('#chlo-emoji-panel')).toBe('none');
+    expect(await filter('#rn-top-bar')).toBe('blur(6px)');
+    expect(await surface('#chlo-emoji-panel')).toBe(await surface('#rn-top-bar'));
     await mode.selectOption('custom');
     const hex = colors.getByLabel('Emoji picker · hex value', { exact: true });
     await hex.fill('#674759');
     await hex.press('Tab');
     await opacity.fill('63');
+    const exactBlur = colors.getByLabel('Emoji picker · blur value', { exact: true });
+    await exactBlur.fill('50');
+    await exactBlur.press('Tab');
+    await expect(blur('Emoji picker')).toHaveValue('20');
+    await expect(exactBlur).toHaveValue('20');
+    expect(await filter('#chlo-emoji-panel')).toBe('blur(20px)');
+    await blur('Emoji picker').fill('9');
     expect(await surface('#chlo-emoji-panel')).toBe('rgba(103, 71, 89, 0.63)');
     await page.evaluate(() => document.body.classList.add('no-blur'));
     expect(await picker.evaluate(e => getComputedStyle(e).backdropFilter)).toBe('none');
     expect(await surface('#chlo-emoji-panel')).toBe('rgba(103, 71, 89, 0.63)');
     expect(await page.locator('#rn-left-rail').evaluate(e => getComputedStyle(e).backdropFilter)).toBe('none');
+    await page.evaluate(() => document.body.classList.remove('no-blur'));
+    expect(await filter('#rn-left-rail')).toBe('blur(3px)');
+    expect(await filter('#chlo-emoji-panel')).toBe('blur(9px)');
 
     await colors.getByText('Theme actions', { exact: true }).click();
     const saved = page.waitForEvent('download');
@@ -718,6 +741,9 @@ test('navigation glass tints independently and the emoji match mode follows the 
         chloEmojiBackgroundMode: 'custom',
         chloEmojiTint: 'rgba(103, 71, 89, 0.63)',
         chloLeftRailTint: 'rgba(45, 54, 65, 0.68)',
+        chloTopBarBlur: '6',
+        chloLeftRailBlur: '3',
+        chloEmojiBlur: '9',
     });
 });
 

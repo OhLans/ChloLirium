@@ -164,7 +164,14 @@ function colorEditor(row, title) {
     return row;
 }
 
-function editableColor(root, row, title) {
+function glassBlurEditor(root, row, title) {
+    if (!row) return;
+    root.append(compact(row, 'Blur'));
+    labelInput(row.querySelector('input[type="range"]'), `${title} · blur`);
+    row.querySelector('input[type="number"]')?.setAttribute('aria-label', `${title} · blur value`);
+}
+
+function editableColor(root, row, title, blur) {
     if (!row) return;
     const { body, summary, details } = fold(root, title, 'chlo-appearance-color');
     details.setAttribute('name', 'chlo-theme-color');
@@ -172,18 +179,20 @@ function editableColor(root, row, title) {
     summary.dataset.settingLabel = title;
     summary.dataset.settingAliases = row.dataset.settingName;
     body.append(colorEditor(row, title));
+    glassBlurEditor(body, blur, title);
 }
 
-function emojiBackground(root, mode, tint) {
+function emojiBackground(root, mode, tint, blur) {
     if (!mode || !tint) return;
     const title = 'Emoji picker';
     const { body, summary, details } = fold(root, title, 'chlo-appearance-color');
     details.setAttribute('name', 'chlo-theme-color');
     summary.prepend(swatch('chlo-emoji-picker-swatch'));
     summary.dataset.settingLabel = title;
-    summary.dataset.settingAliases = 'Emoji picker background, tint, opacity';
+    summary.dataset.settingAliases = 'Emoji picker background, tint, opacity, blur';
     mode.classList.add('chlo-appearance-choice');
     body.append(compact(mode, 'Emoji picker background'), colorEditor(tint, title));
+    glassBlurEditor(body, blur, title);
     const picker = mode.querySelector('select');
     const sync = () => { tint.hidden = picker.value !== 'custom'; };
     picker.addEventListener('change', sync);
@@ -238,9 +247,9 @@ export function populateAppearance(pages, navRow, navigate) {
     const surfaces = group(colors, 'Backgrounds');
     editableColor(surfaces, take('customBgColor1'), 'Main panels');
     editableColor(surfaces, take('customBgColor2'), 'Secondary panels');
-    editableColor(surfaces, take('customTopBarColor'), 'Top bar');
-    editableColor(surfaces, take('chloLeftRailTint'), 'Left rail');
-    emojiBackground(surfaces, take('chloEmojiBackgroundMode'), take('chloEmojiTint'));
+    editableColor(surfaces, take('customTopBarColor'), 'Top bar', take('chloTopBarBlur'));
+    editableColor(surfaces, take('chloLeftRailTint'), 'Left rail', take('chloLeftRailBlur'));
+    emojiBackground(surfaces, take('chloEmojiBackgroundMode'), take('chloEmojiTint'), take('chloEmojiBlur'));
     editableColor(surfaces, take('sheldBackgroundColor'), 'Chat panel');
     for (const [id, name] of [
         ['chat-tint', 'Chat tint'],
