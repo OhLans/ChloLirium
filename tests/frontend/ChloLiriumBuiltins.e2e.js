@@ -152,7 +152,7 @@ test('all native interface features work when the entire extension system is dis
     await page.locator('#quickPersona').click();
     await expect(page.locator('#quickPersonaMenu')).toBeVisible();
     await page.locator('#addEmojiButton').click();
-    await expect(page.locator('em-emoji-picker').locator('input[type="search"]')).toBeVisible();
+    await expect(page.locator('#chlo-emoji-panel').getByRole('searchbox')).toBeVisible();
     await page.locator('[data-rn-key="api"]').click();
     const connections = page.getByRole('region', { name: 'API Connections' });
     await expect(connections.getByLabel('Chat Completion Source')).toBeVisible();
@@ -481,53 +481,164 @@ test('portrait circles share geometry in Navigator, clean toolbar and scaled lay
     }
 });
 
-test('emoji picker loads on demand, inserts repeatedly at the caret, and stays open during typing', async ({ page }) => {
-    expect(await page.locator('em-emoji-picker').count()).toBe(0);
-    const resources = await page.evaluate(() => performance.getEntriesByType('resource').map(r => r.name));
-    expect(resources.some(name => name.includes('vendor/data.json'))).toBe(false);
+test('Composer Glass inserts repeated emoji at the caret and stays open during typing', async ({ page }) => {
+    const picker = page.getByRole('dialog', { name: 'Emoji', exact: true });
+    await expect(picker).toBeHidden();
     const textarea = page.locator('#send_textarea');
     await textarea.evaluate(e => {
         e.value = 'Hello there';
         e.dispatchEvent(new Event('input', { bubbles: true }));
         e.focus(); e.setSelectionRange(5, 5);
     });
-    await expect(textarea).toHaveValue('Hello there');
     await page.locator('#addEmojiButton').click();
-    const picker = page.locator('em-emoji-picker');
-    await picker.locator('input[type="search"]').waitFor();
-    const emoji = picker.getByRole('button', { name: '😀', exact: true }).first();
-    await emoji.click();
+    await expect(picker.getByRole('searchbox')).toBeVisible();
+    const smile = picker.getByRole('grid').getByRole('button', { name: 'Grinning Face', exact: true });
+    await smile.click();
     await expect(textarea).toHaveValue('Hello😀 there');
-    await expect(page.locator('#chlo-emoji-panel')).toBeVisible();
-    await emoji.click();
+    await smile.click();
     await expect(textarea).toHaveValue('Hello😀😀 there');
-    await textarea.click({ position: { x: 10, y: 10 } });
-    await page.keyboard.press('End');
-    await page.keyboard.type('!');
+    await expect(picker.getByRole('group', { name: 'Recent', exact: true }).getByRole('button', { name: 'Grinning Face', exact: true })).toBeVisible();
+    await textarea.press('End');
+    await textarea.press('!');
     await expect(textarea).toHaveValue('Hello😀😀 there!');
-    await expect(page.locator('#chlo-emoji-panel')).toBeVisible();
-    const instance = await picker.elementHandle();
-    await page.keyboard.press('Escape');
-    await expect(page.locator('#chlo-emoji-panel')).toBeHidden();
-    await page.locator('#addEmojiButton').click();
-    expect(await picker.evaluate((element, original) => element === original, instance)).toBe(true);
-    await page.getByRole('button', { name: 'Close emoji picker', exact: true }).click();
-    await expect(page.locator('#chlo-emoji-panel')).toBeHidden();
+    await expect(picker).toBeVisible();
+    await textarea.press('Escape');
+    await expect(picker).toBeHidden();
+    await page.getByRole('button', { name: 'Insert emoji' }).click();
+    await picker.getByRole('button', { name: 'Close emoji picker' }).click();
+    await expect(picker).toBeHidden();
+    await expect(textarea).toBeFocused();
 });
 
-test('emoji styling replaces the former snippet and stays inside a phone viewport', async ({ page }) => {
+test('Composer Glass draws categories immediately, limits the mounted grid, and supports keyboard search', async ({ page }) => {
+    await page.locator('#addEmojiButton').click();
+    const picker = page.getByRole('dialog', { name: 'Emoji', exact: true });
+    await expect(picker.getByRole('grid').getByRole('button', { name: 'Grinning Face', exact: true })).toBeVisible();
+    const reports = await picker.evaluate(panel => {
+        const grid = panel.querySelector('[role="grid"]');
+        return ['Flags', 'Food & Drink', 'Smileys & People'].map(name => {
+            panel.querySelector(`nav button[aria-label="${name}"]`).click();
+            const bounds = grid.getBoundingClientRect();
+            const rows = [...grid.querySelectorAll('[role="row"]')];
+            return {
+                name: panel.querySelector('#chlo-emoji-category').textContent,
+                actualRows: Number(grid.getAttribute('aria-rowcount')),
+                drawnRows: rows.length,
+                visibleEmoji: rows.some(row => {
+                    const r = row.getBoundingClientRect();
+                    return r.top < bounds.bottom && r.bottom > bounds.top && row.querySelector('button');
+                }),
+            };
+        });
+    });
+    expect(reports.map(report => report.name)).toEqual(['Flags', 'Food & Drink', 'Smileys & People']);
+    for (const report of reports) {
+        expect(report.visibleEmoji).toBe(true);
+        expect(report.drawnRows).toBeLessThan(report.actualRows);
+    }
+    const grid = picker.getByRole('grid');
+    await grid.focus();
+    await grid.press('Control+End');
+    const lastRow = await grid.evaluate(element => ({
+        last: element.querySelector('[role="row"]:last-child')?.getAttribute('aria-rowindex'),
+        total: element.getAttribute('aria-rowcount'),
+        focused: Boolean(document.getElementById(element.getAttribute('aria-activedescendant'))),
+    }));
+    expect(lastRow.last).toEqual(lastRow.total);
+    expect(lastRow.focused).toBe(true);
+
+    const search = picker.getByRole('searchbox');
+    await search.fill('red heart');
+    await expect(grid.getByRole('button', { name: 'Red Heart', exact: true })).toBeVisible();
+    await search.press('ArrowDown');
+    await expect(grid).toBeFocused();
+    await grid.press('Enter');
+    await expect(page.locator('#send_textarea')).toHaveValue('❤️');
+    await expect(picker).toBeVisible();
+});
+
+test('Composer Glass shows cached recents before the catalogue and retains legacy tone preferences', async ({ page }) => {
+    await page.addInitScript(() => {
+        localStorage.setItem('emoji-mart.last', JSON.stringify('heart'));
+        localStorage.setItem('emoji-mart.frequently', JSON.stringify({ heart: 3, '+1': 2 }));
+        if (!localStorage.getItem('emoji-mart.skin')) localStorage.setItem('emoji-mart.skin', '4');
+    });
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    await page.route('**/emoji-picker/vendor/data.json', async route => {
+        await held;
+        await route.continue();
+    });
+    await page.reload();
+    await expect(page.locator('#chlo-emoji-panel')).toBeAttached();
+    await page.locator('#addEmojiButton').click();
+    const picker = page.getByRole('dialog', { name: 'Emoji', exact: true });
+    try {
+        await expect(picker.getByRole('button', { name: 'Party Popper' })).toBeVisible();
+        await expect(picker.getByRole('status')).toHaveText('Loading emoji…');
+        await picker.getByRole('button', { name: 'Party Popper' }).click();
+        await expect(page.locator('#send_textarea')).toHaveValue('🎉');
+    } finally {
+        release();
+    }
+    const recent = picker.getByRole('group', { name: 'Recent', exact: true });
+    await expect(recent.getByRole('button', { name: 'Red Heart' })).toBeVisible();
+    await expect(recent.getByRole('button', { name: 'Thumbs Up' })).toHaveText('👍🏽');
+    await picker.getByRole('button', { name: 'Choose default skin tone' }).click();
+    await expect(picker.getByRole('button', { name: 'Medium', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await picker.getByRole('button', { name: 'Dark', exact: true }).click();
+    await expect(recent.getByRole('button', { name: 'Thumbs Up' })).toHaveText('👍🏿');
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('emoji-mart.skin'))).toBe('6');
+    await page.locator('#send_textarea').press('Escape');
+    await page.reload();
+    await expect(page.locator('#chlo-emoji-panel')).toBeAttached();
+    await page.locator('#addEmojiButton').click();
+    await expect(recent.getByRole('button', { name: 'Party Popper' })).toBeVisible();
+    await expect(recent.getByRole('button', { name: 'Thumbs Up' })).toHaveText('👍🏿');
+});
+
+test('Composer Glass uses one frosted surface and stays above the composer and phone keyboard', async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.evaluate(() => document.body.classList.remove('no-blur'));
     await page.addStyleTag({ content: 'em-emoji-picker{position:fixed!important;bottom:3px!important;right:124px!important;transform:none!important;}' });
     await page.locator('#addEmojiButton').click();
-    await page.locator('em-emoji-picker').locator('input[type="search"]').waitFor();
-    const desktop = await page.locator('#chlo-emoji-panel').evaluate(e => ({ right: getComputedStyle(e).right, bottom: getComputedStyle(e).bottom, radius: getComputedStyle(e).borderRadius }));
-    expect(desktop).toEqual({ right: '124px', bottom: '3px', radius: '12px' });
+    const picker = page.getByRole('dialog', { name: 'Emoji', exact: true });
+    await picker.getByRole('grid').waitFor();
+    const desktop = await picker.evaluate(e => {
+        const rules = getComputedStyle(e);
+        const rect = e.getBoundingClientRect();
+        return {
+            composerGap: document.getElementById('send_form').getBoundingClientRect().top - rect.bottom,
+            blur: rules.backdropFilter,
+            gridBackground: getComputedStyle(e.querySelector('[role="grid"]')).backgroundColor,
+            icon: getComputedStyle(e.querySelector('.chlo-emoji-icon')).maskImage,
+            width: rect.width,
+        };
+    });
+    expect(desktop.composerGap).toBeCloseTo(8, 0);
+    expect(desktop.blur).toBe('blur(12px)');
+    expect(desktop.gridBackground).toBe('rgba(0, 0, 0, 0)');
+    expect(desktop.icon).toContain('/icons/lucide/x.svg');
+    expect(desktop.width).toBeLessThanOrEqual(370);
+
+    await page.evaluate(() => document.body.classList.add('no-blur'));
+    const opaque = await picker.evaluate(e => getComputedStyle(e).backgroundColor);
+    expect(opaque).not.toContain(' / ');
+
     await page.setViewportSize({ width: 390, height: 844 });
-    const box = await page.locator('#chlo-emoji-panel').boundingBox();
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.y).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(390);
-    expect(box.y + box.height).toBeLessThanOrEqual(844);
-    expect(await page.locator('em-emoji-picker').evaluate(e => getComputedStyle(e).position)).toBe('relative');
+    await picker.getByRole('button', { name: 'Close emoji picker' }).click();
+    await page.locator('#addEmojiButton').click();
+    await expect(picker.getByRole('searchbox')).not.toBeFocused();
+    await page.evaluate(() => {
+        Object.defineProperty(window.visualViewport, 'height', { value: 376, configurable: true });
+        window.visualViewport.dispatchEvent(new Event('resize'));
+    });
+    const phone = await picker.boundingBox();
+    expect(phone.x).toBeGreaterThanOrEqual(7);
+    expect(phone.y).toBeGreaterThanOrEqual(7);
+    expect(phone.x + phone.width).toBeLessThanOrEqual(383);
+    expect(phone.y + phone.height).toBeLessThanOrEqual(369);
+    await expect(picker.getByRole('grid')).toBeVisible();
 });
 
 test('legacy backend controls stay out of every Chat Completion tab', async ({ page }) => {
