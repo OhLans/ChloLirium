@@ -1,18 +1,16 @@
-/* Each visible navigation bar filters its backdrop once. The rim and sheen
- * are static paint on that same surface; controls do not have their own blur. */
+/* Each bar has one backdrop filter and a soft sheen on the same surface. */
 body :is(#top-bar, #rn-top-bar, #rn-left-rail) {
-    --chlo-glass-highlight: color-mix(in srgb, var(--SmartThemeBodyColor, #eee) 14%, transparent);
-    --chlo-glass-rim: color-mix(in srgb, var(--SmartThemeBodyColor, #eee) 22%, transparent);
+    --chlo-glass-highlight: color-mix(in srgb, var(--SmartThemeBodyColor, #eee) 8%, transparent);
+    --chlo-glass-filter: var(--chloTopBarBlur, blur(12px));
     background-image: linear-gradient(180deg, var(--chlo-glass-highlight), transparent 90%);
-    box-shadow: inset 0 1px 0 var(--chlo-glass-rim) !important;
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    box-shadow: none !important;
+    backdrop-filter: var(--chlo-glass-filter);
+    -webkit-backdrop-filter: var(--chlo-glass-filter);
 }
 
 body #rn-left-rail {
+    --chlo-glass-filter: var(--chloLeftRailBlur, blur(12px));
     background-image: linear-gradient(90deg, var(--chlo-glass-highlight), transparent 95%);
-    border-right-color: var(--chlo-glass-rim);
-    box-shadow: none !important;
 }
 
 body #top-bar {

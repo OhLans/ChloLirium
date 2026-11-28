@@ -54,8 +54,8 @@
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
     body:not(.no-blur) #chlo-emoji-panel {
         --chlo-emoji-glass-tint: 55%;
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: var(--chloEmojiBlur, blur(12px));
+        -webkit-backdrop-filter: var(--chloEmojiBlur, blur(12px));
     }
 }
 

@@ -300,10 +300,8 @@ function createSlider(container, setting, settings) {
     });
 
     numberInput.addEventListener('change', () => {
-        slider.value = numberInput.value;
-        settings[varId] = numberInput.value;
-        applyThemeSettingFn(varId, numberInput.value);
-        saveExtensionSettings(context);
+        if (numberInput.value !== '') slider.value = numberInput.value;
+        slider.dispatchEvent(new Event('input'));
     });
 
     sliderContainer.appendChild(slider);
@@ -507,7 +505,7 @@ function updateSliderUI(varId, value) {
 
     const numberInput = document.querySelector(`#cts-number-${varId}`);
     if (numberInput) {
-        numberInput.value = value;
+        numberInput.value = slider?.value ?? value;
     }
 }
 
