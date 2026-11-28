@@ -520,6 +520,33 @@ test('emoji styling replaces the former snippet and stays inside a phone viewpor
     expect(await page.locator('em-emoji-picker').evaluate(e => getComputedStyle(e).position)).toBe('relative');
 });
 
+test('legacy backend controls stay out of every Chat Completion tab', async ({ page }) => {
+    await page.locator('[data-rn-key="aiconfig"]').click();
+    const drawer = page.locator('#left-nav-panel');
+    const legacy = [
+        '#kobold_api-presets', '#novel_api-presets', '#textgenerationwebui_api-presets',
+        '#range_block', '#range_block_novel', '#common-gen-settings-block', '#ai_module_block_novel',
+        '#kobold_api-settings', '#novel_api-settings', '#textgenerationwebui_api-settings',
+    ];
+    const visibleLegacy = drawer.locator(legacy.map(selector => selector + ':visible').join(', '));
+
+    for (const [tab, content] of [
+        ['presets', '#chlo-preset-collection'],
+        ['parameters', '.chlo-parameter-overview'],
+        ['prompts', '#completion_prompt_manager'],
+    ]) {
+        await drawer.locator(`#openai-tab-btn-${tab}`).click();
+        await expect(drawer.locator(`#openai-tab-content-${tab}`).locator(content)).toBeVisible();
+        await expect(visibleLegacy).toHaveCount(0);
+    }
+
+    // Legacy backend initializers may still apply inline display values.
+    await drawer.locator(legacy.join(', ')).evaluateAll(nodes => {
+        for (const node of nodes) node.style.display = 'block';
+    });
+    await expect(visibleLegacy).toHaveCount(0);
+});
+
 test('chat completion tabs preserve native controls through tab switching and disable/enable', async ({ page }) => {
     await page.locator('[data-rn-key="aiconfig"]').click();
     await page.locator('#openai-tab-btn-prompts').waitFor();
