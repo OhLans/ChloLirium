@@ -597,7 +597,7 @@ test('Composer Glass shows cached recents before the catalogue and retains legac
     await expect(recent.getByRole('button', { name: 'Thumbs Up' })).toHaveText('👍🏿');
 });
 
-test('Composer Glass uses one frosted surface and stays above the composer and phone keyboard', async ({ page }) => {
+test('Composer Glass restores the desktop corner, shows the backdrop, and fits above the phone keyboard', async ({ page }) => {
     await page.setViewportSize({ width: 1400, height: 900 });
     await page.evaluate(() => document.body.classList.remove('no-blur'));
     await page.addStyleTag({ content: 'em-emoji-picker{position:fixed!important;bottom:3px!important;right:124px!important;transform:none!important;}' });
@@ -608,27 +608,37 @@ test('Composer Glass uses one frosted surface and stays above the composer and p
         const rules = getComputedStyle(e);
         const rect = e.getBoundingClientRect();
         return {
-            composerGap: document.getElementById('send_form').getBoundingClientRect().top - rect.bottom,
+            right: window.innerWidth - rect.right,
+            bottom: window.innerHeight - rect.bottom,
             blur: rules.backdropFilter,
+            surface: rules.backgroundColor,
             gridBackground: getComputedStyle(e.querySelector('[role="grid"]')).backgroundColor,
             icon: getComputedStyle(e.querySelector('.chlo-emoji-icon')).maskImage,
             width: rect.width,
         };
     });
-    expect(desktop.composerGap).toBeCloseTo(8, 0);
+    expect(desktop.right).toBeCloseTo(124, 0);
+    expect(desktop.bottom).toBeCloseTo(3, 0);
     expect(desktop.blur).toBe('blur(12px)');
+    expect(desktop.surface).toMatch(/ \/ 0\.55\)$/);
     expect(desktop.gridBackground).toBe('rgba(0, 0, 0, 0)');
     expect(desktop.icon).toContain('/icons/lucide/x.svg');
     expect(desktop.width).toBeLessThanOrEqual(370);
 
     await page.evaluate(() => document.body.classList.add('no-blur'));
-    const opaque = await picker.evaluate(e => getComputedStyle(e).backgroundColor);
-    expect(opaque).not.toContain(' / ');
+    const tintOnly = await picker.evaluate(e => {
+        const rules = getComputedStyle(e);
+        return { surface: rules.backgroundColor, blur: rules.backdropFilter };
+    });
+    expect(tintOnly.surface).toMatch(/ \/ 0\.76\)$/);
+    expect(tintOnly.blur).toBe('none');
 
     await page.setViewportSize({ width: 390, height: 844 });
     await picker.getByRole('button', { name: 'Close emoji picker' }).click();
     await page.locator('#addEmojiButton').click();
     await expect(picker.getByRole('searchbox')).not.toBeFocused();
+    const composerGap = await picker.evaluate(e => document.getElementById('send_form').getBoundingClientRect().top - e.getBoundingClientRect().bottom);
+    expect(composerGap).toBeGreaterThanOrEqual(7);
     await page.evaluate(() => {
         Object.defineProperty(window.visualViewport, 'height', { value: 376, configurable: true });
         window.visualViewport.dispatchEvent(new Event('resize'));
