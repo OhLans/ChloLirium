@@ -7775,7 +7775,7 @@ export function changeMainAPI() {
     // mounted for settings and extension compatibility, without activating them.
     main_api = 'openai';
     $('#main_api').val(main_api);
-    $('#kobold_horde, #kobold_api, #novel_api, #textgenerationwebui_api, #common-gen-settings-block, #ai_module_block_novel, #prompt_cost_block').hide();
+    $('#kobold_horde, #kobold_api, #novel_api, #textgenerationwebui_api').hide();
     $('#openai_api, #openai_settings, #range_block_openai').show();
     $('#openai_api-presets').css('display', 'flex');
     setOnlineStatus('no_connection');

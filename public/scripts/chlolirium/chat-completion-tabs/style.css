@@ -1,3 +1,8 @@
+/* Keep legacy controls mounted for compatibility without exposing them in any tab. */
+#left-nav-panel [data-chlo-legacy-api] {
+    display: none !important;
+}
+
 /* -- Generic Tab System -- */
 
 /* Base Tab Content */
