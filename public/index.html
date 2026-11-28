@@ -2302,16 +2302,10 @@
                 </header>
                 <div class="flex-container flexFlowColumn chlo-settings-scroll chlo-connection-scroll">
                     <div id="chlo-connection-profiles"></div>
-                    <div id="main-API-selector-block">
-                        <label for="main_api" id="title_api">API</label>
-                        <select id="main_api">
-                            <option value="textgenerationwebui" data-i18n="Text Completion">Text Completion</option>
-                            <option value="openai" data-i18n="Chat Completion">Chat Completion</option>
-                            <option value="novel" data-i18n="NovelAI">NovelAI</option>
-                            <option value="koboldhorde" data-i18n="AI Horde">AI Horde</option>
-                            <option value="kobold" data-i18n="KoboldAI">KoboldAI Classic</option>
-                        </select>
-                    </div>
+                    <!-- Keep the native change event for integrations that reconnect after key updates. -->
+                    <select id="main_api" hidden aria-hidden="true">
+                        <option value="openai" selected>Chat Completion</option>
+                    </select>
                     <div id="kobold_horde" style="position: relative;"> <!-- shows the kobold settings -->
                         <form action="javascript:void(null);" method="post" enctype="multipart/form-data">
                             <div id="kobold_horde_block">
@@ -3266,10 +3260,6 @@
                                         <span data-i18n="Allow fallback providers">Allow fallback providers</span>
                                     </label>
                                 </div>
-                                <small class="marginTopBot5">
-                                    <i class="fa-solid fa-lightbulb"></i>
-                                    <span data-i18n="To use instruct formatting, switch to OpenRouter under Text Completion API.">To use instruct formatting, switch to OpenRouter under Text Completion API.</span>
-                                </small>
                                 <div>
                                     <h4 data-i18n="Model Quantizations">Model Quantizations</h4>
                                     <select id="openrouter_quantizations_chat" class="openrouter_quantizations" multiple>
@@ -4121,9 +4111,9 @@
             <div class="drawer-toggle">
                 <div class="drawer-icon fa-solid fa-font fa-fw closedIcon" title="AI Response Formatting" data-i18n="[title]AI Response Formatting"></div>
             </div>
-            <div id="AdvancedFormatting" class="drawer-content closedDrawer">
-                <div class="flex-container alignItemsBaseline">
-                    <h3 class="margin0 flex1 flex-container alignItemsBaseline">
+            <div id="AdvancedFormatting" class="drawer-content closedDrawer fillLeft chlo-formatting-drawer" role="region" aria-labelledby="chlo-formatting-title">
+                <header class="chlo-settings-header">
+                    <h3 id="chlo-formatting-title" class="flex-container alignItemsBaseline">
                         <span data-i18n="Advanced Formatting">
                             Advanced Formatting
                         </span>
@@ -4132,6 +4122,11 @@
                             <span class="fa-solid fa-circle-question note-link-span"></span>
                         </a>
                     </h3>
+                    <button type="button" id="chlo-close-formatting" class="chlo-settings-button" aria-label="Close Advanced Formatting" data-i18n="[aria-label]Close Advanced Formatting">
+                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                    </button>
+                </header>
+                <div data-cc-null>
                     <div class="flex-container" data-cc-null>
                         <input id="af_master_import_file" type="file" hidden accept=".json" class="displayNone">
                         <div id="af_master_import" class="menu_button menu_button_icon" title="Import Advanced Formatting settings&#10;&#10;You can also provide legacy files for Instruct and Context templates." data-i18n="[title]Import Advanced Formatting settings">
@@ -4144,13 +4139,7 @@
                         </div>
                     </div>
                 </div>
-                <div id="advanced-formatting-cc-notice" class="info-block warning">
-                    <i class="fa-solid fa-triangle-exclamation"></i>
-                    <span data-i18n="Grayed-out options have no effect when Chat Completion API is used.">
-                        Grayed-out options have no effect when Chat Completion API is used.
-                    </span>
-                </div>
-                <div class="flex-container spaceEvenly">
+                <div class="chlo-settings-scroll chlo-formatting-scroll">
                     <div id="ContextSettings" class="flex-container flexNoGap flexFlowColumn flex1">
                         <div>
                             <h4 class="standoutHeader title_restorable" data-cc-null>
@@ -4234,8 +4223,8 @@
                                 </div>
                                 <div>
                                     <h4 class="standoutHeader">
-                                        <span data-i18n="Context Formatting">
-                                            Context Formatting
+                                        <span data-i18n="Reply cleanup">
+                                            Reply cleanup
                                         </span>
                                     </h4>
 
@@ -4655,7 +4644,7 @@
                             </div>
                         </div>
                         <div>
-                            <h4 class="standoutHeader" data-i18n="Miscellaneous">Miscellaneous</h4>
+                            <h4 class="standoutHeader" data-i18n="Reply formatting">Reply formatting</h4>
                             <div name="bindModelPresetBlock" data-cc-null>
                                 <label for="bind_model_templates" class="checkbox_label">
                                     <input id="bind_model_templates" type="checkbox" />
@@ -5270,34 +5259,6 @@
                                     <small data-i18n="Clean-Up">Clean-Up</small>
                                 </div>
                             </div>
-                            <label id="smooth_streaming_control" class="checkbox_label" for="smooth_streaming">
-                                <input id="smooth_streaming" type="checkbox" />
-                                <div class="flex-container alignItemsBaseline">
-                                    <small data-i18n="Smooth Streaming">
-                                        Smooth Streaming
-                                    </small>
-                                </div>
-                            </label>
-                            <label id="smooth_streaming_no_think_control" class="checkbox_label" for="smooth_streaming_no_think" title="Bypass smooth streaming in reasoning blocks." data-i18n="[title]Bypass smooth streaming in reasoning blocks.">
-                                <input id="smooth_streaming_no_think" type="checkbox" />
-                                <small data-i18n="Exclude 'Thinking...'">
-                                    Exclude 'Thinking...'
-                                </small>
-                            </label>
-                            <div id="smooth_streaming_speed_control" class="wide100p">
-                                <input type="range" id="smooth_streaming_speed" name="smooth_streaming_speed" min="0" max="100" step="10" value="50">
-                                <div class="slider_hint">
-                                    <span data-i18n="Slow">Slow</span>
-                                    <span></span>
-                                    <span data-i18n="Fast">Fast</span>
-                                </div>
-                            </div>
-                            <label class="checkbox_label" for="stream_fade_in" title="Fade in streamed text when it appears, instead of it just popping in." data-i18n="[title]Fade in streamed text when it appears, instead of it just popping in">
-                                <input id="stream_fade_in" type="checkbox" />
-                                <small data-i18n="Stream Fade-In">Stream Fade-In</small>
-                                <i class="fa-solid fa-flask" data-i18n="[title]Experimental feature. May not work for all backends." title="Experimental feature. May not work for all backends."></i>
-                            </label>
-
                             <label for="play_message_sound" class="checkbox_label" title="Play a sound when a message generation finishes." data-i18n="[title]Play a sound when a message generation finishes">
                                 <input id="play_message_sound" type="checkbox" />
                                 <audio id="audio_message_sound" src="sounds/message.mp3" hidden></audio>
@@ -5385,14 +5346,6 @@
                                         <small data-i18n="(0 = All)">(0 = All)</small>
                                     </div>
 
-                                    <div class="alignitemscenter flex-container flexFlowColumn flexBasis48p flexGrow flexShrink gap0">
-                                        <small>
-                                            <span data-i18n="Streaming FPS">Streaming FPS</span>
-                                            <div class="fa-solid fa-circle-info opacity50p" data-i18n="[title]Update speed of streamed text." title="Update speed of streamed text."></div>
-                                        </small>
-                                        <input class="neo-range-slider" type="range" id="streaming_fps" name="streaming_fps" min="5" max="100" step="5">
-                                        <input class="neo-range-input" type="number" min="5" max="100" step="5" data-for="streaming_fps" id="streaming_fps_counter">
-                                    </div>
                                 </div>
                                 <div id="examples-behavior-block">
                                     <label for="example_messages_behavior">

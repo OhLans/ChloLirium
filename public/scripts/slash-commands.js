@@ -147,29 +147,6 @@ export const UNIQUE_APIS = [];
 function setupConnectAPIMap() {
     /** @type {Record<string, ConnectAPIMap>} */
     const result = {
-        // Default APIs not contained inside text gen / chat gen
-        'kobold': {
-            selected: 'kobold',
-            button: '#api_button',
-        },
-        'horde': {
-            selected: 'koboldhorde',
-        },
-        'novel': {
-            selected: 'novel',
-            button: '#api_button_novel',
-        },
-        'koboldcpp': {
-            selected: 'textgenerationwebui',
-            button: '#api_button_textgenerationwebui',
-            type: textgen_types.KOBOLDCPP,
-        },
-        // KoboldCpp alias
-        'kcpp': {
-            selected: 'textgenerationwebui',
-            button: '#api_button_textgenerationwebui',
-            type: textgen_types.KOBOLDCPP,
-        },
         'openai': {
             selected: 'openai',
             button: '#api_button_openai',
@@ -193,22 +170,7 @@ function setupConnectAPIMap() {
             button: '#api_button_openai',
             source: chat_completion_sources.OPENROUTER,
         },
-        'openrouter-text': {
-            selected: 'textgenerationwebui',
-            button: '#api_button_textgenerationwebui',
-            type: textgen_types.OPENROUTER,
-        },
     };
-
-    // Fill connections map from textgen_types and chat_completion_sources
-    for (const textGenType of Object.values(textgen_types)) {
-        if (result[textGenType]) continue;
-        result[textGenType] = {
-            selected: 'textgenerationwebui',
-            button: '#api_button_textgenerationwebui',
-            type: textGenType,
-        };
-    }
 
     for (const chatCompletionSource of Object.values(chat_completion_sources)) {
         if (result[chatCompletionSource]) continue;
@@ -252,13 +214,6 @@ export function initDefaultSlashCommands() {
                         }
                     }
 
-                    if (config.type) {
-                        if (textgenerationwebui_settings.type === config.type) {
-                            return key;
-                        } else {
-                            continue;
-                        }
-                    }
 
                     return key;
                 }
@@ -284,12 +239,6 @@ export function initDefaultSlashCommands() {
             if (apiConfig.source && oai_settings.chat_completion_source !== apiConfig.source) {
                 $(`#chat_completion_source option[value='${apiConfig.source}']`).prop('selected', true);
                 $('#chat_completion_source').trigger('change');
-                connectionRequired = true;
-            }
-
-            if (apiConfig.type && textgenerationwebui_settings.type !== apiConfig.type) {
-                $(`#textgen_type option[value='${apiConfig.type}']`).prop('selected', true);
-                $('#textgen_type').trigger('change');
                 connectionRequired = true;
             }
 
@@ -3137,8 +3086,6 @@ export function initDefaultSlashCommands() {
                     new SlashCommandEnumValue('siliconflow', 'SiliconFlow', enumTypes.getBasedOnIndex(UNIQUE_APIS.findIndex(x => x === 'siliconflow')), 'S'),
                     new SlashCommandEnumValue('minimax', 'MiniMax', enumTypes.getBasedOnIndex(UNIQUE_APIS.findIndex(x => x === 'minimax')), 'M'),
                     new SlashCommandEnumValue('pollinations', 'Pollinations', enumTypes.getBasedOnIndex(UNIQUE_APIS.findIndex(x => x === 'pollinations')), 'P'),
-                    new SlashCommandEnumValue('kobold', 'KoboldAI Classic', enumTypes.getBasedOnIndex(UNIQUE_APIS.findIndex(x => x === 'kobold')), 'K'),
-                    ...Object.values(textgen_types).filter(api => Object.keys(SERVER_INPUTS).includes(api)).map(api => new SlashCommandEnumValue(api, null, enumTypes.getBasedOnIndex(UNIQUE_APIS.findIndex(x => x === 'textgenerationwebui')), 'T')),
                 ],
             }),
             SlashCommandNamedArgument.fromProps({

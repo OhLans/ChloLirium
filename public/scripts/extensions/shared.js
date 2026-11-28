@@ -395,14 +395,11 @@ export class ConnectionManagerRequestService {
         signal: null,
         extractData: true,
         includePreset: true,
-        includeInstruct: true,
-        instructSettings: {},
     };
 
     static getAllowedTypes() {
         return {
             openai: t`Chat Completion`,
-            textgenerationwebui: t`Text Completion`,
         };
     }
 
@@ -415,13 +412,11 @@ export class ConnectionManagerRequestService {
      * @param {AbortSignal?} [custom.signal]
      * @param {boolean?} [custom.extractData=true]
      * @param {boolean?} [custom.includePreset=true]
-     * @param {boolean?} [custom.includeInstruct=true]
-     * @param {Partial<InstructSettings>?} [custom.instructSettings] Override instruct settings
      * @param {Record<string, any>} [overridePayload] - Override payload for the request
      * @returns {Promise<import('../custom-request.js').ExtractedData | (() => AsyncGenerator<import('../custom-request.js').StreamResponse>)>} If not streaming, returns extracted data; if streaming, returns a function that creates an AsyncGenerator
      */
     static async sendRequest(profileId, prompt, maxTokens, custom = this.defaultSendRequestParams, overridePayload = {}) {
-        const { stream, signal, extractData, includePreset, includeInstruct, instructSettings } = { ...this.defaultSendRequestParams, ...custom };
+        const { stream, signal, extractData, includePreset } = { ...this.defaultSendRequestParams, ...custom };
 
         const context = SillyTavern.getContext();
         if (context.extensionSettings.disabledExtensions.includes('connection-manager')) {
@@ -432,95 +427,42 @@ export class ConnectionManagerRequestService {
         const selectedApiMap = this.validateProfile(profile);
 
         try {
-            switch (selectedApiMap.selected) {
-                case 'openai': {
-                    if (!selectedApiMap.source) {
-                        throw new Error(`API type ${selectedApiMap.selected} does not support chat completions`);
-                    }
+            const proxyPreset = proxies.find((p) => p.name === profile.proxy);
 
-                    const proxyPreset = proxies.find((p) => p.name === profile.proxy);
-
-                    const messages = Array.isArray(prompt) ? prompt : [{ role: 'user', content: prompt }];
-                    return await context.ChatCompletionService.processRequest({
-                        stream,
-                        messages,
-                        max_tokens: maxTokens,
-                        model: profile.model,
-                        chat_completion_source: selectedApiMap.source,
-                        secret_id: profile['secret-id'],
-                        custom_url: profile['api-url'],
-                        vertexai_region: profile['api-url'],
-                        zai_endpoint: profile['api-url'],
-                        siliconflow_endpoint: profile['api-url'],
-                        minimax_endpoint: profile['api-url'],
-                        pollinations_endpoint: profile['api-url'],
-                        reverse_proxy: proxyPreset?.url,
-                        proxy_password: proxyPreset?.password,
-                        custom_prompt_post_processing: profile['prompt-post-processing'],
-                        ...overridePayload,
-                    }, {
-                        presetName: includePreset ? profile.preset : undefined,
-                    }, extractData, signal);
-                }
-                case 'textgenerationwebui': {
-                    if (!selectedApiMap.type) {
-                        throw new Error(`API type ${selectedApiMap.selected} does not support text completions`);
-                    }
-
-                    return await context.TextCompletionService.processRequest({
-                        stream,
-                        prompt,
-                        max_tokens: maxTokens,
-                        model: profile.model,
-                        api_type: selectedApiMap.type,
-                        api_server: profile['api-url'],
-                        secret_id: profile['secret-id'],
-                        ...overridePayload,
-                    }, {
-                        instructName: includeInstruct ? profile.instruct : undefined,
-                        presetName: includePreset ? profile.preset : undefined,
-                        instructSettings: includeInstruct ? instructSettings : undefined,
-                    }, extractData, signal);
-                }
-                default: {
-                    throw new Error(`Unknown API type ${selectedApiMap.selected}`);
-                }
-            }
+            const messages = Array.isArray(prompt) ? prompt : [{ role: 'user', content: prompt }];
+            return await context.ChatCompletionService.processRequest({
+                stream,
+                messages,
+                max_tokens: maxTokens,
+                model: profile.model,
+                chat_completion_source: selectedApiMap.source,
+                secret_id: profile['secret-id'],
+                custom_url: profile['api-url'],
+                vertexai_region: profile['api-url'],
+                zai_endpoint: profile['api-url'],
+                siliconflow_endpoint: profile['api-url'],
+                minimax_endpoint: profile['api-url'],
+                pollinations_endpoint: profile['api-url'],
+                reverse_proxy: proxyPreset?.url,
+                proxy_password: proxyPreset?.password,
+                custom_prompt_post_processing: profile['prompt-post-processing'],
+                ...overridePayload,
+            }, {
+                presetName: includePreset ? profile.preset : undefined,
+            }, extractData, signal);
         } catch (error) {
             throw new Error('API request failed', { cause: error });
         }
     }
 
     /**
-    * If using text completion, return a formatted prompt string given an array of messages, a given profile ID, and optional instruct settings.
-    * If using chat completion, simply return the given prompt as-is.
-    * @param {ChatCompletionMessage[]} prompt An array of prompt messages.
-    * @param {string} profileId ID of a given connection profile (from which to infer a completion preset).
-    * @param {InstructSettings} instructSettings optional instruct settings
-    */
-    static constructPrompt(prompt, profileId, instructSettings = null) {
-        const context = SillyTavern.getContext();
-        const profile = this.getProfile(profileId);
-        const selectedApiMap = this.validateProfile(profile);
-        const instructName = profile.instruct;
-
-        switch (selectedApiMap.selected) {
-            case 'openai': {
-                if (!selectedApiMap.source) {
-                    throw new Error(`API type ${selectedApiMap.selected} does not support chat completions`);
-                }
-                return prompt;
-            }
-            case 'textgenerationwebui': {
-                if (!selectedApiMap.type) {
-                    throw new Error(`API type ${selectedApiMap.selected} does not support text completions`);
-                }
-                return context.TextCompletionService.constructPrompt(prompt, instructName, instructSettings);
-            }
-            default: {
-                throw new Error(`Unknown API type ${selectedApiMap.selected}`);
-            }
-        }
+     * Validate the connection and return its role-labeled messages unchanged.
+     * @param {import('../custom-request.js').ChatCompletionMessage[]} prompt
+     * @param {string} profileId
+     */
+    static constructPrompt(prompt, profileId) {
+        this.validateProfile(this.getProfile(profileId));
+        return prompt;
     }
 
     /**
@@ -577,24 +519,12 @@ export class ConnectionManagerRequestService {
      * @returns {boolean}
      */
     static isProfileSupported(profile) {
-        if (!profile || !profile.api) {
+        if (!profile || profile.mode === 'tc' || !profile.api) {
             return false;
         }
 
         const apiMap = CONNECT_API_MAP[profile.api];
-        if (!Object.hasOwn(this.getAllowedTypes(), apiMap.selected)) {
-            return false;
-        }
-
-        // Some providers not need model, like koboldcpp. But I don't want to check by provider.
-        switch (apiMap.selected) {
-            case 'openai':
-                return !!apiMap.source;
-            case 'textgenerationwebui':
-                return !!apiMap.type;
-        }
-
-        return false;
+        return apiMap?.selected === 'openai' && !!apiMap.source;
     }
 
     /**
@@ -605,6 +535,9 @@ export class ConnectionManagerRequestService {
     static validateProfile(profile) {
         if (!profile) {
             throw new Error('Could not find profile.');
+        }
+        if (profile.mode === 'tc') {
+            throw new Error('Text Completion profiles are no longer supported.');
         }
         if (!profile.api) {
             throw new Error('Select a connection profile that has an API');

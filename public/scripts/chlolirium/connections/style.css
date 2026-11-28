@@ -30,7 +30,6 @@
 }
 
 .chlo-connection-profile-heading label,
-#title_api,
 #rm_api_block label[for="chat_completion_source"] {
     font-weight: 600;
 }
@@ -59,7 +58,6 @@
     margin-inline-end: 6px;
 }
 
-#rm_api_block #main-API-selector-block > select,
 #rm_api_block #openai_api > select {
     margin-top: 4px;
 }
@@ -134,7 +132,7 @@
 @media (max-width: 1000px) {
     /* The root is a containing block for fixed drawers. Keep the toolbar's
        overflow from scrolling the viewport sideways under the open drawer. */
-    html:has(#rm_api_block.chlo-connection-drawer.openDrawer) {
+    html:has(:is(#rm_api_block.chlo-connection-drawer, #AdvancedFormatting.chlo-formatting-drawer).openDrawer) {
         overflow-x: clip;
     }
 }
@@ -143,4 +141,29 @@
     #rm_api_block .chlo-connection-profile-actions {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+}
+
+/* The legacy template controls stay mounted for import compatibility. */
+#AdvancedFormatting.chlo-formatting-drawer [data-cc-null] {
+    display: none !important;
+}
+
+#AdvancedFormatting .chlo-formatting-scroll,
+#AdvancedFormatting .chlo-formatting-scroll > div {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    min-width: 0;
+}
+
+#AdvancedFormatting .chlo-formatting-scroll > div > div {
+    min-width: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--settings-line);
+    border-radius: 8px;
+    background: var(--settings-surface);
+}
+
+#AdvancedFormatting .chlo-formatting-scroll h4 {
+    margin-top: 0;
 }

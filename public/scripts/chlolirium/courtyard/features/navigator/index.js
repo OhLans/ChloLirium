@@ -24,6 +24,7 @@ const LEFT_NAV = [
     {
         key: 'formatting',
         title: 'AI Response Formatting',
+        disclosure: true,
         click: '#advanced-formatting-button > .drawer-toggle',
         icon: '#advanced-formatting-button > .drawer-toggle .drawer-icon',
         panel: '#AdvancedFormatting',

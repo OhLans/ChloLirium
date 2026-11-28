@@ -132,11 +132,6 @@ export const power_user = {
     },
     markdown_escape_strings: '',
     chat_truncation: 100,
-    streaming_fps: 30,
-    smooth_streaming: false,
-    smooth_streaming_no_think: false,
-    smooth_streaming_speed: 50,
-    stream_fade_in: false,
 
     fast_ui_mode: true,
     avatar_style: avatar_styles.ROUND,
@@ -1584,6 +1579,8 @@ export async function loadPowerUserSettings(settings, data) {
             settings.power_user.tag_sort_mode = settings.power_user.auto_sort_tags ? tag_sort_mode.ALPHABETICAL : tag_sort_mode.MANUAL;
             delete settings.power_user.auto_sort_tags;
         }
+        const retiredStreamingSettings = ['streaming_fps', 'smooth_streaming', 'smooth_streaming_no_think', 'smooth_streaming_speed', 'stream_fade_in'];
+        for (const key of retiredStreamingSettings) delete settings.power_user[key];
         Object.assign(power_user, settings.power_user);
     }
 
@@ -1767,15 +1764,6 @@ export async function loadPowerUserSettings(settings, data) {
 
     $('#chat_truncation').val(power_user.chat_truncation);
     $('#chat_truncation_counter').val(power_user.chat_truncation);
-
-    $('#streaming_fps').val(power_user.streaming_fps);
-    $('#streaming_fps_counter').val(power_user.streaming_fps);
-
-    $('#smooth_streaming').prop('checked', power_user.smooth_streaming);
-    $('#smooth_streaming_no_think').prop('checked', power_user.smooth_streaming_no_think);
-    $('#smooth_streaming_speed').val(power_user.smooth_streaming_speed);
-
-    $('#stream_fade_in').prop('checked', power_user.stream_fade_in);
 
     $('#font_scale').val(power_user.font_scale);
     $('#font_scale_counter').val(power_user.font_scale);
@@ -3428,32 +3416,6 @@ jQuery(() => {
     $('#chat_truncation').on('input', function () {
         power_user.chat_truncation = Number($('#chat_truncation').val());
         $('#chat_truncation_counter').val(power_user.chat_truncation);
-        saveSettingsDebounced();
-    });
-
-    $('#streaming_fps').on('input', function () {
-        power_user.streaming_fps = Number($('#streaming_fps').val());
-        $('#streaming_fps_counter').val(power_user.streaming_fps);
-        saveSettingsDebounced();
-    });
-
-    $('#smooth_streaming').on('input', function () {
-        power_user.smooth_streaming = !!$(this).prop('checked');
-        saveSettingsDebounced();
-    });
-
-    $('#smooth_streaming_no_think').on('input', function () {
-        power_user.smooth_streaming_no_think = !!$(this).prop('checked');
-        saveSettingsDebounced();
-    });
-
-    $('#smooth_streaming_speed').on('input', function () {
-        power_user.smooth_streaming_speed = Number($('#smooth_streaming_speed').val());
-        saveSettingsDebounced();
-    });
-
-    $('#stream_fade_in').on('input', function () {
-        power_user.stream_fade_in = !!$(this).prop('checked');
         saveSettingsDebounced();
     });
 

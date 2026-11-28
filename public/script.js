@@ -136,8 +136,6 @@ import {
     horde_settings,
     loadHordeSettings,
     generateHorde,
-    getStatusHorde,
-    getHordeModels,
     adjustHordeGenerationParams,
     isHordeGenerationNotAllowed,
     MIN_LENGTH,
@@ -162,7 +160,6 @@ import {
     onlyUnique,
     getBase64Async,
     humanFileSize,
-    Stopwatch,
     isValidUrl,
     ensureImageFormatSupported,
     flashHighlight,
@@ -278,7 +275,7 @@ import { clearItemizedPrompts, deleteItemizedPromptForMessage, deleteItemizedPro
 import { getSystemMessageByType, initSystemMessages, SAFETY_CHAT, sendSystemMessage, system_message_types, system_messages } from './scripts/system-messages.js';
 import { event_types, eventSource } from './scripts/events.js';
 import { initAccessibility } from './scripts/a11y.js';
-import { applyStreamFadeIn } from './scripts/util/stream-fadein.js';
+import { ChatStreamRenderQueue, patchChatStreamHtml } from './scripts/util/chat-stream-render.js';
 import { initDomHandlers } from './scripts/dom-handlers.js';
 import { SimpleMutex } from './scripts/util/SimpleMutex.js';
 import { AudioPlayer } from './scripts/audio-player.js';
@@ -627,7 +624,7 @@ export let recentSwipes = 0;
 
 export let extension_prompts = {};
 
-export let main_api;// = "kobold";
+export let main_api;
 let abortController = new AbortController();
 
 //css
@@ -1849,9 +1846,14 @@ export function messageFormatting(mes, ch_name, isSystem, isUser, messageId, san
         }
 
         const regexPlacement = getRegexPlacement();
-        const usableMessages = chat.map((x, index) => ({ message: x, index: index })).filter(x => !x.message.is_system);
-        const indexOf = usableMessages.findIndex(x => x.index === Number(messageId));
-        const depth = messageId >= 0 && indexOf !== -1 ? (usableMessages.length - indexOf - 1) : undefined;
+        const index = Number(messageId);
+        let depth;
+        if (index >= 0 && chat[index] && !chat[index].is_system) {
+            depth = 0;
+            for (let i = index + 1; i < chat.length; i++) {
+                if (!chat[i].is_system) depth++;
+            }
+        }
 
         mes = MessageFormatter.runStage(MessageFormatter.stage.BEFORE_REGEX, mes,
             { ch_name, isSystem, isUser, messageId, isReasoning },
@@ -2770,13 +2772,16 @@ let requestId = null;
  * Scrolls the chat to the bottom if configured to do so.
  * @param {object} [options] Options
  * @param {boolean} [options.waitForFrame] If true, waits for the animation frame before scrolling
+ * @param {boolean} [options.respectScrollLock] Do not follow if the reader has scrolled away
  */
-export function scrollChatToBottom({ waitForFrame } = {}) {
+export function scrollChatToBottom({ waitForFrame, respectScrollLock } = {}) {
     if (!power_user.auto_scroll_chat_to_bottom) {
         return;
     }
 
     const doScroll = () => {
+        requestId = null;
+        if (respectScrollLock && scrollLock) return;
         let position = chatElement[0].scrollHeight;
 
         if (power_user.waifuMode) {
@@ -2788,7 +2793,6 @@ export function scrollChatToBottom({ waitForFrame } = {}) {
         }
 
         chatElement.scrollTop(position);
-        requestId = null;
     };
 
     // Do not check truthiness. requestId can loop to zero.
@@ -3584,6 +3588,9 @@ class StreamingProcessor {
         this.images = [];
         /** @type {string?} */
         this.reasoningSignature = null;
+        this.renderQueue = null;
+        this.renderedHtml = null;
+        this.targetMessage = null;
     }
 
     /**
@@ -3592,16 +3599,16 @@ class StreamingProcessor {
      * @param {boolean?} continueOnReasoning If continuing on reasoning
      */
     async #checkDomElements(messageId, continueOnReasoning = null) {
-        if (this.messageDom === null || this.messageTextDom === null) {
+        if (!this.messageDom?.isConnected || !this.messageTextDom?.isConnected) {
             this.messageDom = document.querySelector(`#chat .mes[mesid="${messageId}"]`);
             this.messageTextDom = this.messageDom?.querySelector('.mes_text');
+            this.renderedHtml = null;
             this.messageTimerDom = this.messageDom?.querySelector('.mes_timer');
             this.messageTokenCounterDom = this.messageDom?.querySelector('.tokenCounterDisplay');
         }
         if (continueOnReasoning) {
             await this.reasoningHandler.process(messageId, false, this.promptReasoning);
         }
-        this.reasoningHandler.updateDom(messageId);
     }
 
     #updateMessageBlockVisibility() {
@@ -3634,18 +3641,21 @@ class StreamingProcessor {
             await saveReply({ type: this.type, getMessage: text, fromStreaming: true });
             messageId = chat.length - 1;
             await this.#checkDomElements(messageId, continueOnReasoning);
+            this.reasoningHandler.updateDom(messageId, this.messageDom);
             this.markUIGenStarted();
         }
         hideSwipeButtons({ hideCounters: true });
-        scrollChatToBottom({ waitForFrame: true });
+        if (!scrollLock) scrollChatToBottom({ waitForFrame: true, respectScrollLock: true });
         return messageId;
     }
 
     async onProgressStreaming(messageId, text, isFinal) {
+        if (this.type !== 'impersonate' && chat[messageId] !== this.targetMessage) return;
+        if (!isFinal && this.abortController.signal.aborted) return;
         const isImpersonate = this.type == 'impersonate';
         const isContinue = this.type == 'continue';
 
-        if (!isImpersonate && !isContinue && Array.isArray(this.swipes) && this.swipes.length > 0) {
+        if (isFinal && !isImpersonate && !isContinue && Array.isArray(this.swipes) && this.swipes.length > 0) {
             for (let i = 0; i < this.swipes.length; i++) {
                 this.swipes[i] = cleanUpMessage({
                     getMessage: this.swipes[i],
@@ -3679,6 +3689,8 @@ class StreamingProcessor {
         } else {
             const mesChanged = chat[messageId].mes !== processedText;
             await this.#checkDomElements(messageId);
+            if (!isFinal && this.abortController.signal.aborted) return;
+            if (chat[messageId] !== this.targetMessage) return;
             this.#updateMessageBlockVisibility();
             const currentTime = new Date();
             chat[messageId].mes = processedText;
@@ -3691,11 +3703,14 @@ class StreamingProcessor {
 
             // Update reasoning
             await this.reasoningHandler.process(messageId, mesChanged, this.promptReasoning);
+            if (chat[messageId] !== this.targetMessage) return;
+            this.reasoningHandler.updateDom(messageId, this.messageDom);
             processedText = chat[messageId].mes;
 
             // Token count update.
             const tokenCountText = this.reasoningHandler.reasoning + processedText;
             const currentTokenCount = isFinal && power_user.message_token_count_enabled ? await getTokenCountAsync(tokenCountText, 0) : 0;
+            if (chat[messageId] !== this.targetMessage) return;
             if (currentTokenCount) {
                 chat[messageId].extra.token_count = currentTokenCount;
                 if (this.messageTokenCounterDom instanceof HTMLElement) {
@@ -3713,20 +3728,14 @@ class StreamingProcessor {
                 };
             }
 
-            const formattedText = messageFormatting(
-                processedText,
-                chat[messageId].name,
-                chat[messageId].is_system,
-                chat[messageId].is_user,
-                messageId,
-                {},
-                false,
-            );
             if (this.messageTextDom instanceof HTMLElement) {
-                if (power_user.stream_fade_in) {
-                    applyStreamFadeIn(this.messageTextDom, formattedText);
-                } else {
-                    this.messageTextDom.innerHTML = formattedText;
+                const formattedText = messageFormatting(
+                    processedText, chat[messageId].name, chat[messageId].is_system,
+                    chat[messageId].is_user, messageId, {}, false,
+                );
+                if (this.renderedHtml !== formattedText) {
+                    patchChatStreamHtml(this.messageTextDom, formattedText);
+                    this.renderedHtml = formattedText;
                 }
             }
 
@@ -3739,9 +3748,7 @@ class StreamingProcessor {
             this.setFirstSwipe(messageId);
         }
 
-        if (!scrollLock) {
-            scrollChatToBottom({ waitForFrame: true });
-        }
+        if (!isImpersonate && !scrollLock) scrollChatToBottom({ waitForFrame: true, respectScrollLock: true });
     }
 
     /**
@@ -3847,6 +3854,7 @@ class StreamingProcessor {
 
     onStopStreaming() {
         this.abortController.abort();
+        void this.renderQueue?.close();
         this.isFinished = true;
     }
 
@@ -3860,8 +3868,7 @@ class StreamingProcessor {
     async generate() {
         if (this.messageId == -1) {
             this.messageId = await this.onStartStreaming(this.firstMessageText);
-            await delay(1); // delay for message to be rendered
-            scrollLock = false;
+            this.targetMessage = chat[this.messageId];
         }
 
         // Stopping strings are expensive to calculate, especially with macros enabled. To remove stopping strings
@@ -3870,14 +3877,19 @@ class StreamingProcessor {
         const isContinue = this.type == 'continue';
         this.stoppingStrings = getStoppingStrings(isImpersonate, isContinue, main_api);
 
+        let latestReasoning = null;
+        let lastPaintedReasoning = null;
+        this.renderQueue = new ChatStreamRenderQueue(async ({ text, reasoning }) => {
+            if (this.abortController.signal.aborted || (this.type !== 'impersonate' && chat[this.messageId] !== this.targetMessage)) return;
+            this.reasoningHandler.updateReasoning(this.messageId, reasoning);
+            lastPaintedReasoning = reasoning;
+            await this.onProgressStreaming(this.messageId, this.continueMessage + text, false);
+        }, error => console.error('Could not render the current stream snapshot', error));
+
         try {
-            const sw = new Stopwatch(1000 / power_user.streaming_fps);
-            const timestamps = [];
             for await (const { text, swipes, logprobs, toolCalls, state } of this.generator()) {
-                const now = Date.now();
-                timestamps.push(now);
                 if (!this.timeToFirstToken) {
-                    this.timeToFirstToken = now - this.createdAt.getTime();
+                    this.timeToFirstToken = Date.now() - this.createdAt.getTime();
                 }
                 if (this.isStopped || this.abortController.signal.aborted) {
                     return this.result;
@@ -3889,15 +3901,12 @@ class StreamingProcessor {
                 if (logprobs) {
                     this.messageLogprobs.push(...(Array.isArray(logprobs) ? logprobs : [logprobs]));
                 }
-                // Get the updated reasoning string into the handler
-                this.reasoningHandler.updateReasoning(this.messageId, state?.reasoning);
+                latestReasoning = state?.reasoning ?? latestReasoning;
                 this.images = state?.images ?? [];
                 this.reasoningSignature = state?.signature ?? null;
+                this.renderQueue.push({ text, reasoning: latestReasoning });
                 await eventSource.emit(event_types.STREAM_TOKEN_RECEIVED, text);
-                await sw.tick(async () => await this.onProgressStreaming(this.messageId, this.continueMessage + text));
             }
-            const seconds = (timestamps[timestamps.length - 1] - timestamps[0]) / 1000;
-            console.warn(`Stream stats: ${timestamps.length} tokens, ${seconds.toFixed(2)} seconds, rate: ${Number(timestamps.length / seconds).toFixed(2)} TPS`);
         } catch (err) {
             // in the case of a self-inflicted abort, we have already cleaned up
             if (!this.isFinished) {
@@ -3905,6 +3914,13 @@ class StreamingProcessor {
                 this.onErrorStreaming();
             }
             return this.result;
+        } finally {
+            await this.renderQueue.close();
+            // Finalization uses the authoritative buffer, even if the last
+            // preview was still queued when the provider finished or stopped.
+            if (latestReasoning !== lastPaintedReasoning && chat[this.messageId] === this.targetMessage) {
+                this.reasoningHandler.updateReasoning(this.messageId, latestReasoning);
+            }
         }
 
         this.isFinished = true;
@@ -5411,7 +5427,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             if (canPerformToolCalls && isStreamFinished && isStreamWithToolCalls) {
                 const lastMessage = chat[chat.length - 1];
                 const hasToolCalls = ToolManager.hasToolCalls(streamingProcessor.toolCalls);
-                const shouldDeleteMessage = type !== 'swipe' && ['', '...'].includes(lastMessage?.mes) && !lastMessage?.extra?.reasoning && ['', '...'].includes(streamingProcessor?.result);
+                const shouldDeleteMessage = type !== 'swipe' && ['', '...'].includes(lastMessage?.mes) && !lastMessage?.extra?.reasoning && !streamingProcessor.reasoningHandler.reasoning && ['', '...'].includes(streamingProcessor.result);
                 hasToolCalls && shouldDeleteMessage && await deleteLastMessage();
                 if (hasToolCalls && !shouldDeleteMessage) {
                     await streamingProcessor.finalizeIntermediaryMessage(streamingProcessor.messageId, getMessage, { unlockUI: false });
@@ -7754,118 +7770,15 @@ export async function openCharacterChat(file_name) {
 
 ////////// OPTIMZED MAIN API CHANGE FUNCTION ////////////
 
-export function changeMainAPI(api = null) {
-    const selectedVal = api ?? $('#main_api').val();
-    //console.log(selectedVal);
-    const apiElements = {
-        'koboldhorde': {
-            apiStreaming: $('#NULL_SELECTOR'),
-            apiSettings: $('#kobold_api-settings'),
-            apiConnector: $('#kobold_horde'),
-            apiPresets: $('#kobold_api-presets'),
-            apiRanges: $('#range_block'),
-            maxContextElem: $('#max_context_block'),
-            amountGenElem: $('#amount_gen_block'),
-        },
-        'kobold': {
-            apiStreaming: $('#streaming_kobold_block'),
-            apiSettings: $('#kobold_api-settings'),
-            apiConnector: $('#kobold_api'),
-            apiPresets: $('#kobold_api-presets'),
-            apiRanges: $('#range_block'),
-            maxContextElem: $('#max_context_block'),
-            amountGenElem: $('#amount_gen_block'),
-        },
-        'textgenerationwebui': {
-            apiStreaming: $('#streaming_textgenerationwebui_block'),
-            apiSettings: $('#textgenerationwebui_api-settings'),
-            apiConnector: $('#textgenerationwebui_api'),
-            apiPresets: $('#textgenerationwebui_api-presets'),
-            apiRanges: $('#range_block_textgenerationwebui'),
-            maxContextElem: $('#max_context_block'),
-            amountGenElem: $('#amount_gen_block'),
-        },
-        'novel': {
-            apiStreaming: $('#streaming_novel_block'),
-            apiSettings: $('#novel_api-settings'),
-            apiConnector: $('#novel_api'),
-            apiPresets: $('#novel_api-presets'),
-            apiRanges: $('#range_block_novel'),
-            maxContextElem: $('#max_context_block'),
-            amountGenElem: $('#amount_gen_block'),
-        },
-        'openai': {
-            apiStreaming: $('#NULL_SELECTOR'),
-            apiSettings: $('#openai_settings'),
-            apiConnector: $('#openai_api'),
-            apiPresets: $('#openai_api-presets'),
-            apiRanges: $('#range_block_openai'),
-            maxContextElem: $('#max_context_block'),
-            amountGenElem: $('#amount_gen_block'),
-        },
-    };
-    //console.log('--- apiElements--- ');
-    //console.log(apiElements);
-
-    //first, disable everything so the old elements stop showing
-    for (const apiName in apiElements) {
-        const apiObj = apiElements[apiName];
-        //do not hide items to then proceed to immediately show them.
-        if (selectedVal === apiName) {
-            continue;
-        }
-        apiObj.apiSettings.css('display', 'none');
-        apiObj.apiConnector.css('display', 'none');
-        apiObj.apiRanges.css('display', 'none');
-        apiObj.apiPresets.css('display', 'none');
-        apiObj.apiStreaming.css('display', 'none');
-    }
-
-    //then, find and enable the active item.
-    //This is split out of the loop so that different apis can share settings divs
-    let activeItem = apiElements[selectedVal];
-
-    activeItem.apiStreaming.css('display', 'block');
-    activeItem.apiSettings.css('display', 'block');
-    activeItem.apiConnector.css('display', 'block');
-    activeItem.apiRanges.css('display', 'block');
-    activeItem.apiPresets.css('display', 'block');
-
-    if (selectedVal === 'openai') {
-        activeItem.apiPresets.css('display', 'flex');
-    }
-
-    if (selectedVal === 'textgenerationwebui' || selectedVal === 'novel') {
-        console.debug('enabling amount_gen for ooba/novel');
-        activeItem.amountGenElem.find('input').prop('disabled', false);
-        activeItem.amountGenElem.css('opacity', 1.0);
-    }
-
-    //custom because streaming has been moved up under response tokens, which exists inside common settings block
-    if (selectedVal === 'novel') {
-        $('#ai_module_block_novel').css('display', 'block');
-    } else {
-        $('#ai_module_block_novel').css('display', 'none');
-    }
-
-    $('#prompt_cost_block').toggle(selectedVal === 'textgenerationwebui' && textgen_settings.type === textgen_types.OPENROUTER);
-
-    // Hide common settings for OpenAI
-    console.debug('value?', selectedVal);
-    if (selectedVal == 'openai') {
-        console.debug('hiding settings?');
-        $('#common-gen-settings-block').css('display', 'none');
-    } else {
-        $('#common-gen-settings-block').css('display', 'block');
-    }
-
-    main_api = selectedVal;
+export function changeMainAPI() {
+    // The app only connects through Chat Completion. Leave the old controls
+    // mounted for settings and extension compatibility, without activating them.
+    main_api = 'openai';
+    $('#main_api').val(main_api);
+    $('#kobold_horde, #kobold_api, #novel_api, #textgenerationwebui_api, #common-gen-settings-block, #ai_module_block_novel, #prompt_cost_block').hide();
+    $('#openai_api, #openai_settings, #range_block_openai').show();
+    $('#openai_api-presets').css('display', 'flex');
     setOnlineStatus('no_connection');
-
-    if (main_api == 'koboldhorde') {
-        getStatusHorde();
-        getHordeModels(true);
-    }
     validateDisabledSamplers();
     setupChatCompletionPromptManager(oai_settings);
     forceCharacterEditorTokenize();
@@ -7989,18 +7902,8 @@ export async function getSettings(initLoaderHandle = null) {
         $('#amount_gen').val(amount_gen);
         $('#amount_gen_counter').val(amount_gen);
 
-        //Load which API we are using
-        if (settings.main_api == undefined) {
-            settings.main_api = 'kobold';
-        }
-
-        if (settings.main_api == 'poe') {
-            settings.main_api = 'openai';
-        }
-
-        main_api = settings.main_api;
-        $('#main_api').val(main_api);
-        $(`#main_api option[value=${main_api}]`).attr('selected', 'true');
+        // Old installations may still have a Text Completion mode saved.
+        settings.main_api = 'openai';
         changeMainAPI();
 
         //Load User's Name and Avatar
@@ -12153,14 +12056,18 @@ jQuery(async function () {
 
     $('.drawer-toggle').on('click', doNavbarIconClick);
 
-    $('#chlo-close-connections').on('click', function () {
-        const toggle = $('#sys-settings-button > .drawer-toggle');
-        if ($('#rm_api_block').hasClass('openDrawer')) {
-            toggle.trigger('click');
-            const launcher = document.querySelector('#rn-left-rail [data-rn-key="api"]:not([hidden])');
+    for (const [key, buttonId, containerId] of [
+        ['api', 'chlo-close-connections', 'sys-settings-button'],
+        ['formatting', 'chlo-close-formatting', 'advanced-formatting-button'],
+    ]) {
+        $(`#${buttonId}`).on('click', function () {
+            const container = $(`#${containerId}`);
+            if (!container.children('.drawer-content').hasClass('openDrawer')) return;
+            container.children('.drawer-toggle').trigger('click');
+            const launcher = document.querySelector(`#rn-left-rail [data-rn-key="${key}"]:not([hidden])`);
             if (launcher instanceof HTMLElement && launcher.getClientRects().length) launcher.focus();
-        }
-    });
+        });
+    }
 
     $('html').on('touchstart mousedown', async function (e) {
         const clickTarget = $(e.target);
