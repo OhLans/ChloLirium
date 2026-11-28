@@ -71,6 +71,18 @@ export const themeCustomSettings = [
         'description': t`Tint and opacity of the top bar`,
     },
     {
+        type: 'select',
+        varId: 'chloLeftRailBackgroundMode',
+        displayText: t`Left rail background`,
+        default: 'top-bar',
+        category: 'theme-colors',
+        dataAttribute: 'data-chlo-left-rail-background',
+        options: [
+            { value: 'top-bar', label: t`Match top bar` },
+            { value: 'custom', label: t`Custom` },
+        ],
+    },
+    {
         type: 'color',
         varId: 'chloLeftRailTint',
         displayText: t`Left rail tint`,
@@ -97,8 +109,6 @@ export const themeCustomSettings = [
         default: 'rgba(44, 37, 34, 0.55)',
         category: 'theme-colors',
     },
-    glassBlur('chloTopBarBlur', t`Top bar blur`),
-    glassBlur('chloLeftRailBlur', t`Left rail blur`),
     glassBlur('chloEmojiBlur', t`Emoji picker blur`),
     {
         'type': 'color',

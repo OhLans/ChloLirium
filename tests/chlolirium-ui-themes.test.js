@@ -1,5 +1,5 @@
 import { describe, expect, test } from '@jest/globals';
-import { appearanceSnapshot, readThemeImport, resolveThemeAppearance, themeAppearanceKey } from '../public/scripts/chlolirium/user-settings/theme-data.js';
+import { appearanceSnapshot, readThemeImport, resolveLeftRailBackground, resolveThemeAppearance, themeAppearanceKey } from '../public/scripts/chlolirium/user-settings/theme-data.js';
 
 describe('Unified UI theme format', () => {
     const controls = [
@@ -34,6 +34,13 @@ describe('Unified UI theme format', () => {
         expect(resolveThemeAppearance(original, legacy)).toBe(legacy);
         expect(resolveThemeAppearance(original, null)).toBeNull();
         expect(appearanceSnapshot({ blur: 'bad' }, controls, legacy)).toMatchObject({ blur: 4, customThemeColor: 'rose' });
+    });
+
+    test('restores the shared rail tint while preserving user-customized themes', () => {
+        expect(resolveLeftRailBackground({})).toBe('top-bar');
+        expect(resolveLeftRailBackground({ chloLeftRailTint: 'rgba(26, 23, 22, 0.58)' })).toBe('top-bar');
+        expect(resolveLeftRailBackground({ chloLeftRailTint: '#2d3641' })).toBe('custom');
+        expect(resolveLeftRailBackground({ chloLeftRailTint: '#2d3641', chloLeftRailBackgroundMode: 'top-bar' })).toBe('top-bar');
     });
 
     test('recognizes both old export formats and rejects a malformed appearance payload', () => {

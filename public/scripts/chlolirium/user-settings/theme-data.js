@@ -10,6 +10,16 @@ export function isThemeObject(value) {
     return Boolean(value && typeof value === 'object' && !Array.isArray(value));
 }
 
+/** Before the rail could follow the top bar, every profile was given this tint.
+ * Keep colors people changed, and return the old default to the shared tint. */
+export function resolveLeftRailBackground(appearance) {
+    const mode = appearance?.chloLeftRailBackgroundMode;
+    if (mode === 'top-bar' || mode === 'custom') return mode;
+    const tint = appearance?.chloLeftRailTint;
+    const color = typeof tint === 'string' ? tint.replace(/\s/g, '') : '';
+    return color && color !== 'rgba(26,23,22,0.58)' ? 'custom' : 'top-bar';
+}
+
 /** Drop the retired master switch while keeping legacy preset values intact. */
 export function withoutLegacyAppearanceToggle(values) {
     if (!isThemeObject(values) || !Object.hasOwn(values, 'enabled')) return values;

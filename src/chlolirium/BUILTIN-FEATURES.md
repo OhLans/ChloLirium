@@ -28,9 +28,11 @@ styles. Theme styles remain switchable with the appearance setting.
   It shows recent emoji immediately and stays open while typing and selecting
   multiple emojis. Close and Escape dismiss it.
 - Theme & Colors → Backgrounds controls the top bar, left rail, and emoji
-  picker tint, opacity, and blur. The picker can follow the top bar's tint
-  or use its own. UI themes preserve these choices. A blur value of 0 turns
-  off blur for that surface. No Blur Effect turns off all backdrop blur.
+  picker tint and opacity. The left rail follows the top bar by default, and
+  both navigation bars use Menu blur under Layout & Background. The emoji
+  picker keeps its own blur control and can follow the top bar's tint or use
+  its own. UI themes preserve these choices. No Blur Effect turns off all
+  backdrop blur.
 
 ## Native preset panel and generation settings
 

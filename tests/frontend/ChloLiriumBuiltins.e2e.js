@@ -30,6 +30,9 @@ test.beforeAll(async () => {
     settings.extension_settings.SillyTavernMoonlitEchoesTheme = {
         enabled: true,
         activePreset: 'Courtyard QA',
+        chloTopBarBlur: '0',
+        chloLeftRailBlur: '20',
+        chloLeftRailTint: 'rgba(26, 23, 22, 0.58)',
         presets: { 'Courtyard QA': { customThemeColor: 'rgba(174, 149, 149, 1)', customTopBarColor: 'rgba(30, 30, 30, 0.5)', rawCustomCss: ':root { --qa-preserved-css: 1; }' } },
     };
     await writeFile(path.join(user, 'settings.json'), JSON.stringify(settings));
@@ -663,9 +666,12 @@ test('Composer Glass stays clear of wide chats and the phone keyboard', async ({
     await expect(picker.getByRole('grid')).toBeVisible();
 });
 
-test('glass surfaces retain independent tints and blur in UI themes', async ({ page }) => {
+test('classic navigation uses shared menu blur and keeps custom tints and emoji glass in UI themes', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1000 });
-    await page.evaluate(() => document.body.classList.remove('no-blur'));
+    await page.evaluate(() => {
+        document.body.classList.remove('no-blur');
+        document.documentElement.style.setProperty('--blurStrength', '8');
+    });
     await page.locator('#addEmojiButton').click();
     await page.locator('[data-rn-key="usersettings"]').click();
     const drawer = page.locator('#user-settings-block');
@@ -676,31 +682,40 @@ test('glass surfaces retain independent tints and blur in UI themes', async ({ p
 
     const blur = name => colors.getByLabel(`${name} · blur`, { exact: true });
     const filter = selector => page.locator(selector).evaluate(e => getComputedStyle(e).backdropFilter);
-    async function editSurface(name, color, opacity, radius) {
-        const fold = colors.locator('summary').filter({ hasText: new RegExp(`^${name}$`) });
-        await fold.click();
+    const surface = selector => page.locator(selector).evaluate(e => getComputedStyle(e).backgroundColor);
+    const panel = name => colors.locator('summary').filter({ hasText: new RegExp(`^${name}$`) });
+    async function editTint(name, color, opacity) {
         const hex = colors.getByLabel(`${name} · hex value`, { exact: true });
         await hex.fill(color);
         await hex.press('Tab');
         await colors.getByLabel(`${name} · opacity`, { exact: true }).fill(opacity);
-        await expect(blur(name)).toHaveValue('12');
-        await blur(name).fill(radius);
     }
-    await editSurface('Top bar', '#46352c', '54', '6');
-    await editSurface('Left rail', '#2d3641', '68', '3');
-    const surface = selector => page.locator(selector).evaluate(e => getComputedStyle(e).backgroundColor);
+    await expect(blur('Top bar')).toHaveCount(0);
+    await expect(blur('Left rail')).toHaveCount(0);
+    expect(await surface('#rn-left-rail')).toBe(await surface('#rn-top-bar'));
+    await panel('Top bar').click();
+    await editTint('Top bar', '#46352c', '54');
     expect(await surface('#rn-top-bar')).toBe('rgba(70, 53, 44, 0.54)');
+    expect(await surface('#rn-left-rail')).toBe(await surface('#rn-top-bar'));
+    await panel('Left rail').click();
+    const railMode = colors.getByLabel('Left rail background', { exact: true });
+    await expect(railMode).toHaveValue('top-bar');
+    await railMode.selectOption('custom');
+    await editTint('Left rail', '#2d3641', '68');
     expect(await surface('#rn-left-rail')).toBe('rgba(45, 54, 65, 0.68)');
-    for (const [selector, radius] of [['#rn-top-bar', 6], ['#rn-left-rail', 3]]) {
+    for (const selector of ['#rn-top-bar', '#rn-left-rail']) {
         const style = await page.locator(selector).evaluate(e => {
             const rules = getComputedStyle(e);
             return { blur: rules.backdropFilter, backgroundImage: rules.backgroundImage, shadow: rules.boxShadow };
         });
-        expect(style.blur).toBe(`blur(${radius}px)`);
+        expect(style.blur).toBe('blur(8px)');
         expect(style.backgroundImage).toBe('none');
         expect(style.shadow).toBe('none');
     }
-    expect(await filter('#top-bar')).toBe('blur(6px)');
+    expect(await filter('#top-bar')).toBe('blur(8px)');
+    await page.evaluate(() => document.documentElement.style.setProperty('--blurStrength', '5'));
+    expect(await filter('#rn-top-bar')).toBe('blur(5px)');
+    expect(await filter('#rn-left-rail')).toBe('blur(5px)');
     expect(await picker.evaluate(e => getComputedStyle(e).backgroundImage)).toContain('linear-gradient');
 
     await colors.locator('summary').filter({ hasText: /^Emoji picker$/ }).click();
@@ -711,7 +726,7 @@ test('glass surfaces retain independent tints and blur in UI themes', async ({ p
     expect(await surface('#chlo-emoji-panel')).toBe(await surface('#rn-top-bar'));
     await blur('Emoji picker').fill('0');
     expect(await filter('#chlo-emoji-panel')).toBe('none');
-    expect(await filter('#rn-top-bar')).toBe('blur(6px)');
+    expect(await filter('#rn-top-bar')).toBe('blur(5px)');
     expect(await surface('#chlo-emoji-panel')).toBe(await surface('#rn-top-bar'));
     await mode.selectOption('custom');
     const hex = colors.getByLabel('Emoji picker · hex value', { exact: true });
@@ -731,7 +746,7 @@ test('glass surfaces retain independent tints and blur in UI themes', async ({ p
     expect(await surface('#chlo-emoji-panel')).toBe('rgba(103, 71, 89, 0.63)');
     expect(await page.locator('#rn-left-rail').evaluate(e => getComputedStyle(e).backdropFilter)).toBe('none');
     await page.evaluate(() => document.body.classList.remove('no-blur'));
-    expect(await filter('#rn-left-rail')).toBe('blur(3px)');
+    expect(await filter('#rn-left-rail')).toBe('blur(5px)');
     expect(await filter('#chlo-emoji-panel')).toBe('blur(9px)');
 
     await colors.getByText('Theme actions', { exact: true }).click();
@@ -741,11 +756,12 @@ test('glass surfaces retain independent tints and blur in UI themes', async ({ p
     expect(exported.chlo_appearance).toMatchObject({
         chloEmojiBackgroundMode: 'custom',
         chloEmojiTint: 'rgba(103, 71, 89, 0.63)',
+        chloLeftRailBackgroundMode: 'custom',
         chloLeftRailTint: 'rgba(45, 54, 65, 0.68)',
-        chloTopBarBlur: '6',
-        chloLeftRailBlur: '3',
         chloEmojiBlur: '9',
     });
+    expect(exported.chlo_appearance).not.toHaveProperty('chloTopBarBlur');
+    expect(exported.chlo_appearance).not.toHaveProperty('chloLeftRailBlur');
 });
 
 test('legacy backend controls stay out of every Chat Completion tab', async ({ page }) => {

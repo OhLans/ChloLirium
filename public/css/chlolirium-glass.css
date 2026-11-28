@@ -1,26 +1,5 @@
-/* Keep the classic flat tint on the navigation bars with one backdrop filter. */
 :root {
     --chlo-glass-seam: color-mix(in srgb, var(--SmartThemeBodyColor, #ddd) 3%, transparent);
-}
-
-body :is(#top-bar, #rn-top-bar, #rn-left-rail) {
-    --chlo-glass-filter: var(--chloTopBarBlur, blur(12px));
-    box-shadow: none !important;
-    backdrop-filter: var(--chlo-glass-filter);
-    -webkit-backdrop-filter: var(--chlo-glass-filter);
-}
-
-body #rn-left-rail {
-    --chlo-glass-filter: var(--chloLeftRailBlur, blur(12px));
-}
-
-body #top-bar {
-    background-color: var(--chlo-top-bar-tint) !important;
-}
-
-body.no-blur :is(#top-bar, #rn-top-bar, #rn-left-rail) {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
 }
 
 @media (prefers-reduced-transparency: reduce) {
