@@ -1,7 +1,14 @@
 #WorldInfo.chlo-lorebooks {
     flex-flow: row nowrap;
     --lore-books-width: var(--chlo-settings-width);
+    --lore-solid-surface: #282424;
     --lore-editor-width: min(510px, calc(100dvw - var(--chlo-settings-inset) - var(--lore-books-width) - 300px));
+}
+
+@supports (color: rgb(from #282424 r g b / 1)) {
+    #WorldInfo.chlo-lorebooks {
+        --lore-solid-surface: rgb(from var(--SmartThemeBlurTintColor, #282424) r g b / 1);
+    }
 }
 
 #WorldInfo.chlo-lorebooks.openDrawer {
@@ -85,7 +92,6 @@
 .chlo-lore-page,
 .chlo-lore-library-books,
 .chlo-lore-card,
-.chlo-lore-entry-tools,
 .chlo-lore-editor-page {
     display: grid;
     align-content: start;
@@ -109,16 +115,12 @@
     background: var(--settings-surface);
 }
 
-.chlo-lore-card > summary,
-.chlo-lore-tools > summary {
+.chlo-lore-card > summary {
     cursor: pointer;
     font-weight: 600;
 }
 
-.chlo-lore-card[open] > summary,
-.chlo-lore-tools[open] > summary {
-    margin-block-end: 8px;
-}
+.chlo-lore-card[open] > summary { margin-block-end: 8px; }
 
 #WorldInfo h4,
 .chlo-lore-muted { margin: 0; }
@@ -148,6 +150,82 @@
 #WorldInfo #world_info { width: 100%; }
 
 #WorldInfo .chlo-lore-search { margin: 0; }
+
+.chlo-lore-entry-tools {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(3, auto);
+    align-items: center;
+    gap: 4px;
+    padding-block-end: 6px;
+    border-block-end: 1px solid var(--settings-line);
+}
+
+#WorldInfo .chlo-lore-entry-tools > #world_editor_select {
+    width: 100%;
+    min-height: 30px;
+    margin: 0;
+    padding-inline: 6px 20px;
+    border-color: transparent;
+    background-color: transparent;
+    font-weight: 600;
+}
+
+#WorldInfo .chlo-lore-entry-tools > #world_editor_select:hover,
+#WorldInfo .chlo-lore-entry-tools > #world_editor_select:focus-visible {
+    border-color: var(--settings-line);
+    background-color: var(--settings-surface);
+}
+
+.chlo-lore-tool {
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    list-style: none;
+    cursor: pointer;
+}
+
+.chlo-lore-tool:hover,
+.chlo-lore-tool[aria-expanded="true"],
+.chlo-lore-tools[open] > summary {
+    background: color-mix(in srgb, var(--settings-accent) 19%, transparent);
+}
+
+.chlo-lore-tool:disabled { opacity: .45; cursor: default; }
+.chlo-lore-tools summary::-webkit-details-marker { display: none; }
+
+.chlo-lore-tools-body {
+    position: absolute;
+    z-index: 2;
+    inset: calc(100% + 3px) 0 auto auto;
+    box-sizing: border-box;
+    width: min(100%, 340px);
+    padding: 12px;
+    border: 1px solid var(--settings-line);
+    border-radius: 9px;
+    background: var(--lore-solid-surface);
+    box-shadow: 0 8px 24px rgb(0 0 0 / .22);
+}
+
+.chlo-lore-entry-search {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px;
+    margin-block-start: 2px;
+}
+
+#WorldInfo #world_info_search { min-width: 0; padding-block: 6px; }
+
 
 #chlo-lore-books,
 #WorldInfo #world_popup_entries_list {
@@ -254,7 +332,7 @@
 
 #chlo-lore-editor {
     border-inline-start: 1px solid var(--settings-line);
-    background: var(--settings-surface);
+    background: var(--lore-solid-surface);
 }
 
 .chlo-lore-editor-heading {
@@ -264,7 +342,20 @@
 }
 
 #chlo-lore-editor-form .chlo-lore-tabs { margin: 0 0 12px; }
-#chlo-lore-editor-form .world_entry_form { min-width: 0; opacity: 1; filter: none; }
+#chlo-lore-editor-form > .world_entry {
+    opacity: 1;
+    filter: none;
+}
+
+#chlo-lore-editor-form .world_entry_form {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    filter: none;
+    transition: none;
+}
 #chlo-lore-editor-form .world_entry > form > .inline-drawer { display: none; }
 
 .chlo-lore-editor-page { gap: 12px; padding-bottom: 6px; }
@@ -284,18 +375,96 @@
     gap: 8px;
 }
 
+#chlo-lore-editor-activation .chlo-lore-keywords small { text-align: start; }
+
 .chlo-lore-placement { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .chlo-lore-placement > label:nth-child(-n+2) { grid-column: 1 / -1; }
 #chlo-lore-editor-activation input[style*="visibility: hidden"] { visibility: visible !important; opacity: .45; }
 #chlo-lore-editor-activation :is(select, input[type="number"]) { width: 100% !important; max-width: 100%; }
 
-#chlo-lore-editor-activation .world_entry_edit,
-#chlo-lore-editor-activation .world_entry_edit > div,
-#chlo-lore-editor-activation .world_entry_edit .world_entry_form_control { min-width: 0; }
+#chlo-lore-editor-activation .world_entry_edit {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+}
 
+#chlo-lore-editor-activation details.chlo-lore-advanced {
+    display: block;
+}
+
+#chlo-lore-editor-activation .chlo-lore-card {
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, var(--lore-solid-surface));
+}
+
+.chlo-lore-rule-group {
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+    padding-block-start: 10px;
+    border-block-start: 1px solid var(--settings-line);
+}
+
+#WorldInfo .chlo-lore-rule-group h4 {
+    font-size: .86em;
+    font-weight: 650;
+}
+
+.chlo-lore-rule-grid,
 .chlo-lore-recursion {
-    gap: 5px 12px;
-    padding-block: 6px;
+    display: grid;
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px 12px;
+}
+
+.chlo-lore-rule-pair,
+.chlo-lore-recursion { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.chlo-lore-rule-grouping { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.chlo-lore-rule-timing { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.chlo-lore-span { grid-column: 1 / -1; }
+
+#chlo-lore-editor-activation .chlo-lore-rule-field:not(.world_entry_form_control) {
+    display: flex;
+}
+
+#chlo-lore-editor-activation .chlo-lore-rule-field {
+    flex-flow: column nowrap;
+    gap: 4px;
+    min-width: 0;
+    margin: 0;
+}
+
+#chlo-lore-editor-activation .chlo-lore-rule-field :is(.range-block-range, .text_pole, .select2-container) {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+}
+
+#chlo-lore-editor-activation .chlo-lore-rule-field [class*="marginBot"],
+#chlo-lore-editor-activation .chlo-lore-rule-field .range-block-range {
+    margin: 0;
+}
+
+#chlo-lore-editor-activation .chlo-lore-rule-field small {
+    text-align: start;
+    flex-wrap: nowrap;
+}
+
+#chlo-lore-editor-activation .chlo-lore-rule-field :is(input:not([type="checkbox"]), select):not(.select2-hidden-accessible) {
+    box-sizing: border-box;
+    min-height: 31px;
+}
+
+.chlo-lore-recursion label,
+.chlo-lore-rule-grid label {
+    align-items: flex-start;
+    gap: 6px;
+    margin: 0;
+}
+
+@media (max-width: 390px) {
+    .chlo-lore-rule-pair { grid-template-columns: minmax(0, 1fr); }
+    .chlo-lore-recursion { grid-template-columns: minmax(0, 1fr); }
 }
 
 .chlo-lore-editor-footer {

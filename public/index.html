@@ -4744,51 +4744,62 @@
                     </section>
                     <section id="chlo-lore-entries" class="chlo-settings-scroll chlo-lore-page" role="tabpanel" aria-labelledby="chlo-lore-entries-tab" tabindex="0" hidden>
                         <div id="world_popup">
-                            <div class="chlo-lore-card chlo-lore-entry-tools">
-                                <div class="chlo-lore-line">
-                                    <select id="world_editor_select" aria-label="Lorebook to edit">
-                                        <option value="">Choose a lorebook</option>
-                                    </select>
-                                    <button type="button" id="world_popup_new" class="chlo-settings-button chlo-lore-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add entry</button>
-                                </div>
-                                <label class="chlo-settings-search-row chlo-lore-search">
+                            <div class="chlo-lore-entry-tools">
+                                <select id="world_editor_select" aria-label="Lorebook to edit" title="Switch lorebook">
+                                    <option value="">Choose a lorebook</option>
+                                </select>
+                                <button type="button" id="world_popup_new" class="chlo-lore-tool" aria-label="Add entry" title="Add entry">
+                                    <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                                </button>
+                                <button type="button" id="chlo-lore-search-toggle" class="chlo-lore-tool" aria-label="Search entries" title="Search entries" aria-controls="chlo-lore-entry-search" aria-expanded="false">
                                     <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                                    <input type="search" id="world_info_search" placeholder="Search entries…" aria-label="Search entries">
-                                </label>
+                                </button>
                                 <details class="chlo-lore-tools">
-                                    <summary>Sort &amp; manage</summary>
-                                    <label class="chlo-lore-field">Sort entries
-                                <select id="world_info_sort_order" class="text_pole textarea_compact">
-                            <option data-rule="search" value="14" data-i18n="Search" hidden>Search</option>
-                            <option data-rule="priority" value="0" data-i18n="Priority">Priority</option>
-                            <option data-rule="custom" value="13" data-i18n="Custom">Custom</option>
-                            <option data-order="asc" data-field="comment" value="1" data-i18n="Title A-Z">Title A-Z</option>
-                            <option data-order="desc" data-field="comment" value="2" data-i18n="Title Z-A">Title Z-A</option>
-                            <option data-order="asc" data-field="content" data-rule="length" value="3" data-i18n="Tokens ↗">Tokens ↗</option>
-                            <option data-order="desc" data-field="content" data-rule="length" value="4" data-i18n="Tokens ↘">Tokens ↘</option>
-                            <option data-order="asc" data-field="depth" value="5" data-i18n="Depth ↗">Depth ↗</option>
-                            <option data-order="desc" data-field="depth" value="6" data-i18n="Depth ↘">Depth ↘</option>
-                            <option data-order="asc" data-field="order" value="7" data-i18n="Order ↗">Order ↗</option>
-                            <option data-order="desc" data-field="order" value="8" data-i18n="Order ↘">Order ↘</option>
-                            <option data-order="asc" data-field="uid" value="9" data-i18n="UID ↗">UID ↗</option>
-                            <option data-order="desc" data-field="uid" value="10" data-i18n="UID ↘">UID ↘</option>
-                            <option data-order="asc" data-field="probability" value="11" data-i18n="Trigger% ↗">Trigger% ↗</option>
-                            <option data-order="desc" data-field="probability" value="12" data-i18n="Trigger% ↘">Trigger% ↘</option>
-                        </select>
-                                    </label>
-                                    <p class="chlo-lore-muted">Sorting changes this list. To change insertion order, edit an entry or choose Apply sort to insertion order.</p>
-                                    <div class="chlo-lore-action-row">
-                                        <button type="button" id="world_refresh" class="chlo-settings-button">Refresh</button>
-                                        <button type="button" id="world_backfill_memos" class="chlo-settings-button">Fill empty titles</button>
-                                        <button type="button" id="world_apply_current_sorting" class="chlo-settings-button">Apply sort to insertion order</button>
-                                    </div>
-                                    <div class="chlo-lore-action-row">
-                                        <button type="button" id="world_popup_export" class="chlo-settings-button">Export book</button>
-                                        <button type="button" id="world_popup_name_button" class="chlo-settings-button">Rename</button>
-                                        <button type="button" id="world_duplicate" class="chlo-settings-button">Duplicate</button>
-                                        <button type="button" id="world_popup_delete" class="chlo-settings-button redWarningBG">Delete book</button>
+                                    <summary class="chlo-lore-tool" aria-label="Sort and manage" title="Sort and manage">
+                                        <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
+                                    </summary>
+                                    <div class="chlo-lore-tools-body">
+                                        <label class="chlo-lore-field">Sort entries
+                                            <select id="world_info_sort_order" class="text_pole textarea_compact">
+                                                <option data-rule="search" value="14" data-i18n="Search" hidden>Search</option>
+                                                <option data-rule="priority" value="0" data-i18n="Priority">Priority</option>
+                                                <option data-rule="custom" value="13" data-i18n="Custom">Custom</option>
+                                                <option data-order="asc" data-field="comment" value="1" data-i18n="Title A-Z">Title A-Z</option>
+                                                <option data-order="desc" data-field="comment" value="2" data-i18n="Title Z-A">Title Z-A</option>
+                                                <option data-order="asc" data-field="content" data-rule="length" value="3" data-i18n="Tokens ↗">Tokens ↗</option>
+                                                <option data-order="desc" data-field="content" data-rule="length" value="4" data-i18n="Tokens ↘">Tokens ↘</option>
+                                                <option data-order="asc" data-field="depth" value="5" data-i18n="Depth ↗">Depth ↗</option>
+                                                <option data-order="desc" data-field="depth" value="6" data-i18n="Depth ↘">Depth ↘</option>
+                                                <option data-order="asc" data-field="order" value="7" data-i18n="Order ↗">Order ↗</option>
+                                                <option data-order="desc" data-field="order" value="8" data-i18n="Order ↘">Order ↘</option>
+                                                <option data-order="asc" data-field="uid" value="9" data-i18n="UID ↗">UID ↗</option>
+                                                <option data-order="desc" data-field="uid" value="10" data-i18n="UID ↘">UID ↘</option>
+                                                <option data-order="asc" data-field="probability" value="11" data-i18n="Trigger% ↗">Trigger% ↗</option>
+                                                <option data-order="desc" data-field="probability" value="12" data-i18n="Trigger% ↘">Trigger% ↘</option>
+                                            </select>
+                                        </label>
+                                        <p class="chlo-lore-muted">Sorting changes this list. To change insertion order, edit an entry or choose Apply sort to insertion order.</p>
+                                        <div class="chlo-lore-action-row">
+                                            <button type="button" id="world_refresh" class="chlo-settings-button">Refresh</button>
+                                            <button type="button" id="world_backfill_memos" class="chlo-settings-button">Fill empty titles</button>
+                                            <button type="button" id="world_apply_current_sorting" class="chlo-settings-button">Apply sort to insertion order</button>
+                                        </div>
+                                        <div class="chlo-lore-action-row">
+                                            <button type="button" id="world_popup_export" class="chlo-settings-button">Export book</button>
+                                            <button type="button" id="world_popup_name_button" class="chlo-settings-button">Rename</button>
+                                            <button type="button" id="world_duplicate" class="chlo-settings-button">Duplicate</button>
+                                            <button type="button" id="world_popup_delete" class="chlo-settings-button redWarningBG">Delete book</button>
+                                        </div>
                                     </div>
                                 </details>
+                                <div id="chlo-lore-entry-search" class="chlo-lore-entry-search" hidden>
+                                    <label class="chlo-settings-search-row chlo-lore-search">
+                                        <input type="search" id="world_info_search" placeholder="Search entries…" aria-label="Search entries">
+                                    </label>
+                                    <button type="button" id="chlo-lore-clear-entry-search" class="chlo-lore-tool" aria-label="Close and clear entry search" title="Close and clear entry search">
+                                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                                    </button>
+                                </div>
                             </div>
                             <p id="chlo-lore-entry-empty" class="chlo-lore-muted" role="status"></p>
                             <div id="world_popup_entries_list"></div>

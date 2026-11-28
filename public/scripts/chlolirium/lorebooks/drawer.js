@@ -125,6 +125,43 @@ export function initLorebookDrawer({ getChatBook, setChatBook }) {
         const attached = Array.from(bookSelect.options).find(option => option.value && option.text === getChatBook().name);
         if (attached) openBook(attached);
     });
+    const entrySearch = byId('world_info_search');
+    const searchBar = byId('chlo-lore-entry-search');
+    const searchToggle = byId('chlo-lore-search-toggle');
+    const tools = byId('world_popup').querySelector('.chlo-lore-tools');
+    function toggleSearch(open) {
+        searchBar.hidden = !open;
+        searchToggle.setAttribute('aria-expanded', String(open));
+        if (open) {
+            tools.open = false;
+            entrySearch.focus();
+        } else {
+            if (entrySearch.value) {
+                entrySearch.value = '';
+                entrySearch.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+            searchToggle.focus();
+        }
+    }
+    searchToggle.addEventListener('click', () => toggleSearch(searchBar.hidden));
+    byId('chlo-lore-clear-entry-search').addEventListener('click', () => toggleSearch(false));
+    document.addEventListener('click', event => {
+        if (tools.open && !tools.contains(event.target)) tools.open = false;
+    });
+    tools.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || !tools.open) return;
+        event.preventDefault();
+        event.stopPropagation();
+        tools.open = false;
+        tools.querySelector('summary').focus();
+    });
+    entrySearch.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        toggleSearch(false);
+    });
+
     search.addEventListener('input', renderBooks);
     new MutationObserver(renderLibrary).observe(bookSelect, { childList: true });
     renderLibrary();
@@ -139,7 +176,7 @@ export function updateLorebookEntryList(hasBook, count = 0, hasSearch = false, m
     empty.textContent = message || (!hasBook ? t`Choose a lorebook to see its entries.`
         : count ? ''
             : hasSearch ? t`No entries match your search.` : t`This lorebook is empty. Add an entry to start writing.`);
-    for (const id of ['world_popup_new', 'world_info_search', 'world_info_sort_order', 'world_refresh', 'world_backfill_memos', 'world_apply_current_sorting', 'world_popup_export', 'world_popup_name_button', 'world_duplicate', 'world_popup_delete']) {
+    for (const id of ['world_popup_new', 'chlo-lore-search-toggle', 'world_info_search', 'world_info_sort_order', 'world_refresh', 'world_backfill_memos', 'world_apply_current_sorting', 'world_popup_export', 'world_popup_name_button', 'world_duplicate', 'world_popup_delete']) {
         byId(id).disabled = !hasBook;
     }
 }
@@ -196,6 +233,53 @@ function field(label, control) {
     return wrapper;
 }
 
+function layoutAdvancedRules(legacyForm, recursion) {
+    const overrides = legacyForm.querySelector('[name="perEntryOverridesBlock"]');
+    const flags = legacyForm.querySelector('[name="WIEntryBottomControls"]');
+    const matchingSources = legacyForm.querySelector(':scope > .inline-drawer');
+    const get = name => legacyForm.querySelector(`[name="${name}"]`);
+    function take(name) {
+        const control = get(name);
+        const group = overrides.contains(control) ? control.parentElement : control.closest('.range-block-range').parentElement;
+        const label = group.querySelector('small');
+        if (label) {
+            label.id = `chlo-lore-label-${name}`;
+            control.setAttribute('aria-labelledby', label.id);
+        }
+        group.classList.add('chlo-lore-rule-field');
+        return group;
+    }
+    function section(title, layout, ...children) {
+        const section = node('section', 'chlo-lore-rule-group');
+        const grid = node('div', `chlo-lore-rule-grid chlo-lore-rule-${layout}`);
+        grid.append(...children);
+        section.append(node('h4', '', title), grid);
+        return section;
+    }
+
+    // Move each complete native field, including its Select2 container and listeners.
+    const switches = node('div', 'chlo-lore-recursion');
+    switches.append(...recursion.querySelectorAll('label'));
+    recursion.remove();
+    const prioritize = get('groupOverride').closest('label');
+    prioritize.classList.add('chlo-lore-span');
+    const exclude = get('character_exclusion').closest('label');
+    get('__invisible').closest('label').remove();
+    const groupName = get('group');
+    groupName.placeholder = t`Group name`;
+    groupName.removeAttribute('data-i18n');
+    const sections = [
+        section(t`Recursion and budget`, 'single', switches, take('delayUntilRecursionLevel')),
+        section(t`Keyword matching`, 'pair', take('scanDepth'), take('caseSensitive'), take('matchWholeWords'), take('useGroupScoring')),
+        section(t`Grouping`, 'grouping', take('group'), take('groupWeight'), prioritize),
+        section(t`Timing · messages`, 'timing', take('sticky'), take('cooldown'), take('delay')),
+        section(t`Filters`, 'single', take('characterFilter'), take('triggers')),
+        section(t`Integrations`, 'pair', take('outletName'), take('automationId')),
+    ];
+    sections[4].querySelector('select[name="characterFilter"]').closest('.chlo-lore-rule-field').append(exclude);
+    legacyForm.replaceChildren(...sections, flags, matchingSources);
+}
+
 function layoutEditor(row, activationSelected) {
     const form = row.querySelector('form');
     form.addEventListener('submit', event => event.preventDefault());
@@ -211,7 +295,6 @@ function layoutEditor(row, activationSelected) {
     tabs.append(content.tab, activation.tab);
 
     const recursion = legacyContent.querySelector('input[name="excludeRecursion"]').closest('.flexFlowColumn').parentElement;
-    recursion.classList.add('chlo-lore-recursion');
     const text = legacyContent.querySelector('textarea[name="content"]');
     const contentLabel = legacyContent.querySelector('label');
     contentLabel.htmlFor = text.id;
@@ -244,7 +327,8 @@ function layoutEditor(row, activationSelected) {
     const keywords = legacyForm.querySelector('[name="keywordsAndLogicBlock"]');
     keywords.classList.add('chlo-lore-keywords');
     const advanced = node('details', 'chlo-lore-card chlo-lore-advanced');
-    advanced.append(node('summary', '', t`Advanced activation rules`), recursion, legacyForm);
+    layoutAdvancedRules(legacyForm, recursion);
+    advanced.append(node('summary', '', t`Advanced activation rules`), legacyForm);
     activation.section.append(enabledLabel, keywords, controls, advanced);
     const actions = node('details', 'chlo-lore-card chlo-lore-advanced chlo-lore-entry-actions');
     actions.append(node('summary', '', t`Manage entry`));
