@@ -649,8 +649,9 @@ test('Lorebooks uses a docked library, compact entries, and a split editor with 
     await editor.getByRole('button', { name: 'Save entry' }).click();
     await expect(editor).toBeHidden();
 
-    await entries.locator('summary').click();
+    await entries.getByLabel('Sort and manage').click();
     await entries.getByLabel('Sort entries').selectOption('1');
+    await entries.getByLabel('Sort and manage').click();
     await expect(entries.locator('.chlo-lore-entry-button').first()).toContainText('Bell tower');
     const data = await page.evaluate(async () => {
         const { getRequestHeaders } = await import('/script.js');
@@ -660,6 +661,17 @@ test('Lorebooks uses a docked library, compact entries, and a split editor with 
     expect(data.entries['0']).toMatchObject({ content: 'The harbor lanterns are blue.', order: 87, position: 4, role: 1, depth: 2, probability: 40, extensions: { preserveMe: true } });
     expect(data.originalData.entries[0]).toEqual({ uid: 0, comment: 'Harbor district', content: 'The harbor lanterns are blue.', extensions: { preserveMe: true } });
 
+    await entries.getByRole('button', { name: /Bell tower/ }).click();
+    await editor.getByRole('tab', { name: 'Activation' }).click();
+    await editor.getByText('Advanced activation rules', { exact: true }).click();
+    await expect(editor.getByLabel('Scan Depth', { exact: true })).toBeVisible();
+    await expect(editor.getByLabel('Cooldown', { exact: true })).toBeVisible();
+    const recursionLevel = editor.getByLabel('Recursion Level', { exact: true });
+    await expect(recursionLevel).toBeHidden();
+    await editor.getByRole('checkbox', { name: 'Delay until recursion' }).check();
+    await expect(recursionLevel).toBeVisible();
+    await expect(editor.getByLabel('Entry enabled')).not.toBeChecked();
+    await editor.getByRole('button', { name: 'Cancel' }).click();
     await drawer.getByRole('tab', { name: 'Settings' }).click();
     await expect(drawer.getByRole('tabpanel', { name: 'Settings' }).locator('#world_info_depth')).toBeVisible();
     await expect(entries).toBeHidden();
@@ -680,8 +692,15 @@ test('Lorebooks opens a linked book and uses a single-pane editor on narrow scre
     await editor.getByRole('textbox', { name: /Content/ }).fill('Keep to the marked route.');
     await editor.getByRole('button', { name: 'Save entry' }).click();
     await expect(entries.getByRole('button', { name: /Trail guide/ })).toBeVisible();
-    await entries.getByRole('searchbox', { name: 'Search entries' }).fill('missing');
+    const search = entries.getByRole('searchbox', { name: 'Search entries' });
+    await expect(search).toBeHidden();
+    await entries.getByRole('button', { name: 'Search entries', exact: true }).click();
+    await expect(search).toBeFocused();
+    await search.fill('missing');
     await expect(entries.getByText('No entries match your search.')).toBeVisible();
+    await search.press('Escape');
+    await expect(search).toBeHidden();
+    await expect(entries.getByRole('button', { name: /Trail guide/ })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
