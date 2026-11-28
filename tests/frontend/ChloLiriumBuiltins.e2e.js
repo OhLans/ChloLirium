@@ -597,8 +597,8 @@ test('Composer Glass shows cached recents before the catalogue and retains legac
     await expect(recent.getByRole('button', { name: 'Thumbs Up' })).toHaveText('👍🏿');
 });
 
-test('Composer Glass restores the desktop corner, shows the backdrop, and fits above the phone keyboard', async ({ page }) => {
-    await page.setViewportSize({ width: 1400, height: 900 });
+test('Composer Glass stays clear of wide chats and the phone keyboard', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 900 });
     await page.evaluate(() => document.body.classList.remove('no-blur'));
     await page.addStyleTag({ content: 'em-emoji-picker{position:fixed!important;bottom:3px!important;right:124px!important;transform:none!important;}' });
     await page.locator('#addEmojiButton').click();
@@ -617,13 +617,25 @@ test('Composer Glass restores the desktop corner, shows the backdrop, and fits a
             width: rect.width,
         };
     });
-    expect(desktop.right).toBeCloseTo(124, 0);
+    expect(desktop.right).toBeGreaterThanOrEqual(8);
     expect(desktop.bottom).toBeCloseTo(3, 0);
     expect(desktop.blur).toBe('blur(12px)');
     expect(desktop.surface).toMatch(/ \/ 0\.55\)$/);
     expect(desktop.gridBackground).toBe('rgba(0, 0, 0, 0)');
     expect(desktop.icon).toContain('/icons/lucide/x.svg');
     expect(desktop.width).toBeLessThanOrEqual(370);
+
+    const bounds = () => picker.evaluate(e => {
+        const chat = document.querySelector('#sheld').getBoundingClientRect();
+        const composer = document.querySelector('#send_form').getBoundingClientRect();
+        const panel = e.getBoundingClientRect();
+        return { sideGap: panel.left - Math.max(chat.right, composer.right), composerGap: composer.top - panel.bottom };
+    });
+    expect((await bounds()).sideGap).toBeGreaterThanOrEqual(11);
+    await page.locator('#sheld').evaluate(e => { e.style.width = '80vw'; });
+    await expect.poll(async () => (await bounds()).composerGap).toBeGreaterThanOrEqual(7);
+    await page.locator('#sheld').evaluate(e => { e.style.removeProperty('width'); });
+    await expect.poll(async () => (await bounds()).sideGap).toBeGreaterThanOrEqual(11);
 
     await page.evaluate(() => document.body.classList.add('no-blur'));
     const tintOnly = await picker.evaluate(e => {
@@ -649,6 +661,64 @@ test('Composer Glass restores the desktop corner, shows the backdrop, and fits a
     expect(phone.x + phone.width).toBeLessThanOrEqual(383);
     expect(phone.y + phone.height).toBeLessThanOrEqual(369);
     await expect(picker.getByRole('grid')).toBeVisible();
+});
+
+test('navigation glass tints independently and the emoji match mode follows the top bar in exported themes', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1000 });
+    await page.evaluate(() => document.body.classList.remove('no-blur'));
+    await page.locator('#addEmojiButton').click();
+    await page.locator('[data-rn-key="usersettings"]').click();
+    const drawer = page.locator('#user-settings-block');
+    await drawer.getByRole('button', { name: /^Interface Theme/ }).click();
+    await drawer.getByRole('button', { name: /^Theme & Colors/ }).click();
+    const colors = drawer.locator('[data-settings-page="appearance-colors"]');
+    const picker = page.locator('#chlo-emoji-panel');
+
+    async function editColor(name, color, opacity) {
+        const fold = colors.locator('summary').filter({ hasText: new RegExp(`^${name}$`) });
+        await fold.click();
+        const hex = colors.getByLabel(`${name} · hex value`, { exact: true });
+        await hex.fill(color);
+        await hex.press('Tab');
+        await colors.getByLabel(`${name} · opacity`, { exact: true }).fill(opacity);
+    }
+    await editColor('Top bar', '#46352c', '54');
+    await editColor('Left rail', '#2d3641', '68');
+    const surface = selector => page.locator(selector).evaluate(e => getComputedStyle(e).backgroundColor);
+    expect(await surface('#rn-top-bar')).toBe('rgba(70, 53, 44, 0.54)');
+    expect(await surface('#rn-left-rail')).toBe('rgba(45, 54, 65, 0.68)');
+    for (const selector of ['#rn-top-bar', '#rn-left-rail']) {
+        const style = await page.locator(selector).evaluate(e => ({ blur: getComputedStyle(e).backdropFilter, sheen: getComputedStyle(e).backgroundImage }));
+        expect(style.blur).toBe('blur(12px)');
+        expect(style.sheen).toContain('linear-gradient');
+    }
+
+    await colors.locator('summary').filter({ hasText: /^Emoji picker$/ }).click();
+    const mode = colors.getByLabel('Emoji picker background', { exact: true });
+    const opacity = colors.getByLabel('Emoji picker · opacity', { exact: true });
+    await mode.selectOption({ label: 'Match top bar' });
+    await expect(opacity).toBeHidden();
+    expect(await surface('#chlo-emoji-panel')).toBe(await surface('#rn-top-bar'));
+    await mode.selectOption('custom');
+    const hex = colors.getByLabel('Emoji picker · hex value', { exact: true });
+    await hex.fill('#674759');
+    await hex.press('Tab');
+    await opacity.fill('63');
+    expect(await surface('#chlo-emoji-panel')).toBe('rgba(103, 71, 89, 0.63)');
+    await page.evaluate(() => document.body.classList.add('no-blur'));
+    expect(await picker.evaluate(e => getComputedStyle(e).backdropFilter)).toBe('none');
+    expect(await surface('#chlo-emoji-panel')).toBe('rgba(103, 71, 89, 0.63)');
+    expect(await page.locator('#rn-left-rail').evaluate(e => getComputedStyle(e).backdropFilter)).toBe('none');
+
+    await colors.getByText('Theme actions', { exact: true }).click();
+    const saved = page.waitForEvent('download');
+    await colors.getByRole('button', { name: 'Export theme', exact: true }).click();
+    const exported = JSON.parse(await readFile(await (await saved).path(), 'utf8'));
+    expect(exported.chlo_appearance).toMatchObject({
+        chloEmojiBackgroundMode: 'custom',
+        chloEmojiTint: 'rgba(103, 71, 89, 0.63)',
+        chloLeftRailTint: 'rgba(45, 54, 65, 0.68)',
+    });
 });
 
 test('legacy backend controls stay out of every Chat Completion tab', async ({ page }) => {

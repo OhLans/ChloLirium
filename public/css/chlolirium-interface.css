@@ -9,6 +9,7 @@
 @import url('../scripts/chlolirium/connections/style.css');
 @import url('../scripts/chlolirium/lorebooks/style.css');
 @import url('../scripts/chlolirium/presets/workspace.css');
+@import url('chlolirium-glass.css');
 
 #chlo-theme-settings,
 #chlo-identity-settings {

@@ -24,9 +24,13 @@ styles. Theme styles remain switchable with the appearance setting.
   collection, parameters and prompts into pages. Changing API and presets uses
   native events, with no polling timer.
 - The persona selector and emoji button belong to the chat composer. The emoji
-  picker opens in the lower right on desktop and above the composer on phones.
+  picker opens beside the chat when it fits, or above the composer otherwise.
   It shows recent emoji immediately and stays open while typing and selecting
   multiple emojis. Close and Escape dismiss it.
+- Theme & Colors → Backgrounds controls the top bar, left rail, and emoji
+  picker tint and opacity. The picker can follow the top bar or use its own
+  color. UI themes preserve these choices. No Blur Effect keeps the tint and
+  edge highlights while disabling backdrop blur.
 
 ## Native preset panel and generation settings
 

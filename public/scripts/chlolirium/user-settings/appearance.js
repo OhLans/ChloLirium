@@ -154,6 +154,16 @@ function nativeColor(root, id, name) {
     root.append(row);
 }
 
+function colorEditor(row, title) {
+    row.classList.add('chlo-appearance-color-editor');
+    for (const input of row.querySelectorAll('input')) {
+        input.dataset.settingsSearch = 'ignore';
+        const kind = input.type === 'range' ? 'opacity' : input.type === 'color' ? 'color' : 'hex value';
+        input.setAttribute('aria-label', `${title} · ${kind}`);
+    }
+    return row;
+}
+
 function editableColor(root, row, title) {
     if (!row) return;
     const { body, summary, details } = fold(root, title, 'chlo-appearance-color');
@@ -161,13 +171,24 @@ function editableColor(root, row, title) {
     summary.prepend(swatch(row.dataset.appearanceSetting));
     summary.dataset.settingLabel = title;
     summary.dataset.settingAliases = row.dataset.settingName;
-    row.classList.add('chlo-appearance-color-editor');
-    for (const input of row.querySelectorAll('input')) {
-        input.dataset.settingsSearch = 'ignore';
-        const kind = input.type === 'range' ? 'opacity' : input.type === 'color' ? 'color' : 'hex value';
-        input.setAttribute('aria-label', `${title} · ${kind}`);
-    }
-    body.append(row);
+    body.append(colorEditor(row, title));
+}
+
+function emojiBackground(root, mode, tint) {
+    if (!mode || !tint) return;
+    const title = 'Emoji picker';
+    const { body, summary, details } = fold(root, title, 'chlo-appearance-color');
+    details.setAttribute('name', 'chlo-theme-color');
+    summary.prepend(swatch('chlo-emoji-picker-swatch'));
+    summary.dataset.settingLabel = title;
+    summary.dataset.settingAliases = 'Emoji picker background, tint, opacity';
+    mode.classList.add('chlo-appearance-choice');
+    body.append(compact(mode, 'Emoji picker background'), colorEditor(tint, title));
+    const picker = mode.querySelector('select');
+    const sync = () => { tint.hidden = picker.value !== 'custom'; };
+    picker.addEventListener('change', sync);
+    eventSource.on(event_types.UI_THEME_CHANGED, sync);
+    sync();
 }
 
 export function populateAppearance(pages, navRow, navigate) {
@@ -218,6 +239,8 @@ export function populateAppearance(pages, navRow, navigate) {
     editableColor(surfaces, take('customBgColor1'), 'Main panels');
     editableColor(surfaces, take('customBgColor2'), 'Secondary panels');
     editableColor(surfaces, take('customTopBarColor'), 'Top bar');
+    editableColor(surfaces, take('chloLeftRailTint'), 'Left rail');
+    emojiBackground(surfaces, take('chloEmojiBackgroundMode'), take('chloEmojiTint'));
     editableColor(surfaces, take('sheldBackgroundColor'), 'Chat panel');
     for (const [id, name] of [
         ['chat-tint', 'Chat tint'],
@@ -277,6 +300,7 @@ export function populateAppearance(pages, navRow, navigate) {
     add(background, 'customCSS-bg-blur', 'Wallpaper blur');
     add(background, 'sheldBlurStrength', 'Chat panel blur');
     nativeRange(background, 'blur_strength', 'Menu blur');
+    move(background, check('fast_ui_mode'));
     const phone = fold(layout, 'On phones').body;
     add(phone, 'mobileSheldBlurStrength', 'Mobile chat panel blur');
     move(phone, check('compact_input_area'));

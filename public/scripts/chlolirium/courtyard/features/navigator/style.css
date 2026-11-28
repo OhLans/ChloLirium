@@ -10,12 +10,8 @@
     /* Larger portrait buttons used in the left manager section. */
     --rn-manager-size: 42px;
 
-    /*
-     * Moonlit's "Top Menu Color" setting writes --customTopBarColor,
-     * including its alpha channel. Using it directly means changing the
-     * transparency in Moonlit immediately changes Rivelle Navigator too.
-     */
-    --rn-surface: var(--customTopBarColor, var(--SmartThemeBlurTintColor, #111));
+    --chlo-top-bar-tint: var(--customTopBarColor, var(--SmartThemeBlurTintColor, #111b));
+    --rn-surface: var(--chloLeftRailTint, rgba(26, 23, 22, 0.58));
 
     --rn-line: color-mix(in srgb, var(--SmartThemeBodyColor, #ddd) 5%, transparent);
     --rn-text: var(--SmartThemeBodyColor, #ddd);
@@ -43,18 +39,8 @@
         box-sizing: border-box;
         padding: 0 5px 8px;
         color: var(--rn-text);
-        /*
-         * Match Moonlit's native navigation glass instead of only restoring
-         * transparency. Moonlit's own #top-bar uses:
-         *   backdrop-filter: blur(var(--SmartThemeBlurStrength))
-         *
-         * We keep the expensive large shadow disabled; the blur itself is the
-         * part needed for the correct frosted appearance.
-         */
         background-color: var(--rn-surface);
         border-right: 1px solid var(--rn-line);
-        backdrop-filter: blur(var(--SmartThemeBlurStrength, 8px));
-        -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength, 8px));
         box-shadow: none !important;
         contain: layout style;
         isolation: isolate;
@@ -77,16 +63,9 @@
         padding: 0 var(--rn-top-inset);
         box-sizing: border-box;
         color: var(--rn-text);
-        /*
-         * Use Moonlit's native top-bar blur strength so the custom Navigator
-         * visually matches the theme again. The old 15px shadow remains off
-         * because it is unnecessary and comparatively expensive.
-         */
-        background-color: var(--rn-surface);
+        background-color: var(--chlo-top-bar-tint);
         border-bottom: 1.25px solid var(--rn-line);
         box-shadow: none !important;
-        backdrop-filter: blur(var(--SmartThemeBlurStrength, 8px));
-        -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength, 8px));
         contain: layout style;
         isolation: isolate;
         backface-visibility: hidden;
