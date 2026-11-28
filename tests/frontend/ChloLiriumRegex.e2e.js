@@ -99,30 +99,61 @@ test.afterEach(({ page }) => {
     expect(errors.get(page)).toEqual([]);
 });
 
-test('Regex has its own rail entry and keeps the chat visible on desktop', async ({ page }) => {
+test('Regex and AI Configuration slide out beside a visible rail and chat', async ({ page }) => {
     await ready(page);
-    const nav = page.locator('[data-rn-key="regex"]');
-    await expect(page.locator('#rm_extensions_block #regex_container')).toHaveCount(0);
-    await page.locator('[data-rn-key="aiconfig"]').click();
+    const regexNav = page.locator('[data-rn-key="regex"]');
+    const aiNav = page.locator('[data-rn-key="aiconfig"]');
+    const rail = page.locator('#rn-left-rail');
     const responseDrawer = page.locator('#left-nav-panel');
-    await expect(responseDrawer).toHaveClass(/openDrawer/);
-    const originalWidth = (await responseDrawer.boundingBox()).width;
-    await responseDrawer.getByRole('button', { name: 'Close configuration' }).click();
-    await nav.click();
-    await expect(nav).toHaveAttribute('aria-expanded', 'true');
-    await expect(drawer(page)).toBeVisible();
-    const position = await drawer(page).boundingBox();
     const chat = page.locator('#sheld');
-    const gap = async () => (await chat.boundingBox()).x - await drawer(page).evaluate(node => node.getBoundingClientRect().right);
-    expect(position.width).toBeLessThan(originalWidth);
-    expect(position.x).toBeGreaterThanOrEqual(40);
+    await expect(page.locator('#rm_extensions_block #regex_container')).toHaveCount(0);
+    await expect(aiNav).toBeVisible();
+    await expect(regexNav).toBeVisible();
+
+    const openWithSlide = async (panel, key) => {
+        const start = await panel.evaluate((element, key) => {
+            // Resolve styles before clicking so the visible drawer starts from its closed state.
+            const closed = getComputedStyle(element).display === 'none';
+            document.querySelector(`[data-rn-key="${key}"]`).click();
+            return { closed, x: element.getBoundingClientRect().left };
+        }, key);
+        expect(start.closed).toBe(true);
+        expect(start.x).toBeLessThan(0);
+    };
+    const dockedX = async panel => {
+        const { x, width } = await rail.boundingBox();
+        const pane = await panel.boundingBox();
+        return Math.abs(pane.x - (x + width));
+    };
+    const chatGap = async panel => {
+        const pane = await panel.boundingBox();
+        return (await chat.boundingBox()).x - (pane.x + pane.width);
+    };
+
+    await openWithSlide(responseDrawer, 'aiconfig');
+    await expect(aiNav).toHaveAttribute('aria-expanded', 'true');
+    await expect(rail).toBeVisible();
+    await expect(regexNav).toBeVisible();
+    await expect.poll(() => dockedX(responseDrawer)).toBeLessThan(1);
+    await expect.poll(() => chatGap(responseDrawer)).toBeCloseTo(0, 0);
+    const responseWidth = (await responseDrawer.boundingBox()).width;
+    await responseDrawer.getByRole('button', { name: 'Close configuration' }).click();
+    await expect(responseDrawer).toBeHidden();
+
+    await openWithSlide(drawer(page), 'regex');
+    await expect(regexNav).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(() => dockedX(drawer(page))).toBeLessThan(1);
+    expect((await drawer(page).boundingBox()).width).toBeCloseTo(responseWidth, 0);
     await expect(chat).toBeVisible();
-    await expect.poll(gap).toBeCloseTo(0, 0);
-    await chat.evaluate(node => Object.assign(node.style, { left: '376px', right: 'auto', marginInline: '0' }));
-    await expect.poll(gap).toBeCloseTo(0, 0);
-    await drawer(page).getByRole('button', { name: 'Close Regex' }).click();
+    await expect.poll(() => chatGap(drawer(page))).toBeCloseTo(0, 0);
+    // The narrower column still accommodates a wide chat without overlapping it.
+    await page.evaluate(() => document.body.style.setProperty('--sheldWidth', '70vw'));
+    await expect.poll(() => chatGap(drawer(page))).toBeCloseTo(0, 0);
+    await aiNav.click();
     await expect(drawer(page)).toBeHidden();
-    await expect(nav).toHaveAttribute('aria-expanded', 'false');
+    await expect(aiNav).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(() => dockedX(responseDrawer)).toBeLessThan(1);
+    await expect.poll(() => chatGap(responseDrawer)).toBeCloseTo(0, 0);
 });
 
 test('sections survive reload, search their names, and leave the underlying rules intact', async ({ page }) => {
@@ -178,8 +209,17 @@ test('inline editing keeps the rule in its section; only Run order changes execu
 
 test('the native toolbar opens the same drawer on a small screen', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await ready(page);
+    // Invoke the native control without scrolling the crowded mobile toolbar.
+    await page.locator('#ai-config-button > .drawer-toggle').evaluate(button => button.click());
+    const responseDrawer = page.locator('#left-nav-panel');
+    await expect(responseDrawer).toBeVisible();
+    expect((await responseDrawer.boundingBox()).width).toBeLessThanOrEqual(320);
+    await expect(responseDrawer).toHaveCSS('transition-property', 'none');
+    await responseDrawer.getByRole('button', { name: 'Close configuration' }).click();
     await page.locator('#regex-drawer-button > button').click();
+    await expect(drawer(page)).toHaveCSS('transition-property', 'none');
     await expect(drawer(page)).toBeVisible();
     const position = await drawer(page).boundingBox();
     expect(position.x).toBe(0);

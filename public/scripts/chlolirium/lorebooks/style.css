@@ -500,7 +500,6 @@
 }
 
 @media (max-width: 1000px) {
-    html:has(#WorldInfo.chlo-lorebooks.openDrawer) { overflow-x: clip; }
     #WorldInfo .chlo-settings-header { padding-block: 10px; }
     #WorldInfo #world_popup { flex-basis: auto; }
 }

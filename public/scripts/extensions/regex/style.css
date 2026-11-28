@@ -17,19 +17,6 @@
     mask: url("../../chlolirium/courtyard/assets/icons/regex.svg") center / contain no-repeat;
 }
 
-#chlo-regex-drawer {
-    --regex-drawer-inset: 0px;
-    --regex-chat-edge: calc((100dvw - var(--sheldWidth)) / 2);
-    box-sizing: border-box;
-    top: var(--topBarBlockSize);
-    left: var(--regex-drawer-inset);
-    width: clamp(240px, calc(var(--regex-chat-edge) - var(--regex-drawer-inset)), 440px);
-    padding: 0;
-    z-index: 3000;
-    overflow: hidden;
-    border-radius: 0;
-}
-
 #chlo-regex-drawer > #regex_container {
     min-height: 0;
     flex: 1;
@@ -43,23 +30,9 @@
         height: 20px;
     }
 
-    body.rivelle-navigator-enabled:not(.rn-collapsed) #chlo-regex-drawer {
-        --regex-drawer-inset: var(--rn-rail, 48px);
-    }
-
     body.rivelle-navigator-enabled #rn-left-rail [data-rn-key="regex"].active {
         color: var(--rn-text);
         background-color: color-mix(in srgb, var(--rn-accent) 26%, transparent);
-    }
-}
-
-@media (max-width: 1000px) {
-    html:has(#chlo-regex-drawer.openDrawer) {
-        overflow-x: clip;
-    }
-
-    #chlo-regex-drawer {
-        width: 100dvw;
     }
 }
 
