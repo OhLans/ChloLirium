@@ -660,7 +660,6 @@ export async function initMovingUI() {
         dragElement($('#sheld'));
         dragElement($('#left-nav-panel'));
         dragElement($('#right-nav-panel'));
-        dragElement($('#WorldInfo'));
         dragElement($('#floatingPrompt'));
         dragElement($('#logprobsViewer'));
         dragElement($('#cfgConfig'));
