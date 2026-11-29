@@ -1,0 +1,215 @@
+import { t } from '../../i18n.js';
+
+export function initExtensionsDrawer() {
+    const drawer = document.getElementById('rm_extensions_block');
+    const toggle = document.querySelector('#extensions-settings-button > .drawer-toggle');
+    const $ = selector => drawer.querySelector(selector);
+    const main = $('.chlo-extensions-main');
+    const search = $('#chlo-extensions-search');
+    const list = $('#chlo-extensions-list');
+    const managedList = $('#chlo-extensions-managed-list');
+    const empty = $('#chlo-extensions-no-results');
+    const inspector = $('#chlo-extensions-inspector');
+    const scroll = $('#chlo-extensions-inspector-scroll');
+    const title = $('#chlo-extensions-inspector-title');
+    const management = $('#chlo-extensions-management');
+    const hosts = $('#chlo-extensions-hosts');
+    const manage = $('#chlo-extensions-manage');
+    const back = $('#chlo-extensions-back');
+    const legacy = $('.chlo-extensions-legacy');
+    const compact = matchMedia('(max-width: 1179px)');
+
+    const slots = new Map([
+        ['summarize_container', { name: t`Summarize`, icon: 'fa-align-left', rank: 1 }],
+        ['vectors_container', { name: t`Vector Storage`, icon: 'fa-database', rank: 2, flat: true }],
+        ['assets_container', { name: t`Download Extensions & Assets`, icon: 'fa-box-open', managed: true, flat: true }],
+        ['expressions_container', { name: t`Character Expressions`, icon: 'fa-face-smile', managed: true }],
+        ['sd_container', { name: t`Image Generation`, icon: 'fa-image', managed: true }],
+        ['tts_container', { name: t`Text to Speech`, icon: 'fa-volume-high', managed: true, flat: true }],
+        ['translation_container', { name: t`Chat Translation`, icon: 'fa-language', managed: true, flat: true }],
+        ['caption_container', { name: t`Image Captioning`, icon: 'fa-camera', managed: true, flat: true }],
+    ]);
+
+    const managementView = Symbol('management');
+    const panels = new Map();
+    /** @type {HTMLElement | symbol | null} */
+    let selection = null;
+    let refreshQueued = false;
+
+    function syncLayout() {
+        main.inert = compact.matches && selection !== null;
+    }
+
+    function select(next, focus = true) {
+        const previous = panels.get(selection);
+        previous?.panel.removeAttribute('data-chlo-extension-active');
+        if (focus && inspector.contains(document.activeElement)) document.activeElement.blur();
+        selection = next;
+        const entry = panels.get(next);
+        const isManage = next === managementView;
+        const open = isManage || Boolean(entry);
+        manage.setAttribute('aria-expanded', String(isManage || Boolean(entry?.managed)));
+        for (const { button } of panels.values()) button.setAttribute('aria-expanded', String(button === entry?.button));
+        if (!open) legacy.open = false;
+        drawer.classList.toggle('chlo-extensions-inspecting', open);
+        inspector.hidden = !open;
+        management.hidden = !isManage;
+        back.hidden = !(entry?.managed || (open && compact.matches));
+        syncLayout();
+        if (!open) {
+            if (focus) (previous?.managed || !previous ? manage : previous.button).focus({ preventScroll: true });
+            return;
+        }
+        title.textContent = isManage ? t`Manage extensions` : entry.name;
+        if (entry) {
+            entry.panel.setAttribute('data-chlo-extension-active', '');
+            const content = entry.header?.nextElementSibling;
+            if (content?.classList.contains('inline-drawer-content') && getComputedStyle(content).display === 'none') {
+                entry.header.click();
+            }
+        }
+        scroll.scrollTop = 0;
+        if (focus) title.focus({ preventScroll: true });
+    }
+
+    function searchList() {
+        const query = search.value.trim().toLocaleLowerCase();
+        const entries = [...panels.values()].filter(entry => !entry.managed);
+        let count = 0;
+        for (const entry of entries) {
+            const matches = !query || entry.name.toLocaleLowerCase().includes(query);
+            entry.button.hidden = !matches;
+            count += Number(matches);
+        }
+        empty.hidden = count > 0;
+        empty.textContent = query ? t`No matching extensions.` : t`No extension settings to show.`;
+    }
+
+    function buildRow() {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'chlo-extension-row';
+        button.setAttribute('aria-controls', inspector.id);
+        button.setAttribute('aria-expanded', 'false');
+        const icon = document.createElement('i');
+        const name = document.createElement('span');
+        const chevron = document.createElement('i');
+        icon.setAttribute('aria-hidden', 'true');
+        chevron.className = 'fa-solid fa-chevron-right';
+        chevron.setAttribute('aria-hidden', 'true');
+        button.append(icon, name, chevron);
+        return button;
+    }
+
+    function describe(panel, slot) {
+        const header = panel.matches('.inline-drawer')
+            ? panel.querySelector(':scope > .inline-drawer-header')
+            : panel.querySelector(':scope > .inline-drawer > .inline-drawer-header');
+        const label = header?.querySelector('b, strong, [data-i18n]')
+            ?? header
+            ?? panel.querySelector(':scope > :is(h2, h3, h4, summary)');
+        const labelText = label?.textContent.trim().replace(/\s+/g, ' ').replace(/\s+[?]$/, '');
+        const fallback = panel.id.replace(/(?:[_-](?:settings|container))$/i, '').replace(/[_-]/g, ' ');
+        const name = slot?.name || labelText || panel.getAttribute('aria-label') || fallback || t`Extension settings`;
+        const guided = /guided[\s_-]+generations?/i.test(name);
+        return { name, header, rank: slot?.rank ?? (guided ? 0 : 3), icon: slot?.icon ?? (guided ? 'fa-wand-magic-sparkles' : 'fa-puzzle-piece'), managed: slot?.managed ?? false, flat: slot?.flat ?? false };
+    }
+
+    function refresh() {
+        const seen = new Set();
+        for (const mount of hosts.children) {
+            for (const node of mount.children) {
+                const isSlot = node.classList.contains('extension_container');
+                for (const panel of isSlot ? node.children : [node]) {
+                    if (!(panel instanceof HTMLElement) || panel.matches('script, style, link, template, input[type="hidden"]')) continue;
+                    seen.add(panel);
+                    let entry = panels.get(panel);
+                    if (!entry) {
+                        const button = buildRow();
+                        button.addEventListener('click', () => select(panel));
+                        entry = { panel, button };
+                        panels.set(panel, entry);
+                        panel.setAttribute('data-chlo-extension-panel', '');
+                    }
+                    const descriptor = describe(panel, slots.get(node.id));
+                    Object.assign(entry, descriptor);
+                    panel.toggleAttribute('data-chlo-extension-flat', entry.flat && panel !== entry.header?.parentElement);
+                    entry.button.firstElementChild.className = `fa-solid ${entry.icon}`;
+                    entry.button.children[1].textContent = entry.name;
+                }
+            }
+        }
+        const missing = selection && selection !== managementView && !seen.has(selection);
+        if (missing) {
+            const wasManaged = panels.get(selection)?.managed;
+            select(wasManaged ? managementView : null, wasManaged && drawer.classList.contains('openDrawer'));
+            if (!wasManaged && drawer.classList.contains('openDrawer')) search.focus({ preventScroll: true });
+        }
+        for (const [panel, entry] of panels) {
+            if (seen.has(panel)) continue;
+            entry.button.remove();
+            panels.delete(panel);
+        }
+        const ordered = [...panels.values()].sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+        for (const [parent, managed] of [[list, false], [managedList, true]]) {
+            const rows = ordered.filter(entry => entry.managed === managed);
+            const group = managed && rows.length ? [managedHeading] : [];
+            group.push(...rows.map(entry => entry.button));
+            // Keep existing rows in place when an extension updates its own controls.
+            group.forEach((child, index) => {
+                if (parent.children[index] !== child) parent.insertBefore(child, parent.children[index] ?? null);
+            });
+        }
+        if (!managedList.querySelector('button')) managedHeading.remove();
+        if (panels.has(selection)) title.textContent = panels.get(selection).name;
+        searchList();
+    }
+
+    const managedHeading = document.createElement('h4');
+    managedHeading.className = 'chlo-extensions-group-title';
+    managedHeading.textContent = t`Built-in tools`;
+    search.addEventListener('input', searchList);
+    manage.addEventListener('click', () => select(managementView));
+    function returnToList() {
+        const openedFromManage = panels.get(selection)?.managed;
+        select(openedFromManage ? managementView : null);
+    }
+    back.addEventListener('click', returnToList);
+    $('#chlo-extensions-close-inspector').addEventListener('click', returnToList);
+    $('#chlo-extensions-close').addEventListener('click', () => {
+        toggle.click();
+        const railButton = document.querySelector('#rn-left-rail [data-rn-key="extensions"]');
+        (railButton?.getClientRects().length ? railButton : toggle).focus({ preventScroll: true });
+    });
+    drawer.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented || event.target.closest('.select2-container--open')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (selection !== null) returnToList();
+        else $('#chlo-extensions-close').click();
+    });
+    compact.addEventListener('change', () => {
+        back.hidden = !(panels.get(selection)?.managed || (selection !== null && compact.matches));
+        syncLayout();
+        if (main.inert && main.contains(document.activeElement)) title.focus({ preventScroll: true });
+    });
+
+    new MutationObserver(() => {
+        const open = drawer.classList.contains('openDrawer');
+        toggle.setAttribute('aria-expanded', String(open));
+        if (!open && selection !== null) select(null, false);
+    }).observe(drawer, { attributes: true, attributeFilter: ['class'] });
+
+    new MutationObserver(records => {
+        if (refreshQueued || !records.some(({ target, addedNodes, removedNodes }) =>
+            target.parentElement === hosts || target.parentElement?.parentElement === hosts
+            || [...addedNodes, ...removedNodes].some(node => node instanceof Element
+                && (node.matches('.inline-drawer-header') || node.querySelector('.inline-drawer-header'))))) return;
+        refreshQueued = true;
+        requestAnimationFrame(() => {
+            refreshQueued = false;
+            refresh();
+        });
+    }).observe(hosts, { childList: true, subtree: true });
+    refresh();
+}

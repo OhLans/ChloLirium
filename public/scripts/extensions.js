@@ -10,6 +10,7 @@ import { addLocaleData, getCurrentLocale, t } from './i18n.js';
 import { debounce_timeout } from './constants.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { SimpleMutex } from './util/SimpleMutex.js';
+import { initExtensionsDrawer } from './chlolirium/extensions/drawer.js';
 import { isIntegratedExtension } from './chlolirium/legacy-extensions.js';
 
 export {
@@ -663,7 +664,7 @@ async function activateExtensions() {
     }
 
     await Promise.allSettled(promises);
-    $('#extensions_details').toggleClass('warning', extensionLoadErrors.size > 0);
+    $('#extensions_details, #chlo-extensions-manage').toggleClass('warning', extensionLoadErrors.size > 0);
 }
 
 async function connectClickHandler() {
@@ -771,6 +772,10 @@ function updateStatus(success) {
     const _class = success ? 'success' : 'failure';
     $('#extensions_status').text(_text);
     $('#extensions_status').attr('class', _class);
+    const enabledModules = success && modules.length > 0;
+    $('#chlo-extensions-legacy-modules')
+        .prop('hidden', !enabledModules)
+        .text(enabledModules ? t`Available Extras modules: ${modules.join(', ')}` : '');
 }
 
 /**
@@ -1076,30 +1081,6 @@ function getExtensionData(extension) {
 
 
 /**
- * Gets the module information to be displayed.
- *
- * @return {HTMLElement} - The element containing the module information.
- */
-function getModuleInformation() {
-    const container = document.createElement('div');
-
-    const heading = document.createElement('h3');
-    heading.textContent = t`Modules provided by your Extras API:`;
-    container.appendChild(heading);
-
-    const moduleInfo = document.createElement('p');
-    if (modules.length) {
-        moduleInfo.textContent = modules.join(', ');
-    } else {
-        moduleInfo.classList.add('failure');
-        moduleInfo.textContent = t`Not connected to the API!`;
-    }
-    container.appendChild(moduleInfo);
-
-    return container;
-}
-
-/**
  * Generates HTMLElement for the extension load errors.
  * @returns {HTMLElement} - The element containing the extension load errors.
  */
@@ -1129,17 +1110,20 @@ async function showExtensionsDetails() {
     try {
         // If we are updating an extension, the "old" popup is still active. We should close that.
         let initialScrollTop = 0;
+        let showBuiltins = false;
         const oldPopup = Popup.util.popups.find(popup => popup.content.querySelector('.extensions_info'));
         if (oldPopup) {
             initialScrollTop = oldPopup.content.scrollTop;
+            showBuiltins = oldPopup.content.querySelector('.chlo-extensions-manager-builtins')?.open ?? false;
             await oldPopup.completeCancelled();
         }
         const errors = getExtensionLoadErrors();
 
-        const defaultContainer = document.createElement('div');
-        defaultContainer.classList.add('marginBot10');
-        const defaultHeading = document.createElement('h3');
-        defaultHeading.textContent = t`Built-in Extensions:`;
+        const defaultContainer = document.createElement('details');
+        defaultContainer.classList.add('chlo-extensions-manager-builtins');
+        defaultContainer.open = showBuiltins;
+        const defaultHeading = document.createElement('summary');
+        defaultHeading.textContent = t`Built-in Extensions`;
         defaultContainer.appendChild(defaultHeading);
 
         const externalContainer = document.createElement('div');
@@ -1179,9 +1163,8 @@ async function showExtensionsDetails() {
         const extensionsMenu = $('<div></div>')
             .addClass('extensions_info')
             .append(errors)
-            .append(defaultContainer)
             .append(externalContainer)
-            .append(getModuleInformation());
+            .append(defaultContainer);
 
         {
             const updateAction = async (force) => {
@@ -2314,6 +2297,7 @@ export async function initExtensions() {
     $('#extensions_autoconnect').on('input', autoConnectInputHandler);
     $('#extensions_details').on('click', showExtensionsDetails);
     $('#extensions_notify_updates').on('input', notifyUpdatesInputHandler);
+    initExtensionsDrawer();
     $(document).on('click', '.extensions_info .extension_block .toggle_disable', onDisableExtensionClick);
     $(document).on('click', '.extensions_info .extension_block .toggle_enable', onEnableExtensionClick);
     $(document).on('click', '.extensions_info .extension_block .btn_update', onUpdateClick);

@@ -5813,86 +5813,119 @@
             </section>
         </div>
         <div id="extensions-settings-button" class="drawer">
-            <div class="drawer-toggle">
-                <div class="drawer-icon fa-solid fa-cubes fa-fw closedIcon" title="Extensions" data-i18n="[title]Extensions"></div>
-            </div>
-            <div id="rm_extensions_block" class="drawer-content closedDrawer">
-                <div class="extensions_block flex-container">
-                    <div class="alignitemscenter flex-container wide100p">
-                        <h3 class="margin0 flex1" data-i18n="Extensions">
-                            Extensions
-                        </h3>
-                        <label for="extensions_notify_updates" class="checkbox_label flexNoGap">
-                            <input id="extensions_notify_updates" type="checkbox">
-                            <span data-i18n="Notify on extension updates">Notify on extension updates</span>
-                        </label>
-                        <div id="extensions_details" class="menu_button_icon menu_button">
-                            <i class="fa-solid fa-cubes"></i>
+            <button type="button" class="drawer-toggle" title="Extensions" aria-label="Extensions" aria-controls="rm_extensions_block" aria-expanded="false" data-i18n="[title]Extensions;[aria-label]Extensions">
+                <span class="drawer-icon fa-solid fa-cubes fa-fw closedIcon" aria-hidden="true"></span>
+            </button>
+            <section id="rm_extensions_block" class="drawer-content fillLeft closedDrawer chlo-extensions" aria-labelledby="chlo-extensions-title">
+                <div class="chlo-extensions-main">
+                    <header class="chlo-settings-header">
+                        <h3 id="chlo-extensions-title" data-i18n="Extensions">Extensions</h3>
+                        <button type="button" class="chlo-settings-button" id="chlo-extensions-close" aria-label="Close extensions" data-i18n="[aria-label]Close extensions">
+                            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                        </button>
+                    </header>
+                    <label class="chlo-settings-search-row">
+                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                        <input type="search" id="chlo-extensions-search" placeholder="Search extensions…" aria-label="Search extensions" data-i18n="[placeholder]Search extensions…;[aria-label]Search extensions">
+                    </label>
+                    <div class="chlo-settings-scroll">
+                        <div id="chlo-extensions-list"></div>
+                        <p id="chlo-extensions-no-results" class="chlo-extensions-muted" role="status" hidden></p>
+                    </div>
+                    <footer class="chlo-extensions-footer">
+                        <button type="button" id="chlo-extensions-manage" class="chlo-extension-row" aria-controls="chlo-extensions-inspector" aria-expanded="false">
+                            <i class="fa-solid fa-sliders" aria-hidden="true"></i>
                             <span data-i18n="Manage extensions">Manage extensions</span>
-                        </div>
-                        <div id="third_party_extension_button" title="Import Extension From Git Repo" data-i18n="[title]Import Extension From Git Repo" class="menu_button menu_button_icon">
-                            <i class="fa-solid fa-cloud-arrow-down"></i>
-                            <span data-i18n="Install extension">Install extension</span>
-                        </div>
-                    </div>
-                    <div id="extensions_settings" class="flex1 wide50p">
-                        <div id="assets_container" class="extension_container"></div>
-                        <div id="typing_indicator_container" class="extension_container"></div>
-                        <div id="expressions_container" class="extension_container"></div>
-                        <div id="sd_container" class="extension_container"></div>
-                        <div id="tts_container" class="extension_container"></div>
-                        <div id="rvc_container" class="extension_container"></div>
-                        <div id="stt_container" class="extension_container"></div>
-                        <div id="audio_container" class="extension_container"></div>
-                        <div id="silence_container" class="extension_container"></div>
-                        <div id="objective_container" class="extension_container"></div>
-                        <div id="blip_container" class="extension_container"></div>
-                        <div id="live2d_container" class="extension_container"></div>
-                        <div id="vrm_container" class="extension_container"></div>
-                        <div id="timelines_container" class="extension_container"></div>
-                        <div id="webllm_container" class="extension_container"></div>
-                        <div id="rss_container" class="extension_container"></div>
-                    </div>
-                    <div id="extensions_settings2" class="flex1 wide50p">
-                        <div id="websearch_container" class="extension_container"></div>
-                        <div id="emulatorjs_container" class="extension_container"></div>
-                        <div id="qr_container" class="extension_container"></div>
-                        <div id="translation_container" class="extension_container"></div>
-                        <div id="caption_container" class="extension_container"></div>
-                        <div id="idle_container" class="extension_container"></div>
-                        <div id="summarize_container" class="extension_container"></div>
-                        <div id="hypebot_container" class="extension_container"></div>
-                        <div id="vectors_container" class="extension_container"></div>
-                        <div id="randomizer_container" class="extension_container"></div>
-                        <div id="chromadb_container" class="extension_container"></div>
-                        <div id="message_limit_container" class="extension_container"></div>
-                        <div id="injects_container" class="extension_container"></div>
-                        <div id="accuweather_container" class="extension_container"></div>
-                        <div id="dice_container" class="extension_container"></div>
-                    </div>
-                    <hr class="wide100p margin0">
-                    <div class="alignitemscenter flex-container justifyCenter wide100p" style="justify-content: space-between;">
-                        <h4 class="margin0">
-                            <span data-i18n="(DEPRECATED)">(DEPRECATED)</span>
-                            <span data-i18n="Extras API:">Extras API:</span>
-                        </h4>
-                        <div class="flex-container">
-                            <div id="extensions_status" data-i18n="Not connected...">Not connected...</div>
-                            <label for="extensions_autoconnect" class="checkbox_label flexNoGap">
-                                <input id="extensions_autoconnect" type="checkbox">
-                                <span data-i18n="Auto-connect">Auto-connect</span>
-                            </label>
-                        </div>
-                    </div>
-                    <div class="alignitemsflexstart flex-container wide100p">
-                        <input id="extensions_url" type="text" class="flex1 heightFitContent text_pole widthNatural" data-i18n="[placeholder]Extras API URL" placeholder="Extras API URL">
-                        <input id="extensions_api_key" type="text" class="flex1 heightFitContent text_pole widthNatural" data-i18n="[placeholder]Extras API key (optional)" placeholder="Extras API key (optional)">
-                        <div class="extensions_url_block">
-                            <div id="extensions_connect" class="menu_button" data-i18n="Connect">Connect</div>
-                        </div>
-                    </div>
+                            <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                        </button>
+                    </footer>
                 </div>
-            </div>
+                <section id="chlo-extensions-inspector" aria-labelledby="chlo-extensions-inspector-title" hidden>
+                    <header class="chlo-settings-header">
+                        <button type="button" id="chlo-extensions-back" class="chlo-settings-button" aria-label="Back to extensions" data-i18n="[aria-label]Back to extensions" hidden>
+                            <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+                        </button>
+                        <h3 id="chlo-extensions-inspector-title" tabindex="-1"></h3>
+                        <button type="button" id="chlo-extensions-close-inspector" class="chlo-settings-button" aria-label="Close extension settings" data-i18n="[aria-label]Close extension settings">
+                            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                        </button>
+                    </header>
+                    <div class="chlo-settings-scroll" id="chlo-extensions-inspector-scroll">
+                        <div id="chlo-extensions-management" hidden>
+                            <div class="chlo-extensions-manage-actions">
+                                <button type="button" id="third_party_extension_button" class="chlo-settings-button">
+                                    <i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i><span data-i18n="Install extension">Install extension</span>
+                                </button>
+                                <button type="button" id="extensions_details" class="chlo-settings-button">
+                                    <i class="fa-solid fa-cubes" aria-hidden="true"></i><span data-i18n="Enable, disable, or update extensions">Enable, disable, or update extensions</span>
+                                </button>
+                            </div>
+                            <label for="extensions_notify_updates" class="checkbox_label">
+                                <input id="extensions_notify_updates" type="checkbox">
+                                <span data-i18n="Notify on extension updates">Notify on extension updates</span>
+                            </label>
+                            <div id="chlo-extensions-managed-list"></div>
+                            <details class="chlo-extensions-legacy">
+                                <summary data-i18n="Legacy connections">Legacy connections</summary>
+                                <p class="chlo-extensions-muted" data-i18n="Extras is only needed by tools that use the old SillyTavern Extras server.">Extras is only needed by tools that use the old SillyTavern Extras server.</p>
+                                <div class="flex-container alignitemscenter spaceBetween">
+                                    <strong data-i18n="Extras API (deprecated)">Extras API (deprecated)</strong>
+                                    <span id="extensions_status" role="status" data-i18n="Not connected...">Not connected...</span>
+                                </div>
+                                <p id="chlo-extensions-legacy-modules" class="chlo-extensions-muted" hidden></p>
+                                <label for="extensions_url" data-i18n="Extras API URL">Extras API URL</label>
+                                <input id="extensions_url" type="text" class="text_pole" placeholder="http://localhost:5100">
+                                <label for="extensions_api_key" data-i18n="Extras API key (optional)">Extras API key (optional)</label>
+                                <input id="extensions_api_key" type="password" class="text_pole" autocomplete="off">
+                                <div class="flex-container alignitemscenter spaceBetween">
+                                    <label for="extensions_autoconnect" class="checkbox_label">
+                                        <input id="extensions_autoconnect" type="checkbox">
+                                        <span data-i18n="Auto-connect">Auto-connect</span>
+                                    </label>
+                                    <button type="button" id="extensions_connect" class="chlo-settings-button" data-i18n="Connect">Connect</button>
+                                </div>
+                            </details>
+                        </div>
+                        <div id="chlo-extensions-hosts">
+                            <div id="extensions_settings">
+                                <div id="assets_container" class="extension_container"></div>
+                                <div id="typing_indicator_container" class="extension_container"></div>
+                                <div id="expressions_container" class="extension_container"></div>
+                                <div id="sd_container" class="extension_container"></div>
+                                <div id="tts_container" class="extension_container"></div>
+                                <div id="rvc_container" class="extension_container"></div>
+                                <div id="stt_container" class="extension_container"></div>
+                                <div id="audio_container" class="extension_container"></div>
+                                <div id="silence_container" class="extension_container"></div>
+                                <div id="objective_container" class="extension_container"></div>
+                                <div id="blip_container" class="extension_container"></div>
+                                <div id="live2d_container" class="extension_container"></div>
+                                <div id="vrm_container" class="extension_container"></div>
+                                <div id="timelines_container" class="extension_container"></div>
+                                <div id="webllm_container" class="extension_container"></div>
+                                <div id="rss_container" class="extension_container"></div>
+                            </div>
+                            <div id="extensions_settings2">
+                                <div id="websearch_container" class="extension_container"></div>
+                                <div id="emulatorjs_container" class="extension_container"></div>
+                                <div id="qr_container" class="extension_container"></div>
+                                <div id="translation_container" class="extension_container"></div>
+                                <div id="caption_container" class="extension_container"></div>
+                                <div id="idle_container" class="extension_container"></div>
+                                <div id="summarize_container" class="extension_container"></div>
+                                <div id="hypebot_container" class="extension_container"></div>
+                                <div id="vectors_container" class="extension_container"></div>
+                                <div id="randomizer_container" class="extension_container"></div>
+                                <div id="chromadb_container" class="extension_container"></div>
+                                <div id="message_limit_container" class="extension_container"></div>
+                                <div id="injects_container" class="extension_container"></div>
+                                <div id="accuweather_container" class="extension_container"></div>
+                                <div id="dice_container" class="extension_container"></div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </section>
         </div>
         <div id="persona-management-button" class="drawer">
             <div class="drawer-toggle">
