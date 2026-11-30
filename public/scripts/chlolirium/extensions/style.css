@@ -282,37 +282,28 @@ body.reduced-motion #chlo-extensions-inspector { transition: none; }
     flex-basis: 100%;
 }
 
-@media (min-width: 1001px) {
-    body:not(.movingUI):has(#rm_extensions_block.chlo-extensions.openDrawer) #sheld {
-        --extensions-edge: calc(var(--chlo-settings-inset) + var(--extension-list-width, var(--chlo-settings-width)));
-        left: var(--extensions-edge);
-        width: min(var(--sheldWidth), calc(100dvw - var(--extensions-edge)));
-    }
-}
-
 @media (min-width: 1180px) {
     body {
-        --extension-list-width: min(var(--chlo-settings-width), 330px);
-        --extension-detail-width: min(460px, calc(100dvw - var(--chlo-settings-inset) - var(--extension-list-width) - 320px));
-    }
-
-    #rm_extensions_block.chlo-extensions {
-        width: var(--extension-list-width);
+        --extension-detail-width: min(460px, calc(100dvw - var(--chlo-settings-inset) - var(--chlo-settings-width) - 320px));
     }
 
     #rm_extensions_block.chlo-extensions-inspecting {
-        width: calc(var(--extension-list-width) + var(--extension-detail-width));
+        width: calc(var(--chlo-settings-width) + var(--extension-detail-width));
     }
 
-    .chlo-extensions-main { flex: 0 0 var(--extension-list-width); }
+    .chlo-extensions-main { flex: 0 0 var(--chlo-settings-width); }
 
     #chlo-extensions-inspector {
         flex: 0 0 var(--extension-detail-width);
         border-inline-start: 1px solid var(--settings-line);
     }
 
+    /* The list uses the shared drawer layout. Only the extra pane needs more room. */
     body:not(.movingUI):has(#rm_extensions_block.chlo-extensions.openDrawer.chlo-extensions-inspecting) #sheld {
-        --extensions-edge: calc(var(--chlo-settings-inset) + var(--extension-list-width) + var(--extension-detail-width));
+        --extensions-edge: calc(var(--chlo-settings-inset) + var(--chlo-settings-width) + var(--extension-detail-width));
+        --extensions-chat-left: max(var(--chlo-settings-chat-edge), var(--extensions-edge));
+        left: var(--extensions-chat-left);
+        width: min(var(--sheldWidth), calc(100dvw - var(--extensions-chat-left)));
     }
 }
 
