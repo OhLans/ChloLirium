@@ -1,5 +1,6 @@
 import { chat, chat_metadata, eventSource, event_types, getRequestHeaders, this_chid, characters } from '../../../script.js';
 import { extension_settings } from '../../extensions.js';
+import { initQuickReplyWorkspace } from '../../chlolirium/quick-replies/index.js';
 import { QuickReplyApi } from './api/QuickReplyApi.js';
 import { AutoExecuteHandler } from './src/AutoExecuteHandler.js';
 import { QuickReply } from './src/QuickReply.js';
@@ -214,6 +215,7 @@ export async function init() {
     eventSource.on(event_types.APP_READY, async () => await finalizeInit());
 
     globalThis.quickReplyApi = quickReplyApi;
+    await initQuickReplyWorkspace(quickReplyApi).catch(error => console.warn('Quick Replies workspace could not be opened', error));
 }
 
 const finalizeInit = async () => {

@@ -73,9 +73,11 @@ const LEFT_NAV = [
     {
         key: 'quickreplies',
         title: 'Quick Replies',
-        click: '#stqrd--qrDrawer > .drawer-toggle',
-        icon: '#stqrd--qrDrawer > .drawer-toggle .drawer-icon',
-        panel: '#stqrd--drawer-v2',
+        disclosure: true,
+        click: '#chlo-quick-replies-button > .drawer-toggle',
+        icon: '#chlo-quick-replies-button > .drawer-toggle .drawer-icon',
+        panel: '#chlo-quick-replies-drawer',
+        available: '#chlo-quick-replies-button',
         optional: true,
     },
 ];
