@@ -1,3 +1,13 @@
+#extensions-settings-button > .drawer-toggle {
+    appearance: none;
+    padding: 0;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+}
+
 /* Settings stay mounted under their original extension hooks. */
 #chlo-extensions-hosts :is(#extensions_settings, #extensions_settings2) {
     display: contents;
