@@ -175,18 +175,54 @@ body.reduced-motion #chlo-extensions-inspector { transition: none; }
 
 #extensions_details :is(#chlo-extensions-installed, #chlo-extensions-builtin) {
     display: grid;
-    gap: 10px;
+    gap: 8px;
+}
+
+#extensions_details #chlo-extensions-installed {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+#chlo-extensions-installed > .chlo-extensions-manage-actions {
+    display: contents;
+}
+
+#chlo-extensions-installed :is(#third_party_extension_button, label[for="extensions_notify_updates"], #chlo-extensions-installed-rows) {
+    grid-column: 1 / -1;
+}
+
+#chlo-extensions-installed .chlo-extensions-manage-actions > button {
+    justify-content: center;
+    min-block-size: 34px;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+#chlo-extensions-installed label[for="extensions_notify_updates"] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding-block: 4px;
 }
 
 #extensions_details .extension_block {
     display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-columns: 20px 16px minmax(0, 1fr) max-content;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
     border: 0;
     border-block-end: 1px solid var(--settings-line);
     border-radius: 0;
-    padding: 9px 0;
+    padding: 8px 0;
+    margin: 0;
+}
+
+#extensions_details :is(.extension_toggle, .extension_icon) {
+    display: grid;
+    place-items: center;
+}
+
+#extensions_details :is(.extension_toggle input, #extensions_notify_updates) {
     margin: 0;
 }
 
@@ -200,23 +236,39 @@ body.reduced-motion #chlo-extensions-inspector { transition: none; }
 }
 
 #extensions_details .extension_actions {
-    gap: 3px;
+    gap: 4px;
     justify-content: flex-end;
-    flex-wrap: wrap;
-    max-width: 95px;
+    flex-wrap: nowrap;
 }
 
 #extensions_details .extension_actions > button {
     margin: 0;
 }
 
+#extensions_details .extension_actions > .menu_button {
+    box-sizing: border-box;
+    flex: 0 0 30px;
+    inline-size: 30px;
+    block-size: 30px;
+    padding: 0;
+}
+
 #extensions_details .extension_actions > button:disabled {
     opacity: .5;
 }
 
-.chlo-extensions-secondary-actions {
-    align-items: center;
-    justify-content: space-between;
+#chlo-extensions-installed-rows {
+    container-type: inline-size;
+}
+
+@container (max-width: 360px) {
+    #extensions_details #chlo-extensions-installed-rows .extension_block {
+        grid-template-columns: 20px 16px minmax(0, 1fr);
+    }
+
+    #chlo-extensions-installed-rows .extension_actions {
+        grid-column: 3;
+    }
 }
 
 #chlo-extensions-pending {
@@ -228,6 +280,14 @@ body.reduced-motion #chlo-extensions-inspector { transition: none; }
 
 #chlo-extensions-pending > span {
     flex-basis: 100%;
+}
+
+@media (min-width: 1001px) {
+    body:not(.movingUI):has(#rm_extensions_block.chlo-extensions.openDrawer) #sheld {
+        --extensions-edge: calc(var(--chlo-settings-inset) + var(--extension-list-width, var(--chlo-settings-width)));
+        left: var(--extensions-edge);
+        width: min(var(--sheldWidth), calc(100dvw - var(--extensions-edge)));
+    }
 }
 
 @media (min-width: 1180px) {
@@ -249,12 +309,6 @@ body.reduced-motion #chlo-extensions-inspector { transition: none; }
     #chlo-extensions-inspector {
         flex: 0 0 var(--extension-detail-width);
         border-inline-start: 1px solid var(--settings-line);
-    }
-
-    body:not(.movingUI):has(#rm_extensions_block.chlo-extensions.openDrawer) #sheld {
-        --extensions-edge: calc(var(--chlo-settings-inset) + var(--extension-list-width));
-        left: max(var(--chlo-settings-chat-edge), var(--extensions-edge));
-        width: min(var(--sheldWidth), calc(100dvw - max(var(--chlo-settings-chat-edge), var(--extensions-edge))));
     }
 
     body:not(.movingUI):has(#rm_extensions_block.chlo-extensions.openDrawer.chlo-extensions-inspecting) #sheld {
