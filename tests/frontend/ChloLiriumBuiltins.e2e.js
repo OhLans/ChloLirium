@@ -204,9 +204,18 @@ test('Extensions keeps the left list beside working settings and discovers late 
     const rail = page.locator('#rn-left-rail');
     const launcher = rail.locator('[data-rn-key="extensions"]');
     const detail = drawer.locator('#chlo-extensions-inspector');
+    const chat = page.locator('#sheld');
+    const centeredChat = await chat.boundingBox();
+    await rail.locator('[data-rn-key="api"]').click();
+    const apiDrawer = page.locator('#rm_api_block');
+    await expect(apiDrawer).toHaveClass(/openDrawer/);
+    const normalWidth = (await apiDrawer.boundingBox()).width;
     await launcher.click();
     await expect(launcher).toHaveAttribute('aria-expanded', 'true');
     await expect(detail).toBeHidden();
+    expect((await chat.boundingBox()).x).toBeCloseTo(centeredChat.x, 0);
+    expect((await chat.boundingBox()).width).toBeCloseTo(centeredChat.width, 0);
+    expect((await drawer.boundingBox()).width).toBeCloseTo(normalWidth, 0);
     await expect(drawer.getByRole('button', { name: 'Image Generation', exact: true })).toBeHidden();
 
     await page.evaluate(() => {
@@ -239,10 +248,10 @@ test('Extensions keeps the left list beside working settings and discovers late 
     const listBounds = await drawer.locator('.chlo-extensions-main').boundingBox();
     await expect.poll(async () => (await detail.boundingBox()).x).toBeGreaterThanOrEqual(listBounds.x + listBounds.width - 1);
     const detailBounds = await detail.boundingBox();
-    expect(listBounds.width).toBeLessThanOrEqual(330);
+    expect(listBounds.width).toBeCloseTo(normalWidth, 0);
     expect(detailBounds.width).toBeLessThanOrEqual(460);
     expect(listBounds.x).toBeGreaterThanOrEqual(railEdge - 1);
-    expect((await page.locator('#sheld').boundingBox()).x).toBeGreaterThanOrEqual(detailBounds.x + detailBounds.width - 2);
+    expect((await chat.boundingBox()).x).toBeGreaterThanOrEqual(detailBounds.x + detailBounds.width - 2);
 
     await drawer.getByRole('button', { name: 'Summarize', exact: true }).click();
     await expect(detail.getByRole('heading', { name: 'Summarize' })).toBeVisible();
@@ -262,6 +271,7 @@ test('Extensions keeps the left list beside working settings and discovers late 
     await expect(hint).toHaveValue('Kept while switching');
     await page.evaluate(() => document.getElementById('extension_settings_GuidedGenerations-Extension').remove());
     await expect(detail).toBeHidden();
+    expect((await chat.boundingBox()).x).toBeCloseTo(centeredChat.x, 0);
     await page.keyboard.press('Escape');
     await expect(launcher).toBeFocused();
     await expect(launcher).toHaveAttribute('aria-expanded', 'false');
