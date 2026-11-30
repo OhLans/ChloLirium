@@ -74,12 +74,11 @@ async function openApp(page, width, height) {
 }
 
 async function openDrawer(page) {
-    const rail = page.locator('#rn-left-rail [data-rn-key="quickreplies"]');
-    await rail.click();
+    await page.locator('#rn-left-rail [data-rn-key="quickreplies"]:visible, #chlo-quick-replies-button > .drawer-toggle:visible').click();
     await expect(page.locator('#chlo-quick-replies-drawer')).toBeVisible();
 }
 
-test('desktop opens a centered library with a separate detail, and can open the installed classic drawer', async ({ page }) => {
+test('desktop opens a centered library with a separate detail and no duplicate drawer or composer shortcut', async ({ page }) => {
     const drawer = await openApp(page, 1920, 1000);
     const chat = page.locator('#sheld');
     const centeredAt = (await chat.boundingBox()).x;
@@ -103,44 +102,20 @@ test('desktop opens a centered library with a separate detail, and can open the 
     await drawer.getByRole('button', { name: 'This chat' }).click();
     await expect(drawer.getByText('Open a chat to assign sets here.')).toBeVisible();
     await drawer.getByLabel('More Quick Replies actions').click();
-    await drawer.getByRole('button', { name: 'Classic drawer' }).click();
-    await expect(page.locator('#stqrd--drawer-v2')).toHaveClass(/openDrawer/);
+    await expect(drawer.getByRole('button', { name: 'Import sets' })).toBeVisible();
+    await expect(drawer.getByRole('button', { name: 'Classic drawer' })).toHaveCount(0);
+    const classic = page.locator('#stqrd--qrDrawer > .drawer-toggle');
+    await expect(classic).toBeAttached();
+    await expect(classic).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Run a quick reply' })).toHaveCount(0);
 });
 
-test('desktop keeps the composer launcher docked above the input', async ({ page }) => {
-    await openApp(page, 1920, 1000);
-    const composer = page.locator('#send_form');
-    const launch = page.getByRole('button', { name: 'Run a quick reply' });
-    const sheet = page.getByRole('dialog', { name: 'Quick Replies' });
-    await launch.click();
-    const bounds = await sheet.boundingBox();
-    const formBounds = await composer.boundingBox();
-    expect(bounds.x).toBeCloseTo(formBounds.x, 0);
-    expect(bounds.y + bounds.height).toBeLessThan(formBounds.y);
-    await page.keyboard.press('Escape');
-    await expect(sheet).toBeHidden();
-    await expect(launch).toBeFocused();
-});
-
-test('phone shows one management page at a time and runs only explicitly selected visible replies', async ({ page }) => {
+test('phone edits one page at a time and keeps the existing Quick Reply buttons', async ({ page }) => {
     const drawer = await openApp(page, 390, 844);
     const composer = page.locator('#send_textarea');
-    const launch = page.getByRole('button', { name: 'Run a quick reply' });
-    const sheet = page.getByRole('dialog', { name: 'Quick Replies' });
+    const quickReplies = page.locator('#qr--bar');
     const documentWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-    await composer.pressSequentially('Draft stays here');
-    await expect(composer).toHaveValue('Draft stays here');
-    await launch.click();
-    await expect(sheet).toBeVisible();
-    const sheetBounds = await sheet.boundingBox();
-    expect(sheetBounds.width).toBeCloseTo(390, 0);
-    expect(sheetBounds.y + sheetBounds.height).toBeCloseTo(844, 0);
-    await expect(sheet.getByRole('combobox').locator('option')).toHaveText(['Chat Styles']);
-    await expect(sheet.getByRole('button', { name: 'Run Background only' })).toHaveCount(0);
-    await expect(composer).toHaveValue('Draft stays here');
-
-    await sheet.getByRole('button', { name: 'Manage sets' }).click();
-    await expect(sheet).toBeHidden();
+    await openDrawer(page);
     const matchingSet = drawer.getByRole('button', { name: /Chat Styles/ });
     await matchingSet.click();
     await expect(drawer.getByRole('searchbox')).toBeHidden();
@@ -161,11 +136,10 @@ test('phone shows one management page at a time and runs only explicitly selecte
     await expect(matchingSet).toBeFocused();
     await drawer.getByRole('button', { name: 'Close Quick Replies', exact: true }).click();
     await expect(drawer).toBeHidden();
-    await expect(composer).toHaveValue('Draft stays here');
+    await expect(composer).toHaveValue('');
 
-    await launch.click();
-    await sheet.getByRole('button', { name: 'Run Keep it brief' }).click();
-    await expect(sheet).toBeHidden();
+    await expect(quickReplies.getByRole('button')).toHaveCount(1);
+    await quickReplies.getByRole('button', { name: 'Keep it brief' }).click();
     await expect(composer).toHaveValue('Keep the next reply brief. ');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(documentWidth);
 });

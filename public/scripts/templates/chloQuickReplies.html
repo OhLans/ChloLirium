@@ -30,7 +30,6 @@
                     <div class="chlo-qr-menu-items">
                         <button type="button" id="chlo-qr-import" class="chlo-settings-button" data-i18n="Import sets">Import sets</button>
                         <button type="button" id="chlo-qr-settings" class="chlo-settings-button" data-i18n="Quick Replies settings">Quick Replies settings</button>
-                        <button type="button" id="chlo-qr-classic" class="chlo-settings-button" data-i18n="Classic drawer" hidden>Classic drawer</button>
                     </div>
                 </details>
                 <input type="file" id="chlo-qr-files" accept=".json,application/json" multiple hidden>
@@ -47,22 +46,3 @@
         </section>
     </section>
 </div>
-<button type="button" id="chlo-qr-launch" aria-label="Run a quick reply" title="Run a quick reply" aria-controls="chlo-qr-sheet" aria-haspopup="dialog" aria-expanded="false" data-i18n="[aria-label]Run a quick reply;[title]Run a quick reply">
-    <i class="fa-solid fa-code fa-fw" aria-hidden="true"></i>
-</button>
-<dialog id="chlo-qr-sheet" aria-labelledby="chlo-qr-sheet-title">
-    <header class="chlo-settings-header">
-        <h3 id="chlo-qr-sheet-title" data-i18n="Quick Replies">Quick Replies</h3>
-        <button type="button" id="chlo-qr-sheet-close" class="chlo-settings-button" aria-label="Close Quick Replies launcher" data-i18n="[aria-label]Close Quick Replies launcher">
-            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-        </button>
-    </header>
-    <div class="chlo-qr-sheet-set">
-        <label for="chlo-qr-run-set" data-i18n="Set">Set</label>
-        <select id="chlo-qr-run-set" class="text_pole"></select>
-    </div>
-    <div id="chlo-qr-run-list" class="chlo-settings-scroll"></div>
-    <footer class="chlo-qr-footer">
-        <button type="button" id="chlo-qr-manage" class="chlo-settings-button" data-i18n="Manage sets">Manage sets</button>
-    </footer>
-</dialog>

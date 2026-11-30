@@ -23,15 +23,9 @@ export async function initQuickReplyWorkspace(api) {
     if (document.getElementById('chlo-quick-replies-button')) return;
     const template = document.createRange().createContextualFragment(await renderTemplateAsync('chloQuickReplies'));
     const root = template.querySelector('#chlo-quick-replies-button');
-    const launcher = template.querySelector('#chlo-qr-launch');
-    const sheet = template.querySelector('#chlo-qr-sheet');
-    const composer = document.getElementById('send_form');
-    const leftControls = document.getElementById('leftSendForm');
     const anchor = document.getElementById('extensions-settings-button');
-    if (!root || !launcher || !sheet || !composer || !leftControls || !anchor) return;
+    if (!root || !anchor) return;
     anchor.after(root);
-    leftControls.append(launcher);
-    document.getElementById('sheld').after(sheet);
     document.body.classList.add('chlo-qr-workspace');
 
     const $ = selector => root.querySelector(selector);
@@ -47,12 +41,7 @@ export async function initQuickReplyWorkspace(api) {
     const files = $('#chlo-qr-files');
     const tabs = [...root.querySelectorAll('[data-qr-tab]')];
     const compact = matchMedia('(max-width: 1179px)');
-    const phone = matchMedia('(max-width: 1000px)');
     const settings = api.settings;
-    const runSet = sheet.querySelector('#chlo-qr-run-set');
-    const setSelector = runSet.closest('.chlo-qr-sheet-set');
-    const runList = sheet.querySelector('#chlo-qr-run-list');
-    const classic = () => document.querySelector('#stqrd--qrDrawer > .drawer-toggle');
 
     let tab = 'library';
     let scope = 'global';
@@ -60,8 +49,6 @@ export async function initQuickReplyWorkspace(api) {
     let mode = '';
     let editing = null;
     let assignPicker = false;
-    let runSetName = '';
-    let running = false;
     let wasOpen = false;
 
     const scopes = () => [
@@ -170,7 +157,6 @@ export async function initQuickReplyWorkspace(api) {
                 link.isVisible = checkbox.checked;
                 link.update();
                 config.updateSetListDom();
-                if (sheet.open) renderSheet();
             });
             label.prepend(checkbox);
             const actions = make('div', 'chlo-qr-assignment-actions');
@@ -229,7 +215,6 @@ export async function initQuickReplyWorkspace(api) {
     function renderMain() {
         tabs.forEach(node => node.setAttribute('aria-pressed', String(node.dataset.qrTab === tab)));
         $('#chlo-qr-library-tools').hidden = tab !== 'library';
-        $('#chlo-qr-classic').hidden = !classic();
         if (tab === 'library') renderLibrary();
         else renderAssignments();
     }
@@ -413,11 +398,6 @@ export async function initQuickReplyWorkspace(api) {
         menu.open = false;
         openDetail('prefs');
     });
-    $('#chlo-qr-classic').addEventListener('click', () => {
-        menu.open = false;
-        const target = classic();
-        if (target) void doNavbarIconClick.call(target);
-    });
     compact.addEventListener('change', syncLayout);
 
     new MutationObserver(() => {
@@ -434,117 +414,16 @@ export async function initQuickReplyWorkspace(api) {
         }
     }).observe(drawer, { attributes: true, attributeFilter: ['class'] });
 
-    function runnableSets() {
-        if (!settings.isEnabled) return [];
-        const seen = new Set();
-        for (const { config } of scopes()) {
-            for (const link of config?.setList ?? []) {
-                if (link.isVisible && link.set && !link.set.isDeleted
-                    && link.set.qrList.some(reply => !reply.isHidden && reply.message?.trim())) seen.add(link.set);
-            }
-        }
-        return [...seen];
-    }
-
-    function renderSheet() {
-        const sets = runnableSets();
-        const selected = sets.find(item => item.name === runSetName) ?? sets[0];
-        runSetName = selected?.name ?? '';
-        setSelector.hidden = !selected;
-        runSet.replaceChildren(...sets.map(item => new Option(item.name, item.name)));
-        runSet.value = runSetName;
-        runList.replaceChildren();
-        if (!selected) {
-            runList.append(note(settings.isEnabled ? t`No visible replies in your active sets.` : t`Quick Replies are turned off. Enable them in Quick Replies settings.`));
-            return;
-        }
-        for (const reply of selected.qrList.filter(item => !item.isHidden && item.message?.trim())) {
-            const item = make('div', 'chlo-qr-run-row');
-            const run = button(t`Run`, async () => {
-                if (running || !runnableSets().includes(selected) || !selected.qrList.includes(reply) || reply.isHidden) return;
-                running = true;
-                closeSheet(false);
-                try {
-                    // Same execution path as the existing Quick Reply button.
-                    await reply.execute();
-                } catch (error) {
-                    console.error('Quick Reply failed', error);
-                    toastr.error(t`Could not run the quick reply.`);
-                } finally {
-                    running = false;
-                }
-            }, 'chlo-settings-button chlo-qr-primary');
-            run.setAttribute('aria-label', t`Run ${replyName(reply)}`);
-            item.append(make('span', '', replyName(reply)), run);
-            runList.append(item);
-        }
-    }
-
-    function placeSheet() {
-        if (!sheet.open || phone.matches) return;
-        const bounds = composer.getBoundingClientRect();
-        const viewport = window.visualViewport;
-        sheet.style.setProperty('--qr-sheet-left', `${Math.max(8, bounds.left)}px`);
-        sheet.style.setProperty('--qr-sheet-bottom', `${Math.max(8, window.innerHeight - bounds.top + 8)}px`);
-        sheet.style.setProperty('--qr-sheet-room', `${Math.max(120, bounds.top - (viewport?.offsetTop ?? 0) - 12)}px`);
-    }
-
-    function closeSheet(restoreFocus = true) {
-        if (sheet.open) sheet.close();
-        launcher.setAttribute('aria-expanded', 'false');
-        if (restoreFocus) launcher.focus({ preventScroll: true });
-    }
-
-    launcher.addEventListener('click', () => {
-        if (sheet.open) return closeSheet();
-        if (running) return;
-        renderSheet();
-        if (phone.matches) sheet.showModal();
-        else sheet.show();
-        placeSheet();
-        launcher.setAttribute('aria-expanded', 'true');
-    });
-    sheet.addEventListener('cancel', event => {
-        event.preventDefault();
-        closeSheet();
-    });
-    sheet.querySelector('#chlo-qr-sheet-close').addEventListener('click', () => closeSheet());
-    sheet.querySelector('#chlo-qr-manage').addEventListener('click', async () => {
-        closeSheet(false);
-        tab = 'library';
-        openDetail('', false);
-        if (!drawer.classList.contains('openDrawer')) await doNavbarIconClick.call(toggle);
-        search.focus({ preventScroll: true });
-    });
-    runSet.addEventListener('change', () => {
-        runSetName = runSet.value;
-        renderSheet();
-    });
-    document.addEventListener('pointerdown', event => {
-        if (sheet.open && !phone.matches && !sheet.contains(event.target) && !launcher.contains(event.target)) closeSheet(false);
-    }, true);
     document.addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
-        if (sheet.open) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            closeSheet();
-        } else if (drawer.contains(event.target) && !event.target.closest('select')) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            if (menu.open) menu.open = false;
-            else if (mode) navigateBack();
-            else closeDrawer();
-        }
+        if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented
+                || !drawer.contains(event.target) || event.target.closest('select')) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (menu.open) menu.open = false;
+        else if (mode) navigateBack();
+        else closeDrawer();
     }, true);
-    const reposition = new ResizeObserver(placeSheet);
-    reposition.observe(composer);
-    window.addEventListener('resize', placeSheet);
-    window.visualViewport?.addEventListener('resize', placeSheet);
-    phone.addEventListener('change', () => { if (sheet.open) closeSheet(); });
-
     eventSource.on(event_types.CHAT_CHANGED, () => {
-        if (sheet.open) closeSheet(false);
         if (drawer.classList.contains('openDrawer')) renderMain();
     });
     renderMain();
