@@ -1,13 +1,12 @@
 import { t } from '../../i18n.js';
 
-export function initExtensionsDrawer() {
+export function initExtensionsDrawer(onManage) {
     const drawer = document.getElementById('rm_extensions_block');
     const toggle = document.querySelector('#extensions-settings-button > .drawer-toggle');
     const $ = selector => drawer.querySelector(selector);
     const main = $('.chlo-extensions-main');
     const search = $('#chlo-extensions-search');
     const list = $('#chlo-extensions-list');
-    const managedList = $('#chlo-extensions-managed-list');
     const empty = $('#chlo-extensions-no-results');
     const inspector = $('#chlo-extensions-inspector');
     const scroll = $('#chlo-extensions-inspector-scroll');
@@ -16,11 +15,12 @@ export function initExtensionsDrawer() {
     const hosts = $('#chlo-extensions-hosts');
     const manage = $('#chlo-extensions-manage');
     const back = $('#chlo-extensions-back');
-    const legacy = $('.chlo-extensions-legacy');
+    const popout = $('#chlo-extensions-popout');
+    const tabs = [...management.querySelectorAll('[data-extensions-tab]')];
     const compact = matchMedia('(max-width: 1179px)');
 
     const slots = new Map([
-        ['summarize_container', { name: t`Summarize`, icon: 'fa-align-left', rank: 1 }],
+        ['summarize_container', { name: t`Summarize`, icon: 'fa-align-left', rank: 1, flat: true, popout: true }],
         ['vectors_container', { name: t`Vector Storage`, icon: 'fa-database', rank: 2, flat: true }],
         ['assets_container', { name: t`Download Extensions & Assets`, icon: 'fa-box-open', managed: true, flat: true }],
         ['expressions_container', { name: t`Character Expressions`, icon: 'fa-face-smile', managed: true }],
@@ -35,32 +35,35 @@ export function initExtensionsDrawer() {
     /** @type {HTMLElement | symbol | null} */
     let selection = null;
     let refreshQueued = false;
+    let fromManage = false;
 
     function syncLayout() {
         main.inert = compact.matches && selection !== null;
     }
 
-    function select(next, focus = true) {
+    function select(next, focus = true, viaManage = false) {
         const previous = panels.get(selection);
         previous?.panel.removeAttribute('data-chlo-extension-active');
         if (focus && inspector.contains(document.activeElement)) document.activeElement.blur();
         selection = next;
         const entry = panels.get(next);
+        fromManage = Boolean(entry && (viaManage || entry.managed));
         const isManage = next === managementView;
         const open = isManage || Boolean(entry);
-        manage.setAttribute('aria-expanded', String(isManage || Boolean(entry?.managed)));
+        manage.setAttribute('aria-expanded', String(isManage || fromManage));
         for (const { button } of panels.values()) button.setAttribute('aria-expanded', String(button === entry?.button));
-        if (!open) legacy.open = false;
         drawer.classList.toggle('chlo-extensions-inspecting', open);
         inspector.hidden = !open;
         management.hidden = !isManage;
-        back.hidden = !(entry?.managed || (open && compact.matches));
+        popout.hidden = !entry?.popout;
+        back.hidden = !(fromManage || (open && compact.matches));
         syncLayout();
         if (!open) {
-            if (focus) (previous?.managed || !previous ? manage : previous.button).focus({ preventScroll: true });
+            if (focus) (!previous?.button.isConnected || previous.button.hidden || previous.managed ? manage : previous.button).focus({ preventScroll: true });
             return;
         }
         title.textContent = isManage ? t`Manage extensions` : entry.name;
+        if (isManage) onManage();
         if (entry) {
             entry.panel.setAttribute('data-chlo-extension-active', '');
             const content = entry.header?.nextElementSibling;
@@ -104,15 +107,15 @@ export function initExtensionsDrawer() {
     function describe(panel, slot) {
         const header = panel.matches('.inline-drawer')
             ? panel.querySelector(':scope > .inline-drawer-header')
-            : panel.querySelector(':scope > .inline-drawer > .inline-drawer-header');
+            : panel.querySelector(':scope > .inline-drawer > .inline-drawer-header, :scope > :not(.inline-drawer) > .inline-drawer > .inline-drawer-header');
         const label = header?.querySelector('b, strong, [data-i18n]')
             ?? header
             ?? panel.querySelector(':scope > :is(h2, h3, h4, summary)');
         const labelText = label?.textContent.trim().replace(/\s+/g, ' ').replace(/\s+[?]$/, '');
-        const fallback = panel.id.replace(/(?:[_-](?:settings|container))$/i, '').replace(/[_-]/g, ' ');
+        const fallback = panel.id.replace(/^extension[_-]settings[_-]/i, '').replace(/(?:[_-](?:settings|container))$/i, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ');
         const name = slot?.name || labelText || panel.getAttribute('aria-label') || fallback || t`Extension settings`;
-        const guided = /guided[\s_-]+generations?/i.test(name);
-        return { name, header, rank: slot?.rank ?? (guided ? 0 : 3), icon: slot?.icon ?? (guided ? 'fa-wand-magic-sparkles' : 'fa-puzzle-piece'), managed: slot?.managed ?? false, flat: slot?.flat ?? false };
+        const guided = /guided[\s_-]*generations?/i.test(name);
+        return { name, header, rank: slot?.rank ?? (guided ? 0 : 3), icon: slot?.icon ?? (guided ? 'fa-wand-magic-sparkles' : 'fa-puzzle-piece'), managed: slot?.managed ?? false, flat: slot?.flat ?? guided, popout: slot?.popout ?? false };
     }
 
     function refresh() {
@@ -132,8 +135,11 @@ export function initExtensionsDrawer() {
                         panel.setAttribute('data-chlo-extension-panel', '');
                     }
                     const descriptor = describe(panel, slots.get(node.id));
+                    if (entry.header !== descriptor.header) entry.header?.parentElement?.removeAttribute('data-chlo-extension-primary');
                     Object.assign(entry, descriptor);
-                    panel.toggleAttribute('data-chlo-extension-flat', entry.flat && panel !== entry.header?.parentElement);
+                    entry.slot = node.id;
+                    entry.header?.parentElement?.toggleAttribute('data-chlo-extension-primary', entry.flat);
+                    entry.button.hidden = entry.managed;
                     entry.button.firstElementChild.className = `fa-solid ${entry.icon}`;
                     entry.button.children[1].textContent = entry.name;
                 }
@@ -141,7 +147,7 @@ export function initExtensionsDrawer() {
         }
         const missing = selection && selection !== managementView && !seen.has(selection);
         if (missing) {
-            const wasManaged = panels.get(selection)?.managed;
+            const wasManaged = fromManage;
             select(wasManaged ? managementView : null, wasManaged && drawer.classList.contains('openDrawer'));
             if (!wasManaged && drawer.classList.contains('openDrawer')) search.focus({ preventScroll: true });
         }
@@ -150,29 +156,28 @@ export function initExtensionsDrawer() {
             entry.button.remove();
             panels.delete(panel);
         }
-        const ordered = [...panels.values()].sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
-        for (const [parent, managed] of [[list, false], [managedList, true]]) {
-            const rows = ordered.filter(entry => entry.managed === managed);
-            const group = managed && rows.length ? [managedHeading] : [];
-            group.push(...rows.map(entry => entry.button));
-            // Keep existing rows in place when an extension updates its own controls.
-            group.forEach((child, index) => {
-                if (parent.children[index] !== child) parent.insertBefore(child, parent.children[index] ?? null);
-            });
-        }
-        if (!managedList.querySelector('button')) managedHeading.remove();
+        const ordered = [...panels.values()].filter(entry => !entry.managed).sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+        ordered.forEach(({ button }, index) => {
+            if (list.children[index] !== button) list.insertBefore(button, list.children[index] ?? null);
+        });
         if (panels.has(selection)) title.textContent = panels.get(selection).name;
         searchList();
     }
 
-    const managedHeading = document.createElement('h4');
-    managedHeading.className = 'chlo-extensions-group-title';
-    managedHeading.textContent = t`Built-in tools`;
     search.addEventListener('input', searchList);
     manage.addEventListener('click', () => select(managementView));
+    for (const tab of tabs) {
+        tab.addEventListener('click', () => {
+            for (const item of tabs) {
+                item.setAttribute('aria-pressed', String(item === tab));
+                document.getElementById(item.getAttribute('aria-controls')).hidden = item !== tab;
+            }
+            scroll.scrollTop = 0;
+        });
+    }
+    popout.addEventListener('click', () => $('#summaryExtensionPopoutButton')?.click());
     function returnToList() {
-        const openedFromManage = panels.get(selection)?.managed;
-        select(openedFromManage ? managementView : null);
+        select(fromManage ? managementView : null);
     }
     back.addEventListener('click', returnToList);
     $('#chlo-extensions-close-inspector').addEventListener('click', returnToList);
@@ -189,7 +194,7 @@ export function initExtensionsDrawer() {
         else $('#chlo-extensions-close').click();
     });
     compact.addEventListener('change', () => {
-        back.hidden = !(panels.get(selection)?.managed || (selection !== null && compact.matches));
+        back.hidden = !(fromManage || (selection !== null && compact.matches));
         syncLayout();
         if (main.inert && main.contains(document.activeElement)) title.focus({ preventScroll: true });
     });
@@ -212,4 +217,9 @@ export function initExtensionsDrawer() {
         });
     }).observe(hosts, { childList: true, subtree: true });
     refresh();
+
+    return function openSettings(slot) {
+        const panel = [...panels.values()].find(entry => entry.slot === slot)?.panel;
+        if (panel) select(panel, true, true);
+    };
 }
