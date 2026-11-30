@@ -65,9 +65,10 @@ const LEFT_NAV = [
     {
         key: 'extensions',
         title: 'Extensions',
+        disclosure: true,
         click: '#extensions-settings-button > .drawer-toggle',
         icon: '#extensions-settings-button > .drawer-toggle .drawer-icon',
-        panel: '#extensions_settings',
+        panel: '#rm_extensions_block',
     },
     {
         key: 'quickreplies',

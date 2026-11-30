@@ -175,11 +175,96 @@ test('native settings stay inside the left drawer and extensions omit integrated
     const box = await drawer.boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(rail.x + rail.width);
     await page.locator('[data-rn-key="extensions"]').click();
+    await page.locator('#chlo-extensions-manage').click();
     await page.locator('#extensions_details').click();
     await expect(page.locator('.extensions_info')).toBeVisible();
     const names = await page.locator('.extensions_info .extension_block').allTextContents();
     expect(names.length).toBeGreaterThan(0);
     expect(names.some(name => /Moonlit|Identity Switch|Chat Completion Tabs|Emoji Picker|Quick Persona/.test(name))).toBe(false);
+});
+
+test('Extensions keeps the left list beside working settings and discovers late extension panels', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1000 });
+    const drawer = page.locator('#rm_extensions_block');
+    const rail = page.locator('#rn-left-rail');
+    const launcher = rail.locator('[data-rn-key="extensions"]');
+    const detail = drawer.locator('#chlo-extensions-inspector');
+    await launcher.click();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'true');
+    await expect(detail).toBeHidden();
+    await expect(drawer.getByRole('button', { name: 'Image Generation', exact: true })).toBeHidden();
+
+    await page.evaluate(() => {
+        const lazy = document.createElement('div');
+        lazy.id = 'qa-guided-settings';
+        lazy.innerHTML = `<div class="inline-drawer">
+            <div class="inline-drawer-header inline-drawer-toggle"><b>Guided Generations Settings</b></div>
+            <div class="inline-drawer-content"><label>Draft hint <input value="Original"></label></div>
+        </div>`;
+        document.getElementById('extensions_settings').append(lazy);
+    });
+    const guided = drawer.getByRole('button', { name: 'Guided Generations Settings' });
+    const vectors = drawer.getByRole('button', { name: 'Vector Storage', exact: true });
+    await expect(drawer.locator('#chlo-extensions-list button').first()).toHaveText('Guided Generations Settings');
+    const search = drawer.getByRole('searchbox');
+    await search.fill('vector');
+    await expect(guided).toBeHidden();
+    await expect(vectors).toBeVisible();
+    await search.clear();
+    await guided.click();
+    const hint = drawer.getByRole('textbox', { name: 'Draft hint' });
+    await hint.fill('Kept while switching');
+    await vectors.click();
+    await expect(detail.getByRole('heading', { name: 'Vector Storage' })).toBeVisible();
+    await expect(detail.locator('#vectors_source')).toBeVisible();
+    await expect(hint).toBeHidden();
+    const railEdge = await rail.evaluate(el => el.getBoundingClientRect().right);
+    const listBounds = await drawer.locator('.chlo-extensions-main').boundingBox();
+    await expect.poll(async () => (await detail.boundingBox()).x).toBeGreaterThanOrEqual(listBounds.x + listBounds.width - 1);
+    const detailBounds = await detail.boundingBox();
+    expect(listBounds.x).toBeGreaterThanOrEqual(railEdge - 1);
+    expect((await page.locator('#sheld').boundingBox()).x).toBeGreaterThanOrEqual(detailBounds.x + detailBounds.width - 2);
+
+    await guided.click();
+    await expect(hint).toHaveValue('Kept while switching');
+    await page.evaluate(() => document.getElementById('qa-guided-settings').remove());
+    await expect(detail).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(launcher).toBeFocused();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('Extensions hides optional tools and legacy connections on narrow screens until requested', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const drawer = page.locator('#rm_extensions_block');
+    await page.locator('#extensions-settings-button > .drawer-toggle').click();
+    const main = drawer.locator('.chlo-extensions-main');
+    const inspector = drawer.locator('#chlo-extensions-inspector');
+    const back = inspector.getByRole('button', { name: 'Back to extensions' });
+    await main.getByRole('button', { name: 'Manage extensions' }).click();
+    await expect(main).toBeHidden();
+    await expect(inspector.getByRole('heading', { name: 'Manage extensions' })).toBeVisible();
+    await expect(inspector.getByRole('button', { name: 'Install extension' })).toBeVisible();
+    const extras = inspector.locator('.chlo-extensions-legacy');
+    await expect(extras.locator('#extensions_api_key')).toBeHidden();
+    await extras.locator('summary').click();
+    await expect(extras.getByLabel('Extras API URL')).toHaveValue(/localhost:5100/);
+    await expect(extras.getByLabel('Extras API key (optional)')).toBeVisible();
+    await extras.locator('summary').click();
+
+    await inspector.getByRole('button', { name: 'Image Generation', exact: true }).click();
+    await expect(inspector.getByRole('heading', { name: 'Image Generation', exact: true })).toBeVisible();
+    await expect(inspector.getByText('Image Prompt Templates', { exact: true })).toBeVisible();
+    await expect(inspector.locator('#sd_prompt_templates')).toBeHidden();
+    await expect(inspector.locator('#sd_refine_mode')).toBeVisible();
+    await back.click();
+    await inspector.getByRole('button', { name: 'Character Expressions' }).click();
+    await expect(inspector.locator('#expressions_container .expression_settings')).toBeVisible();
+    await back.click();
+    await back.click();
+    await expect(main).toBeVisible();
+    await expect(inspector).toBeHidden();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
 test('API Connections docks beside chat and keeps profiles and provider controls working', async ({ page }) => {

@@ -460,7 +460,7 @@ export function initEmojiPicker() {
     });
 
     const layoutTargets = [chat, document.body, ...document.querySelectorAll(
-        '#left-nav-panel, #chlo-regex-drawer, #user-settings-block, #rm_api_block, #AdvancedFormatting, #WorldInfo, #Backgrounds',
+        '#left-nav-panel, #chlo-regex-drawer, #user-settings-block, #rm_api_block, #AdvancedFormatting, #WorldInfo, #Backgrounds, #rm_extensions_block',
     )];
     const layoutChanges = new MutationObserver(positionPanel);
     const resize = new ResizeObserver(items => {
