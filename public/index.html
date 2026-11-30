@@ -5826,7 +5826,7 @@
                     </header>
                     <label class="chlo-settings-search-row">
                         <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                        <input type="search" id="chlo-extensions-search" placeholder="Search extensions…" aria-label="Search extensions" data-i18n="[placeholder]Search extensions…;[aria-label]Search extensions">
+                        <input type="search" id="chlo-extensions-search" placeholder="Search settings…" aria-label="Search extension settings" data-i18n="[placeholder]Search settings…;[aria-label]Search extension settings">
                     </label>
                     <div class="chlo-settings-scroll">
                         <div id="chlo-extensions-list"></div>
@@ -5846,27 +5846,51 @@
                             <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
                         </button>
                         <h3 id="chlo-extensions-inspector-title" tabindex="-1"></h3>
+                        <button type="button" id="chlo-extensions-popout" class="chlo-settings-button" aria-label="Open summary in a floating window" title="Open summary in a floating window" data-i18n="[aria-label]Open summary in a floating window;[title]Open summary in a floating window" hidden>
+                            <i class="fa-solid fa-window-restore" aria-hidden="true"></i>
+                        </button>
                         <button type="button" id="chlo-extensions-close-inspector" class="chlo-settings-button" aria-label="Close extension settings" data-i18n="[aria-label]Close extension settings">
                             <i class="fa-solid fa-xmark" aria-hidden="true"></i>
                         </button>
                     </header>
                     <div class="chlo-settings-scroll" id="chlo-extensions-inspector-scroll">
                         <div id="chlo-extensions-management" hidden>
-                            <div class="chlo-extensions-manage-actions">
-                                <button type="button" id="third_party_extension_button" class="chlo-settings-button">
-                                    <i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i><span data-i18n="Install extension">Install extension</span>
-                                </button>
-                                <button type="button" id="extensions_details" class="chlo-settings-button">
-                                    <i class="fa-solid fa-cubes" aria-hidden="true"></i><span data-i18n="Enable, disable, or update extensions">Enable, disable, or update extensions</span>
-                                </button>
+                            <div class="chlo-extensions-tabs" role="group" aria-label="Extension management">
+                                <button type="button" class="chlo-settings-button" data-extensions-tab="installed" aria-controls="chlo-extensions-installed" aria-pressed="true" data-i18n="Installed">Installed</button>
+                                <button type="button" class="chlo-settings-button" data-extensions-tab="builtin" aria-controls="chlo-extensions-builtin" aria-pressed="false" data-i18n="Built-in">Built-in</button>
+                                <button type="button" class="chlo-settings-button" data-extensions-tab="legacy" aria-controls="chlo-extensions-legacy" aria-pressed="false" data-i18n="Legacy">Legacy</button>
                             </div>
-                            <label for="extensions_notify_updates" class="checkbox_label">
-                                <input id="extensions_notify_updates" type="checkbox">
-                                <span data-i18n="Notify on extension updates">Notify on extension updates</span>
-                            </label>
-                            <div id="chlo-extensions-managed-list"></div>
-                            <details class="chlo-extensions-legacy">
-                                <summary data-i18n="Legacy connections">Legacy connections</summary>
+                            <div id="extensions_details" class="extensions_info">
+                                <div id="chlo-extensions-errors" hidden></div>
+                                <div id="chlo-extensions-pending" class="chlo-extensions-manage-actions" hidden>
+                                    <span role="status" data-i18n="You have unapplied extension changes.">You have unapplied extension changes.</span>
+                                    <button type="button" id="chlo-extensions-apply" class="chlo-settings-button" data-i18n="Apply and reload">Apply and reload</button>
+                                    <button type="button" id="chlo-extensions-discard" class="chlo-settings-button" data-i18n="Discard changes">Discard changes</button>
+                                </div>
+                                <section id="chlo-extensions-installed">
+                                    <div class="chlo-extensions-manage-actions">
+                                        <button type="button" id="third_party_extension_button" class="chlo-settings-button">
+                                            <i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i><span data-i18n="Install extension">Install extension</span>
+                                        </button>
+                                        <button type="button" id="chlo-extensions-update-enabled" class="chlo-settings-button" data-i18n="Update enabled">Update enabled</button>
+                                        <button type="button" id="chlo-extensions-update-all" class="chlo-settings-button" data-i18n="Update all">Update all</button>
+                                    </div>
+                                    <div class="chlo-extensions-manage-actions chlo-extensions-secondary-actions">
+                                        <button type="button" id="chlo-extensions-sort" class="chlo-settings-button"></button>
+                                        <button type="button" id="chlo-extensions-toggle-all" class="chlo-settings-button" data-i18n="Toggle all installed">Toggle all installed</button>
+                                    </div>
+                                    <label for="extensions_notify_updates" class="checkbox_label">
+                                        <input id="extensions_notify_updates" type="checkbox">
+                                        <span data-i18n="Notify on extension updates">Notify on extension updates</span>
+                                    </label>
+                                    <div id="chlo-extensions-installed-rows"></div>
+                                </section>
+                                <section id="chlo-extensions-builtin" hidden>
+                                    <p class="chlo-extensions-muted" data-i18n="Built-in tools update with ChloLirium. Open Settings to configure a tool.">Built-in tools update with ChloLirium. Open Settings to configure a tool.</p>
+                                    <div id="chlo-extensions-builtin-rows"></div>
+                                </section>
+                            </div>
+                            <section id="chlo-extensions-legacy" class="chlo-extensions-legacy" hidden>
                                 <p class="chlo-extensions-muted" data-i18n="Extras is only needed by tools that use the old SillyTavern Extras server.">Extras is only needed by tools that use the old SillyTavern Extras server.</p>
                                 <div class="flex-container alignitemscenter spaceBetween">
                                     <strong data-i18n="Extras API (deprecated)">Extras API (deprecated)</strong>
@@ -5884,7 +5908,7 @@
                                     </label>
                                     <button type="button" id="extensions_connect" class="chlo-settings-button" data-i18n="Connect">Connect</button>
                                 </div>
-                            </details>
+                            </section>
                         </div>
                         <div id="chlo-extensions-hosts">
                             <div id="extensions_settings">

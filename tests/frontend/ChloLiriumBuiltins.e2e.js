@@ -55,6 +55,10 @@ test.beforeAll(async () => {
         await writeFile(path.join(legacy, 'manifest.json'), JSON.stringify({ display_name: feature.titles[0], js: 'index.js', loading_order: 65 }));
         await writeFile(path.join(legacy, 'index.js'), 'throw new Error("Duplicate standalone copy executed");');
     }
+    const fixture = path.join(user, 'extensions', 'drawer-fixture');
+    await mkdir(fixture, { recursive: true });
+    await writeFile(path.join(fixture, 'manifest.json'), JSON.stringify({ display_name: 'Drawer Fixture', js: 'index.js', loading_order: 90, version: '1.0.0' }));
+    await writeFile(path.join(fixture, 'index.js'), 'export {};');
     const port = 19000 + Math.floor(Math.random() * 10000);
     url = `http://127.0.0.1:${port}`;
     server = spawn(process.execPath, ['server.js', '--dataRoot', dataRoot, '--port', String(port), '--browserLaunchEnabled', 'false', '--listen', 'false'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -176,9 +180,20 @@ test('native settings stay inside the left drawer and extensions omit integrated
     expect(box.x).toBeGreaterThanOrEqual(rail.x + rail.width);
     await page.locator('[data-rn-key="extensions"]').click();
     await page.locator('#chlo-extensions-manage').click();
-    await page.locator('#extensions_details').click();
-    await expect(page.locator('.extensions_info')).toBeVisible();
-    const names = await page.locator('.extensions_info .extension_block').allTextContents();
+    const manager = page.locator('.extensions_info');
+    await expect(manager).toBeVisible();
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    const installed = manager.getByRole('checkbox', { name: 'Drawer Fixture' });
+    await expect(installed).toBeChecked();
+    await installed.uncheck();
+    await expect(manager.getByRole('button', { name: 'Apply and reload' })).toBeVisible();
+    await page.getByRole('button', { name: 'Built-in', exact: true }).click();
+    await expect(installed).toBeHidden();
+    await expect(manager.getByRole('checkbox', { name: 'Summarize' })).toBeChecked();
+    await manager.getByRole('button', { name: 'Discard changes' }).click();
+    await page.getByRole('button', { name: 'Installed', exact: true }).click();
+    await expect(installed).toBeChecked();
+    const names = await manager.locator('.extension_block').allTextContents();
     expect(names.length).toBeGreaterThan(0);
     expect(names.some(name => /Moonlit|Identity Switch|Chat Completion Tabs|Emoji Picker|Quick Persona/.test(name))).toBe(false);
 });
@@ -196,12 +211,14 @@ test('Extensions keeps the left list beside working settings and discovers late 
 
     await page.evaluate(() => {
         const lazy = document.createElement('div');
-        lazy.id = 'qa-guided-settings';
-        lazy.innerHTML = `<div class="inline-drawer">
-            <div class="inline-drawer-header inline-drawer-toggle"><b>Guided Generations Settings</b></div>
-            <div class="inline-drawer-content"><label>Draft hint <input value="Original"></label></div>
-        </div>`;
+        lazy.id = 'extension_settings_GuidedGenerations-Extension';
         document.getElementById('extensions_settings').append(lazy);
+        requestAnimationFrame(() => {
+            lazy.innerHTML = `<div class="GuidedGenerations-Extension-settingslist"><div class="inline-drawer">
+                <div class="inline-drawer-header inline-drawer-toggle"><b>Guided Generations Settings</b><span>v1.7.8</span></div>
+                <div class="inline-drawer-content"><label>Draft hint <input value="Original"></label></div>
+            </div></div>`;
+        });
     });
     const guided = drawer.getByRole('button', { name: 'Guided Generations Settings' });
     const vectors = drawer.getByRole('button', { name: 'Vector Storage', exact: true });
@@ -222,12 +239,28 @@ test('Extensions keeps the left list beside working settings and discovers late 
     const listBounds = await drawer.locator('.chlo-extensions-main').boundingBox();
     await expect.poll(async () => (await detail.boundingBox()).x).toBeGreaterThanOrEqual(listBounds.x + listBounds.width - 1);
     const detailBounds = await detail.boundingBox();
+    expect(listBounds.width).toBeLessThanOrEqual(330);
+    expect(detailBounds.width).toBeLessThanOrEqual(460);
     expect(listBounds.x).toBeGreaterThanOrEqual(railEdge - 1);
     expect((await page.locator('#sheld').boundingBox()).x).toBeGreaterThanOrEqual(detailBounds.x + detailBounds.width - 2);
 
+    await drawer.getByRole('button', { name: 'Summarize', exact: true }).click();
+    await expect(detail.getByRole('heading', { name: 'Summarize' })).toBeVisible();
+    await expect(detail.locator('#memory_settings > .inline-drawer > .inline-drawer-header')).toBeHidden();
+    await expect(detail.locator('#summary_source')).toBeVisible();
+    await detail.getByRole('button', { name: 'Open summary in a floating window' }).click();
+    await expect(page.locator('#summaryExtensionPopout #memory_contents')).toBeVisible();
+    await page.locator('#summaryExtensionPopoutClose').click();
+    await expect(page.locator('#summaryExtensionPopout')).toHaveCount(0);
+    // The floating window is outside the drawer. Clicking it dismisses the drawer as usual.
+    await expect(launcher).toHaveAttribute('aria-expanded', 'false');
+    await launcher.click();
+    await drawer.getByRole('button', { name: 'Summarize', exact: true }).click();
+    await expect(detail.locator('#memory_contents')).toBeVisible();
+
     await guided.click();
     await expect(hint).toHaveValue('Kept while switching');
-    await page.evaluate(() => document.getElementById('qa-guided-settings').remove());
+    await page.evaluate(() => document.getElementById('extension_settings_GuidedGenerations-Extension').remove());
     await expect(detail).toBeHidden();
     await page.keyboard.press('Escape');
     await expect(launcher).toBeFocused();
@@ -247,18 +280,18 @@ test('Extensions hides optional tools and legacy connections on narrow screens u
     await expect(inspector.getByRole('button', { name: 'Install extension' })).toBeVisible();
     const extras = inspector.locator('.chlo-extensions-legacy');
     await expect(extras.locator('#extensions_api_key')).toBeHidden();
-    await extras.locator('summary').click();
+    await inspector.getByRole('button', { name: 'Legacy', exact: true }).click();
     await expect(extras.getByLabel('Extras API URL')).toHaveValue(/localhost:5100/);
     await expect(extras.getByLabel('Extras API key (optional)')).toBeVisible();
-    await extras.locator('summary').click();
+    await inspector.getByRole('button', { name: 'Built-in', exact: true }).click();
 
-    await inspector.getByRole('button', { name: 'Image Generation', exact: true }).click();
+    await inspector.getByRole('button', { name: 'Settings for Image Generation', exact: true }).click();
     await expect(inspector.getByRole('heading', { name: 'Image Generation', exact: true })).toBeVisible();
     await expect(inspector.getByText('Image Prompt Templates', { exact: true })).toBeVisible();
     await expect(inspector.locator('#sd_prompt_templates')).toBeHidden();
     await expect(inspector.locator('#sd_refine_mode')).toBeVisible();
     await back.click();
-    await inspector.getByRole('button', { name: 'Character Expressions' }).click();
+    await inspector.getByRole('button', { name: 'Settings for Character Expressions', exact: true }).click();
     await expect(inspector.locator('#expressions_container .expression_settings')).toBeVisible();
     await back.click();
     await back.click();

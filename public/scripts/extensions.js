@@ -76,8 +76,6 @@ export const isOfficialExtension = (url) => {
     }
 };
 
-let requiresReload = false;
-let stateChanged = false;
 let saveMetadataTimeout = null;
 
 export function cancelDebouncedMetadataSave() {
@@ -313,74 +311,6 @@ async function discoverExtensions() {
     }
 }
 
-function onDisableExtensionClick() {
-    const name = $(this).data('name');
-    disableExtension(name, false);
-}
-
-function onEnableExtensionClick() {
-    const name = $(this).data('name');
-    enableExtension(name, false);
-}
-
-/**
- * Handles toggling all extensions on or off.
- * @param {Object[]} extensionsToToggle
- * @param {JQuery<HTMLElement>} toggleContainer
- * @returns {Object[]} Updated extensionsToToggle array
- */
-function onToggleAllExtensions(extensionsToToggle, toggleContainer) {
-    const extensionNames = Object.keys(manifests);
-    const thirdPartyExtensions = extensionNames.filter(name => ['local', 'global'].includes(getExtensionType(name)));
-
-    const checkIfDisabled = (name) => {
-        const toggle = extensionsToToggle.find(ext => ext.name === name);
-        return toggle
-            ? !toggle.enable
-            : extension_settings.disabledExtensions.includes(name);
-    };
-
-    if (thirdPartyExtensions.length === 0) return [];
-
-    let enable = true;
-
-    for (const name of thirdPartyExtensions) {
-        const isEnabled = !checkIfDisabled(name);
-
-        if (isEnabled) {
-            enable = false;
-            break;
-        }
-    }
-
-    const toggleHandler = enable ? enableExtension : disableExtension;
-
-    for (const name of thirdPartyExtensions) {
-        const isDisabled = checkIfDisabled(name);
-        const doToggleExtension = enable ? isDisabled : !isDisabled;
-
-        if (doToggleExtension) {
-            const toggle = extensionsToToggle.find(ext => ext.name === name);
-
-            if (toggle) {
-                toggle.toggleHandler = toggleHandler;
-                toggle.enable = enable;
-            } else {
-                extensionsToToggle.push({ name, toggleHandler, enable });
-            }
-
-            toggleContainer
-                .find(`.extension_block[data-name="${getNameSelector(name)}"] .extension_toggle input`)
-                .prop('checked', enable)
-                .toggleClass('toggle_enable', !enable)
-                .toggleClass('toggle_disable', enable)
-                .toggleClass('checkbox_disabled', !enable);
-        }
-    }
-
-    return extensionsToToggle;
-}
-
 /**
  * Checks whether an extension has a specific hook defined in its manifest.
  * @param {string} name Extension name (with or without 'third-party' prefix)
@@ -475,12 +405,9 @@ async function callExtensionHook(name, hookName) {
 export async function enableExtension(name, reload = true) {
     await callExtensionHook(name, 'enable');
     extension_settings.disabledExtensions = extension_settings.disabledExtensions.filter(x => x !== name);
-    stateChanged = true;
     await saveSettings();
     if (reload) {
         location.reload();
-    } else {
-        requiresReload = true;
     }
 }
 
@@ -492,12 +419,9 @@ export async function enableExtension(name, reload = true) {
 export async function disableExtension(name, reload = true) {
     await callExtensionHook(name, 'disable');
     extension_settings.disabledExtensions.push(name);
-    stateChanged = true;
     await saveSettings();
     if (reload) {
         location.reload();
-    } else {
-        requiresReload = true;
     }
 }
 
@@ -1101,213 +1025,164 @@ function getExtensionLoadErrors() {
     return container;
 }
 
-/**
- * Generates the HTML strings for all extensions and displays them in a popup.
- */
-async function showExtensionsDetails() {
-    const abortController = new AbortController();
-    let popupPromise;
-    try {
-        // If we are updating an extension, the "old" popup is still active. We should close that.
-        let initialScrollTop = 0;
-        let showBuiltins = false;
-        const oldPopup = Popup.util.popups.find(popup => popup.content.querySelector('.extensions_info'));
-        if (oldPopup) {
-            initialScrollTop = oldPopup.content.scrollTop;
-            showBuiltins = oldPopup.content.querySelector('.chlo-extensions-manager-builtins')?.open ?? false;
-            await oldPopup.completeCancelled();
+let refreshExtensionsManager;
+
+function showExtensionsDetails() {
+    refreshExtensionsManager?.(true);
+}
+
+function initExtensionsManager(openSettings) {
+    const manager = document.getElementById('extensions_details');
+    const $element = selector => manager.querySelector(selector);
+    const installed = $element('#chlo-extensions-installed-rows');
+    const builtin = $element('#chlo-extensions-builtin-rows');
+    const sort = $element('#chlo-extensions-sort');
+    const pending = $element('#chlo-extensions-pending');
+    const toggleAll = $element('#chlo-extensions-toggle-all');
+    const apply = $element('#chlo-extensions-apply');
+    const discard = $element('#chlo-extensions-discard');
+    const updateEnabled = $element('#chlo-extensions-update-enabled');
+    const updateAll = $element('#chlo-extensions-update-all');
+    const sortOrderKey = 'extensions_sortByName';
+    const settingsSlots = {
+        assets: 'assets_container',
+        caption: 'caption_container',
+        expressions: 'expressions_container',
+        memory: 'summarize_container',
+        'stable-diffusion': 'sd_container',
+        translate: 'translation_container',
+        tts: 'tts_container',
+        vectors: 'vectors_container',
+    };
+
+    /** @type {Map<string, boolean>} */
+    const changes = new Map();
+    let rendered = false;
+    let busy = false;
+    let controller;
+
+    function syncControls() {
+        pending.hidden = changes.size === 0;
+        for (const button of manager.querySelectorAll('#third_party_extension_button, #chlo-extensions-update-enabled, #chlo-extensions-update-all, .extension_actions > button:not(.chlo-extension-settings)')) {
+            button.disabled = busy || changes.size > 0;
         }
-        const errors = getExtensionLoadErrors();
+        apply.disabled = discard.disabled = toggleAll.disabled = busy;
+    }
 
-        const defaultContainer = document.createElement('details');
-        defaultContainer.classList.add('chlo-extensions-manager-builtins');
-        defaultContainer.open = showBuiltins;
-        const defaultHeading = document.createElement('summary');
-        defaultHeading.textContent = t`Built-in Extensions`;
-        defaultContainer.appendChild(defaultHeading);
+    function stage(input, enabled) {
+        const name = input.dataset.name;
+        const saved = !extension_settings.disabledExtensions.includes(name);
+        if (enabled === saved) changes.delete(name);
+        else changes.set(name, enabled);
+        input.checked = enabled;
+        input.classList.toggle('checkbox_disabled', !enabled);
+    }
 
-        const externalContainer = document.createElement('div');
-        externalContainer.classList.add('marginBot10');
-        const externalHeader = document.createElement('div');
-        externalHeader.classList.add('flex-container', 'alignitemscenter', 'spaceBetween', 'flexnowrap', 'marginBot10');
-        const externalHeading = document.createElement('h3');
-        externalHeading.classList.add('margin0');
-        externalHeading.textContent = t`Installed Extensions:`;
-        const thirdPartyToolbar = document.createElement('div');
-        thirdPartyToolbar.classList.add('flex-container', 'third_party_toolbar');
-        externalHeader.append(externalHeading, thirdPartyToolbar);
-        externalContainer.appendChild(externalHeader);
+    function render(force = false) {
+        if (rendered && !force) return;
+        rendered = true;
+        controller?.abort();
+        controller = new AbortController();
+        const signal = controller.signal;
 
-        const loadingEl = document.createElement('div');
-        loadingEl.classList.add('flex-container', 'alignItemsCenter', 'justifyCenter', 'marginTop10', 'marginBot5');
-        const loadingIcon = document.createElement('i');
-        loadingIcon.classList.add('fa-solid', 'fa-spinner', 'fa-spin');
-        const loadingSpan = document.createElement('span');
-        loadingSpan.textContent = t`Loading third-party extensions... Please wait...`;
-        loadingEl.append(loadingIcon, loadingSpan);
-
-        externalContainer.appendChild(loadingEl);
-
-        const sortOrderKey = 'extensions_sortByName';
+        const errors = $element('#chlo-extensions-errors');
+        errors.replaceChildren(getExtensionLoadErrors());
+        errors.hidden = extensionLoadErrors.size === 0;
         const sortByName = accountStorage.getItem(sortOrderKey) === 'true';
         const sortFn = sortByName ? sortManifestsByName : sortManifestsByOrder;
-        const extensions = Object.entries(manifests).sort((a, b) => sortFn(a[1], b[1])).map(getExtensionData);
-        let extensionsToToggle = [];
-
-        extensions.forEach(value => {
-            const { isExternal, extensionElement } = value;
-            const container = isExternal ? externalContainer : defaultContainer;
-            container.appendChild(extensionElement);
-        });
-
-        const extensionsMenu = $('<div></div>')
-            .addClass('extensions_info')
-            .append(errors)
-            .append(externalContainer)
-            .append(defaultContainer);
-
-        {
-            const updateAction = async (force) => {
-                requiresReload = true;
-                await autoUpdateExtensions(force);
-                await popup.complete(POPUP_RESULT.AFFIRMATIVE);
-            };
-
-            const toolbar = document.createElement('div');
-            toolbar.classList.add('extensions_toolbar');
-
-            const updateAllButton = document.createElement('button');
-            updateAllButton.classList.add('menu_button', 'menu_button_icon');
-            updateAllButton.textContent = t`Update all`;
-            updateAllButton.addEventListener('click', () => updateAction(true));
-
-            const updateEnabledOnlyButton = document.createElement('button');
-            updateEnabledOnlyButton.classList.add('menu_button', 'menu_button_icon');
-            updateEnabledOnlyButton.textContent = t`Update enabled`;
-            updateEnabledOnlyButton.addEventListener('click', () => updateAction(false));
-
-            const toggleAllExtensionsButton = document.createElement('div');
-            toggleAllExtensionsButton.classList.add('menu_button', 'menu_button_icon');
-            toggleAllExtensionsButton.title = t`Bulk toggle third-party extensions.`;
-            const toggleAllLabel = document.createElement('span');
-            toggleAllLabel.textContent = t`Toggle extensions`;
-            const toggleAllIcon = document.createElement('div');
-            toggleAllIcon.classList.add('fa-solid', 'fa-circle-info', 'opacity50p');
-            toggleAllExtensionsButton.append(toggleAllLabel, toggleAllIcon);
-
-            const restoreBulkToggledExtensionsButton = document.createElement('div');
-            restoreBulkToggledExtensionsButton.classList.add('menu_button', 'menu_button_icon', 'fa-solid', 'fa-arrow-right-rotate', 'displayNone');
-            restoreBulkToggledExtensionsButton.title = t`Restore toggled extensions.\n\nIt does not restore extensions toggled individually.`;
-
-            toggleAllExtensionsButton.addEventListener('click', () => {
-                extensionsToToggle = onToggleAllExtensions(extensionsToToggle, $(externalContainer));
-
-                for (const extension of extensionsToToggle) {
-                    const { name } = extension;
-
-                    $(externalContainer)
-                        .find(`.extension_block[data-name="${getNameSelector(name)}"] .extension_toggle input`)
-                        .off('click')
-                        .one('click', () => {
-                            extensionsToToggle = extensionsToToggle.filter(ext => ext.name !== name);
-                        });
-                }
-
-                const restoreButtonHandler = extensionsToToggle.length > 0 ? 'remove' : 'add';
-
-                restoreBulkToggledExtensionsButton.classList[restoreButtonHandler]('displayNone');
-            });
-
-            restoreBulkToggledExtensionsButton.addEventListener('click', () => {
-                for (const extension of extensionsToToggle) {
-                    const { name } = extension;
-                    const isDisabled = extension_settings.disabledExtensions.includes(name);
-
-                    $(externalContainer)
-                        .find(`.extension_block[data-name="${getNameSelector(name)}"] .extension_toggle input`)
-                        .prop('checked', !isDisabled)
-                        .toggleClass('toggle_enable', isDisabled)
-                        .toggleClass('toggle_disable', !isDisabled)
-                        .toggleClass('checkbox_disabled', isDisabled);
-                }
-
-                extensionsToToggle = [];
-                restoreBulkToggledExtensionsButton.classList.add('displayNone');
-            });
-
-            const flexExpander = document.createElement('div');
-            flexExpander.classList.add('expander');
-
-            const sortOrderButton = document.createElement('button');
-            sortOrderButton.classList.add('menu_button', 'menu_button_icon');
-            sortOrderButton.textContent = sortByName ? t`Sort: Display Name` : t`Sort: Loading Order`;
-            sortOrderButton.addEventListener('click', async () => {
-                abortController.abort();
-                accountStorage.setItem(sortOrderKey, sortByName ? 'false' : 'true');
-                await showExtensionsDetails();
-            });
-
-            toolbar.append(updateAllButton, updateEnabledOnlyButton, flexExpander, sortOrderButton);
-            thirdPartyToolbar.append(restoreBulkToggledExtensionsButton, toggleAllExtensionsButton);
-            extensionsMenu.prepend(toolbar);
+        sort.textContent = sortByName ? t`Sort: Display Name` : t`Sort: Loading Order`;
+        const installedRows = [];
+        const builtinRows = [];
+        for (const item of Object.entries(manifests).sort((a, b) => sortFn(a[1], b[1]))) {
+            const [name, manifest] = item;
+            const { extensionElement, isExternal } = getExtensionData(item);
+            const toggle = extensionElement.querySelector('.extension_toggle input');
+            toggle.setAttribute('aria-label', manifest.display_name);
+            if (changes.has(name)) stage(toggle, changes.get(name));
+            const slot = settingsSlots[name];
+            if (slot && activeExtensions.has(name) && document.getElementById(slot)?.childElementCount) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'chlo-settings-button chlo-extension-settings';
+                button.textContent = t`Settings`;
+                button.setAttribute('aria-label', t`Settings for ${manifest.display_name}`);
+                button.addEventListener('click', () => openSettings(slot));
+                extensionElement.querySelector('.extension_actions').append(button);
+            }
+            (isExternal ? installedRows : builtinRows).push(extensionElement);
         }
-
-        let waitingForSave = false;
-
-        const popup = new Popup(extensionsMenu, POPUP_TYPE.TEXT, '', {
-            okButton: t`Close`,
-            wide: true,
-            large: true,
-            customButtons: [],
-            allowVerticalScrolling: true,
-            onClosing: async () => {
-                if (waitingForSave) {
-                    return false;
-                }
-
-                for (const extension of extensionsToToggle) {
-                    const { name, toggleHandler, enable } = extension;
-                    const isDisabled = extension_settings.disabledExtensions.includes(name);
-
-                    try {
-                        if (isDisabled && !enable) continue;
-                        if (!isDisabled && enable) continue;
-
-                        requiresReload = true;
-
-                        await toggleHandler(name, false);
-                    } catch (error) {
-                        console.error(`Could not toggle extension ${name}:`, error);
-                        toastr.error(t`Could not toggle extension ${name}. See console for details.`);
-                    }
-                }
-
-                if (stateChanged) {
-                    waitingForSave = true;
-                    const toast = toastr.info(t`The page will be reloaded shortly...`, t`Extensions state changed`);
-                    await saveSettings();
-                    toastr.clear(toast);
-                    waitingForSave = false;
-                    requiresReload = true;
-                }
-
-                return true;
-            },
-        });
-        popupPromise = popup.show();
-        popup.content.scrollTop = initialScrollTop;
-        checkForUpdatesManual(sortFn, abortController.signal).finally(() => loadingEl.remove());
-    } catch (error) {
-        toastr.error(t`Error loading extensions. See browser console for details.`);
-        console.error(error);
+        if (!installedRows.length) {
+            const empty = document.createElement('p');
+            empty.className = 'chlo-extensions-muted';
+            empty.textContent = t`No installed extensions.`;
+            installedRows.push(empty);
+        }
+        installed.replaceChildren(...installedRows);
+        builtin.replaceChildren(...builtinRows);
+        syncControls();
+        void checkForUpdatesManual(sortFn, signal);
     }
-    if (popupPromise) {
-        await popupPromise;
-        abortController.abort();
+
+    manager.addEventListener('change', event => {
+        if (!event.target.matches('.extension_toggle input')) return;
+        if (busy) {
+            event.target.checked = changes.get(event.target.dataset.name) ?? !extension_settings.disabledExtensions.includes(event.target.dataset.name);
+            return;
+        }
+        stage(event.target, event.target.checked);
+        syncControls();
+    });
+    toggleAll.addEventListener('click', () => {
+        const inputs = [...installed.querySelectorAll('.extension_toggle input:not(:disabled)')];
+        const enable = inputs.every(input => !input.checked);
+        inputs.forEach(input => stage(input, enable));
+        syncControls();
+    });
+    sort.addEventListener('click', () => {
+        accountStorage.setItem(sortOrderKey, accountStorage.getItem(sortOrderKey) === 'true' ? 'false' : 'true');
+        render(true);
+    });
+    discard.addEventListener('click', () => {
+        for (const input of manager.querySelectorAll('.extension_toggle input')) {
+            if (changes.has(input.dataset.name)) stage(input, !extension_settings.disabledExtensions.includes(input.dataset.name));
+        }
+        syncControls();
+    });
+    apply.addEventListener('click', async () => {
+        busy = true;
+        syncControls();
+        try {
+            for (const [name, enabled] of changes) {
+                await (enabled ? enableExtension : disableExtension)(name, false);
+                changes.delete(name);
+            }
+            location.reload();
+        } catch (error) {
+            console.error('Error applying extension changes', error);
+            toastr.error(t`Could not apply extension changes. See console for details.`);
+            busy = false;
+            syncControls();
+        }
+    });
+    async function updateInstalled(includeDisabled) {
+        busy = true;
+        syncControls();
+        try {
+            const names = Object.keys(manifests).filter(name => name.startsWith('third-party/')
+                && (includeDisabled || !extension_settings.disabledExtensions.includes(name))
+                && (getExtensionType(name) !== 'global' || isAdmin()));
+            await Promise.allSettled(names.map(name => updateExtension(name.replace('third-party', ''), true, 60000)));
+        } finally {
+            busy = false;
+            render(true);
+        }
     }
-    if (requiresReload) {
-        location.reload();
-    }
+    updateEnabled.addEventListener('click', () => updateInstalled(false));
+    updateAll.addEventListener('click', () => updateInstalled(true));
+    eventSource.on(event_types.EXTENSION_SETTINGS_LOADED, () => {
+        if (rendered) render(true);
+    });
+    return render;
 }
 
 /**
@@ -1850,7 +1725,7 @@ async function checkForUpdatesManual(sortFn, abortSignal) {
         const promise = enqueueVersionCheck(async () => {
             try {
                 const data = await getExtensionVersion(externalId, abortSignal);
-                if (!data) {
+                if (!data || abortSignal.aborted) {
                     return;
                 }
                 const selector = getNameSelector(externalId, { prefix: '' });
@@ -2295,11 +2170,9 @@ export async function initExtensions() {
 
     $('#extensions_connect').on('click', connectClickHandler);
     $('#extensions_autoconnect').on('input', autoConnectInputHandler);
-    $('#extensions_details').on('click', showExtensionsDetails);
     $('#extensions_notify_updates').on('input', notifyUpdatesInputHandler);
-    initExtensionsDrawer();
-    $(document).on('click', '.extensions_info .extension_block .toggle_disable', onDisableExtensionClick);
-    $(document).on('click', '.extensions_info .extension_block .toggle_enable', onEnableExtensionClick);
+    const openSettings = initExtensionsDrawer(() => refreshExtensionsManager());
+    refreshExtensionsManager = initExtensionsManager(openSettings);
     $(document).on('click', '.extensions_info .extension_block .btn_update', onUpdateClick);
     $(document).on('click', '.extensions_info .extension_block .btn_delete', onDeleteClick);
     $(document).on('click', '.extensions_info .extension_block .btn_clean', onCleanClick);
