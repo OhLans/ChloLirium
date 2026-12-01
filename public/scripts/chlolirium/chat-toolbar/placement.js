@@ -85,6 +85,7 @@ function setupFloating(host, handle) {
 
     handle.addEventListener('pointerdown', event => {
         if (!event.isPrimary || event.button !== 0 || drag) return;
+        event.preventDefault();
         const space = bounds();
         const rect = host.getBoundingClientRect();
         drag = {
@@ -152,7 +153,7 @@ export function initToolbarPlacement({ bar, profiles, chat, identity, chapter, c
     nativeSlot.className = 'chlo-toolbar-host chlo-toolbar-compact';
     const floating = document.createElement('div');
     floating.id = 'chlo-toolbar-floating';
-    floating.className = 'chlo-toolbar-host chlo-toolbar-compact';
+    floating.className = 'chlo-toolbar-host';
     nativeSlot.hidden = floating.hidden = true;
     document.body.append(nativeSlot, floating);
 
