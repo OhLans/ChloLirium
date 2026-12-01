@@ -1,6 +1,6 @@
 // Based on SillyTavern/Extension-TopInfoBar (Cohee1207 and contributors), AGPL-3.0.
 import { SVGInject } from '../../../lib.js';
-import { eventSource, event_types, getCurrentChatId, renameChat, getRequestHeaders, openCharacterChat } from '../../../script.js';
+import { eventSource, event_types, getCurrentChatId, renameChat, getRequestHeaders, openCharacterChat, getThumbnailUrl } from '../../../script.js';
 import { executeSlashCommandsWithOptions } from '../../slash-commands.js';
 import { Popup } from '../../popup.js';
 import { openGroupChat, getGroupPastChats } from '../../group-chats.js';
@@ -8,6 +8,7 @@ import { getPastCharacterChats, animation_duration, animation_easing, getGenerat
 import { cancelDebounce, debounce, escapeRegex, timestampToMoment, sortMoments, uuidv4 } from '../../utils.js';
 import { debounce_timeout } from '../../constants.js';
 import { t } from '../../i18n.js';
+import { initToolbarPlacement } from './placement.js';
 
 const movingDivs = /** @type {HTMLDivElement} */ (document.getElementById('movingDivs'));
 const sheld = /** @type {HTMLDivElement} */ (document.getElementById('sheld'));
@@ -18,6 +19,10 @@ const apiBlock = /** @type {HTMLDivElement} */ (document.getElementById('rm_api_
 const topBar = document.createElement('div');
 const chatName = document.createElement('select');
 const searchInput = document.createElement('input');
+const identity = document.createElement('div');
+const portrait = document.createElement('div');
+const identityName = document.createElement('span');
+const chapter = document.createElement('div');
 const connectionProfiles = document.createElement('div');
 const connectionProfilesStatus = document.createElement('div');
 const connectionProfilesSelect = document.createElement('select');
@@ -113,6 +118,35 @@ async function onRenameChatClick() {
 }
 
 let chatListRevision = 0;
+let identitySignature = '';
+
+function syncIdentity() {
+    if (!identity.isConnected) return;
+    const ctx = SillyTavern.getContext();
+    const group = ctx.groups?.find(item => String(item.id) === String(ctx.groupId));
+    const character = ctx.characters?.[ctx.characterId];
+    const name = group?.name || character?.name || t`No character selected`;
+    const image = group
+        ? (typeof group.avatar_url === 'string' ? group.avatar_url : '')
+        : (character?.avatar && character.avatar !== 'none' ? getThumbnailUrl('avatar', character.avatar) : '');
+    const title = getCurrentChatId();
+    identityName.textContent = name;
+    identityName.title = name;
+    chapter.hidden = !title;
+    chatName.title = title || t`Switch chat`;
+
+    const signature = JSON.stringify([image, Boolean(group)]);
+    if (signature === identitySignature) return;
+    identitySignature = signature;
+    const visual = document.createElement(image ? 'img' : 'i');
+    if (image) {
+        visual.src = image;
+        visual.alt = '';
+    } else {
+        visual.className = group ? 'fa-solid fa-users' : 'fa-regular fa-circle-user';
+    }
+    portrait.replaceChildren(visual);
+}
 
 function setChatName(name) {
     const revision = ++chatListRevision;
@@ -123,6 +157,7 @@ function setChatName(name) {
     selectedOption.selected = true;
     chatName.appendChild(selectedOption);
     chatName.disabled = true;
+    syncIdentity();
 
     icons.forEach(icon => {
         const iconElement = document.getElementById(icon.id);
@@ -150,6 +185,7 @@ function setChatName(name) {
 
             if (list.length > 0) {
                 chatName.innerHTML = '';
+                if (!list.includes(name)) list.push(name);
                 list.sort((a, b) => a.localeCompare(b)).forEach((x) => {
                     const option = document.createElement('option');
                     option.innerText = x;
@@ -264,6 +300,12 @@ function addTopBar() {
     topBar.id = 'extensionTopBar';
     searchInput.id = 'extensionTopBarSearchInput';
     topBar.classList.add('chlo-chat-toolbar');
+    identity.id = 'rn-chat-identity';
+    portrait.id = 'rn-chat-avatar';
+    portrait.setAttribute('aria-hidden', 'true');
+    identityName.id = 'rn-chat-name';
+    chapter.id = 'rn-chat-subtitle';
+    identity.append(portrait, identityName, chapter);
     chatName.setAttribute('aria-label', t`Switch chat`);
     searchInput.placeholder = t`Search chat…`;
     searchInput.setAttribute('aria-label', t`Search chat`);
@@ -696,6 +738,7 @@ export function initChatToolbar() {
     addSideBar();
     addConnectionProfiles();
     setChatName(getCurrentChatId());
+    initToolbarPlacement({ bar: topBar, profiles: connectionProfiles, chat, identity, chapter, chatSelect: chatName, syncIdentity });
     chatName.addEventListener('change', onChatNameChange);
     const setChatNameDebounced = debounce(() => setChatName(getCurrentChatId()), debounce_timeout.short);
     eventSource.on(event_types.CHAT_CHANGED, () => {
@@ -704,8 +747,11 @@ export function initChatToolbar() {
         searchInChat('');
         setChatName(getCurrentChatId());
     });
-    for (const eventName of [event_types.CHAT_DELETED, event_types.GROUP_CHAT_DELETED]) {
+    for (const eventName of [event_types.CHAT_RENAMED, event_types.CHAT_DELETED, event_types.GROUP_CHAT_DELETED]) {
         eventSource.on(eventName, setChatNameDebounced);
+    }
+    for (const eventName of [event_types.CHARACTER_EDITED, event_types.CHARACTER_RENAMED, event_types.GROUP_UPDATED]) {
+        eventSource.on(eventName, syncIdentity);
     }
     eventSource.once(event_types.APP_READY, () => {
         bindConnectionProfilesSelect();

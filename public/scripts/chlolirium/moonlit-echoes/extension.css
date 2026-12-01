@@ -113,7 +113,7 @@
     --moonlitTopInfoBarPanelHeight: calc(var(--tt-base-viewport-height, var(--doc-height, 100dvh)) - var(--moonlitTopInfoBarTop));
 }
 
-body:has(#extensionTopBar) {
+body:has(#sheld > #extensionTopBar) {
     #sheld {
         padding-top: calc(var(--topBarBlockSize)) !important;
     }
@@ -125,13 +125,13 @@ body:has(#extensionTopBar) {
 
     }
 }
-body.waifuMode:has(#extensionTopBar) {
+body.waifuMode:has(#sheld > #extensionTopBar) {
     #sheld {
         padding-top: 0 !important;
     }
 }
 
-#extensionTopBar {
+:where(#sheld) > #extensionTopBar {
     /* 定位 */
     position: fixed;
     top: calc(var(--topBarBlockSize) + 5px) !important;
@@ -172,14 +172,14 @@ body.waifuMode:has(#extensionTopBar) {
         border-bottom: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
     }
 }
-body:has(#extensionConnectionProfiles.visible) #extensionTopBar {
+body:has(#extensionConnectionProfiles.visible) :where(#sheld) > #extensionTopBar {
     border-radius: 10px 10px 0 0 !important;
 
     @media screen and (max-width: 1000px) {
         border-radius: 0 !important;
     }
 }
-body.waifuMode:has(#extensionConnectionProfiles.visible) #extensionTopBar {
+body.waifuMode:has(#extensionConnectionProfiles.visible) :where(#sheld) > #extensionTopBar {
     border-radius: 10px !important;
 }
 
@@ -232,7 +232,7 @@ body.waifuMode:has(#extensionConnectionProfiles.visible) #extensionTopBar {
     }
 }
 
-#extensionConnectionProfiles {
+:where(#sheld) > #extensionConnectionProfiles {
     width: calc(var(--sheldWidth) - 20px) !important;
     transform: translateX(-50%);
     left: 50% !important;
@@ -254,8 +254,8 @@ body.waifuMode:has(#extensionConnectionProfiles.visible) #extensionTopBar {
     }
 }
 
-#extensionTopBar,
-#extensionConnectionProfiles {
+:where(#sheld) > #extensionTopBar,
+:where(#sheld) > #extensionConnectionProfiles {
     opacity: 0.8;
     transition: all 0.5s ease;
 
@@ -289,7 +289,7 @@ body.waifuMode:has(#extensionConnectionProfiles.visible) #extensionTopBar {
 }
 
 body.waifuMode {
-    #extensionConnectionProfiles {
+    :where(#sheld) > #extensionConnectionProfiles {
         border-radius: 10px !important;
         margin-bottom: 0px !important;
 

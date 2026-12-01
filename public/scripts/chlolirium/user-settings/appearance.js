@@ -1,5 +1,6 @@
 import { eventSource, event_types } from '../../../script.js';
 import { power_user } from '../../power-user.js';
+import { toolbarPlacementSetting } from '../chat-toolbar/placement.js';
 import { byId, button, check, element, group, icon, labelInput, move, nativeRange, selectRow } from './components.js';
 import { themeDisplayName } from './theme-data.js';
 
@@ -302,6 +303,7 @@ export function populateAppearance(pages, navRow, navigate) {
     const size = group(layout, 'Size');
     nativeRange(size, 'chat_width_slider', 'Chat width');
     nativeRange(size, 'font_scale', 'Interface text scale');
+    group(layout, 'Top Info Bar').append(toolbarPlacementSetting());
     const background = group(layout, 'Background');
     add(background, 'customCSS-bg-opacity', 'Wallpaper opacity');
     add(background, 'customCSS-bg-blur', 'Wallpaper blur');

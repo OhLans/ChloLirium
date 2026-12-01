@@ -235,9 +235,175 @@ body.movingUI #extensionTopBar {
 
 /* The old floating extension header could overlap a docked settings panel.
  * The native header is sized by chat itself, including on narrow screens. */
-body:has(#extensionTopBar.chlo-chat-toolbar) #sheld {
+body:has(#sheld > #extensionTopBar.chlo-chat-toolbar) #sheld {
     padding-top: 0 !important;
 }
+
+/* Preserve the navigator’s independent lorebook and character/persona controls. */
+#rn-top-bar:has(#chlo-toolbar-nav-slot > #extensionTopBar) {
+    grid-template-columns: minmax(40px, 1fr) minmax(0, min(78%, 1120px)) minmax(calc(var(--rn-switch-size) * 2 + var(--rn-switch-gap)), 1fr);
+}
+
+:root { --chlo-toolbar-compact-height: 64px; }
+
+.chlo-toolbar-host { min-width: 0; }
+
+.chlo-toolbar-host[hidden] { display: none; }
+
+#chlo-toolbar-nav-slot {
+    position: relative;
+    height: 100%;
+}
+
+.chlo-toolbar-host > #extensionTopBar {
+    box-sizing: border-box;
+    height: 100%;
+    min-height: 0;
+    padding: 0 8px;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: clamp(2px, .7dvw, 8px);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    backdrop-filter: none;
+}
+
+.chlo-toolbar-host #rn-chat-identity {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex: 1 1 16rem;
+    min-width: 0;
+}
+
+.chlo-toolbar-host #rn-chat-avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--rn-switch-size, 24px);
+    height: var(--rn-switch-size, 24px);
+    border-radius: 50%;
+    overflow: hidden;
+    background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.chlo-toolbar-host #rn-chat-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.chlo-toolbar-host #rn-chat-name {
+    min-width: 0;
+    max-width: min(45%, 14rem);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 650;
+}
+
+.chlo-toolbar-host #rn-chat-subtitle {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.chlo-toolbar-host #extensionTopBarChatName {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    padding-inline: 5px 16px;
+    font-size: .88em;
+}
+
+.chlo-toolbar-host #extensionTopBarSearchInput {
+    flex: 0 1 11rem;
+    width: 0;
+    max-width: none;
+}
+
+.chlo-toolbar-host > #extensionConnectionProfiles {
+    box-sizing: border-box;
+    position: absolute;
+    inset: 100% 0 auto;
+    height: auto;
+    min-height: 34px;
+    margin: 0;
+    padding: 4px 10px;
+    background: rgb(from var(--SmartThemeBlurTintColor, #252323) r g b / .94);
+}
+
+.chlo-toolbar-host #extensionConnectionProfiles > select { min-width: 0; }
+
+#chlo-toolbar-native-slot {
+    position: fixed;
+    z-index: 2999;
+    inset: var(--topBarBlockSize) 0 auto;
+    height: var(--chlo-toolbar-compact-height);
+    background: var(--chlo-top-bar-tint, var(--SmartThemeBlurTintColor));
+    backdrop-filter: blur(var(--SmartThemeBlurStrength));
+    border-block-end: 1px solid var(--chlo-glass-seam);
+    box-sizing: border-box;
+}
+
+body:not(.waifuMode):has(#chlo-toolbar-native-slot:not([hidden])) #sheld {
+    top: calc(var(--topBarBlockSize) + var(--chlo-toolbar-compact-height)) !important;
+    height: calc(100dvh - var(--topBarBlockSize) - var(--chlo-toolbar-compact-height) - 1px);
+    max-height: calc(100dvh - var(--topBarBlockSize) - var(--chlo-toolbar-compact-height) - 1px);
+}
+
+.chlo-toolbar-compact > #extensionTopBar {
+    display: grid;
+    grid-template-columns: repeat(2, auto) minmax(0, 1fr) repeat(5, auto);
+    grid-template-rows: 28px 30px;
+    align-content: center;
+    row-gap: 0;
+}
+
+.chlo-toolbar-compact #rn-chat-identity { grid-column: 1 / -1; grid-row: 1; }
+.chlo-toolbar-compact #extensionTopBarSearchInput { width: 100%; }
+.chlo-toolbar-compact > #extensionTopBar > :is(button, input) { grid-row: 2; }
+
+#chlo-toolbar-floating {
+    position: fixed;
+    z-index: 2999;
+    inset: 0 auto auto 0;
+    width: min(460px, 90dvw);
+    box-sizing: border-box;
+    border-radius: 12px;
+    overflow: hidden;
+    padding: 3px 0;
+    border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+    box-shadow: 0 10px 24px #0005;
+    --toolbar-surface: var(--SmartThemeBlurTintColor, #282425);
+    background-color: var(--toolbar-surface);
+    --chlo-toolbar-shade: linear-gradient(110deg,
+        rgb(from var(--toolbar-surface) r g b / .88),
+        rgb(from var(--toolbar-surface) r g b / .56));
+    background-size: cover;
+    background-position: center;
+}
+
+#chlo-toolbar-floating > #extensionConnectionProfiles {
+    position: static;
+    background: transparent;
+    border: 0;
+    border-block-start: 1px solid var(--chlo-glass-seam);
+    border-radius: 0;
+    backdrop-filter: none;
+}
+
+#chlo-toolbar-floating #rn-chat-identity { grid-column: 2 / -1; }
+
+#extensionTopBar.chlo-chat-toolbar > .chlo-toolbar-grab {
+    grid-column: 1;
+    grid-row: 1;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+
+#extensionTopBar.chlo-chat-toolbar > .chlo-toolbar-grab.is-dragging { cursor: grabbing; }
 
 #sheld > #extensionTopBar.chlo-chat-toolbar,
 #sheld > #extensionConnectionProfiles.chlo-chat-profiles {
