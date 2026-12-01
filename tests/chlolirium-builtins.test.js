@@ -43,8 +43,8 @@ describe('Native interface migration', () => {
 });
 
 describe('Moonlit Echoes settings preservation', () => {
-    test('every upstream control retains its default, preset entry, and stable setting key', () => {
-        expect(themeCustomSettings).toHaveLength(59);
+    test('upstream and native controls retain their default, preset entry, and stable setting key', () => {
+        expect(themeCustomSettings.filter(control => !control.varId.startsWith('chlo'))).toHaveLength(59);
         for (const control of themeCustomSettings) {
             expect(defaultSettings[control.varId]).toEqual(control.default);
             expect(defaultSettings.presets[defaultSettings.activePreset][control.varId]).toEqual(control.default);

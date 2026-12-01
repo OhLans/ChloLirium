@@ -1,0 +1,109 @@
+.chlo-lore-trigger {
+    position: fixed;
+    inset: 4px auto auto 12px;
+    z-index: 3010;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: calc(var(--topBarBlockSize) - 8px);
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    color: var(--Drawer-iconColor, var(--SmartThemeIconColor));
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+}
+
+.chlo-lore-trigger:hover,
+.chlo-lore-trigger:focus-visible {
+    background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+#rn-top-worldinfo > .chlo-lore-trigger:has(.rni-worldinfo-icon) > i {
+    display: none;
+}
+
+.chlo-lore-trigger:not([data-stwii-badge-count="0"])::after {
+    content: attr(data-stwii-badge-count);
+    position: absolute;
+    inset: auto 1px 0 auto;
+    padding: 1px 3px;
+    border-radius: 9px;
+    font-size: .64em;
+    color: var(--SmartThemeBodyColor);
+    background: color-mix(in srgb, var(--SmartThemeQuoteColor) 25%, #222);
+    pointer-events: none;
+}
+
+#chlo-lore-activity {
+    --settings-accent: var(--customThemeColor, var(--SmartThemeQuoteColor));
+    --settings-line: color-mix(in srgb, var(--SmartThemeBodyColor) 19%, transparent);
+    --settings-surface: color-mix(in srgb, var(--SmartThemeBodyColor) 6%, transparent);
+    box-sizing: border-box;
+    position: fixed;
+    inset: calc(var(--topBarBlockSize) + 8px) auto auto max(10px, var(--chlo-settings-inset));
+    z-index: 3010;
+    width: min(430px, calc(100dvw - max(20px, var(--chlo-settings-inset) + 10px)));
+    max-height: min(70dvh, calc(100dvh - var(--topBarBlockSize) - 18px));
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--settings-line);
+    border-radius: 12px;
+    color: var(--SmartThemeBodyColor);
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #282424) 65%, #242020);
+    box-shadow: 0 8px 26px #0005;
+}
+
+#chlo-lore-activity[open] {
+    display: flex;
+    flex-direction: column;
+}
+
+#chlo-lore-activity::backdrop {
+    background: #0004;
+}
+
+.chlo-lore-display-options {
+    margin: 0 16px 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--settings-line);
+    border-radius: 7px;
+}
+
+.chlo-lore-display-options label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 30px;
+}
+
+.chlo-lore-activity-entry {
+    padding: 8px 0;
+    border-block-end: 1px solid var(--settings-line);
+    overflow-wrap: anywhere;
+}
+
+#chlo-lore-activity summary { cursor: pointer; }
+.chlo-lore-activity-entry small { display: block; opacity: .75; }
+.chlo-lore-activity-preview { padding-block-start: 8px; white-space: pre-wrap; }
+
+@media (max-width: 1049px) {
+    body:not(.waifuMode) #form_sheld:has(> .chlo-lore-trigger) {
+        position: relative;
+    }
+
+    body:not(.waifuMode) #form_sheld > .chlo-lore-trigger {
+        position: absolute;
+        inset: auto auto calc(100% + 5px) 8px;
+    }
+
+    body.waifuMode #form_sheld > .chlo-lore-trigger {
+        inset: calc(var(--topBarBlockSize) + var(--bottomFormBlockSize) + 6px) auto auto 8px;
+    }
+
+    body:has(#form_sheld > .chlo-lore-trigger):not(.waifuMode) .typing_indicator {
+        inset-inline-start: 42px;
+    }
+}

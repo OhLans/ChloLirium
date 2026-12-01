@@ -8,6 +8,7 @@ import { CheckRepoActions, default as simpleGit } from 'simple-git';
 import { PUBLIC_DIRECTORIES } from '../constants.js';
 import { color, getConfigValue, isValidUrl } from '../util.js';
 import { createGitClient } from '../git/client.js';
+import { integratedExtensionByRepository, isIntegratedExtension } from '../../public/scripts/chlolirium/legacy-extensions.js';
 
 const gitBackend = getConfigValue('git.backend', 'auto');
 
@@ -107,6 +108,10 @@ router.post('/install', async (request, response) => {
             return response.status(400).send('Bad Request: Only HTTP and HTTPS protocols are supported for the Extension URL.');
         }
 
+        if (integratedExtensionByRepository(parsedUrl.href)) {
+            return response.status(409).send('This feature is already built into ChloLirium.');
+        }
+
         const git = createGitClient({ backend: gitBackend });
 
         // make sure the third-party directory exists
@@ -142,6 +147,10 @@ router.post('/install', async (request, response) => {
             const manifest = await getManifest(extensionPath);
             if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
                 throw new Error('Manifest is not a valid JSON object.');
+            }
+            if (isIntegratedExtension(`third-party/${folderName}`, manifest)) {
+                await fs.promises.rm(extensionPath, { recursive: true, force: true });
+                return response.status(409).send('This feature is already built into ChloLirium.');
             }
             const { version, author, display_name } = manifest;
             return response.send({ version, author, display_name, extensionPath, folderName });
@@ -494,12 +503,20 @@ router.get('/discover', function (request, response) {
      * @param {string} folder Extension folder name
      * @returns {boolean} Whether the folder contains a manifest
      */
-    const hasManifest = (parentDirectory, folder) => {
-        const manifestExists = fs.existsSync(path.join(parentDirectory, folder, 'manifest.json'));
-        if (!manifestExists) {
+    const hasManifest = (parentDirectory, folder, name = folder) => {
+        if (isIntegratedExtension(name)) return false;
+        const filename = path.join(parentDirectory, folder, 'manifest.json');
+        if (!fs.existsSync(filename)) {
             console.warn(color.yellow(`Extension folder "${path.join(parentDirectory, folder)}" has no manifest.json and was skipped. Remove the folder to get rid of this warning.`));
+            return false;
         }
-        return manifestExists;
+        try {
+            const manifest = JSON.parse(fs.readFileSync(filename, 'utf8'));
+            return manifest && typeof manifest === 'object' && !Array.isArray(manifest) && !isIntegratedExtension(name, manifest);
+        } catch (error) {
+            console.warn(color.yellow(`Ignoring invalid extension manifest at "${filename}"`), error.message);
+            return false;
+        }
     };
 
     // Get all folders in system extensions folder, excluding third-party
@@ -514,7 +531,7 @@ router.get('/discover', function (request, response) {
     const userExtensions = fs
         .readdirSync(path.join(request.user.directories.extensions))
         .filter(f => fs.statSync(path.join(request.user.directories.extensions, f)).isDirectory())
-        .filter(f => hasManifest(request.user.directories.extensions, f))
+        .filter(f => hasManifest(request.user.directories.extensions, f, `third-party/${f}`))
         .map(f => ({ type: 'local', name: `third-party/${f}` }));
 
     // Get all folders in global extensions folder
@@ -522,7 +539,7 @@ router.get('/discover', function (request, response) {
     const globalExtensions = fs
         .readdirSync(PUBLIC_DIRECTORIES.globalExtensions)
         .filter(f => fs.statSync(path.join(PUBLIC_DIRECTORIES.globalExtensions, f)).isDirectory())
-        .filter(f => hasManifest(PUBLIC_DIRECTORIES.globalExtensions, f))
+        .filter(f => hasManifest(PUBLIC_DIRECTORIES.globalExtensions, f, `third-party/${f}`))
         .map(f => ({ type: 'global', name: `third-party/${f}` }))
         .filter(f => !userExtensions.some(e => e.name === f.name));
 

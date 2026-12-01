@@ -14,6 +14,7 @@ export const event_types = {
     MESSAGE_REASONING_EDITED: 'message_reasoning_edited',
     MESSAGE_REASONING_DELETED: 'message_reasoning_deleted',
     MESSAGE_SWIPE_DELETED: 'message_swipe_deleted',
+    MESSAGE_SWIPES_PRUNED: 'message_swipes_pruned',
     MORE_MESSAGES_LOADED: 'more_messages_loaded',
     IMPERSONATE_READY: 'impersonate_ready',
     CHAT_CHANGED: 'chat_id_changed',

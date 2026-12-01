@@ -89,7 +89,8 @@
     {
         "name": "blocks",
         "aliases": [
-            "fa-cubes"
+            "fa-cubes",
+            "fa-puzzle-piece"
         ]
     },
     {
@@ -314,6 +315,12 @@
         "name": "cloud-download",
         "aliases": [
             "fa-cloud-arrow-down"
+        ]
+    },
+    {
+        "name": "code",
+        "aliases": [
+            "fa-code"
         ]
     },
     {
@@ -658,7 +665,8 @@
     {
         "name": "list",
         "aliases": [
-            "fa-list-ul"
+            "fa-list-ul",
+            "fa-align-left"
         ]
     },
     {
@@ -814,7 +822,8 @@
     {
         "name": "package-open",
         "aliases": [
-            "fa-box-open"
+            "fa-box-open",
+            "fa-box-archive"
         ]
     },
     {
@@ -1006,7 +1015,8 @@
     {
         "name": "server",
         "aliases": [
-            "fa-server"
+            "fa-server",
+            "fa-network-wired"
         ]
     },
     {

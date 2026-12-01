@@ -77,7 +77,7 @@ import { addEphemeralStoppingString, chat_styles, context_presets, flushEphemera
 import { SERVER_INPUTS, textgen_types, textgenerationwebui_settings } from './textgen-settings.js';
 import { decodeTextTokens, getAvailableTokenizers, getFriendlyTokenizerName, getTextTokens, getTokenCountAsync, selectTokenizer } from './tokenizers.js';
 import { debounce, delay, equalsIgnoreCaseAndAccents, findChar, getCharIndex, isFalseBoolean, isTrueBoolean, onlyUnique, regexFromString, showFontAwesomePicker, stringToRange, trimToEndSentence, trimToStartSentence, waitUntilCondition } from './utils.js';
-import { registerVariableCommands, resolveVariable } from './variables.js';
+import { evalBoolean, parseBooleanOperands, registerVariableCommands, resolveVariable } from './variables.js';
 import { registerActionLoaderSlashCommands } from './action-loader-slashcommands.js';
 import { background_settings } from './backgrounds.js';
 import { SlashCommandClosure } from './slash-commands/SlashCommandClosure.js';
@@ -1033,7 +1033,9 @@ export function initDefaultSlashCommands() {
                 defaultValue: 'pipe',
                 enumList: slashCommandReturnHelper.enumList({ allowPipe: true, allowObject: true, allowChat: false, allowPopup: true, allowTextVersion: false }),
             }),
+            SlashCommandNamedArgument.fromProps({ name: 'index', description: 'Legacy alias for a character field.', typeList: [ARGUMENT_TYPE.STRING] }),
         ],
+        unnamedArgumentList: [SlashCommandArgument.fromProps({ description: 'Character name (legacy syntax)', typeList: [ARGUMENT_TYPE.STRING] })],
         helpString: `
         <div>
             ${t`Retrieves character data. Can get all data or a specific field.`}
@@ -2278,6 +2280,7 @@ export function initDefaultSlashCommands() {
                 typeList: [ARGUMENT_TYPE.BOOLEAN],
                 enumList: commonEnumProviders.boolean()(),
             }),
+            SlashCommandNamedArgument.fromProps({ name: 'message', description: 'Zero-based message index (defaults to the most recent message).', typeList: [ARGUMENT_TYPE.NUMBER] }),
         ],
         unnamedArgumentList: [
             new SlashCommandArgument(
@@ -3308,8 +3311,13 @@ export function initDefaultSlashCommands() {
     }));
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
         name: 'test',
-        callback: (({ pattern }, text) => {
+        callback: ((args, text) => {
+            const { pattern } = args;
             if (!pattern) {
+                if (args.left !== undefined || args.rule !== undefined) {
+                    const { rule, a, b } = parseBooleanOperands(args);
+                    return String(evalBoolean(rule, a, b));
+                }
                 throw new Error(t`Argument of 'pattern=' cannot be empty`);
             }
             const re = regexFromString(pattern.toString());
@@ -3321,8 +3329,9 @@ export function initDefaultSlashCommands() {
         returns: 'true | false',
         namedArgumentList: [
             new SlashCommandNamedArgument(
-                'pattern', t`pattern to find`, [ARGUMENT_TYPE.STRING], true, false,
+                'pattern', t`pattern to find`, [ARGUMENT_TYPE.STRING], false, false,
             ),
+            ...['left', 'rule', 'right'].map(name => SlashCommandNamedArgument.fromProps({ name, description: 'Legacy boolean comparison operand or rule.', typeList: [ARGUMENT_TYPE.STRING] })),
         ],
         unnamedArgumentList: [
             new SlashCommandArgument(
@@ -4560,12 +4569,12 @@ async function echoCallback(args, value) {
 }
 
 /**
- * @param {{switch?: string}} args - named arguments
+ * @param {{switch?: string, message?: string|number}} args - named arguments
  * @param {string} value - The swipe text to add (unnamed argument)
  */
 async function addSwipeCallback(args, value) {
-    const lastMessageId = chat.length - 1;
-    const lastMessage = chat[chat.length - 1];
+    const lastMessageId = args.message == null ? chat.length - 1 : Number(args.message);
+    const lastMessage = Number.isInteger(lastMessageId) && lastMessageId >= 0 ? chat[lastMessageId] : undefined;
 
     if (!lastMessage) {
         toastr.warning(t`No messages to add swipes to.`);
@@ -5438,13 +5447,14 @@ async function duplicateCharacterCallback(args) {
  * @param {object} args Named arguments
  * @returns {Promise<string>} Character data or field value
  */
-async function getCharacterDataCallback(args) {
+async function getCharacterDataCallback(args, input) {
     // Find the target character
     let character;
-    if (args.char) {
-        character = findChar({ name: args.char });
+    const characterName = args.char || (args._hasUnnamedArgument && typeof input === 'string' ? input : '');
+    if (characterName) {
+        character = findChar({ name: characterName });
         if (!character) {
-            toastr.warning(t`Character "${args.char}" not found`);
+            toastr.warning(t`Character "${characterName}" not found`);
             return '';
         }
     } else {
@@ -5457,11 +5467,12 @@ async function getCharacterDataCallback(args) {
     }
 
     // If a specific field is requested
-    if (args.field) {
-        const fieldName = args.field;
+    if (args.field || args.index) {
+        const fieldName = args.field ?? args.index;
 
         // Try to get from data object first (V2 spec), then fall back to root
-        let value = character.data?.[fieldName] ?? character[fieldName];
+        let value = Object.hasOwn(character.data ?? {}, fieldName) ? character.data[fieldName]
+            : Object.hasOwn(character, fieldName) ? character[fieldName] : undefined;
 
         // Handle special cases for nested fields
         if (fieldName === 'talkativeness') {

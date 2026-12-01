@@ -156,6 +156,7 @@ const KNOWN_DECORATORS = ['@@activate', '@@dont_activate'];
 
 /**
  * @typedef {object} WIPromptResult
+ * @property {object[]} activatedEntries Entries accepted by the lorebook scan, including an empty result.
  * @property {string} worldInfoString - Complete world info string
  * @property {string} worldInfoBefore - World info that goes before the prompt
  * @property {string} worldInfoAfter - World info that goes after the prompt
@@ -902,9 +903,9 @@ export async function getWorldInfoPrompt(chat, maxContext, isDryRun, globalScanD
     worldInfoAfter = activatedWorldInfo.worldInfoAfter;
     worldInfoString = worldInfoBefore + worldInfoAfter;
 
-    if (!isDryRun && activatedWorldInfo.allActivatedEntries && activatedWorldInfo.allActivatedEntries.size > 0) {
-        const arg = Array.from(activatedWorldInfo.allActivatedEntries.values());
-        await eventSource.emit(event_types.WORLD_INFO_ACTIVATED, arg);
+    const activatedEntries = Array.from(activatedWorldInfo.allActivatedEntries?.values() ?? []);
+    if (!isDryRun && activatedEntries.length > 0) {
+        await eventSource.emit(event_types.WORLD_INFO_ACTIVATED, activatedEntries);
     }
 
     return {
@@ -916,6 +917,7 @@ export async function getWorldInfoPrompt(chat, maxContext, isDryRun, globalScanD
         anBefore: activatedWorldInfo.ANBeforeEntries ?? [],
         anAfter: activatedWorldInfo.ANAfterEntries ?? [],
         outletEntries: activatedWorldInfo.outletEntries ?? {},
+        activatedEntries,
     };
 }
 

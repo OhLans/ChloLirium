@@ -1,4 +1,5 @@
 import { disableExtension, enableExtension, extensionNames, findExtension } from './extensions.js';
+import { providesNativeExtension } from './chlolirium/legacy-extensions.js';
 import { SlashCommand } from './slash-commands/SlashCommand.js';
 import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from './slash-commands/SlashCommandArgument.js';
 import { SlashCommandClosure } from './slash-commands/SlashCommandClosure.js';
@@ -230,6 +231,7 @@ export function registerExtensionSlashCommands() {
         name: 'extension-state',
         callback: async (_, extensionName) => {
             if (typeof extensionName !== 'string') throw new Error('Extension name must be a string. Closures or arrays are not allowed.');
+            if (providesNativeExtension(extensionName)) return 'true';
             const extension = findExtension(extensionName);
             if (!extension) {
                 toastr.warning(`Extension ${extensionName} does not exist.`);
@@ -267,6 +269,7 @@ export function registerExtensionSlashCommands() {
         aliases: ['extension-installed'],
         callback: async (_, extensionName) => {
             if (typeof extensionName !== 'string') throw new Error('Extension name must be a string. Closures or arrays are not allowed.');
+            if (providesNativeExtension(extensionName)) return 'true';
             const extension = findExtension(extensionName);
             return extension !== null ? 'true' : 'false';
         },
