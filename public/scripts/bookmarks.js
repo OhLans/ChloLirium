@@ -719,7 +719,7 @@ export function initBookmarks() {
             await loaderHandle.hide();
         }
 
-        $('#shadow_select_chat_popup').css('display', 'none');
+        $('#select_chat_cross').trigger('click');
     });
 
     $(document).on('click', '.mes_create_bookmark', async function () {

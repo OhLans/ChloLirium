@@ -19,13 +19,9 @@ export function initPresetPanel() {
     const cards = document.createElement('div');
     cards.id = 'chlo-preset-cards';
     collection.append(cards);
-    const preview = document.createElement('aside');
-    preview.id = 'chlo-preset-preview';
-    preview.className = 'chlo-preset-preview';
     document.getElementById('openai_api-presets').append(collection);
     initPresetActions(collection);
     const search = collection.querySelector('.chlo-preset-search');
-    let previewName;
     let catalogOrder = [];
     try {
         const saved = JSON.parse(localStorage.getItem('chlo-preset-library-order') ?? '[]');
@@ -42,30 +38,9 @@ export function initPresetPanel() {
     };
     search.addEventListener('input', filter);
 
-    const renderPreview = name => {
-        const option = [...select.options].find(option => option.text === name);
-        const row = [...cards.children].find(card => card.dataset.name === name);
-        preview.remove();
-        previewName = row && option ? name : undefined;
-        for (const card of cards.children) {
-            const button = card.querySelector('.chlo-preset-open');
-            button.setAttribute('aria-expanded', String(card === row));
-            if (card === row) button.setAttribute('aria-controls', preview.id);
-            else button.removeAttribute('aria-controls');
-        }
-        if (!row || !option) return;
-        preview.dataset.name = name;
-        const preset = openai_settings[option.value] ?? {};
-        const cover = presetCover(preset);
-        const description = typeof preset.chlo_preset?.description === 'string' ? preset.chlo_preset.description : '';
-        preview.innerHTML = `${cover ? `<button type="button" class="chlo-preview-cover" aria-label="Change preview image"><img src="${escapeHtml(cover)}" alt="" referrerpolicy="no-referrer"></button>` : ''}
-            <h3>${escapeHtml(name)}</h3><p>${presetBlockCount(preset)} blocks${name === oai_settings.preset_settings_openai ? ' · Active preset' : ''}</p>
-            ${description ? `<p class="chlo-preview-description">${escapeHtml(description)}</p>` : ''}`;
-        row.append(preview);
-        preview.querySelector('img')?.addEventListener('error', event => event.target.hidden = true);
-    };
-
     const render = () => {
+        const focusName = document.activeElement?.matches('.chlo-preset-open')
+            ? document.activeElement.closest('.chlo-preset-card')?.dataset.name : null;
         const options = [...select.options].filter(option => option.value !== 'gui');
         const positions = new Map(catalogOrder.map((name, index) => [name, index]));
         options.sort((a, b) => (positions.get(a.text) ?? Infinity) - (positions.get(b.text) ?? Infinity));
@@ -81,13 +56,12 @@ export function initPresetPanel() {
                     ${cover ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
                     <span class="chlo-preset-cover-edit fa-solid fa-camera" aria-hidden="true"></span>
                 </button>
-                <button type="button" class="chlo-preset-open" aria-expanded="false">
+                <button type="button" class="chlo-preset-open" aria-pressed="${selected}">
                     <span class="chlo-preset-name">${escapeHtml(option.text)}</span>
                     <small>${presetBlockCount(preset)} blocks${format}</small>
                 </button>
                 <div class="chlo-preset-card-footer">${selected ? '<small class="chlo-preset-active">Active</small>' : ''}
                     <div class="chlo-preset-card-buttons">
-                        <button type="button" class="menu_button chlo-preset-use" aria-pressed="${selected}">Use</button>
                         <button type="button" class="menu_button chlo-preset-edit">Edit</button>
                         <button type="button" class="menu_button chlo-preset-delete" aria-label="Delete ${escapeHtml(option.text)}">Delete</button>
                     </div>
@@ -109,7 +83,10 @@ export function initPresetPanel() {
             saveCatalogOrder();
             handle.focus();
         });
-        renderPreview(previewName);
+        if (focusName) {
+            const focusedCard = [...cards.children].find(card => card.dataset.name === focusName && !card.hidden);
+            focusedCard?.querySelector('.chlo-preset-open')?.focus({ preventScroll: true });
+        }
         updatePresetActions();
     };
 
@@ -119,15 +96,14 @@ export function initPresetPanel() {
         if (event.key === 'Enter' && event.target.closest('.chlo-preset-delete')) event.stopPropagation();
     });
     collection.addEventListener('click', async event => {
-        const card = event.target.closest('.chlo-preset-card, .chlo-preset-preview');
+        const card = event.target.closest('.chlo-preset-card');
         if (!card) return;
         try {
-            if (event.target.closest('.chlo-preset-cover, .chlo-preview-cover')) { await editPresetCover(card.dataset.name); return; }
+            if (event.target.closest('.chlo-preset-cover')) { await editPresetCover(card.dataset.name); return; }
             if (event.target.closest('.chlo-preset-delete')) { await deleteChatCompletionPreset(card.dataset.name); return; }
-            if (!event.target.closest('.chlo-preset-open, .chlo-preset-edit, .chlo-preset-use')) return;
-            if (event.target.closest('.chlo-preset-open')) { renderPreview(previewName === card.dataset.name ? undefined : card.dataset.name); return; }
+            if (event.target.closest('.chlo-preset-drag')) return;
+            const openEditor = Boolean(event.target.closest('.chlo-preset-edit'));
             if (!await confirmPromptSwitch(promptManager)) return;
-            const openEditor = !event.target.closest('.chlo-preset-use');
             const request = ++selection;
             if (!openEditor || oai_settings.preset_settings_openai !== card.dataset.name) {
                 $(select).val(card.dataset.value).trigger('change');

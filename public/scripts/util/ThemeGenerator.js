@@ -87,7 +87,7 @@ function oklchToSrgb(L, C, h) {
  * @param {number} b Blue (0–255)
  * @returns {number} Relative luminance (0–1)
  */
-function relativeLuminance(r, g, b) {
+export function relativeLuminance(r, g, b) {
     return 0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b);
 }
 

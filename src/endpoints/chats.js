@@ -948,7 +948,7 @@ router.post('/group/save', async function (request, response) {
 
 router.post('/search', validateAvatarUrlMiddleware, async function (request, response) {
     try {
-        const { query, avatar_url, group_id } = request.body;
+        const { query, avatar_url, group_id, include_background } = request.body;
 
         /** @type {string[]} */
         let chatFiles = [];
@@ -1003,6 +1003,7 @@ router.post('/search', validateAvatarUrlMiddleware, async function (request, res
          * @property {number} [message_count] - The number of messages in the chat
          * @property {number|string} [last_mes] - The timestamp of the last message
          * @property {string} [preview_message] - A preview of the last message
+         * @property {string} [background] - The locked background for the chat, when requested
          */
         const results = [];
 
@@ -1019,7 +1020,7 @@ router.post('/search', validateAvatarUrlMiddleware, async function (request, res
 
         for (const chatFile of chatFiles) {
             const matcher = query ? hasTextMatch : null;
-            const chatInfo = await getChatInfo(chatFile, {}, false, matcher);
+            const chatInfo = await getChatInfo(chatFile, {}, include_background === true, matcher);
             const hasMatch = chatInfo.match || hasTextMatch([chatInfo.file_id ?? '']);
 
             // Skip corrupted or invalid chat files
@@ -1034,12 +1035,14 @@ router.post('/search', validateAvatarUrlMiddleware, async function (request, res
 
             // If no search query or a match was found, include the chat in results
             if (!query || hasMatch) {
+                const background = chatInfo.chat_metadata?.custom_background;
                 results.push({
                     file_name: chatInfo.file_id,
                     file_size: chatInfo.file_size,
                     message_count: chatInfo.chat_items,
                     last_mes: chatInfo.last_mes,
                     preview_message: getPreviewMessage(chatInfo.mes),
+                    ...(typeof background === 'string' && background.length <= 2048 ? { background } : {}),
                 });
             }
         }

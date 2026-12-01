@@ -3052,22 +3052,6 @@ select {
     background-size: 8px 5px;
 }
 
-select option {
-    /* works to highlight selected/active option */
-    background-color: var(--white50a);
-    color: var(--black70a);
-}
-
-select option:not(:checked) {
-    /* works to color unselected items */
-    background-color: var(--black70a);
-    color: var(--white70a);
-}
-
-select option[disabled]:not(:checked) {
-    color: var(--white30a);
-}
-
 /*#######################################################################*/
 
 #rm_api_block {
@@ -4705,58 +4689,16 @@ h5 {
     text-align: center;
 }
 
-#shadow_select_chat_popup {
-    display: none;
-    opacity: 1.0;
-    position: absolute;
-    width: 100%;
-    height: 100vh;
-    height: 100dvh;
-    z-index: 4100;
-    top: 0;
-    background-color: var(--black70a);
-    backdrop-filter: blur(var(--SmartThemeBlurStrength));
-    -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength));
-}
-
-#select_chat_popup {
-    display: flex;
-    flex-direction: column;
-    max-width: var(--sheldWidth);
-    height: min-content;
-    max-height: calc(100vh - var(--topBarBlockSize));
-    max-height: calc(100dvh - var(--topBarBlockSize));
-    min-height: 100px;
-    position: absolute;
-    z-index: 2066;
-    left: 0;
-    right: 0;
-    top: 0;
-    bottom: 0;
-    margin-top: auto;
-    margin-bottom: auto;
-    margin-left: auto;
-    margin-right: auto;
-    box-shadow: 0px 0px 20px black;
-    padding: 10px;
-    background-color: var(--SmartThemeBlurTintColor);
-    border-radius: 10px;
-    overflow-y: hidden;
-    border: 1px solid var(--SmartThemeBorderColor);
-}
-
 #export_div {
     cursor: pointer;
 }
 
-#select_chat_div,
 .swipe_picker_div {
     padding: 0;
     height: 100%;
     overflow-y: auto;
 }
 
-#select_chat_div hr,
 .swipe_picker_div hr {
     margin: 0;
 }
@@ -4765,7 +4707,6 @@ h5 {
     cursor: pointer;
 }
 
-.select_chat_block,
 .swipe_picker_block {
     border-radius: 5px;
     margin-top: 5px;
@@ -4773,12 +4714,10 @@ h5 {
     padding: 5px 7px;
 }
 
-.select_chat_block:hover,
 .swipe_picker_block:hover {
     background-color: var(--white30a);
 }
 
-.select_chat_block[highlight],
 .swipe_picker_block[highlight] {
     background-color: var(--cobalt30a);
 }
@@ -4829,10 +4768,6 @@ h5 {
 
 .swipe_picker_block:has(.swipe_picker_expand_toggle:checked) .swipe_picker_expand_label {
     transform: rotate(180deg);
-}
-
-.select_chat_block .avatar {
-    grid-row: span 2;
 }
 
 .select_chat_block_filename_item {

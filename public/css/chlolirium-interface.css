@@ -8,6 +8,7 @@
 @import url('../scripts/chlolirium/user-settings/style.css');
 @import url('../scripts/chlolirium/extensions/style.css');
 @import url('../scripts/chlolirium/chat-toolbar/style.css');
+@import url('../scripts/chlolirium/chat-history/style.css');
 @import url('../scripts/extensions/quick-reply/style.css');
 @import url('../scripts/chlolirium/quick-replies/style.css');
 @import url('../scripts/chlolirium/connections/style.css');
@@ -15,6 +16,7 @@
 @import url('../scripts/chlolirium/lorebooks/activity.css');
 @import url('../scripts/chlolirium/presets/workspace.css');
 @import url('chlolirium-glass.css');
+@import url('chlolirium-submenus.css');
 
 #chlo-theme-settings,
 #chlo-identity-settings {

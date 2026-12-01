@@ -1,0 +1,203 @@
+#select_chat_popup.chlo-chat-history {
+    z-index: 3000 !important;
+    flex-direction: column;
+    background-color: var(--SmartThemeBlurTintColor);
+}
+
+#select_chat_popup.chlo-chat-history:not(.openDrawer) {
+    pointer-events: none;
+}
+
+body:has(#chlo-toolbar-native-slot:not([hidden])) #select_chat_popup.chlo-chat-history {
+    --chlo-history-top: calc(var(--topBarBlockSize) + var(--chlo-toolbar-compact-height));
+    top: var(--chlo-history-top) !important;
+    height: calc(100dvh - var(--chlo-history-top));
+    min-height: 0 !important;
+    max-height: calc(100dvh - var(--chlo-history-top)) !important;
+}
+
+.chlo-history-tools {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+    padding: 0 16px 10px;
+    border-bottom: 1px solid var(--chlo-glass-seam);
+}
+
+.chlo-history-tools > .menu_button {
+    margin: 0;
+    padding: 5px 8px;
+    border-radius: 7px;
+}
+
+#select_chat_search {
+    flex: 1 1 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    margin: 2px 0 0;
+    padding: 8px 10px;
+}
+
+.chlo-history-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    padding: 10px 12px 16px 16px;
+}
+
+.chlo-history-scroll > .chatBackupsList {
+    box-sizing: border-box;
+    margin-block-end: 10px;
+}
+
+#select_chat_div {
+    display: grid;
+    gap: 8px;
+}
+
+.chlo-history-state {
+    margin: 10px 0;
+    opacity: .8;
+}
+
+.chlo-history-card {
+    box-sizing: border-box;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    min-width: 0;
+    padding: 0 10px 6px;
+    border: 1px solid var(--settings-line);
+    border-radius: 10px;
+    background: var(--settings-surface);
+    cursor: default;
+}
+
+.chlo-history-card:has(.select_chat_block[highlight="true"]) {
+    border-color: color-mix(in srgb, var(--settings-accent) 70%, transparent);
+    background: color-mix(in srgb, var(--settings-accent) 13%, transparent);
+}
+
+.chlo-history-cover {
+    position: absolute;
+    z-index: -2;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.chlo-history-cover.loaded { opacity: 1; }
+
+.chlo-history-card:has(.chlo-history-cover.loaded)::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(90deg, var(--chlo-menu-surface), color-mix(in srgb, var(--chlo-menu-surface) 85%, transparent) 55%, color-mix(in srgb, var(--chlo-menu-surface) 40%, transparent)),
+        linear-gradient(0deg, var(--chlo-menu-surface), transparent 55%);
+}
+
+.chlo-history-card-open {
+    display: grid;
+    width: 100%;
+    gap: 4px;
+    margin: 0;
+    padding: 8px 0 4px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+.chlo-history-card-open:focus-visible {
+    outline: 1px solid var(--settings-accent);
+    outline-offset: -1px;
+    border-radius: 5px;
+}
+
+.chlo-history-card-open:hover .select_chat_block_filename {
+    text-decoration: underline;
+}
+
+.chlo-history-title {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+}
+
+.chlo-history-title .select_chat_block_filename {
+    flex: 1;
+    min-width: 0;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+
+.chlo-history-current {
+    flex: none;
+    border-radius: 4px;
+    padding: 2px 5px;
+    background: var(--chlo-menu-selected);
+    font-size: .73em;
+}
+
+.chlo-history-card .select_chat_block_mes {
+    min-width: 0;
+    font-size: .88em;
+    line-height: 1.4;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
+}
+
+.chlo-history-card-footer,
+.chlo-history-meta,
+.chlo-history-card .select_chat_actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+}
+
+.chlo-history-card-footer {
+    justify-content: space-between;
+}
+
+.chlo-history-meta {
+    opacity: .82;
+}
+
+.chlo-history-card .select_chat_actions {
+    margin-inline-start: auto;
+    gap: 2px;
+}
+
+.chlo-history-card .select_chat_actions > button {
+    display: grid;
+    place-items: center;
+    width: 27px;
+    height: 27px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+}
+
+.chlo-history-card .select_chat_actions > button:is(:hover, :focus-visible) {
+    background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+@media (pointer: coarse) {
+    .chlo-history-card .select_chat_actions > button { width: 35px; height: 35px; }
+}
