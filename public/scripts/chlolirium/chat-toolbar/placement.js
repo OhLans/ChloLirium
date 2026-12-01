@@ -42,7 +42,7 @@ function readPosition() {
     return { x: 1, y: 0.12 };
 }
 
-function setupFloating(host, handle) {
+function setupFloating(host, handle, onMove) {
     const backdrop = document.getElementById('bg1');
     const wallpaper = new MutationObserver(syncWallpaper);
     let position = readPosition();
@@ -66,6 +66,7 @@ function setupFloating(host, handle) {
 
     function place(x, y) {
         host.style.translate = `${Math.round(edge + x)}px ${Math.round(edge + y)}px`;
+        onMove();
     }
 
     function restore() {
@@ -146,8 +147,8 @@ function setupFloating(host, handle) {
     };
 }
 
-/** Reparent the existing toolbar and profile controls; their live state and listeners stay attached. */
-export function initToolbarPlacement({ bar, profiles, chat, identity, chapter, chatSelect, trailingActions, syncIdentity }) {
+/** Reparent the toolbar without replacing its controls or listeners. */
+export function initToolbarPlacement({ bar, chat, identity, chapter, chatSelect, trailingActions, syncIdentity, syncProfilePosition }) {
     const nativeSlot = document.createElement('div');
     nativeSlot.id = 'chlo-toolbar-native-slot';
     nativeSlot.className = 'chlo-toolbar-host chlo-toolbar-compact';
@@ -167,7 +168,7 @@ export function initToolbarPlacement({ bar, profiles, chat, identity, chapter, c
     grip.setAttribute('aria-hidden', 'true');
     handle.append(grip);
 
-    const toggleFloating = setupFloating(floating, handle);
+    const toggleFloating = setupFloating(floating, handle, syncProfilePosition);
     const wide = window.matchMedia('(min-width: 1050px)');
     const navSlot = document.getElementById('chlo-toolbar-nav-slot');
 
@@ -178,18 +179,19 @@ export function initToolbarPlacement({ bar, profiles, chat, identity, chapter, c
             handle.remove();
             chatSelect.removeAttribute('title');
             trailingActions.before(chatSelect);
-            chat.before(bar, profiles);
+            chat.before(bar);
         } else {
             const slot = placement === 'floating' ? floating : (wide.matches && navSlot) || nativeSlot;
             if (!identity.isConnected) chatSelect.before(identity);
             chapter.append(chatSelect);
             if (placement === 'floating') bar.prepend(handle);
             else handle.remove();
-            slot.append(bar, profiles);
+            slot.append(bar);
             syncIdentity();
         }
         nativeSlot.hidden = bar.parentElement !== nativeSlot;
         toggleFloating(placement === 'floating');
+        syncProfilePosition();
     }
 
     placementChange.addEventListener('change', mount);
