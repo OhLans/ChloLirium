@@ -255,12 +255,6 @@ input:focus-visible,
 textarea:focus-visible {
     outline: 0px solid var(--customThemeColor);
 }
-.select2-dropdown {
-    background-color: var(--SmartThemeBlurTintColor);
-    border: 1px solid var(--SmartThemeBorderColor) !important;
-    box-shadow: 0 0 3px var(--SmartThemeBlurTintColor);
-}
-
 select,
 #char-management-dropdown,
 #tagInput {
@@ -294,20 +288,6 @@ textarea {
     }
 }
 
-/* Chat Block 聊天選擇框 */
-.select_chat_block {
-    transition: all 0.5s ease;
-}
-.select_chat_block[highlight] {
-    border: 1px solid var(--customThemeColor);
-    background-color: transparent;
-    transition: all 0.5s ease;
-
-    &:hover {
-        border: 1px solid var(--customThemeColor);
-        transition: all 0.5s ease;
-        }
-}
 
 /* Radio & Checkbox 單選與多選框 */
 input[type="radio"],
@@ -2645,10 +2625,6 @@ body.waifuMode {
         margin-bottom: 20px;
     }
 
-    #openai_api {
-        margin-bottom: 20px;
-    }
-
     input[type='checkbox'] {
         margin-left: unset;
     }
@@ -3622,13 +3598,6 @@ body.whisperstyle #chat {
         border: 0;
     }
 
-    #select_chat_popup {
-        max-height: 100dvh !important;
-        min-height: 100dvh !important;
-        margin: 0;
-        border-radius: 0 !important;
-        border: 0;
-    }
 }
 
 /* 滑動訊息左側按鈕修正 */

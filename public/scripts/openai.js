@@ -7241,45 +7241,24 @@ export function initOpenAI() {
     }
 
     if (!isMobile()) {
-        $('#model_openrouter_select').select2({
-            placeholder: t`Select a model`,
-            searchInputPlaceholder: t`Search models...`,
-            searchInputCssClass: 'text_pole',
-            width: '100%',
-            templateResult: getOpenRouterModelTemplate,
-            matcher: textValueMatcher,
-        });
-        $('#model_aimlapi_select').select2({
-            placeholder: t`Select a model`,
-            searchInputPlaceholder: t`Search models...`,
-            searchInputCssClass: 'text_pole',
-            width: '100%',
-            templateResult: getAimlapiModelTemplate,
-        });
-        $('#model_electronhub_select').select2({
-            placeholder: t`Select a model`,
-            searchInputPlaceholder: t`Search models...`,
-            searchInputCssClass: 'text_pole',
-            width: '100%',
-            templateResult: getElectronHubModelTemplate,
-            matcher: textValueMatcher,
-        });
-        $('#model_chutes_select').select2({
-            placeholder: t`Select a model`,
-            searchInputPlaceholder: t`Search models...`,
-            searchInputCssClass: 'text_pole',
-            width: '100%',
-            templateResult: getChutesModelTemplate,
-            matcher: textValueMatcher,
-        });
-        $('#model_nanogpt_select').select2({
-            placeholder: t`Select a model`,
-            searchInputPlaceholder: t`Search models...`,
-            searchInputCssClass: 'text_pole',
-            width: '100%',
-            templateResult: getNanoGptModelTemplate,
-            matcher: textValueMatcher,
-        });
+        const richModelRows = {
+            model_openrouter_select: getOpenRouterModelTemplate,
+            model_aimlapi_select: getAimlapiModelTemplate,
+            model_electronhub_select: getElectronHubModelTemplate,
+            model_chutes_select: getChutesModelTemplate,
+            model_nanogpt_select: getNanoGptModelTemplate,
+        };
+        for (const select of document.querySelectorAll('#openai_api select[id^="model_"][id$="_select"], #openai_api #azure_openai_model')) {
+            const templateResult = richModelRows[select.id];
+            $(select).select2({
+                placeholder: t`Select a model`,
+                searchInputPlaceholder: t`Search models...`,
+                searchInputCssClass: 'text_pole',
+                width: '100%',
+                matcher: textValueMatcher,
+                ...(templateResult && { templateResult }),
+            });
+        }
         $('#completion_prompt_manager_popup_entry_form_injection_trigger').select2({
             placeholder: t`All types (default)`,
             width: '100%',

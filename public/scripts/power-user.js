@@ -63,7 +63,7 @@ import { POPUP_TYPE, callGenericPopup, fixToastrForDialogs } from './popup.js';
 import { loadSystemPrompts } from './sysprompt.js';
 import { fuzzySearchCategories } from './filters.js';
 import { accountStorage } from './util/AccountStorage.js';
-import { extractDominantColor, generateThemePalette, deriveBackgroundName } from './util/ThemeGenerator.js';
+import { extractDominantColor, generateThemePalette, deriveBackgroundName, relativeLuminance } from './util/ThemeGenerator.js';
 import { DEFAULT_REASONING_TEMPLATE, loadReasoningTemplates } from './reasoning.js';
 import { bindModelTemplates } from './chat-templates.js';
 import { IMAGE_OVERSWIPE, MEDIA_DISPLAY } from './constants.js';
@@ -1138,6 +1138,11 @@ function applyThemeColor(type) {
     if (type === 'blurTint') {
         let metaThemeColor = document.querySelector('meta[name=theme-color]');
         document.documentElement.style.setProperty('--SmartThemeBlurTintColor', power_user.blur_tint_color);
+        // The native picker still needs a light or dark palette on browsers
+        // that don't expose its surface to CSS.
+        const tint = /^rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)/.exec(power_user.blur_tint_color);
+        const scheme = tint && relativeLuminance(Number(tint[1]), Number(tint[2]), Number(tint[3])) > 0.179 ? 'light' : 'dark';
+        document.documentElement.style.setProperty('--chlo-menu-scheme', scheme);
         metaThemeColor.setAttribute('content', power_user.blur_tint_color);
     }
     if (type === 'chatTint') {

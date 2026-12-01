@@ -4089,10 +4089,10 @@
                             <div data-source="custom" id="customize_additional_parameters" class="menu_button menu_button_icon" data-i18n="Additional Parameters">Additional Parameters</div>
                             <div data-source="openrouter" class="menu_button menu_button_icon openrouter_authorize" title="Get your OpenRouter API token using OAuth flow. You will be redirected to openrouter.ai" data-i18n="Authorize;[title]Get your OpenRouter API token using OAuth flow. You will be redirected to openrouter.ai">Authorize</div>
                             <div id="test_api_button" class="menu_button menu_button_icon" title="Verifies your API connection by sending a short test message. This may incur usage charges." data-i18n="Test Message;[title]Verifies your API connection by sending a short test message. This may incur usage charges.">Test Message</div>
-                        </div>
-                        <div class="online_status">
-                            <div class="online_status_indicator"></div>
-                            <div class="online_status_text" data-i18n="No connection...">No connection...</div>
+                            <div class="online_status" role="status">
+                                <span class="online_status_indicator" aria-hidden="true"></span>
+                                <span class="online_status_text" data-i18n="No connection...">No connection...</span>
+                            </div>
                         </div>
                     </div>
                     <details class="chlo-connection-details">
@@ -6789,35 +6789,33 @@
             <div id="character_popup_ok" class="menu_button" data-i18n="Save">Save</div>
         </div>
 
-        <div id="shadow_select_chat_popup">
-            <div id="select_chat_popup">
-                <div name="selectChatPopupHeader" class="flex-container alignitemscenter justifySpaceBetween flexGap10">
-                    <div id="select_chat_import"> <!-- import chat popup header -->
-                        <form id="form_import_chat" action="javascript:void(null);" method="post" enctype="multipart/form-data" style="display: none;">
-                            <input type="file" id="chat_import_file" accept=".json, .jsonl" multiple name="avatar">
-                            <input id="chat_import_file_type" name="file_type" class="text_pole" value="" autocomplete="off" style="display: none;">
-                            <input id="chat_import_avatar_url" name="avatar_url" class="text_pole" value="" autocomplete="off" style="display: none;">
-                            <input id="chat_import_character_name" name="character_name" class="text_pole" value="" autocomplete="off" style="display: none;">
-                        </form>
-                    </div>
-                    <div id="selectChatPopupHeaderText" class="TxtLrgBoldCenter">
-                        <span id="ChatHistoryCharName"></span><span data-i18n="Chat History">Chat History</span>
-                        <a href="https://docs.sillytavern.app/usage/core-concepts/chatfilemanagement/" class="notes-link" target="_blank"><span class="fa-solid fa-circle-question note-link-span"></span></a>
-                    </div>
-                    <div id="newChatFromManageScreenButton" class="menu_button menu_button_icon">
-                        <i class="fa-solid fa-plus"></i>
-                        <span data-i18n="New Chat">New Chat</span>
-                    </div>
-                    <div id="chat_import_button" class="menu_button menu_button_icon">
-                        <i class="fa-solid fa-file-import"></i>
-                        <span data-i18n="Import Chat">Import Chat</span>
-                    </div>
-                    <input type="search" id="select_chat_search" class="text_pole flex1" data-i18n="[placeholder]Search..." placeholder="Search..." autocomplete="off">
-                    <div id="select_chat_cross" class="opacity50p hoverglow fa-solid fa-circle-xmark fontsize120p" alt="Close Past Chat Popup"></div>
-                </div>
+        <aside id="select_chat_popup" class="drawer-content closedDrawer fillLeft chlo-chat-history" aria-labelledby="selectChatPopupHeaderText" inert>
+            <header class="chlo-settings-header">
+                <h3 id="selectChatPopupHeaderText" data-i18n="Chat History">Chat History</h3>
+                <a href="https://docs.sillytavern.app/usage/core-concepts/chatfilemanagement/" class="notes-link" target="_blank" rel="noopener noreferrer" aria-label="Chat file management help" data-i18n="[aria-label]Chat file management help"><i class="fa-solid fa-circle-question" aria-hidden="true"></i></a>
+                <button type="button" id="select_chat_cross" class="chlo-settings-button" aria-label="Close Chat History" data-i18n="[aria-label]Close Chat History"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            </header>
+            <div class="chlo-history-tools">
+                <button type="button" id="newChatFromManageScreenButton" class="menu_button menu_button_icon">
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                    <span data-i18n="New Chat">New Chat</span>
+                </button>
+                <button type="button" id="chat_import_button" class="menu_button menu_button_icon">
+                    <i class="fa-solid fa-file-import" aria-hidden="true"></i>
+                    <span data-i18n="Import Chat">Import Chat</span>
+                </button>
+                <input type="search" id="select_chat_search" class="text_pole" data-i18n="[placeholder]Search chats...;[aria-label]Search chats" placeholder="Search chats..." aria-label="Search chats" autocomplete="off">
+            </div>
+            <form id="form_import_chat" action="javascript:void(null);" method="post" enctype="multipart/form-data" hidden>
+                <input type="file" id="chat_import_file" accept=".json, .jsonl" multiple name="avatar">
+                <input type="hidden" id="chat_import_file_type" name="file_type" value="">
+                <input type="hidden" id="chat_import_avatar_url" name="avatar_url" value="">
+                <input type="hidden" id="chat_import_character_name" name="character_name" value="">
+            </form>
+            <div class="chlo-history-scroll">
                 <div id="select_chat_div"></div>
             </div>
-        </div>
+        </aside>
         <div id="background_template" class="template_element">
             <div class="bg_example flex-container" bgfile="" title="">
                 <div class="bg_example_img"></div>
@@ -6923,6 +6921,31 @@
                 </div>
             </div>
         </div>
+        <template id="chlo-chat-history-card">
+            <article class="chlo-history-card select_chat_block_wrapper">
+                <img class="chlo-history-cover" alt="" loading="lazy" decoding="async" hidden>
+                <button class="select_chat_block chlo-history-card-open" type="button">
+                    <span class="chlo-history-title">
+                        <span class="select_chat_block_filename"></span>
+                        <span class="chlo-history-current" data-i18n="Current" hidden>Current</span>
+                    </span>
+                    <span class="select_chat_block_mes"></span>
+                </button>
+                <footer class="chlo-history-card-footer">
+                    <div class="chlo-history-meta">
+                        <small class="chat_messages_date"></small>
+                        <small class="chat_messages_num"></small>
+                        <small class="chat_file_size"></small>
+                    </div>
+                    <div class="select_chat_actions">
+                        <button type="button" class="renameChatButton" title="Rename chat file" aria-label="Rename chat file" data-i18n="[title]Rename chat file;[aria-label]Rename chat file"><i class="fa-solid fa-pencil" aria-hidden="true"></i></button>
+                        <button type="button" class="exportRawChatButton" data-format="jsonl" title="Export JSONL chat file" aria-label="Export JSONL chat file" data-i18n="[title]Export JSONL chat file;[aria-label]Export JSONL chat file"><i class="fa-solid fa-file-export" aria-hidden="true"></i></button>
+                        <button type="button" class="exportChatButton" data-format="txt" title="Download chat as plain text document" aria-label="Download chat as plain text document" data-i18n="[title]Download chat as plain text document;[aria-label]Download chat as plain text document"><i class="fa-solid fa-file-lines" aria-hidden="true"></i></button>
+                        <button type="button" class="PastChat_cross" title="Delete chat file" aria-label="Delete chat file" data-i18n="[title]Delete chat file;[aria-label]Delete chat file"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+                    </div>
+                </footer>
+            </article>
+        </template>
         <div id="tag_view_template" class="template_element">
             <div class="tag_view_item">
                 <div class="drag-handle" data-i18n="[title]Drag to reorder tag">☰</div>

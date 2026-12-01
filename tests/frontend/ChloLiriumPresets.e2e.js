@@ -127,12 +127,16 @@ test('configuration keeps the native drawer width and a single vertical library'
     const sola = page.locator('.chlo-preset-card').filter({ hasText: 'Sola QA' });
     const title = sola.locator('.chlo-preset-open');
     await title.click();
-    await expect(title).toHaveAttribute('aria-expanded', 'true');
-    await expect(sola.locator('#chlo-preset-preview h3')).toHaveText('Sola QA');
+    await expect(title).toHaveAttribute('aria-pressed', 'true');
+    await expect(sola.locator('.chlo-preset-active')).toHaveText('Active');
+    await expect(sola.getByRole('button', { name: 'Use', exact: true })).toHaveCount(0);
+    await expect(sola.getByRole('heading', { name: 'Sola QA' })).toHaveCount(0);
     expect(await shared(page)).toEqual(before);
-    await title.click();
-    await expect(title).toHaveAttribute('aria-expanded', 'false');
-    await expect(sola.locator('#chlo-preset-preview')).toHaveCount(0);
+    const banana = page.locator('.chlo-preset-card').filter({ hasText: 'Banana QA' });
+    await banana.locator('.chlo-preset-open').press('Enter');
+    await expect(banana.locator('.chlo-preset-open')).toHaveAttribute('aria-pressed', 'true');
+    await expect(title).toHaveAttribute('aria-pressed', 'false');
+    await expect(banana.locator('.chlo-preset-open')).toBeFocused();
     await page.getByRole('searchbox', { name: 'Search presets' }).fill('Sola');
     await expect(page.locator('.chlo-preset-card:visible')).toHaveCount(1);
     await page.getByRole('searchbox', { name: 'Search presets' }).clear();
@@ -405,7 +409,7 @@ test('native import and export remain available and the collection follows the n
     const parameters = { temperature: 0.85, frequency_penalty: 0.2, presence_penalty: 0, top_p: 0.95, top_k: 64, openai_max_context: 64000, openai_max_tokens: 16384, stream_openai: true, function_calling: false };
     await page.locator('#openai_preset_import_file').setInputFiles({ name: 'Native import QA.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ prompts: preset.prompts, prompt_order: preset.prompt_order, ...parameters })) });
     const card = page.locator('.chlo-preset-card').filter({ hasText: 'Native import QA' });
-    await expect(card.locator('.chlo-preset-use')).toHaveAttribute('aria-pressed', 'true');
+    await expect(card.locator('.chlo-preset-open')).toHaveAttribute('aria-pressed', 'true');
     const applied = { ...before, temperature: 0.85, topP: 0.95, context: 64000, reply: 16384, stream: true };
     expect(await shared(page)).toEqual(applied);
     await page.locator('#openai-tab-btn-parameters').click();
@@ -432,7 +436,7 @@ test('native import and export remain available and the collection follows the n
     await page.locator('#temp_counter_openai').fill('1');
     await page.locator('#temp_counter_openai').press('Tab');
     await page.locator('#openai-tab-btn-presets').click();
-    await card.locator('.chlo-preset-use').click();
+    await card.locator('.chlo-preset-open').click();
     await expect.poll(async () => (await shared(page)).temperature).toBe(0.72);
     // Both the native selector and the collection must apply saved parameters.
     await page.evaluate(async () => {
@@ -465,7 +469,7 @@ test('native import and export remain available and the collection follows the n
 
 test('the duplicate toolbar is replaced by native actions in their respective pages', async ({ page }) => {
     await expect(page.locator('#chlo-native-preset-toolbar')).toBeHidden();
-    await page.locator('.chlo-preset-card').filter({ hasText: 'Sola QA' }).locator('.chlo-preset-use').click();
+    await page.locator('.chlo-preset-card').filter({ hasText: 'Sola QA' }).locator('.chlo-preset-open').click();
     await expect(page.locator('#openai-tab-content-presets')).toHaveClass(/active/);
     await openPresetTools(page);
     await expect(page.locator('#chlo-preset-current')).toHaveText('Active: Sola QA');
@@ -885,7 +889,7 @@ test('Loom import uses the same Import control and rejects unsupported macros be
     const loom = JSON.parse(await readFile(path.join(root, 'tests/fixtures/chlolirium/loom-example.loom'), 'utf8'));
     await page.locator('#openai_preset_import_file').setInputFiles({ name: 'Loom import QA.loom', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(loom)) });
     const card = page.locator('.chlo-preset-card').filter({ hasText: 'Loom import QA' });
-    await expect(card.locator('.chlo-preset-use')).toHaveAttribute('aria-pressed', 'true');
+    await expect(card.locator('.chlo-preset-open')).toHaveAttribute('aria-pressed', 'true');
     expect(await shared(page)).toEqual(before);
     await card.locator('.chlo-preset-edit').click();
     await expect(page.locator('[data-pm-identifier="continuity"] .chlo-prompt-placement')).toContainText('Reply guidance');
@@ -910,7 +914,7 @@ test('card deletion confirms the named inactive preset and leaves the active set
     const remove = card.getByRole('button', { name: `Delete ${name}` });
     const dialog = page.locator('dialog[open]');
     const file = path.join(dataRoot, 'default-user/OpenAI Settings', `${name}.json`);
-    await expect(card.getByRole('button', { name: 'Use', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    await expect(card.locator('.chlo-preset-open')).toHaveAttribute('aria-pressed', 'false');
     await remove.press('Enter');
     await expect(dialog.getByRole('heading')).toHaveText(`Delete “${name}”?`);
     await dialog.locator('.popup-button-cancel').click();
@@ -928,7 +932,7 @@ test('card deletion confirms the named inactive preset and leaves the active set
     await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
     expect((await request).postDataJSON()).toEqual({ apiId: 'openai', name });
     await expect(card).toHaveCount(0);
-    await expect(page.getByRole('article', { name: active, exact: true }).getByRole('button', { name: 'Use', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('article', { name: active, exact: true }).locator('.chlo-preset-open')).toHaveAttribute('aria-pressed', 'true');
     await expect(readFile(file, 'utf8')).rejects.toHaveProperty('code', 'ENOENT');
     expect(await shared(page)).toEqual(before);
 });
@@ -938,6 +942,8 @@ test('cover upload saves an inactive preset without switching it and survives re
     const active = await page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings.preset_settings_openai);
     const card = page.locator('.chlo-preset-card').filter({ hasText: 'Banana QA' });
     await card.locator('.chlo-preset-cover').click();
+    const imageDialog = page.getByRole('dialog', { name: 'Preset image' });
+    await expect(imageDialog.getByText('No image selected')).toBeVisible();
     const data = await page.evaluate(() => {
         const canvas = document.createElement('canvas');
         canvas.width = 80; canvas.height = 100;
@@ -947,6 +953,7 @@ test('cover upload saves an inactive preset without switching it and survives re
         return canvas.toDataURL('image/png').split(',')[1];
     });
     await page.getByLabel('Choose preset image').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') });
+    await expect(imageDialog.getByRole('img', { name: 'Preset cover' })).toBeVisible();
     await expect(page.locator('.chlo-preset-cover-dialog [role="status"]')).toHaveText('');
     const response = page.waitForResponse('**/api/presets/save');
     await page.locator('dialog[open] .popup-button-ok').click();
@@ -982,7 +989,7 @@ test('cover upload saves an inactive preset without switching it and survives re
     await expect(page.locator('dialog[open]')).toContainText('Another preset will be selected');
     await page.locator('dialog[open]').getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(page.locator('.chlo-preset-card').filter({ hasText: 'Cover renamed QA' })).toHaveCount(0);
-    await expect(page.locator('.chlo-preset-card .chlo-preset-use[aria-pressed="true"]')).toHaveCount(1);
+    await expect(page.locator('.chlo-preset-card .chlo-preset-open[aria-pressed="true"]')).toHaveCount(1);
 });
 
 test('a saved image loads on reload, and removing it restores the book tile', async ({ page }) => {
@@ -1024,7 +1031,7 @@ test('stateful Loom import generates through native controls with either macro e
     await expect(page.locator('dialog[open]')).toContainText('regex');
     await page.locator('dialog[open] .popup-button-ok').click();
     const card = page.locator('.chlo-preset-card').filter({ hasText: 'loom-stateful' });
-    await expect(card.locator('.chlo-preset-use')).toHaveAttribute('aria-pressed', 'true');
+    await expect(card.locator('.chlo-preset-open')).toHaveAttribute('aria-pressed', 'true');
     await card.locator('.chlo-preset-edit').click();
     await expect(page.locator('[data-pm-identifier="state"]')).toBeVisible();
     expect(await shared(page)).toEqual(before);
@@ -1103,7 +1110,7 @@ test('stateful Loom import generates through native controls with either macro e
     expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chlo_loom_variables)).toEqual({ mind: 'Alternate' });
     await page.locator('[data-rn-key="aiconfig"]').click();
     await page.locator('#openai-tab-btn-presets').click();
-    await page.locator('.chlo-preset-card').filter({ hasText: 'Banana QA' }).locator('.chlo-preset-use').click();
+    await page.locator('.chlo-preset-card').filter({ hasText: 'Banana QA' }).locator('.chlo-preset-open').click();
     const ordinary = await page.evaluate(async () => {
         const { getScriptsByType, SCRIPT_TYPES, getRegexedString, regex_placement } = await import('/scripts/extensions/regex/engine.js');
         return { count: getScriptsByType(SCRIPT_TYPES.PRESET).length, text: getRegexedString('((OOC hi))', regex_placement.AI_OUTPUT, { isMarkdown: true }) };

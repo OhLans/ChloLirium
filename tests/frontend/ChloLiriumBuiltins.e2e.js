@@ -389,6 +389,55 @@ test('API Connections docks beside chat and keeps profiles and provider controls
     await expect(launcher).toBeFocused();
 });
 
+test('model menus share the current theme and the connection status sits beside Test Message', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.route('**/api/settings/save', route => route.fulfill({ status: 200 }));
+    await page.evaluate(() => document.documentElement.style.setProperty('--SmartThemeBlurTintColor', 'rgba(48, 37, 45, 0.4)'));
+    await page.locator('[data-rn-key="api"]').click();
+    const drawer = page.getByRole('region', { name: 'API Connections' });
+    const source = drawer.getByLabel('Chat Completion Source');
+    await source.selectOption('openrouter');
+    const menu = page.locator('.select2-container--open > .select2-dropdown');
+    await drawer.locator('#model_openrouter_select + .select2-container .select2-selection').click();
+    await expect(menu).toBeVisible();
+    await expect(menu).toHaveCSS('background-color', 'color(srgb 0.188235 0.145098 0.176471)');
+    const surface = await menu.evaluate(node => getComputedStyle(node).backgroundColor);
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(drawer).toBeVisible();
+
+    await source.selectOption('custom');
+    const testMessage = drawer.getByText('Test Message', { exact: true });
+    const status = drawer.locator('#openai_api .online_status');
+    const preferences = drawer.getByText('Connection preferences', { exact: true });
+    await page.evaluate(async () => {
+        const select = document.getElementById('model_custom_select');
+        select.replaceChildren(new Option('Aster QA', 'aster-qa'), new Option('Bramble QA', 'bramble-qa'));
+        $(select).trigger('change.select2');
+        const script = await import('/script.js');
+        script.setOnlineStatus('Valid');
+    });
+    await expect(status).toHaveText('Valid');
+    await testMessage.scrollIntoViewIfNeeded();
+    const [action, valid, section] = await Promise.all([testMessage.boundingBox(), status.boundingBox(), preferences.boundingBox()]);
+    expect(valid.x).toBeGreaterThanOrEqual(action.x + action.width);
+    expect(Math.abs(valid.y + valid.height / 2 - action.y - action.height / 2)).toBeLessThan(3);
+    expect(section.y - (action.y + action.height)).toBeLessThan(25);
+    await drawer.locator('#model_custom_select + .select2-container .select2-selection').click();
+    await expect(menu).toHaveCSS('background-color', surface);
+    await menu.locator('.select2-search__field').fill('Bramble');
+    await menu.getByRole('option', { name: 'Bramble QA' }).click();
+    await expect(drawer.locator('#custom_model_id')).toHaveValue('bramble-qa');
+
+    // Regular settings and the chat switcher still use their original selects.
+    await source.click();
+    await expect.poll(() => source.evaluate(node => node.matches(':open'))).toBe(true);
+    expect(await source.evaluate(node => getComputedStyle(node, '::picker(select)').backgroundColor)).toBe(surface);
+    await page.keyboard.press('Escape');
+    await expect.poll(() => source.evaluate(node => node.matches(':open'))).toBe(false);
+    await expect(drawer).toBeVisible();
+});
+
 test('legacy settings load in Chat Completion and Advanced Formatting only shows chat controls', async ({ page }) => {
     const effective = await page.evaluate(async () => {
         const script = await import('/script.js');
@@ -1304,6 +1353,82 @@ async function expectToolbarProfilePosition(page) {
     })).toBe(true);
     return profiles;
 }
+
+test('View Chat Files opens the themed history drawer with saved chat backgrounds and file actions', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1000 });
+    await page.route('**/api/settings/save', route => route.fulfill({ status: 200 }));
+    const toolbar = page.locator('#extensionTopBar');
+    const launcher = toolbar.getByRole('button', { name: 'View chat files' });
+    const title = await page.evaluate(async () => {
+        const ctx = SillyTavern.getContext();
+        const form = new FormData();
+        form.set('ch_name', 'History QA Archivist');
+        form.set('first_mes', 'The archive opens at dusk.');
+        const response = await fetch('/api/characters/create', { method: 'POST', headers: ctx.getRequestHeaders({ omitContentType: true }), body: form });
+        if (!response.ok) throw new Error(`Could not create history test character: ${response.status}`);
+        await ctx.getCharacters();
+        await ctx.selectCharacterById(ctx.characters.findIndex(c => c.name === 'History QA Archivist'));
+        const { saveChat } = await import('/script.js');
+        SillyTavern.getContext().chatMetadata.custom_background = 'url("backgrounds/bedroom%20tatami.jpg")';
+        await saveChat();
+        await saveChat({ chatName: 'Earlier chapter', withMetadata: { custom_background: undefined } });
+        return SillyTavern.getContext().chatId;
+    });
+
+    const chat = page.locator('#sheld');
+    const before = await chat.boundingBox();
+    await launcher.click();
+    const history = page.getByRole('complementary', { name: 'Chat History' });
+    const rail = await page.locator('#rn-left-rail').boundingBox();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('#rn-left-rail [aria-controls="select_chat_popup"]')).toHaveCount(0);
+    await expect.poll(async () => (await history.boundingBox()).x).toBeCloseTo(rail.x + rail.width, 0);
+    expect((await chat.boundingBox()).x).toBeCloseTo(before.x, 0);
+    await expect(history.getByRole('button', { name: 'New Chat' })).toBeVisible();
+    await expect(history.getByRole('button', { name: 'Import Chat' })).toBeVisible();
+    await expect(history.getByRole('button', { name: 'Backups' })).toBeVisible();
+    const active = history.getByRole('article').filter({ hasText: title });
+    const other = history.getByRole('article').filter({ hasText: 'Earlier chapter' });
+    await expect(active.getByRole('button', { name: /^History QA Archivist/ })).toHaveAttribute('aria-current', 'true');
+    await expect(active.locator('.chlo-history-cover')).toHaveClass(/loaded/);
+    await expect(active.locator('.chlo-history-cover')).toHaveAttribute('src', '/thumbnail?type=bg&file=bedroom%20tatami.jpg');
+    await expect(other.locator('.chlo-history-cover')).toBeHidden();
+
+    const search = history.getByRole('searchbox', { name: 'Search chats' });
+    await search.fill('Earlier');
+    await expect(history.getByRole('article')).toHaveCount(1);
+    const download = page.waitForEvent('download');
+    await other.getByRole('button', { name: 'Export JSONL chat file' }).click();
+    expect((await download).suggestedFilename()).toBe('Earlier chapter.jsonl');
+    await other.getByRole('button', { name: /^Earlier chapter/ }).click();
+    await expect(history).toBeHidden();
+    await expect(toolbar.getByRole('combobox', { name: 'Switch chat' })).toHaveValue('Earlier chapter');
+
+    await launcher.click();
+    await expect(history).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(history).toBeHidden();
+    await expect(launcher).toBeFocused();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'false');
+    await (await openToolbarPlacement(page)).selectOption('top');
+    await page.getByRole('button', { name: 'Close User Settings' }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await toolbar.locator('#rn-chat-identity').hover();
+    await launcher.click();
+    await expect.poll(() => history.evaluate(node => {
+        const frame = node.getBoundingClientRect();
+        const bar = document.getElementById('chlo-toolbar-native-slot').getBoundingClientRect();
+        return {
+            left: Math.round(frame.left),
+            right: Math.round(frame.right),
+            toolbarOverlap: Math.max(0, Math.round(bar.bottom - frame.top)),
+            viewportOverflow: Math.max(0, Math.round(frame.bottom - innerHeight)),
+        };
+    })).toEqual({ left: 0, right: 390, toolbarOverlap: 0, viewportOverflow: 0 });
+    await expect(history.getByRole('button', { name: 'Close Chat History' })).toBeVisible();
+    await history.getByRole('button', { name: 'Close Chat History' }).click();
+    await expect(history).toBeHidden();
+});
 
 test('Top Info Bar reuses its live controls and the floating position and chat background', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });

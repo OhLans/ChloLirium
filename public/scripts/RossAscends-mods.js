@@ -1109,7 +1109,7 @@ export function initRossMods() {
                 !isNanogallery2LightboxActive() &&  // Check if lightbox is NOT active
                 $('#send_textarea').val() === '' &&
                 $('#character_popup').css('display') === 'none' &&
-                $('#shadow_select_chat_popup').css('display') === 'none' &&
+                !$('#select_chat_popup').hasClass('openDrawer') &&
                 !isInputElementInFocus() &&
                 !isModifiedKeyboardEvent(event) &&
                 !(document.activeElement instanceof HTMLVideoElement)
@@ -1124,7 +1124,7 @@ export function initRossMods() {
                 !isNanogallery2LightboxActive() &&  // Check if lightbox is NOT active
                 $('#send_textarea').val() === '' &&
                 $('#character_popup').css('display') === 'none' &&
-                $('#shadow_select_chat_popup').css('display') === 'none' &&
+                !$('#select_chat_popup').hasClass('openDrawer') &&
                 !isInputElementInFocus() &&
                 !isModifiedKeyboardEvent(event) &&
                 !(document.activeElement instanceof HTMLVideoElement)
@@ -1141,7 +1141,7 @@ export function initRossMods() {
                 chatbarInFocus === true &&
                 ($('.swipe_right:last').css('display') === 'flex' || $('.last_mes').attr('is_system') === 'true') &&
                 $('#character_popup').css('display') === 'none' &&
-                $('#shadow_select_chat_popup').css('display') === 'none'
+                !$('#select_chat_popup').hasClass('openDrawer')
             ) {
                 const isUserMesList = document.querySelectorAll('div[is_user="true"]');
                 const lastIsUserMes = isUserMesList[isUserMesList.length - 1];
@@ -1161,7 +1161,7 @@ export function initRossMods() {
                 //$('.swipe_right:last').css('display') === 'flex' &&
                 $('.last_mes .mes_buttons').is(':visible') &&
                 $('#character_popup').css('display') === 'none' &&
-                $('#shadow_select_chat_popup').css('display') === 'none'
+                !$('#select_chat_popup').hasClass('openDrawer')
             ) {
                 const lastMes = document.querySelector('.last_mes');
                 const editMes = lastMes.querySelector('.mes_block .mes_edit');
@@ -1173,6 +1173,7 @@ export function initRossMods() {
         }
 
         if (event.key == 'Escape') { //closes various panels
+            if (event.defaultPrevented || (CSS.supports('selector(:open)') && document.querySelector('select:open'))) return;
             //dont override Escape hotkey functions from script.js
             //"close edit box" and "cancel stream generation".
             if ($('#curEditTextarea').is(':visible') || $('#mes_stop').is(':visible')) {
@@ -1190,8 +1191,8 @@ export function initRossMods() {
                 }
             }
 
-            if ($('#select_chat_popup').is(':visible')) {
-                $('#select_chat_cross').trigger('click');
+            if ($('#select_chat_popup').hasClass('openDrawer')) {
+                $('#select_chat_cross').trigger('click', { restoreFocus: true });
                 return;
             }
 

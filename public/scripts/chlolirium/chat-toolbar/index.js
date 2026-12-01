@@ -92,8 +92,8 @@ const icons = [
     },
 ];
 
-function onChatManagerClick() {
-    document.getElementById('option_select_chat')?.click();
+function onChatManagerClick(event) {
+    $('#option_select_chat').trigger('click', { historyTrigger: event.currentTarget });
 }
 
 function onCloseChatClick() {
@@ -288,6 +288,9 @@ function addIcons() {
             iconElement.setAttribute('aria-expanded', 'false');
         } else if (icon.id === 'extensionTopBarToggleConnectionProfiles') {
             iconElement.setAttribute('aria-controls', 'extensionConnectionProfiles');
+            iconElement.setAttribute('aria-expanded', 'false');
+        } else if (icon.id === 'extensionTopBarChatManager') {
+            iconElement.setAttribute('aria-controls', 'select_chat_popup');
             iconElement.setAttribute('aria-expanded', 'false');
         }
         iconElement.classList.add('right_menu_button');

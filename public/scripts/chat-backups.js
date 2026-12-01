@@ -257,7 +257,10 @@ class BackupsBrowser {
         }
 
         this.#loadingAbortController = new AbortController();
-        this.loadBackupsIntoList(this.#loadingAbortController.signal);
+        const { signal } = this.#loadingAbortController;
+        this.loadBackupsIntoList(signal).catch(error => {
+            if (!signal.aborted) console.error('Failed to load chat backups list:', error);
+        });
     }
 
     renderButton() {
@@ -272,6 +275,7 @@ class BackupsBrowser {
         }
 
         const button = document.createElement('button');
+        button.type = 'button';
         button.classList.add('menu_button', 'menu_button_icon');
 
         const buttonIcon = document.createElement('i');
@@ -332,4 +336,8 @@ export function addChatBackupsBrowser() {
         backupsBrowser.closeBackups();
         backupsBrowser.openBackups();
     }
+}
+
+export function closeChatBackupsBrowser() {
+    backupsBrowser.closeBackups();
 }

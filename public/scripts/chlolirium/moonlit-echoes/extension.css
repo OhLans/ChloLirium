@@ -171,36 +171,6 @@ body.waifuMode:has(#sheld > #extensionTopBar) {
         border-bottom: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
     }
 }
-#select_chat_popup {
-    padding: 10px;
-    box-shadow: 0px 0px 20px var(--SmartThemeBorderColor);
-
-    @media screen and (max-width: 1000px) {
-        align-items: start;
-        height: 90dvh;
-        max-height: 90dvh;
-        align-content: start;
-        max-width: unset;
-        overflow-y: auto;
-    }
-}
-#shadow_select_chat_popup {
-    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength))) !important;
-    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength))) !important;
-    background-color: var(--black70a);
-}
-
-.select_chat_block {
-    margin: 5px 0;
-    padding: 10px 15px;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, transparent);
-
-    &:hover {
-        background: color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent);
-    }
-}
-
 :where(#sheld) > #extensionTopBar {
     opacity: 0.8;
     transition: all 0.5s ease;
