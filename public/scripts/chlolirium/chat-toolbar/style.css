@@ -213,26 +213,6 @@ body.movingUI #extensionTopBar {
     padding-right: 20px;
 }
 
-#extensionTopBarSearchInput {
-    background-color: transparent;
-    font-size: calc(var(--mainFontSize) * 0.9);
-    opacity: 0.8;
-    max-width: calc(var(--sheldWidth) * 0.2);
-    flex-grow: 1;
-}
-
-@media screen and (max-width: 1000px) {
-    #extensionTopBarSearchInput {
-        max-width: calc(var(--sheldWidth) * 0.5);
-    }
-}
-
-#extensionTopBarSearchInput:placeholder-shown {
-    font-style: italic;
-    opacity: 0.5;
-    border-color: transparent;
-}
-
 /* The old floating extension header could overlap a docked settings panel.
  * The native header is sized by chat itself, including on narrow screens. */
 body:has(#sheld > #extensionTopBar.chlo-chat-toolbar) #sheld {
@@ -270,10 +250,11 @@ body:has(#sheld > #extensionTopBar.chlo-chat-toolbar) #sheld {
 }
 
 .chlo-toolbar-host #rn-chat-identity {
+    --chlo-toolbar-portrait-size: var(--rn-switch-size, 24px);
+    --chlo-toolbar-identity-gap: 7px;
     display: flex;
     align-items: center;
-    gap: 7px;
-    flex: 1 1 16rem;
+    gap: var(--chlo-toolbar-identity-gap);
     min-width: 0;
 }
 
@@ -281,8 +262,8 @@ body:has(#sheld > #extensionTopBar.chlo-chat-toolbar) #sheld {
     display: grid;
     place-items: center;
     flex: none;
-    width: var(--rn-switch-size, 24px);
-    height: var(--rn-switch-size, 24px);
+    width: var(--chlo-toolbar-portrait-size);
+    height: var(--chlo-toolbar-portrait-size);
     border-radius: 50%;
     overflow: hidden;
     background: color-mix(in srgb, currentColor 8%, transparent);
@@ -296,7 +277,6 @@ body:has(#sheld > #extensionTopBar.chlo-chat-toolbar) #sheld {
 
 .chlo-toolbar-host #rn-chat-name {
     min-width: 0;
-    max-width: min(45%, 14rem);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -316,41 +296,44 @@ body:has(#sheld > #extensionTopBar.chlo-chat-toolbar) #sheld {
     font-size: .88em;
 }
 
-.chlo-toolbar-host #extensionTopBarSearchInput {
-    flex: 0 1 11rem;
-    width: 0;
-    max-width: none;
+.chlo-toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--chlo-toolbar-action-gap, 4px);
 }
 
 #chlo-toolbar-nav-slot > #extensionTopBar {
-    position: relative;
+    --chlo-toolbar-flank: calc(5 * max(24px, 1.65em) + 4 * var(--chlo-toolbar-action-gap, 4px));
+    display: grid;
+    grid-template-columns: minmax(var(--chlo-toolbar-flank), 1fr) minmax(0, max-content) minmax(var(--chlo-toolbar-flank), 1fr);
+    column-gap: 10px;
     padding-inline: 8px;
 }
 
-#chlo-toolbar-nav-slot #rn-chat-identity {
-    /* The search field and the action buttons take more space on the right. */
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    translate: -50% -50%;
-    width: max-content;
-    max-width: min(30%, 26rem);
+#chlo-toolbar-nav-slot #rn-chat-identity { max-width: 34rem; }
+
+:is(#chlo-toolbar-nav-slot, #chlo-toolbar-native-slot) .chlo-toolbar-leading { justify-self: end; }
+:is(#chlo-toolbar-nav-slot, #chlo-toolbar-native-slot) .chlo-toolbar-trailing { justify-self: start; }
+
+:is(#chlo-toolbar-nav-slot, #chlo-toolbar-native-slot) #rn-chat-identity {
+    --chlo-toolbar-portrait-size: min(calc(var(--rn-switch-size, 24px) + 4px), 30px, calc(var(--topBarBlockSize) - 4px));
+    --chlo-toolbar-title-room: 0px;
 }
 
-#chlo-toolbar-nav-slot #extensionTopBarSearchInput {
-    flex-basis: clamp(4rem, 8dvw, 9rem);
-    margin-inline-start: auto;
+:is(#chlo-toolbar-nav-slot, #chlo-toolbar-native-slot) #rn-chat-identity:has(#rn-chat-subtitle:not([hidden])) {
+    --chlo-toolbar-title-room: calc(24px + var(--chlo-toolbar-identity-gap));
 }
 
-#chlo-toolbar-nav-slot #rn-chat-avatar,
-#chlo-toolbar-native-slot #rn-chat-avatar {
-    width: min(calc(var(--rn-switch-size, 24px) + 4px), 30px, calc(var(--topBarBlockSize) - 4px));
-    height: min(calc(var(--rn-switch-size, 24px) + 4px), 30px, calc(var(--topBarBlockSize) - 4px));
+:is(#chlo-toolbar-nav-slot, #chlo-toolbar-native-slot) #rn-chat-subtitle {
+    flex: 0 1 auto;
+    min-width: 24px;
+    max-width: min(24rem, 48dvw);
 }
 
-:is(#chlo-toolbar-nav-slot, #chlo-toolbar-native-slot) #rn-chat-subtitle { flex: 0 1 auto; }
-
-:is(#chlo-toolbar-nav-slot, #chlo-toolbar-native-slot) #rn-chat-name { flex-shrink: 0; }
+:is(#chlo-toolbar-nav-slot, #chlo-toolbar-native-slot) #rn-chat-name {
+    flex-shrink: 0;
+    max-width: calc(100% - var(--chlo-toolbar-portrait-size) - var(--chlo-toolbar-identity-gap) - var(--chlo-toolbar-title-room));
+}
 
 :is(#chlo-toolbar-nav-slot, #chlo-toolbar-native-slot) #extensionTopBarChatName {
     field-sizing: content;
@@ -390,7 +373,7 @@ body:not(.waifuMode):has(#chlo-toolbar-native-slot:not([hidden])) #sheld {
 
 .chlo-toolbar-compact > #extensionTopBar {
     display: grid;
-    grid-template-columns: repeat(2, auto) minmax(0, 1fr) repeat(5, auto);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: 30px 30px;
     align-content: center;
     row-gap: 0;
@@ -403,8 +386,7 @@ body:not(.waifuMode):has(#chlo-toolbar-native-slot:not([hidden])) #sheld {
     width: max-content;
     max-width: 100%;
 }
-.chlo-toolbar-compact #extensionTopBarSearchInput { width: 100%; }
-.chlo-toolbar-compact > #extensionTopBar > :is(button, input) { grid-row: 2; }
+.chlo-toolbar-compact .chlo-toolbar-actions { grid-row: 2; }
 
 #chlo-toolbar-floating {
     position: fixed;
@@ -431,9 +413,9 @@ body:not(.waifuMode):has(#chlo-toolbar-native-slot:not([hidden])) #sheld {
     position: relative;
     height: auto;
     padding: 6px 12px;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    grid-template-rows: minmax(46px, auto) 34px 32px;
-    gap: 7px 4px;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: minmax(62px, auto) 36px;
+    gap: 6px 8px;
 }
 
 #chlo-toolbar-floating #rn-chat-identity {
@@ -468,21 +450,8 @@ body:not(.waifuMode):has(#chlo-toolbar-native-slot:not([hidden])) #sheld {
 
 #chlo-toolbar-floating #extensionTopBarChatName { padding-inline-start: 0; }
 
-#chlo-toolbar-floating #extensionTopBarSearchInput {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    box-sizing: border-box;
-    width: 100%;
-    min-height: 32px;
-    padding-inline: 9px;
-    background-color: color-mix(in srgb, currentColor 5%, transparent);
-    border-color: color-mix(in srgb, currentColor 14%, transparent);
-}
-
-#chlo-toolbar-floating > #extensionTopBar > button:not(.chlo-toolbar-grab) {
-    grid-row: 3;
-    min-height: 32px;
-}
+#chlo-toolbar-floating .chlo-toolbar-actions { grid-row: 2; }
+#chlo-toolbar-floating .chlo-toolbar-trailing { justify-self: end; }
 
 #chlo-toolbar-floating > #extensionConnectionProfiles {
     position: static;
@@ -497,7 +466,7 @@ body:not(.waifuMode):has(#chlo-toolbar-native-slot:not([hidden])) #sheld {
     position: absolute;
     z-index: 1;
     inset-inline-start: 12px;
-    inset-block-start: 9px;
+    inset-block-start: 17px;
     cursor: grab;
     touch-action: none;
     user-select: none;
@@ -523,13 +492,14 @@ body:not(.waifuMode):has(#chlo-toolbar-native-slot:not([hidden])) #sheld {
 }
 
 #sheld > #extensionTopBar.chlo-chat-toolbar {
+    --chlo-toolbar-action-gap: clamp(2px, 1dvw, 8px);
     align-items: center;
     flex-wrap: nowrap;
     justify-content: space-between;
-    gap: clamp(2px, 1dvw, 8px);
+    gap: var(--chlo-toolbar-action-gap);
 }
 
-#extensionTopBar.chlo-chat-toolbar > button {
+#extensionTopBar.chlo-chat-toolbar button {
     flex: none;
     min-width: 24px;
     min-height: 28px;
@@ -543,28 +513,22 @@ body:not(.waifuMode):has(#chlo-toolbar-native-slot:not([hidden])) #sheld {
     font: inherit;
 }
 
-#extensionTopBar.chlo-chat-toolbar > button:enabled:hover {
+#extensionTopBar.chlo-chat-toolbar button:enabled:hover {
     background: color-mix(in srgb, currentColor 12%, transparent);
 }
 
-#extensionTopBar.chlo-chat-toolbar > button:disabled {
+#extensionTopBar.chlo-chat-toolbar button:disabled {
     cursor: default;
 }
 
-#extensionTopBar.chlo-chat-toolbar > :is(select, input) {
+#extensionTopBar.chlo-chat-toolbar > select {
     min-width: 0;
     margin: 0;
 }
 
 @media (max-width: 480px) {
-    #extensionTopBar.chlo-chat-toolbar > button {
+    #extensionTopBar.chlo-chat-toolbar button {
         min-width: 22px;
-    }
-
-    #extensionTopBarSearchInput {
-        flex: 1 1 70px;
-        width: 0;
-        max-width: 100px;
     }
 
     #extensionTopBarChatName {

@@ -147,7 +147,7 @@ function setupFloating(host, handle) {
 }
 
 /** Reparent the existing toolbar and profile controls; their live state and listeners stay attached. */
-export function initToolbarPlacement({ bar, profiles, chat, identity, chapter, chatSelect, syncIdentity }) {
+export function initToolbarPlacement({ bar, profiles, chat, identity, chapter, chatSelect, trailingActions, syncIdentity }) {
     const nativeSlot = document.createElement('div');
     nativeSlot.id = 'chlo-toolbar-native-slot';
     nativeSlot.className = 'chlo-toolbar-host chlo-toolbar-compact';
@@ -170,7 +170,6 @@ export function initToolbarPlacement({ bar, profiles, chat, identity, chapter, c
     const toggleFloating = setupFloating(floating, handle);
     const wide = window.matchMedia('(min-width: 1050px)');
     const navSlot = document.getElementById('chlo-toolbar-nav-slot');
-    const search = bar.querySelector('input[type="search"]');
 
     function mount() {
         const placement = getPlacement();
@@ -178,7 +177,7 @@ export function initToolbarPlacement({ bar, profiles, chat, identity, chapter, c
             identity.remove();
             handle.remove();
             chatSelect.removeAttribute('title');
-            search.before(chatSelect);
+            trailingActions.before(chatSelect);
             chat.before(bar, profiles);
         } else {
             const slot = placement === 'floating' ? floating : (wide.matches && navSlot) || nativeSlot;
