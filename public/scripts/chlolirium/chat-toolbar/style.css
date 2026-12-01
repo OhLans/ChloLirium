@@ -315,6 +315,20 @@ body:has(#sheld > #extensionTopBar.chlo-chat-toolbar) #sheld {
 :is(#chlo-toolbar-nav-slot, #chlo-toolbar-native-slot) .chlo-toolbar-leading { justify-self: end; }
 :is(#chlo-toolbar-nav-slot, #chlo-toolbar-native-slot) .chlo-toolbar-trailing { justify-self: start; }
 
+@media (hover: hover) and (pointer: fine) {
+    /* Keep the actions in the layout and in the keyboard tab order. */
+    :is(#chlo-toolbar-nav-slot, #chlo-toolbar-native-slot) > #extensionTopBar > .chlo-toolbar-actions {
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    :is(#chlo-toolbar-nav-slot, #chlo-toolbar-native-slot):hover > #extensionTopBar > .chlo-toolbar-actions,
+    :is(#chlo-toolbar-nav-slot, #chlo-toolbar-native-slot) > #extensionTopBar:has(:focus-visible) > .chlo-toolbar-actions {
+        opacity: 1;
+        pointer-events: auto;
+    }
+}
+
 :is(#chlo-toolbar-nav-slot, #chlo-toolbar-native-slot) #rn-chat-identity {
     --chlo-toolbar-portrait-size: min(calc(var(--rn-switch-size, 24px) + 4px), 30px, calc(var(--topBarBlockSize) - 4px));
     --chlo-toolbar-title-room: 0px;
