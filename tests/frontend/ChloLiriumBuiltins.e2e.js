@@ -1337,12 +1337,24 @@ test('Top Info Bar reuses its live controls and the floating position and chat b
     }
     await page.setViewportSize({ width: 1440, height: 900 });
 
+    const actions = toolbar.locator('.chlo-toolbar-leading');
+    await page.mouse.move(700, 300);
+    await expect(actions).toHaveCSS('opacity', '0');
+    await toolbar.locator('#rn-chat-identity').hover();
+    await expect(actions).toHaveCSS('opacity', '1');
     await toolbar.getByRole('button', { name: 'Show connection profiles' }).click();
     await expect(page.locator('#chlo-toolbar-nav-slot > #extensionConnectionProfiles select')).toBeVisible();
+    await page.mouse.move(700, 300);
+    await expect(actions).toHaveCSS('opacity', '0');
+    await page.keyboard.press('Shift+Tab');
+    await expect(toolbar.getByRole('button', { name: 'Toggle sidebar' })).toBeFocused();
+    await expect(actions).toHaveCSS('opacity', '1');
+
     await (await openToolbarPlacement(page)).selectOption('floating');
     await page.getByRole('button', { name: 'Close User Settings' }).click();
     await expect(page.locator('#rn-top-bar #rn-chat-identity')).toHaveCount(0);
     await expect(page.locator('#chlo-toolbar-floating > #extensionConnectionProfiles select')).toBeVisible();
+    await expect(actions).toHaveCSS('opacity', '1');
     await toolbar.getByRole('button', { name: 'Show connection profiles' }).click();
     const picker = toolbar.getByRole('combobox', { name: 'Switch chat' });
     expect(await picker.evaluate(select => select === window.originalChatPicker)).toBe(true);
@@ -1412,6 +1424,15 @@ test('Top Info Bar follows the phone’s navigation row and keeps floating contr
     expect(frame.y).toBeGreaterThan(0);
     expect(chat.y).toBeGreaterThanOrEqual(frame.y + frame.height - 1);
     expect(frame.width).toBeLessThanOrEqual(390);
+    const actions = toolbar.locator('.chlo-toolbar-leading');
+    await page.mouse.move(195, 400);
+    const idle = await actions.evaluate(node => ({
+        hidden: getComputedStyle(node).opacity === '0',
+        hasHover: matchMedia('(hover: hover) and (pointer: fine)').matches,
+    }));
+    expect(idle.hidden).toBe(idle.hasHover);
+    await toolbar.locator('#rn-chat-identity').hover();
+    await expect(actions).toHaveCSS('opacity', '1');
     await toolbar.getByRole('button', { name: 'Show connection profiles' }).click();
     await expect(nativeSlot.locator('#extensionConnectionProfiles select')).toBeVisible();
     await toolbar.getByRole('button', { name: 'Show connection profiles' }).click();
