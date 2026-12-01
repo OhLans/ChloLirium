@@ -2,6 +2,7 @@ import { extension_settings } from '../extensions.js';
 import { saveSettingsDebounced } from '../../script.js';
 import { addLocaleData, getCurrentLocale } from '../i18n.js';
 import { migrateNativeInterfaceSettings } from './legacy-extensions.js';
+import { initLoreActivity } from './lorebooks/activity.js';
 
 let initialization;
 
@@ -31,7 +32,7 @@ export function initChloLirium() {
         await loadInterfaceLocale();
         // Theme definitions translate their labels at module evaluation. Import
         // after core localization is ready, avoiding the core module cycles.
-        const [theme, tabs, courtyard, identity, emoji, persona, presets, settings] = await Promise.all([
+        const [theme, tabs, courtyard, identity, emoji, persona, presets, settings, chatToolbar] = await Promise.all([
             import('./moonlit-echoes/index.js'),
             import('./chat-completion-tabs/index.js'),
             import('./courtyard/index.js'),
@@ -40,15 +41,18 @@ export function initChloLirium() {
             import('./quick-persona/index.js'),
             import('./presets/index.js'),
             import('./user-settings/index.js'),
+            import('./chat-toolbar/index.js'),
         ]);
         await theme.initMoonlitTheme();
         presets.initPresetPanel();
         tabs.initCompletionTabs();
+        initLoreActivity();
         courtyard.initCourtyard();
         identity.initIdentityControls();
         emoji.initEmojiPicker();
         persona.initQuickPersona();
         settings.initUserSettings();
+        chatToolbar.initChatToolbar();
     })();
     return initialization;
 }

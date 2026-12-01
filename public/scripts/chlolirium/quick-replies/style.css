@@ -11,10 +11,31 @@
     cursor: pointer;
 }
 
-/* The native manager is the single Quick Replies drawer when it is available. */
 #chlo-quick-replies-drawer [hidden],
-.chlo-qr-workspace #stqrd--qrDrawer > .drawer-toggle {
+#qr--bar[hidden],
+#qr_toggle_button[hidden] {
     display: none !important;
+}
+
+#qr_toggle_button {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--bottomFormBlockSize);
+    height: var(--bottomFormBlockSize);
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--SmartThemeIconColor, inherit);
+    font: inherit;
+    opacity: .7;
+    cursor: pointer;
+}
+
+#qr_toggle_button:hover,
+#qr_toggle_button:focus-visible {
+    opacity: 1;
 }
 
 .chlo-qr-main,
@@ -211,6 +232,17 @@
 
 .chlo-qr-set-options {
     margin-block: 6px 0;
+}
+
+.chlo-qr-set-behavior {
+    margin-block-end: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--settings-line);
+    border-radius: 7px;
+}
+
+.chlo-qr-set-behavior summary {
+    cursor: pointer;
 }
 
 .chlo-qr-assign-picker select {

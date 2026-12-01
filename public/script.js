@@ -185,6 +185,10 @@ import { debounce_timeout, GENERATION_TYPE_TRIGGERS, IGNORE_SYMBOL, inject_ids, 
 
 import { cancelDebouncedMetadataSave, doDailyExtensionUpdatesCheck, extension_settings, initExtensions, loadExtensionSettings, runGenerationInterceptors } from './scripts/extensions.js';
 import { initChloLirium } from './scripts/chlolirium/index.js';
+import { beginLoreCapture, recordLoreScan, registerLoreActivityCommand } from './scripts/chlolirium/lorebooks/activity.js';
+import { registerSwipeCleanupCommands } from './scripts/chlolirium/keep-swipes.js';
+import { registerChloScriptCommands } from './scripts/chlolirium/stscript/index.js';
+import { init as initCoreQuickReplies } from './scripts/extensions/quick-reply/index.js';
 import { COMMENT_NAME_DEFAULT, CONNECT_API_MAP, executeSlashCommandsOnChatInput, initDefaultSlashCommands, initSlashCommandAutoComplete, isExecutingCommandsFromChatInput, pauseScriptExecution, stopScriptExecution, UNIQUE_APIS } from './scripts/slash-commands.js';
 import { initMacroAutoComplete } from './scripts/autocomplete/MacroAutoComplete.js';
 import {
@@ -1634,6 +1638,8 @@ function getMessageDeletionStartId(id, deleteToolCalls = true) {
  * @param {boolean} [deleteToolCalls=true] Whether to delete preceding tool-call messages.
  */
 export async function deleteMessage(id, swipeDeletionIndex = undefined, askConfirmation = false, deleteToolCalls = true) {
+    const message = chat[id];
+    if (!message) return;
     const canDeleteSwipe = swipeDeletionIndex !== undefined && swipeDeletionIndex !== null;
     if (canDeleteSwipe) {
         if (swipeDeletionIndex < 0) {
@@ -1655,12 +1661,20 @@ export async function deleteMessage(id, swipeDeletionIndex = undefined, askConfi
 
     let deleteOnlySwipe = canDeleteSwipe;
     if (askConfirmation) {
+        const keepOnlyResult = POPUP_RESULT.CUSTOM2;
+        const customButtons = [];
+        if (canDeleteSwipe) customButtons.push({ text: t`Delete Message`, result: POPUP_RESULT.CUSTOM1 });
+        if (canKeepOnlyCurrentSwipe(message)) customButtons.push({ text: t`Keep only this swipe`, result: keepOnlyResult });
         const result = await callGenericPopup(t`Are you sure you want to delete this message?`, POPUP_TYPE.CONFIRM, null, {
             okButton: canDeleteSwipe ? t`Delete Swipe` : t`Delete Message`,
             cancelButton: 'Cancel',
-            customButtons: canDeleteSwipe ? [t`Delete Message`] : null,
+            customButtons,
         });
-        if (!result) {
+        if (!result || chat[id] !== message) {
+            return;
+        }
+        if (result === keepOnlyResult) {
+            await keepCurrentSwipes([id]);
             return;
         }
         deleteOnlySwipe = canDeleteSwipe && result === POPUP_RESULT.AFFIRMATIVE; // Default button, not the custom one
@@ -4304,6 +4318,7 @@ function removeLastMessage() {
  * @returns {Promise<any>} Returns a promise that resolves when the text is done generating.
  */
 export async function Generate(type, { automatic_trigger, force_name2, quiet_prompt, quietToLoud, skipWIAN, force_chid, signal, quietImage, quietName, jsonSchema = null, depth = 0 } = {}, dryRun = false) {
+    const loreCapture = beginLoreCapture(type, dryRun);
     console.log('Generate entered');
     setGenerationProgress(0);
     generation_started = new Date();
@@ -4648,7 +4663,8 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         creatorNotes: creatorNotes,
         trigger: GENERATION_TYPE_TRIGGERS.includes(type) ? type : 'normal',
     };
-    const { worldInfoString, worldInfoBefore, worldInfoAfter, worldInfoExamples, worldInfoDepth, outletEntries } = await getWorldInfoPrompt(chatForWI, this_max_context, dryRun, globalScanData);
+    const { worldInfoString, worldInfoBefore, worldInfoAfter, worldInfoExamples, worldInfoDepth, outletEntries, activatedEntries } = await getWorldInfoPrompt(chatForWI, this_max_context, dryRun, globalScanData);
+    recordLoreScan(loreCapture, activatedEntries);
     setExtensionPrompt(inject_ids.QUIET_PROMPT, '', extension_prompt_types.IN_PROMPT, 0, true);
 
     // Add message example WI
@@ -7921,13 +7937,19 @@ export async function getSettings(initLoaderHandle = null) {
         // power_user.experimental_macro_engine
         initMacros();
 
+        registerSwipeCleanupCommands();
+        registerLoreActivityCommand();
+        registerChloScriptCommands();
+        Object.assign(extension_settings, settings.extension_settings ?? {});
+        // The Reply API has to exist before third-party integrations start.
+        await initCoreQuickReplies(data.quickReplyPresets);
+
         if (data.enable_extensions) {
             const enableAutoUpdate = Boolean(data.enable_extensions_auto_update);
             const isVersionChanged = settings.currentVersion !== currentVersion;
             await loadExtensionSettings(settings, isVersionChanged, enableAutoUpdate);
             await eventSource.emit(event_types.EXTENSION_SETTINGS_LOADED);
         } else {
-            Object.assign(extension_settings, (settings.extension_settings ?? {}));
             $('#third_party_extension_button').addClass('disabled');
             $('#extensions_details').addClass('disabled');
             $('#extensions_connect').addClass('disabled');
@@ -8256,7 +8278,7 @@ async function messageEditCancel(messageId = this_edit_mes_id) {
  * @param {number} targetId Index of the target message
  * @returns {Promise<boolean>} True if the messages were moved, false otherwise
  */
-async function messageEditMove(sourceId, targetId) {
+export async function messageEditMove(sourceId, targetId) {
     if (is_send_press) {
         console.warn(`The message #${sourceId} was not moved to #${targetId} because a generation is in progress.`);
         return false;
@@ -9309,6 +9331,46 @@ export async function deleteSwipe(swipeId = null, messageId = chat.length - 1) {
     await saveChatConditional();
 
     return newSwipeId;
+}
+
+function canKeepOnlyCurrentSwipe(message) {
+    return !!message && !message.is_user && !message.is_system && Array.isArray(message.swipes) && message.swipes.length > 1
+        && Number.isInteger(message.swipe_id) && message.swipe_id >= 0 && message.swipe_id < message.swipes.length;
+}
+
+/**
+ * Keep the displayed swipe (and its metadata) for one or more AI messages.
+ * Change the entire batch before refreshing the view and saving chat once.
+ * @param {number[]} messageIds Message indices in the current chat.
+ */
+export async function keepCurrentSwipes(messageIds) {
+    const counts = { messages: 0, swipes: 0 };
+    if (is_send_press) return counts;
+    const changes = [];
+    for (const id of new Set(messageIds)) {
+        const message = chat[id];
+        if (!canKeepOnlyCurrentSwipe(message)) continue;
+        const kept = message.swipe_id;
+        const removed = message.swipes.length - 1;
+        message.swipes = [message.swipes[kept]];
+        if (Array.isArray(message.swipe_info) && message.swipe_info.length) {
+            message.swipe_info = [message.swipe_info[kept] ?? {}];
+        }
+        message.swipe_id = 0;
+        changes.push({ id, kept, removed });
+        counts.messages++;
+        counts.swipes += removed;
+    }
+
+    if (!changes.length) return counts;
+    chat_metadata.tainted = true;
+    for (const { id } of changes) await updateSwipeCounter(id);
+    refreshSwipeButtons();
+    await saveChatConditional();
+    for (const { id, kept, removed } of changes) {
+        await eventSource.emit(event_types.MESSAGE_SWIPES_PRUNED, { messageId: id, keptSwipeId: kept, removed });
+    }
+    return counts;
 }
 
 export async function saveMetadata() {

@@ -1,6 +1,7 @@
 import { animation_duration } from '../../../../../script.js';
 import { dragElement } from '../../../../RossAscends-mods.js';
 import { loadMovingUIState } from '../../../../power-user.js';
+import { t } from '../../../../i18n.js';
 import { QuickReplySettings } from '../QuickReplySettings.js';
 
 export class ButtonUi {
@@ -12,8 +13,25 @@ export class ButtonUi {
 
     constructor(/**@type {QuickReplySettings}*/settings) {
         this.settings = settings;
+        this.barToggle = document.getElementById('qr_toggle_button');
+        this.barToggle?.addEventListener('click', () => {
+            this.settings.isBarCollapsed = !this.settings.isBarCollapsed;
+            this.settings.save();
+        });
     }
 
+    syncBarToggle() {
+        if (!this.barToggle) return;
+        const collapsed = this.settings.isBarCollapsed;
+        const label = collapsed ? t`Show Quick Reply buttons` : t`Hide Quick Reply buttons`;
+        this.barToggle.hidden = !this.dom?.querySelector('.qr--button');
+        this.barToggle.title = label;
+        this.barToggle.setAttribute('aria-label', label);
+        this.barToggle.setAttribute('aria-expanded', String(!collapsed));
+        this.barToggle.firstElementChild?.classList.toggle('fa-chevron-up', collapsed);
+        this.barToggle.firstElementChild?.classList.toggle('fa-chevron-down', !collapsed);
+        if (this.dom) this.dom.hidden = collapsed;
+    }
 
     render() {
         if (this.settings.isPopout) {
@@ -29,7 +47,10 @@ export class ButtonUi {
     }
 
     show() {
-        if (!this.settings.isEnabled) return;
+        if (!this.settings.isEnabled) {
+            this.syncBarToggle();
+            return;
+        }
         if (this.settings.isPopout) {
             document.body.append(this.render());
             loadMovingUIState();
@@ -43,6 +64,7 @@ export class ButtonUi {
                 sendForm.append(this.render());
             }
         }
+        this.syncBarToggle();
     }
     hide() {
         this.unrender();

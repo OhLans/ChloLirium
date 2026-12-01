@@ -10,13 +10,73 @@ export const integratedFeatures = [
     { id: 'chlo-identity-switch', folders: ['SillyTavern-IdentitySwitch', 'SillyTavern-PersonaIdentity'], titles: ['Identity Switch', 'Persona Identity'] },
     { id: 'chlo-emoji-picker', folders: ['Extension-EmojiPicker'], titles: ['Emoji Picker'] },
     { id: 'chlo-quick-persona', folders: ['Extension-QuickPersona'], titles: ['Quick Persona'] },
+    {
+        id: 'quick-reply',
+        folders: ['SillyTavern-QuickRepliesDrawer', 'QuickRepliesDrawer', 'DwarvenQuickReplies', 'QuickRepliesDwarven'],
+        titles: ['Quick Replies Drawer', 'Dwarven Quick Replies', 'Quick Replies Dwarven'],
+        repos: ['LenAnderson/SillyTavern-QuickRepliesDrawer'],
+    },
+    {
+        id: 'chlo-quick-reply-bar',
+        folders: ['SillyTavern-SimpleQRBarToggle', 'SimpleQRBarToggle'],
+        titles: ['Simple QR Bar Toggle'],
+        repos: ['IceFog72/SillyTavern-SimpleQRBarToggle'],
+    },
+    {
+        id: 'chlo-chat-top-bar',
+        folders: ['Extension-TopInfoBar'],
+        titles: ['Chat Top Bar', 'Chat Top Info Bar'],
+        repos: ['SillyTavern/Extension-TopInfoBar'],
+    },
+    {
+        id: 'chlo-keep-swipe',
+        folders: ['all-but-this-swipe'],
+        titles: ['All But This Swipe'],
+        repos: ['Avilnetro/all-but-this-swipe'],
+    },
+    {
+        id: 'chlo-lore-activity',
+        folders: ['SillyTavern-WorldInfoInfo', 'WorldInfoInfo', 'WorldInfoInfoCompatFix'],
+        titles: ['WorldInfo Info', 'World Info Info', 'WorldInfo Info - Moonlit Compatibility Fix'],
+        repos: ['LenAnderson/SillyTavern-WorldInfoInfo', 'aikohanasaki/SillyTavern-WorldInfoInfo'],
+    },
+    {
+        id: 'chlo-stscript-library',
+        folders: ['SillyTavern-LALib', 'LALib'],
+        titles: ['LALib'],
+        repos: ['LenAnderson/SillyTavern-LALib'],
+    },
 ];
 
+const normalize = value => String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** Match only repositories we have deliberately replaced. A similarly named fork may differ. */
+export function integratedExtensionByRepository(value) {
+    try {
+        const url = new URL(value);
+        if (url.hostname !== 'github.com') return undefined;
+        const path = url.pathname.replace(/\/+$/, '').replace(/\.git$/i, '').slice(1).toLowerCase();
+        return integratedFeatures.find(feature => feature.repos?.some(repo => repo.toLowerCase() === path));
+    } catch {
+        return undefined;
+    }
+}
+
 export function isIntegratedExtension(name, manifest) {
-    const folder = name.split('/').at(-1).toLowerCase();
+    const folder = normalize(name.split('/').at(-1));
     return integratedFeatures.some(feature => name === feature.id || (name.startsWith('third-party/') && (
-        feature.folders.some(alias => alias.toLowerCase() === folder) || feature.titles.includes(manifest?.display_name)
-    )));
+        feature.folders.some(alias => normalize(alias) === folder)
+        || feature.titles.some(title => normalize(title) === normalize(manifest?.display_name))
+    ))) || (name.startsWith('third-party/') && !!integratedExtensionByRepository(manifest?.homePage));
+}
+
+// Dependencies and STScripts may still check the old package names. Keep
+// capability reporting separate from discovery and extension management.
+export function providesNativeExtension(name) {
+    if (typeof name !== 'string') return false;
+    const key = normalize(name.replace(/^third-party\//i, ''));
+    return !!key && integratedFeatures.some(feature => (feature.repos || feature.id === 'quick-reply')
+        && [feature.id, ...feature.folders, ...feature.titles].some(alias => normalize(alias) === key));
 }
 
 /** Remove only obsolete bundled-extension switches. The user's standalone

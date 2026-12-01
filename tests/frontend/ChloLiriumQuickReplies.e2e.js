@@ -33,15 +33,14 @@ test.beforeAll(async () => {
         version: 2, name: 'Private Tools', disableSend: true,
         qrList: [{ id: 1, label: 'Invisible assignment', message: 'Do not show this by default.' }],
     }));
-    const fixture = path.join(user, 'extensions', 'classic-fixture');
+    const fixture = path.join(user, 'extensions', 'SillyTavern-QuickRepliesDrawer');
+    const renamed = path.join(user, 'extensions', 'renamed-drawer-backup');
     await mkdir(fixture, { recursive: true });
-    await writeFile(path.join(fixture, 'manifest.json'), JSON.stringify({ display_name: 'Classic drawer fixture', js: 'index.js', loading_order: 90 }));
-    await writeFile(path.join(fixture, 'index.js'), `
-        const drawer = document.createElement('div');
-        drawer.id = 'stqrd--qrDrawer';
-        drawer.innerHTML = '<div class="drawer-toggle"><i class="drawer-icon closedIcon"></i></div><div id="stqrd--drawer-v2" class="drawer-content closedDrawer">Classic quick replies</div>';
-        document.querySelector('#chlo-quick-replies-button').after(drawer);
-    `);
+    await mkdir(renamed, { recursive: true });
+    for (const dir of [fixture, renamed]) {
+        await writeFile(path.join(dir, 'manifest.json'), JSON.stringify({ display_name: 'Quick Replies Dwarven', js: 'index.js', loading_order: 90 }));
+        await writeFile(path.join(dir, 'index.js'), 'document.body.dataset.legacyDrawerLoaded = "true";');
+    }
     const port = 19000 + Math.floor(Math.random() * 10000);
     url = `http://127.0.0.1:${port}`;
     let serverLog = '';
@@ -104,10 +103,32 @@ test('desktop opens a centered library with a separate detail and no duplicate d
     await drawer.getByLabel('More Quick Replies actions').click();
     await expect(drawer.getByRole('button', { name: 'Import sets' })).toBeVisible();
     await expect(drawer.getByRole('button', { name: 'Classic drawer' })).toHaveCount(0);
-    const classic = page.locator('#stqrd--qrDrawer > .drawer-toggle');
-    await expect(classic).toBeAttached();
-    await expect(classic).toBeHidden();
+    expect(await page.locator('body').getAttribute('data-legacy-drawer-loaded')).toBeNull();
     await expect(page.getByRole('button', { name: 'Run a quick reply' })).toHaveCount(0);
+});
+
+test('deleting a legacy drawer does not bring back its backup or remove the native drawer', async ({ page }) => {
+    await openApp(page, 1920, 1000);
+    async function discovered() {
+        return page.evaluate(async () => (await (await fetch('/api/extensions/discover')).json())
+            .filter(entry => /quick-reply|QuickRepliesDrawer|renamed-drawer-backup/i.test(entry.name)));
+    }
+    expect(await discovered()).toEqual([]);
+    const result = await page.evaluate(async () => {
+        const { getRequestHeaders } = await import('/script.js');
+        const request = async (action, data) => (await fetch(`/api/extensions/${action}`, {
+            method: 'POST', headers: getRequestHeaders(), body: JSON.stringify(data),
+        })).status;
+        return {
+            deleted: await request('delete', { extensionName: 'SillyTavern-QuickRepliesDrawer' }),
+            install: await request('install', { url: 'https://github.com/LenAnderson/SillyTavern-QuickRepliesDrawer.git' }),
+        };
+    });
+    expect(result).toEqual({ deleted: 200, install: 409 });
+    await openApp(page, 1920, 1000);
+    expect(await discovered()).toEqual([]);
+    await openDrawer(page);
+    await expect(page.getByRole('button', { name: /Chat Styles/ })).toBeVisible();
 });
 
 test('phone edits one page at a time and keeps the existing Quick Reply buttons', async ({ page }) => {
@@ -139,6 +160,11 @@ test('phone edits one page at a time and keeps the existing Quick Reply buttons'
     await expect(composer).toHaveValue('');
 
     await expect(quickReplies.getByRole('button')).toHaveCount(1);
+    const barToggle = page.locator('#qr_toggle_button');
+    await barToggle.click();
+    await expect(quickReplies).toBeHidden();
+    await expect(barToggle).toHaveAccessibleName('Show Quick Reply buttons');
+    await barToggle.click();
     await quickReplies.getByRole('button', { name: 'Keep it brief' }).click();
     await expect(composer).toHaveValue('Keep the next reply brief. ');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(documentWidth);

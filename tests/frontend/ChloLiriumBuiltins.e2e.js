@@ -46,6 +46,9 @@ test.beforeAll(async () => {
         originalData: { entries: [{ uid: 0, comment: harborEntry.comment, content: harborEntry.content, extensions: { preserveMe: true } }] },
     }));
     await writeFile(path.join(user, 'worlds', 'Travel notes.json'), JSON.stringify({ entries: {} }));
+    await writeFile(path.join(user, 'worlds', 'QA Ledger.json'), JSON.stringify({
+        entries: { 0: { uid: 0, comment: 'Blue hinge', key: ['blue hinge'], keysecondary: [], content: 'The blue hinge locks at dusk.', order: 100, position: 0 } },
+    }));
     await mkdir(path.join(user, 'User Avatars'), { recursive: true });
     await copyFile(path.join(root, 'default/content/user-default.png'), path.join(user, 'User Avatars/qa-second.png'));
     // Installed originals remain untouched; none may execute alongside core.
@@ -155,6 +158,9 @@ test('all native interface features work when the entire extension system is dis
     await expect(page.locator('#openai-tab-btn-prompts')).toBeAttached();
     await expect(page.locator('#user-settings-block #cts-customTopBarColor-text')).toBeAttached();
     await expect(page.locator('#persona-management-button > .stis--identity-toggle')).toHaveCount(1);
+    await expect(page.locator('#chlo-quick-replies-drawer')).toBeAttached();
+    await expect(page.locator('#extensionTopBar')).toHaveCount(1);
+    await expect(page.locator('#rn-top-worldinfo .chlo-lore-trigger')).toBeVisible();
     expect(await page.evaluate(async () => (await import('/scripts/extensions.js')).extensionNames)).toEqual([]);
     await page.locator('#quickPersona').click();
     await expect(page.locator('#quickPersonaMenu')).toBeVisible();
@@ -190,6 +196,7 @@ test('native settings stay inside the left drawer and extensions omit integrated
     await page.getByRole('button', { name: 'Built-in', exact: true }).click();
     await expect(installed).toBeHidden();
     await expect(manager.getByRole('checkbox', { name: 'Summarize' })).toBeChecked();
+    await expect(manager.getByRole('checkbox', { name: 'Quick Replies', exact: true })).toHaveCount(0);
     await manager.getByRole('button', { name: 'Discard changes' }).click();
     await page.getByRole('button', { name: 'Installed', exact: true }).click();
     await expect(installed).toBeChecked();
@@ -1198,4 +1205,116 @@ test('Compact Backgrounds gallery fits mobile and shows the active chat override
     await expect(uploaded.getByText('In use', { exact: true })).toBeVisible();
     await expect(drawer.getByRole('button', { name: 'Use global' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('native STScript compatibility runs existing expressions, closures and both /test syntaxes', async ({ page }) => {
+    const results = await page.evaluate(async () => {
+        const { executeSlashCommandsWithOptions } = SillyTavern.getContext();
+        const scripts = [
+            '/extension-exists SillyTavern-LALib',
+            '/let n 3 | /= n * (4 + 2)',
+            '/= 1 < 2 and ("sal" in "salt")',
+            '/let n [10,20] | /= n.-1 //= 6 | /= n.1',
+            '/= "sal" == /al$/ and {user} is string',
+            '/let items [5, 3, 10] | /filter {{var::items}} (item > 3) | /sorte',
+            '/map [1,2,3] {: x= i= /= x * 2 + i :}',
+            '/getat index=["a",1,"b"] {"a":[{"b":"first"},{"b":"second"}]}',
+            '/setat value={"a":[1,2]} index=["a",0] 3',
+            '/ife (1 == 2) {: /return wrong :} | /elseif (1 == 1) {: /return right :} | /else {: /return fallback :}',
+            '/try {: /getat index=x [0] | /reverse not-a-list :} | /catch {: /return caught :}',
+            '/test pattern="/fox/" The fox.',
+            '/let x 3 | /test left=x rule=lt right=4',
+            '/return <p>One</p><p>Two</p> | /$$ query=p take=textContent',
+        ];
+        const results = [];
+        for (const script of scripts) {
+            results.push((await executeSlashCommandsWithOptions(script, { handleExecutionErrors: false, handleParserErrors: false })).pipe);
+        }
+        return results;
+    });
+    expect(results).toEqual(['true', '18', 'true', '3', 'true', '[5,10]', '[2,5,8]', 'second', '{"a":[3,2]}', 'right', 'caught', 'true', 'true', '["One","Two"]']);
+});
+
+test('native mobile chat toolbar highlights text and swipe cleanup preserves the displayed reply', async ({ page }) => {
+    await page.setViewportSize({ width: 400, height: 865 });
+    const details = await page.evaluate(async () => {
+        const { newAssistantChat, chat, addOneMessage } = await import('/script.js');
+        await newAssistantChat({ temporary: true });
+        const add = async (label, swipeId) => {
+            const swipes = [`${label}: First version`, `${label}: Keep the [blue] hinge`, `${label}: Last version`];
+            const swipe_info = swipes.map((_, extraId) => ({ extra: { extraId } }));
+            const message = {
+                name: 'Assistant', is_user: false, is_system: false, extra: { extraId: swipeId },
+                send_date: new Date().toISOString(), mes: swipes[swipeId], swipes, swipe_info, swipe_id: swipeId,
+            };
+            chat.push(message);
+            await addOneMessage(message);
+        };
+        await add('Older', 1);
+        await add('Latest', 1);
+        return { oldId: chat.length - 2, id: chat.length - 1 };
+    });
+    const toolbar = page.locator('#extensionTopBar');
+    const search = toolbar.getByRole('searchbox', { name: 'Search chat' });
+    await expect(search).toBeVisible();
+    await search.fill('[blue]');
+    const match = page.locator('mark[data-chlo-chat-match]').first();
+    await expect(match).toHaveText('[blue]');
+    const frame = await toolbar.boundingBox();
+    expect(frame.x + frame.width).toBeLessThanOrEqual(401);
+
+    await page.evaluate(async (id) => {
+        const { deleteMessage } = await import('/script.js');
+        window.swipeCleanupTest = deleteMessage(id, 1, true);
+    }, details.id);
+    await page.getByRole('button', { name: 'Keep only this swipe' }).click();
+    const outcome = await page.evaluate(async ({ id, oldId }) => {
+        await window.swipeCleanupTest;
+        const { chat } = await import('/script.js');
+        const { executeSlashCommandsWithOptions } = SillyTavern.getContext();
+        const snapshot = message => ({
+            text: message.mes, swipeId: message.swipe_id,
+            swipes: message.swipes, swipeInfo: message.swipe_info.map(info => info.extra.extraId),
+        });
+        const latest = snapshot(chat[id]);
+        await executeSlashCommandsWithOptions('/cleanallswipes');
+        return { latest, older: snapshot(chat[oldId]) };
+    }, details);
+    expect(outcome).toEqual({
+        latest: { text: 'Latest: Keep the [blue] hinge', swipeId: 0, swipes: ['Latest: Keep the [blue] hinge'], swipeInfo: [1] },
+        older: { text: 'Older: Keep the [blue] hinge', swipeId: 0, swipes: ['Older: Keep the [blue] hinge'], swipeInfo: [1] },
+    });
+});
+
+test('lorebook activity shows the accepted entries and clears on a no-match reply', async ({ page }) => {
+    await page.setViewportSize({ width: 400, height: 865 });
+    await page.evaluate(async () => {
+        const script = await import('/script.js');
+        const { onWorldInfoChange, getWorldInfoPrompt } = await import('/scripts/world-info.js');
+        const { beginLoreCapture, recordLoreScan } = await import('/scripts/chlolirium/lorebooks/activity.js');
+        await script.newAssistantChat({ temporary: true });
+        await onWorldInfoChange({ state: 'on', silent: 'true' }, 'QA Ledger');
+        const response = async (input, dryRun = false) => {
+            const capture = beginLoreCapture('normal', dryRun);
+            const { activatedEntries } = await getWorldInfoPrompt([input], 4096, dryRun);
+            recordLoreScan(capture, activatedEntries);
+            if (dryRun) return;
+            script.chat.push({ name: 'Assistant', mes: 'Reply', is_user: false, extra: {} });
+            await script.eventSource.emit(script.event_types.MESSAGE_RECEIVED, script.chat.length - 1, 'normal');
+        };
+        window.loreTestReply = response;
+        await response('I open the blue hinge.');
+        await response('This is a preview without the key.', true);
+    });
+    const trigger = page.getByRole('button', { name: 'Lorebook activity' });
+    await expect(trigger).toHaveAttribute('data-stwii-badge-count', '1');
+    await trigger.click();
+    const panel = page.getByRole('dialog', { name: 'Lorebook activity' });
+    await expect(panel.getByRole('heading', { name: 'QA Ledger' })).toBeVisible();
+    await panel.locator('summary').filter({ hasText: 'Blue hinge' }).click();
+    await expect(panel.getByText('The blue hinge locks at dusk.')).toBeVisible();
+    await page.evaluate(() => window.loreTestReply('An unrelated reply.'));
+    await expect(panel.getByText('No lorebook entries activated for the last reply.')).toBeVisible();
+    const output = await page.evaluate(async () => (await SillyTavern.getContext().executeSlashCommandsWithOptions('/wi-triggered')).pipe);
+    expect(output).toBe('[]');
 });

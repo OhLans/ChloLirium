@@ -26,7 +26,6 @@ export async function initQuickReplyWorkspace(api) {
     const anchor = document.getElementById('extensions-settings-button');
     if (!root || !anchor) return;
     anchor.after(root);
-    document.body.classList.add('chlo-qr-workspace');
 
     const $ = selector => root.querySelector(selector);
     const toggle = $('.drawer-toggle');
@@ -272,6 +271,41 @@ export async function initQuickReplyWorkspace(api) {
         more.append(options);
         toolbar.append(more);
         detailScroll.append(toolbar);
+        const currentSet = set;
+        const behavior = make('details', 'chlo-qr-set-behavior');
+        behavior.append(make('summary', '', t`Set behavior`));
+        for (const [property, name] of [
+            ['disableSend', t`Insert text without sending`],
+            ['injectInput', t`Keep the current draft when inserting a reply`],
+            ['placeBeforeInput', t`Insert before the current draft`],
+            ['onlyBorderColor', t`Use the set color for button borders only`],
+        ]) {
+            const label = make('label', 'chlo-qr-check', name);
+            const input = make('input');
+            input.type = 'checkbox';
+            input.checked = !!currentSet[property];
+            input.addEventListener('change', () => {
+                currentSet[property] = input.checked;
+                currentSet.updateColor();
+                void currentSet.save();
+            });
+            label.prepend(input);
+            behavior.append(label);
+        }
+        const colorLabel = make('label', 'chlo-qr-check', t`Set color`);
+        const color = make('toolcool-color-picker');
+        color.setAttribute('color', currentSet.color ?? 'transparent');
+        color.addEventListener('change', event => {
+            const value = event.detail?.rgba;
+            if (!value || currentSet.color === value) return;
+            currentSet.color = value;
+            currentSet.updateColor();
+            void currentSet.save();
+        });
+        colorLabel.prepend(color);
+        behavior.append(colorLabel);
+        detailScroll.append(behavior);
+
         if (!matches.length) detailScroll.append(note(query && set.qrList.length ? t`No matching replies in this set.` : t`This set has no replies yet.`));
         for (const reply of matches) {
             detailScroll.append(row(replyName(reply), reply.isHidden ? t`Button hidden` : '', () => {
@@ -311,6 +345,15 @@ export async function initQuickReplyWorkspace(api) {
                 renderDetail();
                 renderMain();
             }
+        }));
+        if (editing) footer.append(button(t`Delete reply`, async () => {
+            const reply = editing;
+            if (!await Popup.show.confirm(t`Delete this quick reply?`)) return;
+            if (editing !== reply || !set.qrList.includes(reply)) return;
+            reply.delete();
+            editing = null;
+            renderMain();
+            openDetail('replies');
         }));
         form.append(footer);
         form.addEventListener('submit', event => {

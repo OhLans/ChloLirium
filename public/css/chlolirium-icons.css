@@ -51,6 +51,7 @@ html[data-icon-set="lucide"] {
     --cl-lucide-circle-x: url("data:image/svg+xml,%3Csvg%20class%3D%22lucide%20lucide-circle-x%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22currentColor%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20%3E%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%2210%22%20%2F%3E%20%3Cpath%20d%3D%22m15%209-6%206%22%20%2F%3E%20%3Cpath%20d%3D%22m9%209%206%206%22%20%2F%3E%20%3C%2Fsvg%3E");
     --cl-lucide-clipboard-paste: url("data:image/svg+xml,%3Csvg%20class%3D%22lucide%20lucide-clipboard-paste%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22currentColor%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20%3E%20%3Cpath%20d%3D%22M11%2014h10%22%20%2F%3E%20%3Cpath%20d%3D%22M16%204h2a2%202%200%200%201%202%202v1.344%22%20%2F%3E%20%3Cpath%20d%3D%22m17%2018%204-4-4-4%22%20%2F%3E%20%3Cpath%20d%3D%22M8%204H6a2%202%200%200%200-2%202v14a2%202%200%200%200%202%202h12a2%202%200%200%200%201.793-1.113%22%20%2F%3E%20%3Crect%20x%3D%228%22%20y%3D%222%22%20width%3D%228%22%20height%3D%224%22%20rx%3D%221%22%20%2F%3E%20%3C%2Fsvg%3E");
     --cl-lucide-cloud-download: url("data:image/svg+xml,%3Csvg%20class%3D%22lucide%20lucide-cloud-download%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22currentColor%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20%3E%20%3Cpath%20d%3D%22M12%2013v8l-4-4%22%20%2F%3E%20%3Cpath%20d%3D%22m12%2021%204-4%22%20%2F%3E%20%3Cpath%20d%3D%22M4.393%2015.269A7%207%200%201%201%2015.71%208h1.79a4.5%204.5%200%200%201%202.436%208.284%22%20%2F%3E%20%3C%2Fsvg%3E");
+    --cl-lucide-code: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22currentColor%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m8%206-6%206%206%206m8-12%206%206-6%206m-3-14-2%2016%22%2F%3E%3C%2Fsvg%3E");
     --cl-lucide-contact: url("data:image/svg+xml,%3Csvg%20class%3D%22lucide%20lucide-contact%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22currentColor%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20%3E%20%3Cpath%20d%3D%22M16%202v2%22%20%2F%3E%20%3Cpath%20d%3D%22M7%2021v-2a2%202%200%20012-2h6a2%202%200%20012%202v2%22%20%2F%3E%20%3Cpath%20d%3D%22M8%202v2%22%20%2F%3E%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2210%22%20r%3D%223%22%20%2F%3E%20%3Crect%20x%3D%223%22%20y%3D%223%22%20width%3D%2218%22%20height%3D%2218%22%20rx%3D%222%22%20%2F%3E%20%3C%2Fsvg%3E");
     --cl-lucide-contact-round: url("data:image/svg+xml,%3Csvg%20class%3D%22lucide%20lucide-contact-round%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22currentColor%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20%3E%20%3Cpath%20d%3D%22M16%202v2%22%20%2F%3E%20%3Cpath%20d%3D%22M17.915%2021a6%206%200%2010-12%200%22%20%2F%3E%20%3Cpath%20d%3D%22M8%202v2%22%20%2F%3E%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2211%22%20r%3D%224%22%20%2F%3E%20%3Crect%20x%3D%223%22%20y%3D%223%22%20width%3D%2218%22%20height%3D%2218%22%20rx%3D%222%22%20%2F%3E%20%3C%2Fsvg%3E");
     --cl-lucide-copy: url("data:image/svg+xml,%3Csvg%20class%3D%22lucide%20lucide-copy%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22currentColor%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20%3E%20%3Crect%20width%3D%2214%22%20height%3D%2214%22%20x%3D%228%22%20y%3D%228%22%20rx%3D%222%22%20ry%3D%222%22%20%2F%3E%20%3Cpath%20d%3D%22M4%2016c-1.1%200-2-.9-2-2V4c0-1.1.9-2%202-2h10c1.1%200%202%20.9%202%202%22%20%2F%3E%20%3C%2Fsvg%3E");
@@ -243,7 +244,7 @@ html[data-icon-set="lucide"] {
 .fa-book-atlas, .cl-icon-book-open-text { --cl-icon: var(--cl-lucide-book-open-text); }
 .fa-book-open, .fa-book-open-reader, .cl-icon-book-open { --cl-icon: var(--cl-lucide-book-open); }
 .fa-bookmark, .cl-icon-bookmark { --cl-icon: var(--cl-lucide-bookmark); }
-.fa-box-open, .cl-icon-package-open { --cl-icon: var(--cl-lucide-package-open); }
+.fa-box-open, .fa-box-archive, .cl-icon-package-open { --cl-icon: var(--cl-lucide-package-open); }
 .fa-brain, .cl-icon-brain { --cl-icon: var(--cl-lucide-brain); }
 .fa-broom, .cl-icon-broom { --cl-icon: var(--cl-lucide-broom); }
 .fa-bug, .fa-frog, .cl-icon-bug { --cl-icon: var(--cl-lucide-bug); }
@@ -275,6 +276,7 @@ html[data-icon-set="lucide"] {
 .fa-clone, .fa-copy, .cl-icon-copy { --cl-icon: var(--cl-lucide-copy); }
 .fa-close, .fa-times, .fa-x, .fa-xmark, .cl-icon-x { --cl-icon: var(--cl-lucide-x); }
 .fa-cloud-arrow-down, .cl-icon-cloud-download { --cl-icon: var(--cl-lucide-cloud-download); }
+.fa-code, .cl-icon-code { --cl-icon: var(--cl-lucide-code); }
 .fa-code-branch, .cl-icon-git-branch { --cl-icon: var(--cl-lucide-git-branch); }
 .fa-code-compare, .cl-icon-git-compare { --cl-icon: var(--cl-lucide-git-compare); }
 .fa-cog, .fa-gear, .cl-icon-settings { --cl-icon: var(--cl-lucide-settings); }
@@ -285,7 +287,7 @@ html[data-icon-set="lucide"] {
 .fa-compress, .cl-icon-minimize-2 { --cl-icon: var(--cl-lucide-minimize-2); }
 .fa-crow, .fa-kiwi-bird, .cl-icon-bird { --cl-icon: var(--cl-lucide-bird); }
 .fa-crown, .cl-icon-crown { --cl-icon: var(--cl-lucide-crown); }
-.fa-cubes, .cl-icon-blocks { --cl-icon: var(--cl-lucide-blocks); }
+.fa-cubes, .fa-puzzle-piece, .cl-icon-blocks { --cl-icon: var(--cl-lucide-blocks); }
 .fa-cut, .fa-scissors, .cl-icon-scissors { --cl-icon: var(--cl-lucide-scissors); }
 .fa-database, .cl-icon-database { --cl-icon: var(--cl-lucide-database); }
 .fa-desktop, .cl-icon-monitor { --cl-icon: var(--cl-lucide-monitor); }
@@ -338,7 +340,7 @@ html[data-icon-set="lucide"] {
 .fa-left-long, .cl-icon-move-left { --cl-icon: var(--cl-lucide-move-left); }
 .fa-lightbulb, .cl-icon-lightbulb { --cl-icon: var(--cl-lucide-lightbulb); }
 .fa-list-ol, .cl-icon-list-ordered { --cl-icon: var(--cl-lucide-list-ordered); }
-.fa-list-ul, .cl-icon-list { --cl-icon: var(--cl-lucide-list); }
+.fa-list-ul, .fa-align-left, .cl-icon-list { --cl-icon: var(--cl-lucide-list); }
 .fa-lock, .cl-icon-lock { --cl-icon: var(--cl-lucide-lock); }
 .fa-lock-open, .cl-icon-lock-open { --cl-icon: var(--cl-lucide-lock-open); }
 .fa-magic-wand-sparkles, .fa-wand-magic-sparkles, .cl-icon-wand-sparkles { --cl-icon: var(--cl-lucide-wand-sparkles); }
@@ -385,7 +387,7 @@ html[data-icon-set="lucide"] {
 .fa-scale-balanced, .cl-icon-scale { --cl-icon: var(--cl-lucide-scale); }
 .fa-scroll, .cl-icon-scroll { --cl-icon: var(--cl-lucide-scroll); }
 .fa-sd-card, .cl-icon-memory-stick { --cl-icon: var(--cl-lucide-memory-stick); }
-.fa-server, .cl-icon-server { --cl-icon: var(--cl-lucide-server); }
+.fa-server, .fa-network-wired, .cl-icon-server { --cl-icon: var(--cl-lucide-server); }
 .fa-share-from-square, .cl-icon-share { --cl-icon: var(--cl-lucide-share); }
 .fa-shoe-prints, .cl-icon-footprints { --cl-icon: var(--cl-lucide-footprints); }
 .fa-skull, .cl-icon-skull { --cl-icon: var(--cl-lucide-skull); }
@@ -461,6 +463,7 @@ html[data-icon-set="lucide"] .fa-book-open:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-book-open-reader:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-bookmark:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-box-open:not(.fa-brands, .fab)::before,
+html[data-icon-set="lucide"] .fa-box-archive:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-brain:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-broom:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-bug:not(.fa-brands, .fab)::before,
@@ -495,6 +498,7 @@ html[data-icon-set="lucide"] .fa-clock-rotate-left:not(.fa-brands, .fab)::before
 html[data-icon-set="lucide"] .fa-clone:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-close:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-cloud-arrow-down:not(.fa-brands, .fab)::before,
+html[data-icon-set="lucide"] .fa-code:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-code-branch:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-code-compare:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-cog:not(.fa-brands, .fab)::before,
@@ -570,6 +574,7 @@ html[data-icon-set="lucide"] .fa-link:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-link-slash:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-list-ol:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-list-ul:not(.fa-brands, .fab)::before,
+html[data-icon-set="lucide"] .fa-align-left:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-lock:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-lock-open:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-magic-wand-sparkles:not(.fa-brands, .fab)::before,
@@ -607,6 +612,7 @@ html[data-icon-set="lucide"] .fa-plug-circle-exclamation:not(.fa-brands, .fab)::
 html[data-icon-set="lucide"] .fa-plus:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-plus-square:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-power-off:not(.fa-brands, .fab)::before,
+html[data-icon-set="lucide"] .fa-puzzle-piece:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-question:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-question-circle:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-quote-left:not(.fa-brands, .fab)::before,
@@ -627,6 +633,7 @@ html[data-icon-set="lucide"] .fa-scroll:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-sd-card:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-search:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-server:not(.fa-brands, .fab)::before,
+html[data-icon-set="lucide"] .fa-network-wired:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-share-from-square:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-shoe-prints:not(.fa-brands, .fab)::before,
 html[data-icon-set="lucide"] .fa-skull:not(.fa-brands, .fab)::before,

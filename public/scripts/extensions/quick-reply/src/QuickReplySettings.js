@@ -19,6 +19,7 @@ export class QuickReplySettings {
     /**@type {Boolean}*/ isCombined = false;
     /**@type {Boolean}*/ isPopout = false;
     /**@type {Boolean}*/ showPopoutButton = true;
+    /**@type {Boolean}*/ isBarCollapsed = false;
     /**@type {QuickReplyConfig}*/ config;
     /**@type {{[key:string]: QuickReplyConfig}}*/ characterConfigs = {};
     /**@type {QuickReplyConfig}*/ _chatConfig;
@@ -99,6 +100,7 @@ export class QuickReplySettings {
             isCombined: this.isCombined,
             isPopout: this.isPopout,
             showPopoutButton: this.showPopoutButton,
+            isBarCollapsed: this.isBarCollapsed,
             config: this.config,
             characterConfigs,
         };

@@ -11,7 +11,7 @@ import { debounce_timeout } from './constants.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { SimpleMutex } from './util/SimpleMutex.js';
 import { initExtensionsDrawer } from './chlolirium/extensions/drawer.js';
-import { isIntegratedExtension } from './chlolirium/legacy-extensions.js';
+import { integratedExtensionByRepository, isIntegratedExtension, providesNativeExtension } from './chlolirium/legacy-extensions.js';
 
 export {
     getContext,
@@ -534,11 +534,12 @@ async function activateExtensions() {
         if (extensionDependencies !== undefined) {
             if (Array.isArray(extensionDependencies)) {
                 // Check if all dependencies exist
-                meetsExtensionDeps = isSubsetOf(extensionNames, extensionDependencies);
-                missingDependencies = extensionDependencies.filter(dep => !extensionNames.includes(dep));
+                const externalDependencies = extensionDependencies.filter(dep => !providesNativeExtension(dep));
+                meetsExtensionDeps = isSubsetOf(extensionNames, externalDependencies);
+                missingDependencies = externalDependencies.filter(dep => !extensionNames.includes(dep));
                 // Check for disabled dependencies
                 if (meetsExtensionDeps) {
-                    disabledDependencies = extensionDependencies.filter(dep => extension_settings.disabledExtensions.includes(dep));
+                    disabledDependencies = externalDependencies.filter(dep => extension_settings.disabledExtensions.includes(dep));
                     if (disabledDependencies.length > 0) {
                         // Fail if any dependencies are disabled
                         meetsExtensionDeps = false;
@@ -1427,7 +1428,7 @@ export async function deleteExtension(extensionName, shouldClean = false) {
     await callExtensionHook(fullExtensionName, 'delete');
 
     try {
-        await fetch('/api/extensions/delete', {
+        const response = await fetch('/api/extensions/delete', {
             method: 'POST',
             headers: getRequestHeaders(),
             body: JSON.stringify({
@@ -1435,8 +1436,15 @@ export async function deleteExtension(extensionName, shouldClean = false) {
                 global: getExtensionType(extensionName) === 'global',
             }),
         });
+        if (!response.ok) {
+            const text = await response.text();
+            toastr.error(text || response.statusText, t`Extension deletion failed`);
+            return;
+        }
     } catch (error) {
         console.error('Error:', error);
+        toastr.error(t`Could not delete the extension.`);
+        return;
     }
 
     // Delete or clean might have updated settings, which could race with the page reload, so we'll force save here
@@ -1566,6 +1574,11 @@ export async function installExtension(url, global, branch = '') {
     } catch (error) {
         console.error('Invalid URL:', error);
         toastr.error(t`Only valid HTTP and HTTPS URLs are allowed.`, t`Invalid URL`);
+        return false;
+    }
+
+    if (integratedExtensionByRepository(url)) {
+        toastr.info(t`This feature is already built into ChloLirium.`);
         return false;
     }
 

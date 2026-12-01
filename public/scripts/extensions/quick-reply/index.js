@@ -1,4 +1,4 @@
-import { chat, chat_metadata, eventSource, event_types, getRequestHeaders, this_chid, characters } from '../../../script.js';
+import { chat, chat_metadata, eventSource, event_types, this_chid, characters } from '../../../script.js';
 import { extension_settings } from '../../extensions.js';
 import { initQuickReplyWorkspace } from '../../chlolirium/quick-replies/index.js';
 import { QuickReplyApi } from './api/QuickReplyApi.js';
@@ -37,6 +37,7 @@ const defaultSettings = {
 
 /** @type {Boolean}*/
 let isReady = false;
+let initialization;
 /** @type {Function[]}*/
 let executeQueue = [];
 /** @type {string}*/
@@ -53,54 +54,49 @@ let autoExec;
 export let quickReplyApi;
 
 
-const loadSets = async () => {
-    const response = await fetch('/api/settings/get', {
-        method: 'POST',
-        headers: getRequestHeaders(),
-        body: JSON.stringify({}),
-    });
-
-    if (response.ok) {
-        const setList = (await response.json()).quickReplyPresets ?? [];
-        for (const set of setList) {
-            if (set.version !== 2) {
-                // migrate old QR set
-                set.version = 2;
-                set.disableSend = set.quickActionEnabled ?? false;
-                set.placeBeforeInput = set.placeBeforeInputEnabled ?? false;
-                set.injectInput = set.AutoInputInject ?? false;
-                set.qrList = set.quickReplySlots.map((slot, idx) => {
-                    const qr = {};
-                    qr.id = idx + 1;
-                    qr.label = slot.label ?? '';
-                    qr.title = slot.title ?? '';
-                    qr.message = slot.mes ?? '';
-                    qr.isHidden = slot.hidden ?? false;
-                    qr.executeOnStartup = slot.autoExecute_appStartup ?? false;
-                    qr.executeOnUser = slot.autoExecute_userMessage ?? false;
-                    qr.executeOnAi = slot.autoExecute_botMessage ?? false;
-                    qr.executeOnChatChange = slot.autoExecute_chatLoad ?? false;
-                    qr.executeOnGroupMemberDraft = slot.autoExecute_groupMemberDraft ?? false;
-                    qr.executeOnNewChat = slot.autoExecute_newChat ?? false;
-                    qr.executeBeforeGeneration = slot.autoExecute_beforeGeneration ?? false;
-                    qr.automationId = slot.automationId ?? '';
-                    qr.contextList = (slot.contextMenu ?? []).map(it => ({
-                        set: it.preset,
-                        isChained: it.chain,
-                    }));
-                    return qr;
-                });
-            }
-            if (set.version == 2) {
-                QuickReplySet.list.push(QuickReplySet.from(JSON.parse(JSON.stringify(set))));
-            }
+const loadSets = (presets = []) => {
+    const setList = [];
+    for (const set of structuredClone(Array.isArray(presets) ? presets : [])) {
+        if (!set || typeof set.name !== 'string') continue;
+        if (set.version !== 2) {
+            if (!Array.isArray(set.quickReplySlots)) continue;
+            // migrate old QR set
+            set.version = 2;
+            set.disableSend = set.quickActionEnabled ?? false;
+            set.placeBeforeInput = set.placeBeforeInputEnabled ?? false;
+            set.injectInput = set.AutoInputInject ?? false;
+            set.qrList = set.quickReplySlots.map((slot, idx) => {
+                const qr = {};
+                qr.id = idx + 1;
+                qr.label = slot.label ?? '';
+                qr.title = slot.title ?? '';
+                qr.message = slot.mes ?? '';
+                qr.isHidden = slot.hidden ?? false;
+                qr.executeOnStartup = slot.autoExecute_appStartup ?? false;
+                qr.executeOnUser = slot.autoExecute_userMessage ?? false;
+                qr.executeOnAi = slot.autoExecute_botMessage ?? false;
+                qr.executeOnChatChange = slot.autoExecute_chatLoad ?? false;
+                qr.executeOnGroupMemberDraft = slot.autoExecute_groupMemberDraft ?? false;
+                qr.executeOnNewChat = slot.autoExecute_newChat ?? false;
+                qr.executeBeforeGeneration = slot.autoExecute_beforeGeneration ?? false;
+                qr.automationId = slot.automationId ?? '';
+                qr.contextList = (slot.contextMenu ?? []).map(it => ({
+                    set: it.preset,
+                    isChained: it.chain,
+                }));
+                return qr;
+            });
         }
-        // need to load QR lists after all sets are loaded to be able to resolve context menu entries
-        setList.forEach((set, idx) => {
-            QuickReplySet.list[idx].qrList = set.qrList.map(it => QuickReply.from(it));
-            QuickReplySet.list[idx].init();
-        });
-        log('sets: ', QuickReplySet.list);
+        if (!Array.isArray(set.qrList)) continue;
+        const { qrList, ...fields } = set;
+        const instance = QuickReplySet.from(fields);
+        QuickReplySet.list.push(instance);
+        setList.push({ qrList, instance });
+    }
+    // Load replies after every set is registered so context menus can resolve references.
+    for (const { qrList, instance } of setList) {
+        instance.qrList = qrList.filter(reply => reply && typeof reply === 'object').map(reply => QuickReply.from(reply));
+        instance.init();
     }
 };
 
@@ -170,8 +166,13 @@ const handleCharChange = () => {
     settings.charConfig = charConfig;
 };
 
-export async function init() {
-    await loadSets();
+export function init(presets) {
+    initialization ??= initialize(presets);
+    return initialization;
+}
+
+async function initialize(presets) {
+    loadSets(presets);
     await loadSettings();
     log('settings: ', settings);
 
