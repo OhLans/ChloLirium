@@ -5,7 +5,7 @@ import { executeSlashCommandsWithOptions } from '../../slash-commands.js';
 import { Popup } from '../../popup.js';
 import { openGroupChat, getGroupPastChats } from '../../group-chats.js';
 import { getPastCharacterChats, animation_duration, animation_easing, getGeneratingApi } from '../../../script.js';
-import { debounce, escapeRegex, timestampToMoment, sortMoments, uuidv4 } from '../../utils.js';
+import { cancelDebounce, debounce, escapeRegex, timestampToMoment, sortMoments, uuidv4 } from '../../utils.js';
 import { debounce_timeout } from '../../constants.js';
 import { t } from '../../i18n.js';
 
@@ -116,8 +116,6 @@ let chatListRevision = 0;
 
 function setChatName(name) {
     const revision = ++chatListRevision;
-    searchInput.value = '';
-    searchInChat('');
     const isNotInChat = !name;
     chatName.innerHTML = '';
     const selectedOption = document.createElement('option');
@@ -258,9 +256,7 @@ function searchInChat(query) {
     firstMatch?.scrollIntoView({ block: 'center', inline: 'nearest' });
 }
 
-const searchDebounced = debounce((query, revision) => {
-    if (revision === chatListRevision) searchInChat(query);
-}, 350);
+const searchDebounced = debounce(() => searchInChat(searchInput.value.trim()), 350);
 const updateStatusDebounced = debounce(onOnlineStatusChange, 1000);
 
 function addTopBar() {
@@ -273,7 +269,7 @@ function addTopBar() {
     searchInput.setAttribute('aria-label', t`Search chat`);
     searchInput.classList.add('text_pole');
     searchInput.type = 'search';
-    searchInput.addEventListener('input', () => searchDebounced(searchInput.value.trim(), chatListRevision));
+    searchInput.addEventListener('input', searchDebounced);
     topBar.append(chatName, searchInput);
     sheld.insertBefore(topBar, chat);
 }
@@ -702,7 +698,13 @@ export function initChatToolbar() {
     setChatName(getCurrentChatId());
     chatName.addEventListener('change', onChatNameChange);
     const setChatNameDebounced = debounce(() => setChatName(getCurrentChatId()), debounce_timeout.short);
-    for (const eventName of [event_types.CHAT_CHANGED, event_types.CHAT_DELETED, event_types.GROUP_CHAT_DELETED]) {
+    eventSource.on(event_types.CHAT_CHANGED, () => {
+        cancelDebounce(searchDebounced);
+        searchInput.value = '';
+        searchInChat('');
+        setChatName(getCurrentChatId());
+    });
+    for (const eventName of [event_types.CHAT_DELETED, event_types.GROUP_CHAT_DELETED]) {
         eventSource.on(eventName, setChatNameDebounced);
     }
     eventSource.once(event_types.APP_READY, () => {

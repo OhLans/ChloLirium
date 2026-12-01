@@ -1257,9 +1257,16 @@ test('native mobile chat toolbar highlights text and swipe cleanup preserves the
     const toolbar = page.locator('#extensionTopBar');
     const search = toolbar.getByRole('searchbox', { name: 'Search chat' });
     await expect(search).toBeVisible();
-    await search.fill('[blue]');
+    // Type as soon as the chat changes, before a delayed chat picker refresh.
+    await search.evaluate(async (input) => {
+        const { eventSource, event_types, getCurrentChatId } = await import('/script.js');
+        await eventSource.emit(event_types.CHAT_CHANGED, getCurrentChatId());
+        input.value = '[blue]';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     const match = page.locator('mark[data-chlo-chat-match]').first();
     await expect(match).toHaveText('[blue]');
+    await expect(search).toHaveValue('[blue]');
     const frame = await toolbar.boundingBox();
     expect(frame.x + frame.width).toBeLessThanOrEqual(401);
 
