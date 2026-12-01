@@ -1,19 +1,17 @@
 // Based on SillyTavern/Extension-TopInfoBar (Cohee1207 and contributors), AGPL-3.0.
-import { SVGInject } from '../../../lib.js';
+import { Popper } from '../../../lib.js';
 import { eventSource, event_types, getCurrentChatId, renameChat, getRequestHeaders, openCharacterChat, getThumbnailUrl } from '../../../script.js';
 import { executeSlashCommandsWithOptions } from '../../slash-commands.js';
 import { Popup } from '../../popup.js';
 import { openGroupChat, getGroupPastChats } from '../../group-chats.js';
-import { getPastCharacterChats, animation_duration, animation_easing, getGeneratingApi } from '../../../script.js';
-import { debounce, timestampToMoment, sortMoments, uuidv4 } from '../../utils.js';
+import { getPastCharacterChats } from '../../../script.js';
+import { debounce, timestampToMoment, sortMoments } from '../../utils.js';
 import { debounce_timeout } from '../../constants.js';
 import { t } from '../../i18n.js';
 import { initToolbarPlacement } from './placement.js';
 
-const movingDivs = /** @type {HTMLDivElement} */ (document.getElementById('movingDivs'));
 const sheld = /** @type {HTMLDivElement} */ (document.getElementById('sheld'));
 const chat = /** @type {HTMLDivElement} */ (document.getElementById('chat'));
-const draggableTemplate = /** @type {HTMLTemplateElement} */ (document.getElementById('generic_draggable_template'));
 const apiBlock = /** @type {HTMLDivElement} */ (document.getElementById('rm_api_block'));
 
 const topBar = document.createElement('div');
@@ -24,10 +22,14 @@ const identity = document.createElement('div');
 const portrait = document.createElement('div');
 const identityName = document.createElement('span');
 const chapter = document.createElement('div');
+const sidebar = document.createElement('aside');
+const sidebarList = document.createElement('div');
 const connectionProfiles = document.createElement('div');
 const connectionProfilesStatus = document.createElement('div');
 const connectionProfilesSelect = document.createElement('select');
-const connectionProfilesIcon = document.createElement('img');
+let sidebarRevision = 0;
+let profileStatusRevision = 0;
+let profilePopper;
 
 const icons = [
     {
@@ -289,156 +291,151 @@ function addIcons() {
             iconElement.setAttribute('aria-expanded', 'false');
         }
         iconElement.classList.add('right_menu_button');
-        iconElement.addEventListener('click', () => {
+        iconElement.addEventListener('click', event => {
             if (iconElement.classList.contains('not-in-chat')) {
                 return;
             }
-            icon.onClick();
+            icon.onClick(event);
         });
         (icon.position === 'left' ? leadingActions : trailingActions).append(iconElement);
     });
 }
 
+function addPanelHeading(panel, title, closeLabel, close) {
+    const header = document.createElement('header');
+    header.className = 'chlo-chat-panel-heading';
+    const heading = document.createElement('h3');
+    heading.id = `${panel.id}Title`;
+    heading.textContent = title;
+    panel.setAttribute('aria-labelledby', heading.id);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'chlo-chat-panel-close';
+    button.setAttribute('aria-label', closeLabel);
+    button.title = closeLabel;
+    const icon = document.createElement('i');
+    icon.className = 'fa-solid fa-xmark';
+    icon.setAttribute('aria-hidden', 'true');
+    button.append(icon);
+    button.addEventListener('click', close);
+    header.append(heading, button);
+    panel.append(header);
+    panel.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        event.stopPropagation();
+        event.preventDefault();
+        close();
+    });
+}
+
 function addSideBar() {
-    if (!draggableTemplate) {
-        console.warn(t`Draggable template not found. Side bar will not be added.`);
-        return;
-    }
+    sidebar.id = 'extensionSideBar';
+    addPanelHeading(sidebar, t`Chats`, t`Close chat sidebar`, () => setSidebarOpen(false, true));
+    sidebarList.id = 'extensionSideBarContainer';
+    sidebar.append(sidebarList);
+    document.body.append(sidebar);
+}
 
-    const fragment = /** @type {DocumentFragment} */ (draggableTemplate.content.cloneNode(true));
-    const draggable = fragment.querySelector('.draggable');
-    const closeButton = fragment.querySelector('.dragClose');
-
-    if (!draggable || !closeButton) {
-        console.warn(t`Failed to find draggable or close button. Side bar will not be added.`);
-        return;
-    }
-
-    draggable.id = 'extensionSideBar';
-    closeButton.addEventListener('click', onToggleSidebarClick);
-
-    const scrollContainer = document.createElement('div');
-    scrollContainer.id = 'extensionSideBarContainer';
-    draggable.appendChild(scrollContainer);
-
-    const loaderContainer = document.createElement('div');
-    loaderContainer.id = 'extensionSideBarLoader';
-    draggable.appendChild(loaderContainer);
-
-    const loaderIcon = document.createElement('i');
-    loaderIcon.className = 'fa-2x fa-solid fa-gear fa-spin';
-    loaderContainer.appendChild(loaderIcon);
-
-    movingDivs.appendChild(draggable);
+function syncProfilePosition() {
+    void profilePopper?.update();
 }
 
 function addConnectionProfiles() {
     connectionProfiles.id = 'extensionConnectionProfiles';
-    connectionProfiles.classList.add('chlo-chat-profiles');
+    connectionProfiles.setAttribute('role', 'region');
+    addPanelHeading(connectionProfiles, t`Connection profiles`, t`Close connection profiles`, () => setConnectionProfilesOpen(false, true));
     connectionProfilesStatus.id = 'extensionConnectionProfilesStatus';
     connectionProfilesSelect.id = 'extensionConnectionProfilesSelect';
-    connectionProfilesSelect.title = t`Switch connection profile`;
-
-    const connectionProfilesServerIcon = document.createElement('i');
-    connectionProfilesServerIcon.id = 'extensionConnectionProfilesIcon';
-    connectionProfilesServerIcon.className = 'fa-fw fa-solid fa-network-wired';
-
-    connectionProfiles.append(connectionProfilesServerIcon, connectionProfilesSelect, connectionProfilesStatus, connectionProfilesIcon);
-    sheld.insertBefore(connectionProfiles, chat);
+    connectionProfilesSelect.className = 'text_pole';
+    connectionProfilesSelect.setAttribute('aria-label', t`Switch connection profile`);
+    connectionProfilesStatus.className = 'offline';
+    connectionProfilesStatus.textContent = t`Not connected`;
+    connectionProfilesStatus.setAttribute('role', 'status');
+    connectionProfiles.append(connectionProfilesSelect, connectionProfilesStatus);
+    document.body.append(connectionProfiles);
+    new ResizeObserver(syncProfilePosition).observe(topBar);
 
     apiBlock.querySelectorAll('select').forEach(select => {
         select.addEventListener('input', () => updateStatusDebounced());
     });
 }
 
+function syncProfileOptions() {
+    const source = document.getElementById('connection_profiles');
+    if (!source?.options.length) {
+        connectionProfilesSelect.replaceChildren(new Option(t`No saved profiles`, ''));
+        connectionProfilesSelect.disabled = true;
+        return;
+    }
+    connectionProfilesSelect.replaceChildren(...Array.from(source.options, option => option.cloneNode(true)));
+    connectionProfilesSelect.value = source.value;
+    connectionProfilesSelect.disabled = source.disabled;
+}
+
 function bindConnectionProfilesSelect() {
     const source = document.getElementById('connection_profiles');
+    syncProfileOptions();
     if (!source) return;
-    const sync = () => {
-        connectionProfilesSelect.replaceChildren(...Array.from(source.options, option => option.cloneNode(true)));
-        connectionProfilesSelect.value = source.value;
-    };
     connectionProfilesSelect.addEventListener('change', () => {
         source.value = connectionProfilesSelect.value;
         source.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    source.addEventListener('change', sync);
-    new MutationObserver(sync).observe(source, { childList: true });
-    sync();
+    source.addEventListener('change', syncProfileOptions);
+    new MutationObserver(syncProfileOptions).observe(source, { childList: true, attributes: true, attributeFilter: ['disabled'] });
 }
 
-async function onToggleSidebarClick() {
-    const sidebar = document.getElementById('extensionSideBar');
+function onToggleSidebarClick(event) {
+    setSidebarOpen(!sidebar.classList.contains('visible'), Boolean(event?.isTrusted && !event.detail));
+}
+
+function setSidebarOpen(visible, moveFocus = false) {
     const toggle = document.getElementById('extensionTopBarToggleSidebar');
-
-    if (!sidebar || !toggle) {
-        console.warn(t`Sidebar or toggle button not found`);
-        return;
-    }
-
-    toggle.classList.toggle('active');
-    const alreadyVisible = sidebar.classList.contains('visible');
-    toggle.setAttribute('aria-expanded', String(!alreadyVisible));
-
-    const keyframes = [
-        { opacity: alreadyVisible ? 1 : 0 },
-        { opacity: alreadyVisible ? 0 : 1 },
-    ];
-    const options = {
-        duration: animation_duration,
-        easing: animation_easing,
-    };
-
-    const animation = sidebar.animate(keyframes, options);
-
-    if (alreadyVisible) {
-        await animation.finished;
-        sidebar.classList.toggle('visible');
-        await populateSideBar();
-    } else {
-        sidebar.classList.toggle('visible');
-        await populateSideBar();
-        await animation.finished;
-    }
-
+    sidebar.classList.toggle('visible', visible);
+    toggle.classList.toggle('active', visible);
+    toggle.setAttribute('aria-expanded', String(visible));
+    syncProfilePosition();
+    void populateSideBar();
+    if (moveFocus) (visible ? sidebar.querySelector('.chlo-chat-panel-close') : toggle).focus({ preventScroll: true });
     savePanelsState();
 }
 
 async function populateSideBar() {
-    const sidebar = document.getElementById('extensionSideBar');
-    const loader = document.getElementById('extensionSideBarLoader');
-    const container = document.getElementById('extensionSideBarContainer');
-
-    if (!loader || !container || !sidebar) {
-        return;
-    }
-
+    const request = ++sidebarRevision;
+    const container = sidebarList;
     if (!sidebar.classList.contains('visible')) {
-        container.innerHTML = '';
+        container.replaceChildren();
         return;
     }
 
-    loader.classList.add('displayNone');
-    const processId = uuidv4();
     const scrollTop = container.scrollTop;
-    const prettify = x => {
-        x.last_mes = timestampToMoment(x.last_mes);
-        x.file_name = String(x.file_name).replace('.jsonl', '');
-        return x;
+    const showStatus = text => {
+        const status = document.createElement('p');
+        status.className = 'chlo-chat-sidebar-status';
+        status.setAttribute('role', 'status');
+        status.textContent = text;
+        container.replaceChildren(status);
     };
-    container.dataset.processId = processId;
+    if (!container.childElementCount) showStatus(t`Loading chats…`);
     const chatId = getCurrentChatId();
-    const chats = (await getChatFiles()).map(prettify).sort((a, b) => sortMoments(a.last_mes, b.last_mes));
-
-    if (container.dataset.processId !== processId) {
-        console.log(t`Aborting populateSideBar due to process id mismatch`);
+    let chats;
+    try {
+        chats = (await getChatFiles()).map(file => ({
+            ...file,
+            last_mes: timestampToMoment(file.last_mes),
+            file_name: String(file.file_name).replace(/\.jsonl$/, ''),
+        })).sort((a, b) => sortMoments(a.last_mes, b.last_mes));
+    } catch (error) {
+        console.warn(t`Could not load chats`, error);
+        if (request === sidebarRevision) showStatus(t`Could not load chats`);
         return;
     }
-
-    container.innerHTML = '';
+    if (request !== sidebarRevision) return;
+    if (!chats.length) return showStatus(t`No chats to show`);
+    const rows = document.createDocumentFragment();
 
     for (const chat of chats) {
-        const sideBarItem = document.createElement('div');
+        const sideBarItem = document.createElement('button');
+        sideBarItem.type = 'button';
         sideBarItem.classList.add('sideBarItem');
 
         sideBarItem.addEventListener('click', async () => {
@@ -446,15 +443,19 @@ async function populateSideBar() {
                 return;
             }
 
-            container.childNodes.forEach(x => x instanceof HTMLElement && x.classList.remove('selected'));
+            const previous = container.querySelector('.selected');
+            previous?.classList.remove('selected');
+            previous?.removeAttribute('aria-current');
             sideBarItem.classList.add('selected');
+            sideBarItem.setAttribute('aria-current', 'true');
             await openChatById(chat.file_name);
         });
 
         const isSelected = chat.file_name === chatId;
         sideBarItem.classList.toggle('selected', isSelected);
+        if (isSelected) sideBarItem.setAttribute('aria-current', 'true');
 
-        const chatName = document.createElement('div');
+        const chatName = document.createElement('span');
         chatName.classList.add('chatName');
         chatName.textContent = chat.file_name;
         chatName.title = chat.file_name;
@@ -464,23 +465,24 @@ async function populateSideBar() {
         chatDate.textContent = chat.last_mes.format('l');
         chatDate.title = chat.last_mes.format('LL LT');
 
-        const chatNameContainer = document.createElement('div');
+        const chatNameContainer = document.createElement('span');
         chatNameContainer.classList.add('chatNameContainer');
         chatNameContainer.append(chatName, chatDate);
 
-        const chatMessage = document.createElement('div');
+        const chatMessage = document.createElement('span');
         chatMessage.classList.add('chatMessage');
         chatMessage.textContent = chat.mes;
         chatMessage.title = chat.mes;
 
-        const chatStats = document.createElement('div');
+        const chatStats = document.createElement('span');
         chatStats.classList.add('chatStats');
 
-        const counterBlock = document.createElement('div');
+        const counterBlock = document.createElement('span');
         counterBlock.classList.add('counterBlock');
 
         const counterIcon = document.createElement('i');
         counterIcon.classList.add('fa-solid', 'fa-comment', 'fa-xs');
+        counterIcon.setAttribute('aria-hidden', 'true');
 
         const counterText = document.createElement('small');
         counterText.textContent = chat.chat_items;
@@ -493,24 +495,25 @@ async function populateSideBar() {
 
         chatStats.append(counterBlock, fileSizeText);
 
-        const chatMessageContainer = document.createElement('div');
+        const chatMessageContainer = document.createElement('span');
         chatMessageContainer.classList.add('chatMessageContainer');
         chatMessageContainer.append(chatMessage, chatStats);
 
         sideBarItem.append(chatNameContainer, chatMessageContainer);
-        container.appendChild(sideBarItem);
+        rows.appendChild(sideBarItem);
     }
-
+    container.replaceChildren(rows);
     container.scrollTop = scrollTop;
 
     /** @type {HTMLElement} */
     const selectedElement = container.querySelector('.selected');
-    const isSelectedElementVisible = selectedElement && selectedElement.offsetTop >= container.scrollTop && selectedElement.offsetTop <= container.scrollTop + container.clientHeight;
-    if (selectedElement && !isSelectedElementVisible) {
-        container.scrollTop = selectedElement.offsetTop - container.clientHeight / 2;
+    if (selectedElement) {
+        const row = selectedElement.getBoundingClientRect();
+        const list = container.getBoundingClientRect();
+        if (row.top < list.top || row.bottom > list.bottom) {
+            container.scrollTop += row.top - list.top - (list.height - row.height) / 2;
+        }
     }
-
-    loader.classList.add('displayNone');
 }
 
 async function openChatById(chatId) {
@@ -536,19 +539,37 @@ async function onChatNameChange() {
     await openChatById(chatId);
 }
 
-async function onToggleConnectionProfilesClick() {
+function onToggleConnectionProfilesClick(event) {
+    setConnectionProfilesOpen(!connectionProfiles.classList.contains('visible'), Boolean(event?.isTrusted && !event.detail));
+}
+
+function setConnectionProfilesOpen(visible, moveFocus = false) {
     const button = document.getElementById('extensionTopBarToggleConnectionProfiles');
-
-    if (!button) {
-        console.warn('Connection profiles button not found');
-        return;
-    }
-
-    button.classList.toggle('active');
-    const visible = connectionProfiles.classList.toggle('visible');
+    button.classList.toggle('active', visible);
+    connectionProfiles.classList.toggle('visible', visible);
     button.setAttribute('aria-expanded', String(visible));
+    if (visible) {
+        profilePopper = Popper.createPopper(button, connectionProfiles, {
+            placement: 'bottom-start',
+            strategy: 'fixed',
+            modifiers: [
+                { name: 'offset', options: { offset: [0, 6] } },
+                { name: 'flip', options: { padding: 8 } },
+                { name: 'preventOverflow', options: { padding: 8 } },
+            ],
+        });
+        void onOnlineStatusChange();
+    } else {
+        profileStatusRevision++;
+        profilePopper?.destroy();
+        profilePopper = undefined;
+    }
+    if (moveFocus) {
+        const target = !visible ? button : connectionProfilesSelect.disabled
+            ? connectionProfiles.querySelector('.chlo-chat-panel-close') : connectionProfilesSelect;
+        target.focus({ preventScroll: true });
+    }
     savePanelsState();
-    await onOnlineStatusChange();
 }
 
 async function onOnlineStatusChange() {
@@ -556,27 +577,15 @@ async function onOnlineStatusChange() {
         return;
     }
 
-    const connectionProfilesMainSelect = /** @type {HTMLSelectElement} */ (document.getElementById('connection_profiles'));
-    if (connectionProfilesMainSelect) {
-        connectionProfilesSelect.innerHTML = connectionProfilesMainSelect.innerHTML;
-        connectionProfilesSelect.value = connectionProfilesMainSelect.value;
-    } else {
-        connectionProfilesSelect.classList.add('displayNone');
-    }
-
-    if (connectionProfilesStatus.nextElementSibling?.classList?.contains('icon-svg')) {
-        connectionProfilesStatus.nextElementSibling.remove();
-    }
+    const request = ++profileStatusRevision;
+    syncProfileOptions();
 
     const { SlashCommandParser, onlineStatus, mainApi } = SillyTavern.getContext();
 
     if (onlineStatus === 'no_connection') {
         connectionProfilesStatus.classList.add('offline');
-        connectionProfilesStatus.textContent = t`No connection...`;
-
-        const nullIcon = new Image();
-        nullIcon.classList.add('icon-svg', 'null-icon');
-        connectionProfilesStatus.insertAdjacentElement('afterend', nullIcon);
+        connectionProfilesStatus.textContent = t`Not connected`;
+        syncProfilePosition();
         return;
     }
 
@@ -616,31 +625,10 @@ async function onOnlineStatusChange() {
     }
 
     const [currentAPI, currentModel] = await Promise.all([getCurrentAPI(), getCurrentModel()]);
-    await addConnectionProfileIcon();
+    if (request !== profileStatusRevision) return;
     connectionProfilesStatus.classList.remove('offline');
     connectionProfilesStatus.textContent = `${currentAPI} – ${currentModel}`;
-}
-
-async function addConnectionProfileIcon() {
-    return new Promise((resolve) => {
-        const modelName = getGeneratingApi();
-        const image = new Image();
-        image.classList.add('icon-svg');
-        image.src = `/img/${modelName}.svg`;
-
-        image.onload = async function () {
-            connectionProfilesStatus.insertAdjacentElement('afterend', image);
-            await SVGInject(image);
-            resolve();
-        };
-
-        image.onerror = function () {
-            resolve();
-        };
-
-        // Prevent infinite waiting
-        setTimeout(() => resolve(), 500);
-    });
+    syncProfilePosition();
 }
 
 function savePanelsState() {
@@ -672,13 +660,13 @@ function restorePanelsState() {
 }
 
 export function initChatToolbar() {
-    if (!sheld || !chat || !movingDivs || !apiBlock || topBar.isConnected) return;
+    if (!sheld || !chat || !apiBlock || topBar.isConnected) return;
     addTopBar();
     addIcons();
     addSideBar();
     addConnectionProfiles();
     setChatName(getCurrentChatId());
-    initToolbarPlacement({ bar: topBar, profiles: connectionProfiles, chat, identity, chapter, chatSelect: chatName, trailingActions, syncIdentity });
+    initToolbarPlacement({ bar: topBar, chat, identity, chapter, chatSelect: chatName, trailingActions, syncIdentity, syncProfilePosition });
     chatName.addEventListener('change', onChatNameChange);
     const setChatNameDebounced = debounce(() => setChatName(getCurrentChatId()), debounce_timeout.short);
     eventSource.on(event_types.CHAT_CHANGED, () => setChatName(getCurrentChatId()));

@@ -78,7 +78,7 @@ body {
         #Backgrounds.bg-drawer-layout,
         #rm_extensions_block.chlo-extensions,
         #chlo-quick-replies-drawer.fillLeft
-    ).openDrawer) #sheld {
+    ).openDrawer, #extensionSideBar.visible) #sheld {
         left: max(var(--chlo-settings-chat-edge), calc(var(--chlo-settings-inset) + var(--chlo-settings-width)));
         right: auto;
         width: min(var(--sheldWidth), calc(100dvw - var(--chlo-settings-inset) - var(--chlo-settings-width)));

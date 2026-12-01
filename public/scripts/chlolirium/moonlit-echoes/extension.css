@@ -110,7 +110,6 @@
 :root {
     --moonlitTauriTopInset: max(var(--tt-inset-top, env(safe-area-inset-top, 0px)), 0px);
     --moonlitTopInfoBarTop: calc(var(--topBarBlockSize) + var(--moonlitTauriTopInset));
-    --moonlitTopInfoBarPanelHeight: calc(var(--tt-base-viewport-height, var(--doc-height, 100dvh)) - var(--moonlitTopInfoBarTop));
 }
 
 body:has(#sheld > #extensionTopBar) {
@@ -172,36 +171,6 @@ body.waifuMode:has(#sheld > #extensionTopBar) {
         border-bottom: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
     }
 }
-body:has(#extensionConnectionProfiles.visible) :where(#sheld) > #extensionTopBar {
-    border-radius: 10px 10px 0 0 !important;
-
-    @media screen and (max-width: 1000px) {
-        border-radius: 0 !important;
-    }
-}
-body.waifuMode:has(#extensionConnectionProfiles.visible) :where(#sheld) > #extensionTopBar {
-    border-radius: 10px !important;
-}
-
-#extensionSideBar {
-    top: var(--moonlitTopInfoBarTop) !important;
-    max-height: var(--moonlitTopInfoBarPanelHeight) !important;
-    min-height: var(--moonlitTopInfoBarPanelHeight) !important;
-    border-radius: 0 !important;
-
-    &.visible {
-        display: flex;
-        padding: 15px;
-        border: 0;
-        border-top: 1.25px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
-    }
-
-    #extensionSideBarContainer {
-        padding: 10px;
-        margin-bottom: 5px;
-    }
-}
-
 #select_chat_popup {
     padding: 10px;
     box-shadow: 0px 0px 20px var(--SmartThemeBorderColor);
@@ -232,30 +201,7 @@ body.waifuMode:has(#extensionConnectionProfiles.visible) :where(#sheld) > #exten
     }
 }
 
-:where(#sheld) > #extensionConnectionProfiles {
-    width: calc(var(--sheldWidth) - 20px) !important;
-    transform: translateX(-50%);
-    left: 50% !important;
-    right: auto !important;
-    position: relative !important;
-    transition: all 0.8s ease;
-    margin-left: -2.5px;
-    margin-top: 5px !important;
-    z-index: 350;
-
-    @media (max-width: 1000px) {
-        width: 100% !important;
-        border-radius: 0 !important;
-        border: none !important;
-        border-bottom: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
-        margin-left: 0;
-        margin-top: 0 !important;
-        opacity: 0.65;
-    }
-}
-
-:where(#sheld) > #extensionTopBar,
-:where(#sheld) > #extensionConnectionProfiles {
+:where(#sheld) > #extensionTopBar {
     opacity: 0.8;
     transition: all 0.5s ease;
 
@@ -263,42 +209,6 @@ body.waifuMode:has(#extensionConnectionProfiles.visible) :where(#sheld) > #exten
         opacity: 1;
     }
 }
-#extensionSideBar #extensionSideBarContainer {
-    padding-right: 10px;
-}
-#extensionSideBar #extensionSideBarContainer .sideBarItem {
-    letter-spacing: 1px;
-    opacity: 0.7;
-    margin-bottom: 5px;
-    padding: 6px 10px;
-    background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, transparent);
-
-    &:hover {
-        background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
-        opacity: 9;
-    }
-}
-#extensionSideBar #extensionSideBarContainer .sideBarItem .chatStats .counterBlock::after {
-    color: var(--SmartThemeBodyColor) !important;
-    font-size: calc(var(--mainFontSize)* 0.85);
-}
-#extensionSideBar #extensionSideBarContainer .sideBarItem.selected {
-    background-color: transparent !important;
-    border-color: var(--customThemeColor);
-    opacity: 1;
-}
-
-body.waifuMode {
-    :where(#sheld) > #extensionConnectionProfiles {
-        border-radius: 10px !important;
-        margin-bottom: 0px !important;
-
-        @media screen and (max-width: 1000px) {
-            border-radius: 0 !important;
-        }
-    }
-}
-
 /* --- Dialogue Colorizer 對話顏色 --- */
 
 .dc-color-picker-wrapper {
@@ -761,7 +671,7 @@ body.stcs--nonDiscord .stcs--ctxBlocker > .stcs--ctxMenu {
         top: 80px;
         left: 10px;
     }
-    body:has(#extensionSideBar.visible, #extensionConnectionProfiles.visible) {
+    body:has(#extensionSideBar.visible) {
         .stth--trigger {
             top: 110px;
             right: 10px;

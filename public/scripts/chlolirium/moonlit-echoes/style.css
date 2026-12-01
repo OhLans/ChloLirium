@@ -3003,26 +3003,6 @@ span.select2.select2-container {
     }
 }
 
-#extensionSideBar {
-    .panelControlBar {
-        padding-top: 0px !important;
-    }
-    #extensionSideBarContainer {
-        .sideBarItem {
-            transition: all 0.5s ease !important;
-            gap: 5px;
-
-            .chatStats {
-                .counterBlock {
-                    &::after {
-                        color: var(--white30a);
-                    }
-                }
-            }
-        }
-    }
-}
-
 .extensions_info .extension_block {
     padding: 6px 10px;
     margin-bottom: 5px;
