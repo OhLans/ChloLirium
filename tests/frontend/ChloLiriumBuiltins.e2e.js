@@ -1293,6 +1293,128 @@ test('native mobile chat toolbar highlights text and swipe cleanup preserves the
     });
 });
 
+async function openToolbarPlacement(page) {
+    const drawer = page.locator('#user-settings-block');
+    await page.locator('#user-settings-button > .drawer-toggle').evaluate(button => button.click());
+    await drawer.getByRole('button', { name: /^Interface/ }).click();
+    await drawer.getByRole('button', { name: /^Layout & Background/ }).click();
+    return drawer.getByRole('combobox', { name: 'Top Info Bar placement' });
+}
+
+test('Top Info Bar reuses its live controls and the floating position and chat background', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const title = await page.evaluate(async () => {
+        const ctx = SillyTavern.getContext();
+        const form = new FormData();
+        form.set('ch_name', 'Toolbar QA Archivist');
+        form.set('first_mes', 'The chapter opens on a pale blue hinge.');
+        const response = await fetch('/api/characters/create', { method: 'POST', headers: ctx.getRequestHeaders({ omitContentType: true }), body: form });
+        if (!response.ok) throw new Error(`Could not create toolbar test character: ${response.status}`);
+        await ctx.getCharacters();
+        await ctx.selectCharacterById(ctx.characters.findIndex(c => c.name === 'Toolbar QA Archivist'));
+        window.originalChatSearch = document.getElementById('extensionTopBarSearchInput');
+        return SillyTavern.getContext().chatId;
+    });
+    const toolbar = page.locator('#extensionTopBar');
+    await expect(page.locator('#sheld > #extensionTopBar')).toBeVisible();
+    await expect(page.locator('#rn-top-bar #rn-chat-identity')).toHaveCount(0);
+    const mode = await openToolbarPlacement(page);
+    await expect(mode).toHaveValue('chat');
+    await mode.selectOption('top');
+    await expect(page.locator('#rn-top-bar #extensionTopBar')).toBeVisible();
+    await expect(toolbar.locator('#rn-chat-avatar img')).toBeVisible();
+    await expect(toolbar.locator('#rn-chat-name')).toHaveText('Toolbar QA Archivist');
+    await expect(toolbar.getByRole('combobox', { name: 'Switch chat' })).toHaveValue(title);
+    await page.getByRole('button', { name: 'Close User Settings' }).click();
+
+    await toolbar.getByRole('button', { name: 'Show connection profiles' }).click();
+    await expect(page.locator('#chlo-toolbar-nav-slot > #extensionConnectionProfiles select')).toBeVisible();
+    await (await openToolbarPlacement(page)).selectOption('floating');
+    await page.getByRole('button', { name: 'Close User Settings' }).click();
+    await expect(page.locator('#rn-top-bar #rn-chat-identity')).toHaveCount(0);
+    await expect(page.locator('#chlo-toolbar-floating > #extensionConnectionProfiles select')).toBeVisible();
+    await toolbar.getByRole('button', { name: 'Show connection profiles' }).click();
+    const search = toolbar.getByRole('searchbox', { name: 'Search chat' });
+    expect(await search.evaluate(input => input === window.originalChatSearch)).toBe(true);
+    await search.fill('blue hinge');
+    await expect(page.locator('mark[data-chlo-chat-match]').first()).toHaveText('blue');
+
+    const floating = page.locator('#chlo-toolbar-floating');
+    await page.locator('[data-rn-key="backgrounds"]').click();
+    const drawer = page.getByRole('region', { name: 'Backgrounds' });
+    const global = drawer.locator('.bg_example[bgfile="landscape mountain lake.jpg"]');
+    const alternate = drawer.locator('.bg_example[bgfile="bedroom tatami.jpg"]');
+    await global.getByRole('button', { name: 'landscape mountain lake' }).click();
+    const wallpaper = () => floating.evaluate(node => getComputedStyle(node).backgroundImage);
+    await expect.poll(wallpaper).toMatch(/landscape(?:%20| )mountain/);
+    await alternate.hover();
+    await alternate.getByRole('button', { name: 'Background actions' }).click();
+    await alternate.getByRole('button', { name: 'Lock', exact: true }).click();
+    await expect.poll(wallpaper).toMatch(/bedroom(?:%20| )tatami/);
+    await drawer.getByRole('button', { name: 'Close Backgrounds' }).click();
+
+    const handle = toolbar.getByRole('button', { name: 'Move Top Info Bar' });
+    const initial = await floating.boundingBox();
+    const grip = await handle.boundingBox();
+    const saved = page.waitForResponse(response => {
+        if (!response.ok() || !response.url().endsWith('/api/settings/save')) return false;
+        const settings = response.request().postDataJSON();
+        const position = JSON.parse(settings.accountStorage?.chloChatToolbarPosition ?? '{}');
+        return settings.accountStorage?.chloChatToolbarPlacement === 'floating' && position.x < .92 && position.y > .18;
+    });
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(grip.x - 180, grip.y + 110, { steps: 8 });
+    await page.mouse.up();
+    const moved = await floating.boundingBox();
+    expect(moved.x).toBeLessThan(initial.x - 120);
+    expect(moved.y).toBeGreaterThan(initial.y + 80);
+    await saved;
+    await page.reload();
+    await expect(floating).toBeVisible();
+    await expect.poll(async () => Math.abs((await floating.boundingBox()).x - moved.x)).toBeLessThan(3);
+    await expect.poll(async () => Math.abs((await floating.boundingBox()).y - moved.y)).toBeLessThan(3);
+
+    await (await openToolbarPlacement(page)).selectOption('chat');
+    await expect(page.locator('#sheld > #extensionTopBar')).toBeVisible();
+    await expect(page.locator('#rn-chat-identity')).toHaveCount(0);
+});
+
+test('Top Info Bar follows the phone’s navigation row and keeps floating controls on-screen', async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 800 });
+    await (await openToolbarPlacement(page)).selectOption('top');
+    await page.getByRole('button', { name: 'Close User Settings' }).click();
+    await expect(page.locator('#rn-top-bar #extensionTopBar')).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const nativeSlot = page.locator('#chlo-toolbar-native-slot');
+    const toolbar = nativeSlot.locator('#extensionTopBar');
+    await expect(toolbar).toBeVisible();
+    const frame = await nativeSlot.boundingBox();
+    const chat = await page.locator('#sheld').boundingBox();
+    expect(frame.y).toBeGreaterThan(0);
+    expect(chat.y).toBeGreaterThanOrEqual(frame.y + frame.height - 1);
+    expect(frame.width).toBeLessThanOrEqual(390);
+    await toolbar.getByRole('button', { name: 'Show connection profiles' }).click();
+    await expect(nativeSlot.locator('#extensionConnectionProfiles select')).toBeVisible();
+    await toolbar.getByRole('button', { name: 'Show connection profiles' }).click();
+
+    await (await openToolbarPlacement(page)).selectOption('floating');
+    await page.getByRole('button', { name: 'Close User Settings' }).click();
+    const floating = page.locator('#chlo-toolbar-floating');
+    const handle = floating.getByRole('button', { name: 'Move Top Info Bar' });
+    const before = await floating.boundingBox();
+    await handle.press('ArrowDown');
+    expect((await floating.boundingBox()).y).toBeGreaterThan(before.y);
+    await page.setViewportSize({ width: 320, height: 530 });
+    await expect.poll(async () => {
+        const bounds = await floating.boundingBox();
+        return bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= 320 && bounds.y + bounds.height <= 530;
+    }).toBe(true);
+    await expect(floating.getByRole('button', { name: 'Close chat' })).toBeVisible();
+    await expect(nativeSlot).toBeHidden();
+    await expect(page.locator('#extensionTopBar')).toHaveCount(1);
+});
+
 test('lorebook activity shows the accepted entries and clears on a no-match reply', async ({ page }) => {
     await page.setViewportSize({ width: 400, height: 865 });
     await page.evaluate(async () => {

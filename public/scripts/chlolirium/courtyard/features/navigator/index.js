@@ -1,4 +1,4 @@
-import { getContext as context, createFrameTask, createObserverRegistry, onSillyTavernEvents, setText, setAttribute, setHidden, toggleClass } from '../../core/runtime.js';
+import { getContext as context, createFrameTask, createObserverRegistry, onSillyTavernEvents, setAttribute, setHidden, toggleClass } from '../../core/runtime.js';
 
 const DESKTOP_MIN = 1050;
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -103,21 +103,9 @@ const observers = createObserverRegistry();
 const subscriptions = [];
 const iconTasks = new Map(ALL_ITEMS.map(item => [item.key, createFrameTask(() => mirrorOneIcon(item))]));
 const scheduleManagerSync = createFrameTask(syncManagerDuplicates);
-const scheduleIdentitySync = createFrameTask(renderIdentity);
 const scheduleHotSwapSync = createFrameTask(syncHotSwapRail);
 const scheduleResize = createFrameTask(applyDesktopState);
 let lastNoHotSwap = null;
-let identitySignature = '';
-
-function activeCharacter() {
-    const ctx = context();
-    if (!ctx || ctx.characterId === undefined || ctx.characterId === null) return null;
-    return ctx.characters?.[ctx.characterId] ?? null;
-}
-
-function avatarUrl(avatar) {
-    return avatar ? `/characters/${encodeURIComponent(avatar)}` : '';
-}
 
 function nativeClick(selector) {
     const element = $(selector);
@@ -449,11 +437,7 @@ function build() {
     top.innerHTML = `
         <div id="rn-top-worldinfo" aria-label="Active World Info"></div>
 
-        <div id="rn-chat-identity">
-            <div id="rn-chat-avatar"></div>
-            <div id="rn-chat-name">No character selected</div>
-            <div id="rn-chat-subtitle"></div>
-        </div>
+        <div id="chlo-toolbar-nav-slot" class="chlo-toolbar-host"></div>
 
         <div id="rn-top-actions"></div>
     `;
@@ -501,34 +485,6 @@ function applyDesktopState() {
     toggleClass(document.body, 'rivelle-navigator-enabled', enabled);
     syncWorldInfoInfoIntegration();
 }
-
-function renderIdentity() {
-    const character = activeCharacter();
-    const avatar = $('#rn-chat-avatar');
-    const name = $('#rn-chat-name');
-    const subtitle = $('#rn-chat-subtitle');
-    if (!avatar || !name || !subtitle) return;
-
-    const ctx = context();
-    const chatName = ctx?.chatId || character?.chat || '';
-    const signature = JSON.stringify([character?.avatar, character?.name, chatName]);
-    if (signature === identitySignature) return;
-    identitySignature = signature;
-
-    const visual = document.createElement(character?.avatar ? 'img' : character ? 'span' : 'i');
-    if (character?.avatar) {
-        visual.src = avatarUrl(character.avatar);
-        visual.alt = '';
-    } else if (character) {
-        visual.textContent = (character.name || '?').slice(0, 1);
-    } else {
-        visual.className = 'fa-regular fa-circle-user';
-    }
-    avatar.replaceChildren(visual);
-    setText(name, character ? character.name || 'Character' : 'No character selected');
-    setText(subtitle, character && chatName && chatName !== character.name ? String(chatName) : '');
-}
-
 
 function decodeCssContent(content) {
     if (!content || content === 'none' || content === 'normal') return '';
@@ -676,10 +632,7 @@ function bindSillyTavernEvents() {
         'CHAT_CHANGED', 'CHARACTER_EDITED', 'CHARACTER_RENAMED',
         'CHARACTER_DELETED', 'CHARACTER_DUPLICATED', 'CHARACTER_PAGE_LOADED',
         'GROUP_UPDATED',
-    ], () => {
-        scheduleIdentitySync();
-        scheduleHotSwapSync();
-    }));
+    ], scheduleHotSwapSync));
     subscriptions.push(onSillyTavernEvents(['CHAT_CHANGED', 'PERSONA_CHANGED'], scheduleManagerSync));
     subscriptions.push(onSillyTavernEvents(['SETTINGS_UPDATED'], () => {
         syncOptionalIntegrations();
@@ -701,7 +654,6 @@ export function refresh() {
 export function cleanup() {
     observers.disconnect();
     subscriptions.forEach(unsubscribe => unsubscribe());
-    scheduleIdentitySync.cancel();
     scheduleHotSwapSync.cancel();
     scheduleResize.cancel();
     iconTasks.forEach(task => task.cancel());
@@ -745,6 +697,5 @@ function protectNativeTopToggles() {
 export function init() {
     build();
     bindSillyTavernEvents();
-    renderIdentity();
     refresh();
 }
