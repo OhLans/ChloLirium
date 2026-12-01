@@ -1235,7 +1235,7 @@ test('native STScript compatibility runs existing expressions, closures and both
     expect(results).toEqual(['true', '18', 'true', '3', 'true', '[5,10]', '[2,5,8]', 'second', '{"a":[3,2]}', 'right', 'caught', 'true', 'true', '["One","Two"]']);
 });
 
-test('native mobile chat toolbar highlights text and swipe cleanup preserves the displayed reply', async ({ page }) => {
+test('native chat toolbar fits on mobile and swipe cleanup preserves the displayed reply', async ({ page }) => {
     await page.setViewportSize({ width: 400, height: 865 });
     const details = await page.evaluate(async () => {
         const { newAssistantChat, chat, addOneMessage } = await import('/script.js');
@@ -1255,18 +1255,8 @@ test('native mobile chat toolbar highlights text and swipe cleanup preserves the
         return { oldId: chat.length - 2, id: chat.length - 1 };
     });
     const toolbar = page.locator('#extensionTopBar');
-    const search = toolbar.getByRole('searchbox', { name: 'Search chat' });
-    await expect(search).toBeVisible();
-    // Type as soon as the chat changes, before a delayed chat picker refresh.
-    await search.evaluate(async (input) => {
-        const { eventSource, event_types, getCurrentChatId } = await import('/script.js');
-        await eventSource.emit(event_types.CHAT_CHANGED, getCurrentChatId());
-        input.value = '[blue]';
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    const match = page.locator('mark[data-chlo-chat-match]').first();
-    await expect(match).toHaveText('[blue]');
-    await expect(search).toHaveValue('[blue]');
+    await expect(toolbar.getByRole('combobox', { name: 'Switch chat' })).toBeVisible();
+    await expect(toolbar.getByRole('searchbox')).toHaveCount(0);
     const frame = await toolbar.boundingBox();
     expect(frame.x + frame.width).toBeLessThanOrEqual(401);
 
@@ -1303,6 +1293,18 @@ async function openToolbarPlacement(page) {
 
 test('Top Info Bar reuses its live controls and the floating position and chat background', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
+    const toolbar = page.locator('#extensionTopBar');
+    const name = toolbar.locator('#rn-chat-name');
+    await expect(page.locator('#sheld > #extensionTopBar')).toBeVisible();
+    await expect(page.locator('#rn-top-bar #rn-chat-identity')).toHaveCount(0);
+    const mode = await openToolbarPlacement(page);
+    await expect(mode).toHaveValue('chat');
+    await mode.selectOption('top');
+    await expect(page.locator('#rn-top-bar #extensionTopBar')).toBeVisible();
+    await expect(name).toHaveText('No character selected');
+    expect(await name.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    await page.getByRole('button', { name: 'Close User Settings' }).click();
+
     const title = await page.evaluate(async () => {
         const ctx = SillyTavern.getContext();
         const form = new FormData();
@@ -1312,31 +1314,28 @@ test('Top Info Bar reuses its live controls and the floating position and chat b
         if (!response.ok) throw new Error(`Could not create toolbar test character: ${response.status}`);
         await ctx.getCharacters();
         await ctx.selectCharacterById(ctx.characters.findIndex(c => c.name === 'Toolbar QA Archivist'));
-        window.originalChatSearch = document.getElementById('extensionTopBarSearchInput');
+        window.originalChatPicker = document.getElementById('extensionTopBarChatName');
         return SillyTavern.getContext().chatId;
     });
-    const toolbar = page.locator('#extensionTopBar');
-    await expect(page.locator('#sheld > #extensionTopBar')).toBeVisible();
-    await expect(page.locator('#rn-top-bar #rn-chat-identity')).toHaveCount(0);
-    const mode = await openToolbarPlacement(page);
-    await expect(mode).toHaveValue('chat');
-    await mode.selectOption('top');
-    await expect(page.locator('#rn-top-bar #extensionTopBar')).toBeVisible();
     await expect(toolbar.locator('#rn-chat-avatar img')).toBeVisible();
-    await expect(toolbar.locator('#rn-chat-name')).toHaveText('Toolbar QA Archivist');
+    await expect(name).toHaveText('Toolbar QA Archivist');
     await expect(toolbar.getByRole('combobox', { name: 'Switch chat' })).toHaveValue(title);
     for (const width of [1440, 1050]) {
         await page.setViewportSize({ width, height: 900 });
         const nav = await page.locator('#rn-top-bar').boundingBox();
         const identity = await toolbar.locator('#rn-chat-identity').boundingBox();
         const portrait = await toolbar.locator('#rn-chat-avatar').boundingBox();
-        const searchField = await toolbar.getByRole('searchbox', { name: 'Search chat' }).boundingBox();
+        const leading = await toolbar.locator('.chlo-toolbar-leading').boundingBox();
+        const trailing = await toolbar.locator('.chlo-toolbar-trailing').boundingBox();
         expect(Math.abs(identity.x + identity.width / 2 - (nav.x + nav.width / 2))).toBeLessThan(4);
         expect(portrait.width).toBeGreaterThanOrEqual(28);
-        expect(identity.x + identity.width).toBeLessThan(searchField.x);
+        expect(await name.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+        expect(identity.x - (leading.x + leading.width)).toBeGreaterThanOrEqual(0);
+        expect(identity.x - (leading.x + leading.width)).toBeLessThan(16);
+        expect(trailing.x - (identity.x + identity.width)).toBeGreaterThanOrEqual(0);
+        expect(trailing.x - (identity.x + identity.width)).toBeLessThan(16);
     }
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.getByRole('button', { name: 'Close User Settings' }).click();
 
     await toolbar.getByRole('button', { name: 'Show connection profiles' }).click();
     await expect(page.locator('#chlo-toolbar-nav-slot > #extensionConnectionProfiles select')).toBeVisible();
@@ -1345,20 +1344,18 @@ test('Top Info Bar reuses its live controls and the floating position and chat b
     await expect(page.locator('#rn-top-bar #rn-chat-identity')).toHaveCount(0);
     await expect(page.locator('#chlo-toolbar-floating > #extensionConnectionProfiles select')).toBeVisible();
     await toolbar.getByRole('button', { name: 'Show connection profiles' }).click();
-    const search = toolbar.getByRole('searchbox', { name: 'Search chat' });
-    expect(await search.evaluate(input => input === window.originalChatSearch)).toBe(true);
-    await search.fill('blue hinge');
-    await expect(page.locator('mark[data-chlo-chat-match]').first()).toHaveText('blue');
+    const picker = toolbar.getByRole('combobox', { name: 'Switch chat' });
+    expect(await picker.evaluate(select => select === window.originalChatPicker)).toBe(true);
+    await expect(picker).toHaveValue(title);
+    await expect(toolbar.getByRole('searchbox')).toHaveCount(0);
 
     const floating = page.locator('#chlo-toolbar-floating');
     const card = await floating.boundingBox();
     const identity = await toolbar.locator('#rn-chat-identity').boundingBox();
-    const searchField = await search.boundingBox();
     const action = await toolbar.getByRole('button', { name: 'View chat files' }).boundingBox();
     expect(card.width).toBeLessThan(380);
-    expect(card.height).toBeGreaterThan(125);
-    expect(searchField.y).toBeGreaterThanOrEqual(identity.y + identity.height);
-    expect(action.y).toBeGreaterThanOrEqual(searchField.y + searchField.height);
+    expect(card.height).toBeGreaterThan(110);
+    expect(action.y).toBeGreaterThanOrEqual(identity.y + identity.height);
     expect(action.x + action.width).toBeLessThan(card.x + card.width);
     await page.locator('[data-rn-key="backgrounds"]').click();
     const drawer = page.getByRole('region', { name: 'Backgrounds' });
@@ -1398,6 +1395,7 @@ test('Top Info Bar reuses its live controls and the floating position and chat b
     await (await openToolbarPlacement(page)).selectOption('chat');
     await expect(page.locator('#sheld > #extensionTopBar')).toBeVisible();
     await expect(page.locator('#rn-chat-identity')).toHaveCount(0);
+    await expect(toolbar.getByRole('searchbox')).toHaveCount(0);
 });
 
 test('Top Info Bar follows the phone’s navigation row and keeps floating controls on-screen', async ({ page }) => {

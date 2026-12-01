@@ -5,7 +5,7 @@ import { executeSlashCommandsWithOptions } from '../../slash-commands.js';
 import { Popup } from '../../popup.js';
 import { openGroupChat, getGroupPastChats } from '../../group-chats.js';
 import { getPastCharacterChats, animation_duration, animation_easing, getGeneratingApi } from '../../../script.js';
-import { cancelDebounce, debounce, escapeRegex, timestampToMoment, sortMoments, uuidv4 } from '../../utils.js';
+import { debounce, timestampToMoment, sortMoments, uuidv4 } from '../../utils.js';
 import { debounce_timeout } from '../../constants.js';
 import { t } from '../../i18n.js';
 import { initToolbarPlacement } from './placement.js';
@@ -18,7 +18,8 @@ const apiBlock = /** @type {HTMLDivElement} */ (document.getElementById('rm_api_
 
 const topBar = document.createElement('div');
 const chatName = document.createElement('select');
-const searchInput = document.createElement('input');
+const leadingActions = document.createElement('div');
+const trailingActions = document.createElement('div');
 const identity = document.createElement('div');
 const portrait = document.createElement('div');
 const identityName = document.createElement('span');
@@ -250,56 +251,14 @@ async function getChatFiles() {
     return [];
 }
 
-/**
- * Highlight search query in chat messages
- * @param {string} query Search query
- * @returns {void}
- */
-function searchInChat(query) {
-    for (const mark of chat.querySelectorAll('mark[data-chlo-chat-match]')) {
-        const parent = mark.parentNode;
-        mark.replaceWith(document.createTextNode(mark.textContent));
-        parent?.normalize();
-    }
-    const terms = query.split(/\s+/).filter(Boolean).map(escapeRegex);
-    if (!terms.length) return;
-    const pattern = new RegExp(terms.join('|'), 'giu');
-    const walker = document.createTreeWalker(chat, NodeFilter.SHOW_TEXT, {
-        acceptNode: node => node.parentElement?.closest('.mes_text') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT,
-    });
-    const nodes = [];
-    while (walker.nextNode()) nodes.push(walker.currentNode);
-    let firstMatch;
-    for (const node of nodes) {
-        const text = node.textContent;
-        const matches = [...text.matchAll(pattern)];
-        if (!matches.length) continue;
-        const result = document.createDocumentFragment();
-        let start = 0;
-        for (const match of matches) {
-            result.append(text.slice(start, match.index));
-            const mark = document.createElement('mark');
-            mark.dataset.chloChatMatch = '';
-            mark.className = 'highlight';
-            mark.textContent = match[0];
-            result.append(mark);
-            firstMatch ??= mark;
-            start = match.index + match[0].length;
-        }
-        result.append(text.slice(start));
-        node.replaceWith(result);
-    }
-    firstMatch?.scrollIntoView({ block: 'center', inline: 'nearest' });
-}
-
-const searchDebounced = debounce(() => searchInChat(searchInput.value.trim()), 350);
 const updateStatusDebounced = debounce(onOnlineStatusChange, 1000);
 
 function addTopBar() {
     chatName.id = 'extensionTopBarChatName';
     topBar.id = 'extensionTopBar';
-    searchInput.id = 'extensionTopBarSearchInput';
     topBar.classList.add('chlo-chat-toolbar');
+    leadingActions.className = 'chlo-toolbar-actions chlo-toolbar-leading';
+    trailingActions.className = 'chlo-toolbar-actions chlo-toolbar-trailing';
     identity.id = 'rn-chat-identity';
     portrait.id = 'rn-chat-avatar';
     portrait.setAttribute('aria-hidden', 'true');
@@ -307,12 +266,7 @@ function addTopBar() {
     chapter.id = 'rn-chat-subtitle';
     identity.append(portrait, identityName, chapter);
     chatName.setAttribute('aria-label', t`Switch chat`);
-    searchInput.placeholder = t`Search chat…`;
-    searchInput.setAttribute('aria-label', t`Search chat`);
-    searchInput.classList.add('text_pole');
-    searchInput.type = 'search';
-    searchInput.addEventListener('input', searchDebounced);
-    topBar.append(chatName, searchInput);
+    topBar.append(leadingActions, chatName, trailingActions);
     sheld.insertBefore(topBar, chat);
 }
 
@@ -341,21 +295,7 @@ function addIcons() {
             }
             icon.onClick();
         });
-        if (icon.position === 'left') {
-            topBar.insertBefore(iconElement, chatName);
-            return;
-        }
-        if (icon.position === 'right') {
-            topBar.appendChild(iconElement);
-            return;
-        }
-        if (icon.position === 'middle') {
-            topBar.insertBefore(iconElement, searchInput);
-            return;
-        }
-        if (icon.id === 'extensionTopBarRenameChat' && typeof renameChat !== 'function') {
-            iconElement.classList.add('displayNone');
-        }
+        (icon.position === 'left' ? leadingActions : trailingActions).append(iconElement);
     });
 }
 
@@ -738,15 +678,10 @@ export function initChatToolbar() {
     addSideBar();
     addConnectionProfiles();
     setChatName(getCurrentChatId());
-    initToolbarPlacement({ bar: topBar, profiles: connectionProfiles, chat, identity, chapter, chatSelect: chatName, syncIdentity });
+    initToolbarPlacement({ bar: topBar, profiles: connectionProfiles, chat, identity, chapter, chatSelect: chatName, trailingActions, syncIdentity });
     chatName.addEventListener('change', onChatNameChange);
     const setChatNameDebounced = debounce(() => setChatName(getCurrentChatId()), debounce_timeout.short);
-    eventSource.on(event_types.CHAT_CHANGED, () => {
-        cancelDebounce(searchDebounced);
-        searchInput.value = '';
-        searchInChat('');
-        setChatName(getCurrentChatId());
-    });
+    eventSource.on(event_types.CHAT_CHANGED, () => setChatName(getCurrentChatId()));
     for (const eventName of [event_types.CHAT_RENAMED, event_types.CHAT_DELETED, event_types.GROUP_CHAT_DELETED]) {
         eventSource.on(eventName, setChatNameDebounced);
     }
