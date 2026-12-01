@@ -1325,6 +1325,17 @@ test('Top Info Bar reuses its live controls and the floating position and chat b
     await expect(toolbar.locator('#rn-chat-avatar img')).toBeVisible();
     await expect(toolbar.locator('#rn-chat-name')).toHaveText('Toolbar QA Archivist');
     await expect(toolbar.getByRole('combobox', { name: 'Switch chat' })).toHaveValue(title);
+    for (const width of [1440, 1050]) {
+        await page.setViewportSize({ width, height: 900 });
+        const nav = await page.locator('#rn-top-bar').boundingBox();
+        const identity = await toolbar.locator('#rn-chat-identity').boundingBox();
+        const portrait = await toolbar.locator('#rn-chat-avatar').boundingBox();
+        const searchField = await toolbar.getByRole('searchbox', { name: 'Search chat' }).boundingBox();
+        expect(Math.abs(identity.x + identity.width / 2 - (nav.x + nav.width / 2))).toBeLessThan(4);
+        expect(portrait.width).toBeGreaterThanOrEqual(28);
+        expect(identity.x + identity.width).toBeLessThan(searchField.x);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole('button', { name: 'Close User Settings' }).click();
 
     await toolbar.getByRole('button', { name: 'Show connection profiles' }).click();
@@ -1340,6 +1351,15 @@ test('Top Info Bar reuses its live controls and the floating position and chat b
     await expect(page.locator('mark[data-chlo-chat-match]').first()).toHaveText('blue');
 
     const floating = page.locator('#chlo-toolbar-floating');
+    const card = await floating.boundingBox();
+    const identity = await toolbar.locator('#rn-chat-identity').boundingBox();
+    const searchField = await search.boundingBox();
+    const action = await toolbar.getByRole('button', { name: 'View chat files' }).boundingBox();
+    expect(card.width).toBeLessThan(380);
+    expect(card.height).toBeGreaterThan(125);
+    expect(searchField.y).toBeGreaterThanOrEqual(identity.y + identity.height);
+    expect(action.y).toBeGreaterThanOrEqual(searchField.y + searchField.height);
+    expect(action.x + action.width).toBeLessThan(card.x + card.width);
     await page.locator('[data-rn-key="backgrounds"]').click();
     const drawer = page.getByRole('region', { name: 'Backgrounds' });
     const global = drawer.locator('.bg_example[bgfile="landscape mountain lake.jpg"]');
