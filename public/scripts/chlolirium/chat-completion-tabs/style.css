@@ -6,7 +6,7 @@
 /* -- Generic Tab System -- */
 
 /* Base Tab Content */
-.openai-tab-content {
+:where(#left-nav-panel.chlo-preset-panel) .openai-tab-content {
     display: none;
     animation: fadeIn var(--animation-duration-slow, 0.2s) ease-in-out;
 }
@@ -22,7 +22,7 @@
     }
 }
 
-.openai-tab-content.active {
+:where(#left-nav-panel.chlo-preset-panel) .openai-tab-content.active {
     display: block;
     margin-top: 0.8em;
     margin-bottom: 0.8em;
@@ -87,7 +87,7 @@
 
 /* -- OpenAI Specific Styles -- */
 
-body:has(.openai-tab-buttons) {
+#left-nav-panel.chlo-preset-panel {
     #completion_prompt_manager .completion_prompt_manager_header {
         margin-top: unset;
     }

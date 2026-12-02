@@ -823,7 +823,7 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
     @media screen and (max-width: 1000px) {
         padding-bottom: 0;
 
-        #character_popup, .drawer-content {
+        .drawer-content {
             width: 100dvw !important;
             max-width: 100%;
             margin: 0 auto;
@@ -3001,53 +3001,9 @@ span.select2.select2-container {
     opacity: 1 !important;
 }
 
-#user_avatar_block {
-    .avatar-container {
-        position: relative;
-        display: flex;
-        flex-direction: row;
-        align-items: center;
-        gap: 10px;
-        padding: 10px;
-        border-radius: 12px;
-        cursor: pointer;
-        width: 100%;
-        background-color: var(--customBgColor2) !important;
-        transition: all 0.5s ease;
-
-        &:hover {
-            background-color: var(--customBgColor1) !important;
-            filter: brightness(1.1) !important;
-        }
-
-        &.selected {
-            border: 1.25px solid var(--customThemeColor) !important;
-            background-color: transparent !important;
-        }
-
-        &.default_persona {
-            .avatar {
-                outline: 0 solid var(--customThemeColor);
-            }
-        }
-    }
-}
-
-.avatar-container.default_persona {
-    .set_default_persona {
-        color: var(--customThemeColor);
-    }
-}
-
 .ch_description {
     margin-bottom: 5px;
 }
-#persona-management-block .avatar_container_states .menu_button {
-    font-size: small;
-}
-
-
-
 /*  CHARACTER/GROUP MANAGEMENT
     角色／聊天群組管理
 - - - - - - - - - - - - - - - - - */
@@ -3145,14 +3101,6 @@ body.charListGrid {
         }
     }
 }
-#user_avatar_block.gridView {
-    .avatar-container {
-        &:hover {
-            transition: all 0.5s ease;
-        }
-    }
-}
-
 /* --- Character Avatar 頭像 --- */
 
 #avatar_controls {
@@ -3255,30 +3203,6 @@ body:not(.charListGrid).big-avatars {
 @media screen and (max-width: 1000px) {
     #form_create {
         padding-right: 10px !important;
-    }
-}
-
-#character_popup {
-    padding: 1em;
-    box-shadow: none;
-    min-height: calc(100dvh - var(--topBarBlockSize));
-    border-radius: 0;
-    border: none !important;
-    border-top: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
-
-    .inline-drawer-header {
-        margin: 0;
-        padding: 5px 10px;
-
-        h4 {
-            margin-top: 0px;
-        }
-    }
-
-    @media screen and (max-width: 1000px) {
-        min-width: 100vw !important;
-        border: none !important;
-        border-top: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
     }
 }
 

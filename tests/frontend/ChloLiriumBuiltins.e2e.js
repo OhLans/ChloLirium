@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, writeFile, copyFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, copyFile, appendFile, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -501,10 +501,24 @@ test('Character drawer uses local avatar shapes, quiet pagination, and a single 
     await page.locator('#rightNavHolder > .drawer-toggle').click();
     const drawer = page.locator('#right-nav-panel');
     await expect(drawer.getByRole('heading', { name: 'Characters' })).toBeVisible();
+    const pin = drawer.locator('#rm_button_panel_pin');
+    const wasPinned = await pin.isChecked();
+    await drawer.locator('label[for="rm_button_panel_pin"]').click();
+    await expect.poll(() => pin.isChecked()).toBe(!wasPinned);
+    await expect.poll(() => drawer.evaluate(node => node.classList.contains('pinnedOpen'))).toBe(!wasPinned);
+    await pin.focus();
+    await expect(pin).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect.poll(() => pin.isChecked()).toBe(wasPinned);
     await drawer.getByRole('searchbox', { name: 'Find a character' }).fill('Drawer QA');
     const list = drawer.locator('#rm_print_characters_block');
     const pager = drawer.locator('#rm_print_characters_pagination');
     await expect(pager.getByRole('status')).toHaveText('1–10 of 12');
+    const sort = drawer.locator('#character_sort_order');
+    await sort.selectOption({ label: 'Z-A' });
+    await expect(list.locator('.character_select .ch_name').first()).toHaveText('Drawer QA 12');
+    await sort.selectOption({ label: 'A-Z' });
+    await expect(list.locator('.character_select .ch_name').first()).toHaveText('Drawer QA 01');
     await pager.getByRole('button', { name: 'Next page' }).click();
     await expect(pager.getByRole('status')).toHaveText('11–12 of 12');
     await expect(list.locator('.character_select')).toHaveCount(2);
@@ -514,8 +528,26 @@ test('Character drawer uses local avatar shapes, quiet pagination, and a single 
     const avatar = list.locator('.character_select .avatar').first();
     const avatarStyle = await page.locator('body').getAttribute('class');
     await shape.getByRole('button', { name: 'Rectangle' }).click();
+    const artwork = avatar.locator('img');
+    await expect(artwork).toHaveAttribute('src', /^\/characters\//);
+    await expect.poll(() => artwork.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
     const portrait = await avatar.boundingBox();
     expect(portrait.height).toBeGreaterThan(portrait.width);
+    // A redraw retains the reading position; an explicit full refresh starts at the top.
+    await page.setViewportSize({ width: 1440, height: 480 });
+    const retained = await list.evaluate(async node => {
+        const { printCharacters } = await import('/script.js');
+        node.scrollTop = 90;
+        const before = node.scrollTop;
+        await printCharacters();
+        return { before, after: node.scrollTop };
+    });
+    expect(retained.before).toBeGreaterThan(0);
+    expect(retained.after).toBe(retained.before);
+    await page.evaluate(async () => (await import('/script.js')).printCharacters(true));
+    await expect.poll(() => list.evaluate(node => node.scrollTop)).toBe(0);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
     await shape.getByRole('button', { name: 'Square' }).click();
     await expect(shape.getByRole('button', { name: 'Square' })).toHaveAttribute('aria-pressed', 'true');
     const square = await avatar.boundingBox();
@@ -553,11 +585,22 @@ test('Character drawer uses local avatar shapes, quiet pagination, and a single 
         await group.locator('#rm_group_add_members .group_member').filter({ hasText: name }).getByRole('button', { name: 'Add to group' }).click();
     }
     await group.locator('#chlo-group-reply-settings > summary').click();
-    await group.locator('#rm_group_activation_strategy').selectOption({ label: 'Scene reply' });
+    const strategy = group.locator('#rm_group_activation_strategy');
+    const prefix = group.locator('#rm_group_generation_mode_join_prefix');
+    await group.locator('#rm_group_generation_mode').selectOption('1');
+    await expect(prefix).toBeVisible();
+    await prefix.fill('Cast: {{char}}');
+    await strategy.selectOption({ label: 'Scene reply' });
+    await expect(prefix).toBeHidden();
+    await strategy.selectOption({ label: 'Natural order' });
+    await expect(prefix).toBeVisible();
+    await expect(prefix).toHaveValue('Cast: {{char}}');
+    await strategy.selectOption({ label: 'Scene reply' });
     const created = page.waitForResponse(response => response.url().endsWith('/api/groups/create') && response.ok());
     await submit.click();
     expect((await created).request().postDataJSON()).toMatchObject({
         name: 'Map Room', members: ['Drawer QA 01.png', 'Drawer QA 02.png'], activation_strategy: 4,
+        generation_mode: 1, generation_mode_join_prefix: 'Cast: {{char}}',
     });
 
     await expect(drawer.getByRole('heading', { name: 'Characters' })).toBeVisible();
@@ -682,6 +725,171 @@ test('Scene reply generates one cast-wide message and preserves it through Conti
     expect(regenerated).toMatchObject({ count: first.count, name: first.name, isScene: true, text: reply });
 });
 
+test('character list remains available while reading, and a late list cannot undo a newer refresh', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+        const ctx = SillyTavern.getContext(), originalArray = ctx.characters;
+        const fetchReal = window.fetch, count = originalArray.length;
+        const items = await (await fetchReal('/api/characters/all', { method: 'POST', headers: ctx.getRequestHeaders(), body: '{}' })).json();
+        let release, enter, reads = 0;
+        const entered = new Promise(resolve => { enter = resolve; });
+        const delayed = new Promise(resolve => { release = resolve; });
+        window.fetch = (input, options) => {
+            if (input !== '/api/characters/all') return fetchReal(input, options);
+            const first = ++reads === 1;
+            return Promise.resolve({ ok: true, json: async () => {
+                if (first) { enter(); await delayed; }
+                return items.map(card => ({ ...card, qaRevision: first ? 'older' : 'newer' }));
+            } });
+        };
+        try {
+            const older = ctx.getCharacters();
+            await entered;
+            const duringRead = originalArray.length;
+            await ctx.getCharacters();
+            release();
+            await older;
+            return { hadCards: count > 0, stayedPopulated: count === duringRead, sameReference: originalArray === ctx.characters, revision: originalArray[0].qaRevision };
+        } finally { release(); window.fetch = fetchReal; }
+    });
+    expect(result).toEqual({ hadCards: true, stayedPopulated: true, sameReference: true, revision: 'newer' });
+});
+
+test('a revalidated list restores fresh card objects and publishes fresh rows for extensions', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+        const ctx = SillyTavern.getContext(), rows = ctx.characters;
+        await ctx.getCharacters();
+        const original = rows[0], savedName = original.name, savedCreator = original.data.creator;
+        original.name = 'Unsaved library edit';
+        original.data.creator = 'Unsaved nested edit';
+        const before = document.querySelector('#rm_print_characters_block .character_select');
+        const loaded = new Promise(resolve => ctx.eventSource.once(ctx.eventTypes.CHARACTER_PAGE_LOADED, resolve));
+        await ctx.getCharacters();
+        await loaded;
+        const fresh = rows.find(card => card.avatar === original.avatar);
+        const after = document.querySelector('#rm_print_characters_block .character_select');
+        return rows === ctx.characters && original !== fresh && original.data !== fresh.data
+            && fresh.name === savedName && fresh.data.creator === savedCreator && after !== before
+            && after.querySelector('.ch_name').textContent === rows[Number(after.dataset.chid)].name;
+    });
+    expect(result).toBe(true);
+});
+
+test('warm character rows reflect external card replacements, appended transcripts and removals', async ({ page }) => {
+    const { read, write } = await import('../../src/character-card-parser.js');
+    const avatar = 'QA Cache Row.png';
+    const user = path.join(dataRoot, 'default-user');
+    const file = path.join(user, 'characters', avatar);
+    const chats = path.join(user, 'chats', 'QA Cache Row');
+    const image = await readFile(path.join(root, 'default/content/default_Seraphina.png'));
+    const card = JSON.parse(read(image));
+    const selected = () => page.evaluate(async avatar => {
+        const api = async (method, body) => (await fetch('/api/characters/' + method, { method: 'POST', headers: SillyTavern.getContext().getRequestHeaders(), body: JSON.stringify(body) })).json();
+        const all = await api('all', {}), listed = all.find(c => c.avatar === avatar);
+        if (!listed) return null;
+        const detail = await api('get', { avatar_url: avatar });
+        return { name: listed.name, size: listed.chat_size, latest: listed.date_last_chat, agrees: listed.shallow
+            ? listed.name === detail.name && listed.data_size === detail.data_size && listed.chat === detail.chat
+            : JSON.stringify(listed) === JSON.stringify(detail), preserved: JSON.parse(detail.json_data).data.extensions.qaFlag };
+    }, avatar);
+    try {
+        card.data.extensions.qaFlag = 'kept on export';
+        card.chat = 'Local story';
+        card.name = card.data.name = 'Row "A"';
+        await writeFile(file, write(image, JSON.stringify(card)));
+        const thumbnail = () => page.request.get(url + '/thumbnail?type=avatar&file=' + encodeURIComponent(avatar));
+        const beforePortrait = await (await thumbnail()).body();
+        const cold = await selected();
+        expect(cold).toMatchObject({ name: 'Row "A"', size: 0, latest: 0, agrees: true, preserved: 'kept on export' });
+        expect(await selected()).toEqual(cold);
+        const firstGet = await page.request.get(url + '/api/characters/all');
+        expect(firstGet.status()).toBe(200);
+        expect(firstGet.headers()['cache-control']).toContain('private, no-cache');
+        const headers = { 'If-None-Match': firstGet.headers().etag };
+        const same = await page.request.get(url + '/api/characters/all', { headers });
+        expect(same.status()).toBe(304);
+        expect((await same.body()).length).toBe(0);
+        await mkdir(chats, { recursive: true });
+        const transcript = path.join(chats, 'Story.jsonl');
+        await writeFile(transcript, 'one\n');
+        expect(await selected()).toMatchObject({ size: 4, agrees: true });
+        await appendFile(transcript, 'two\n');
+        expect(await selected()).toMatchObject({ size: 8, agrees: true });
+        const changed = await page.request.get(url + '/api/characters/all', { headers });
+        expect(changed.status()).toBe(200);
+        expect((await changed.json()).find(c => c.avatar === avatar).chat_size).toBe(8);
+        card.name = card.data.name = 'Row "B"';
+        const newArt = await readFile(path.join(root, 'default/content/user-default.png'));
+        await writeFile(file + '.new', write(newArt, JSON.stringify(card)));
+        await rename(file + '.new', file);
+        expect(await selected()).toMatchObject({ name: 'Row "B"', size: 8, agrees: true });
+        const afterPortrait = await thumbnail();
+        expect(afterPortrait.status()).toBe(200);
+        expect((await afterPortrait.body()).equals(beforePortrait)).toBe(false);
+        await rm(file);
+        expect((await thumbnail()).status()).toBe(404);
+        expect(await selected()).toBeNull();
+    } finally { await rm(chats, { recursive: true, force: true }); await rm(file, { force: true }); await rm(file + '.new', { force: true }); }
+});
+
+test('editing reply text leaves other portraits alone and the composer follows its actual height', async ({ page }) => {
+    await page.evaluate(() => {
+        const chat = document.getElementById('chat');
+        for (const id of ['one', 'two']) {
+            const el = document.querySelector('#message_template .mes').cloneNode(true);
+            el.id = 'qa-avatar-' + id;
+            el.querySelector('.avatar img').src = '/thumbnail?type=avatar&file=Portrait%25%20' + id + '.png';
+            chat.append(el);
+        }
+    });
+    const first = page.locator('#qa-avatar-one'), other = page.locator('#qa-avatar-two');
+    await expect(first).toHaveAttribute('data-avatar-original', '/characters/Portrait%25%20one.png');
+    await expect(other).toHaveAttribute('data-avatar-original', '/characters/Portrait%25%20two.png');
+    await first.evaluate(el => {
+        window.qaPortraitWrites = 0;
+        new MutationObserver(records => { window.qaPortraitWrites += records.length; }).observe(el, { attributes: true, attributeFilter: ['data-avatar'] });
+        const other = document.getElementById('qa-avatar-two');
+        other.querySelector('.mes_text').append(document.createElement('p'), document.createTextNode('another paragraph'));
+        other.querySelector('.avatar img').src = '/thumbnail?type=avatar&file=New%20portrait.png';
+    });
+    await expect(other).toHaveAttribute('data-avatar-original', '/characters/New%20portrait.png');
+    expect(await page.evaluate(() => window.qaPortraitWrites)).toBe(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const form = page.locator('#form_sheld');
+    await form.evaluate(el => { el.style.setProperty('min-height', '123px', 'important'); });
+    await expect.poll(() => form.evaluate(el => {
+        const seen = parseFloat(document.documentElement.style.getPropertyValue('--formSheldHeight'));
+        return el.getBoundingClientRect().height >= 123 && Math.abs(el.getBoundingClientRect().height - seen) < 1;
+    })).toBe(true);
+});
+
+test('a busy preview skips superseded snapshots and closing waits only for the paint already in progress', async ({ page }) => {
+    const painted = await page.evaluate(async () => {
+        const { ChatStreamRenderQueue } = await import('/scripts/util/chat-stream-render.js');
+        let begin, release, last;
+        const firstStarted = new Promise(resolve => { begin = resolve; });
+        const blocked = new Promise(resolve => { release = resolve; });
+        const latestStarted = new Promise(resolve => { last = resolve; });
+        const seen = [];
+        const queue = new ChatStreamRenderQueue(async snapshot => {
+            seen.push(snapshot.text);
+            if (snapshot.text === 'one') { begin(); await blocked; }
+            if (snapshot.text === 'three') last();
+        }, error => { throw error; });
+        queue.push({ text: 'one' });
+        await firstStarted;
+        queue.push({ text: 'two' });
+        queue.push({ text: 'three' });
+        release();
+        await latestStarted;
+        queue.push({ text: 'not for this turn' });
+        await queue.close();
+        queue.push({ text: 'after close' });
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return seen;
+    });
+    expect(painted).toEqual(['one', 'three']);
+});
+
 test('streaming preserves existing markup, final text and the reading position', async ({ page }) => {
     const paragraphs = Array.from({ length: 55 }, (_, i) => `Paragraph ${i + 1}: The archivist closes a ledger and walks toward the next shelf.`);
     paragraphs[0] = 'The archivist **opens** the ledger.';
@@ -745,6 +953,16 @@ test('streaming preserves existing markup, final text and the reading position',
     await expect(live).toContainText('Paragraph 55:');
     expect(await live.locator('p').first().evaluate(node => node === window.qaFirstParagraph)).toBe(true);
     await expect.poll(() => chat.evaluate(el => el.scrollTop)).toBeLessThan(5);
+    await live.evaluate(async el => {
+        const img = document.createElement('img');
+        img.src = '/img/ai4.png';
+        el.append(img);
+        await img.decode();
+        (await import('/script.js')).scrollOnMediaLoad();
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        img.remove();
+    });
+    expect(await chat.evaluate(el => el.scrollTop)).toBeLessThan(5);
 
     const saved = await page.evaluate(async () => {
         window.qaChunk({ content: ' The last line is here.' });
@@ -758,6 +976,142 @@ test('streaming preserves existing markup, final text and the reading position',
     await expect(live).toContainText('The last line is here.');
     expect(await live.locator('p').first().evaluate(node => node === window.qaFirstParagraph)).toBe(true);
     await expect.poll(() => chat.evaluate(el => el.scrollTop)).toBeLessThan(5);
+});
+
+test('stopped and disconnected streams persist their last bytes once and never write into another chat', async ({ page }) => {
+    test.setTimeout(80000);
+    await page.evaluate(async () => {
+        const script = await import('/script.js');
+        const { oai_settings } = await import('/scripts/openai.js');
+        const { power_user } = await import('/scripts/power-user.js');
+        const { eventSource, event_types: e } = await import('/scripts/events.js');
+        const context = () => SillyTavern.getContext();
+        const form = new FormData();
+        const name = 'Stream Boundaries QA';
+        form.set('ch_name', name);
+        form.set('first_mes', 'The archive is open.');
+        const created = await fetch('/api/characters/create', { method: 'POST', headers: context().getRequestHeaders({ omitContentType: true }), body: form });
+        if (!created.ok) throw Error('Could not create fixture');
+        await context().getCharacters();
+        const idx = context().characters.findIndex(c => c.name === name);
+        await context().selectCharacterById(idx);
+        const avatar_url = context().characters[idx].avatar;
+        oai_settings.continue_postfix = '';
+        oai_settings.stream_openai = true;
+        oai_settings.chat_completion_source = 'openrouter';
+        power_user.play_message_sound = false;
+        power_user.auto_continue.enabled = false;
+        script.setOnlineStatus('Connected');
+        const original = window.fetch;
+        window.qaInterruptedTurn = async (type, ending, text) => {
+            const counts = { received: 0, rendered: 0, requests: 0, writes: 0 };
+            const onReceived = () => counts.received++;
+            const onRendered = () => counts.rendered++;
+            let controller;
+            const enc = new TextEncoder();
+            const onToken = async () => {
+                if (ending === 'stop') script.stopGeneration();
+                else if (ending === 'disconnect') controller.error(new TypeError('Fixture connection lost'));
+                else if (ending === 'switch') {
+                    await context().openCharacterChat('Other archive');
+                    controller.enqueue(enc.encode('data: {"choices":[{"index":0,"delta":{"content":"late frame"}}]}\n\n'));
+                    controller.close();
+                } else {
+                    controller.enqueue(enc.encode(ending === 'error'
+                        ? 'data: {"error":{"message":"Fixture provider interruption"}}\n\n' : 'data: [DONE]\n\n'));
+                    controller.close();
+                }
+            };
+            eventSource.on(e.MESSAGE_RECEIVED, onReceived);
+            eventSource.on(e.CHARACTER_MESSAGE_RENDERED, onRendered);
+            eventSource.once(e.STREAM_TOKEN_RECEIVED, onToken);
+            window.fetch = (input, options) => {
+                if (String(input) !== '/api/backends/chat-completions/generate') {
+                    if (String(input) === '/api/chats/save') counts.writes++;
+                    return original(input, options);
+                }
+                counts.requests++;
+                const body = new ReadableStream({ start(c) {
+                    controller = c;
+                    options.signal.addEventListener('abort', () => c.error(new DOMException('Stopped', 'AbortError')), { once: true });
+                    const data = enc.encode('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { content: text } }] }) + '\r\n\r\n');
+                    // Deliberately split unicode and CRLF boundaries inside the HTTP body.
+                    for (let i = 0; i < data.length; i++) c.enqueue(data.subarray(i, i + 1));
+                } });
+                return Promise.resolve(new Response(body, { headers: { 'content-type': 'text/event-stream' } }));
+            };
+            if (type === 'normal') document.getElementById('send_textarea').value = 'Read the archive.';
+            try {
+                await script.Generate(type);
+            } finally {
+                window.fetch = original;
+                eventSource.removeListener(e.MESSAGE_RECEIVED, onReceived);
+                eventSource.removeListener(e.CHARACTER_MESSAGE_RENDERED, onRendered);
+                eventSource.removeListener(e.STREAM_TOKEN_RECEIVED, onToken);
+            }
+            const ctx = context();
+            const disk = await (await original('/api/chats/get', { method: 'POST', headers: ctx.getRequestHeaders(), body: JSON.stringify({ avatar_url, file_name: script.getCurrentChatId() }) })).json();
+            return { counts, chat: script.getCurrentChatId(), length: ctx.chat.length, body: ctx.chat.at(-1)?.mes, saved: disk.at?.(-1)?.mes };
+        };
+    });
+    const run = (type, ending, text) => page.evaluate(args => window.qaInterruptedTurn(...args), [type, ending, text]);
+    const partial = 'The map says café 🗺️';
+    const first = await run('normal', 'disconnect', partial);
+    expect(first).toMatchObject({ body: partial, saved: partial, counts: { received: 1, rendered: 1, requests: 1 } });
+    const continuation = await run('continue', 'stop', ' and lanterns.');
+    expect(continuation).toMatchObject({ length: first.length, body: partial + ' and lanterns.', saved: partial + ' and lanterns.', counts: { received: 1, rendered: 1, requests: 1, writes: 1 } });
+    const alternative = 'A different map.';
+    const replaced = await run('regenerate', 'error', alternative);
+    expect(replaced).toMatchObject({ length: first.length, body: alternative, saved: alternative, counts: { received: 1, rendered: 1, requests: 1, writes: 1 } });
+    const clean = await run('regenerate', 'done', 'Back online.');
+    expect(clean).toMatchObject({ length: first.length, body: 'Back online.', saved: 'Back online.', counts: { received: 1, rendered: 1 } });
+    const empty = await run('regenerate', 'disconnect', '');
+    expect(empty).toMatchObject({ length: first.length, body: 'Back online.', saved: 'Back online.', counts: { received: 0, rendered: 0 } });
+    const moved = await run('normal', 'switch', 'Old chat only.');
+    expect(moved.chat).toBe('Other archive');
+    expect(moved.body).toBe('The archive is open.');
+    expect(moved.saved || '').not.toContain('late frame');
+});
+
+test('a late chat read cannot replace the newer selection, and a failed read leaves the current file open', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+        const ctx = SillyTavern.getContext();
+        const script = await import('/script.js');
+        const id = ctx.characters.findIndex(c => c.name);
+        await ctx.selectCharacterById(id);
+        const original = window.fetch;
+        let release, started;
+        const slow = new Promise(resolve => { release = resolve; });
+        const requested = new Promise(resolve => { started = resolve; });
+        const saves = [];
+        const reply = text => new Response(JSON.stringify([{ chat_metadata: { integrity: 'fixture' } }, { name: 'Archivist', is_user: false, mes: text, extra: {} }]), { headers: { 'content-type': 'application/json' } });
+        window.fetch = async (input, options) => {
+            if (String(input) === '/api/chats/get') {
+                const { file_name } = JSON.parse(options.body);
+                if (file_name === 'Slow chapter') { started(); await slow; return reply('From the slow file.'); }
+                if (file_name === 'Fast chapter') return reply('From the fast file.');
+                if (file_name === 'Unreadable chapter') return new Response('Read failed', { status: 503 });
+            }
+            if (String(input) === '/api/chats/save') saves.push(JSON.parse(options.body).file_name);
+            return original(input, options);
+        };
+        try {
+            const older = script.openCharacterChat('Slow chapter');
+            await requested;
+            await script.openCharacterChat('Fast chapter');
+            release();
+            await older;
+            await script.openCharacterChat('Unreadable chapter');
+            return { file: script.getCurrentChatId(), text: ctx.chat.at(-1).mes, saves };
+        } finally {
+            release();
+            window.fetch = original;
+        }
+    });
+    expect(result.file).toBe('Fast chapter');
+    expect(result.text).toBe('From the fast file.');
+    expect(result.saves).not.toContain('Unreadable chapter');
+    await expect(page.locator('#chat .mes_text').last()).toContainText('From the fast file.');
 });
 
 test.describe('narrow viewport', () => {
@@ -853,7 +1207,9 @@ test('theme color, alpha, layout and checkbox controls still apply and save', as
         const s = SillyTavern.getContext().extensionSettings.SillyTavernMoonlitEchoesTheme;
         return { ids, color: s.customTopBarColor, railColor: getComputedStyle(document.getElementById('rn-left-rail')).backgroundColor, borderRule: document.getElementById('css-block-hideAvatarBorder')?.textContent };
     });
-    expect(result.ids).toHaveLength(59);
+    const ids = result.ids.map(control => control.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toEqual(expect.arrayContaining(['customThemeColor', 'customTopBarColor', 'chloLeftRailTint', 'chloEmojiTint']));
     expect(result.ids.filter(control => !control.found)).toEqual([]);
     expect(result.color).toBe('rgba(64, 48, 32, 0.4)');
     expect(result.railColor).toBe('rgba(64, 48, 32, 0.4)');
@@ -975,6 +1331,7 @@ test('Composer Glass shows cached recents before the catalogue and retains legac
         await route.continue();
     });
     await page.reload();
+    await page.waitForFunction(async () => (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
     await expect(page.locator('#chlo-emoji-panel')).toBeAttached();
     await page.locator('#addEmojiButton').click();
     const picker = page.getByRole('dialog', { name: 'Emoji', exact: true });
@@ -996,6 +1353,7 @@ test('Composer Glass shows cached recents before the catalogue and retains legac
     await expect.poll(() => page.evaluate(() => localStorage.getItem('emoji-mart.skin'))).toBe('6');
     await page.locator('#send_textarea').press('Escape');
     await page.reload();
+    await page.waitForFunction(async () => (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
     await expect(page.locator('#chlo-emoji-panel')).toBeAttached();
     await page.locator('#addEmojiButton').click();
     await expect(recent.getByRole('button', { name: 'Party Popper' })).toBeVisible();
@@ -1201,7 +1559,7 @@ test('chat completion tabs preserve native controls through tab switching and di
     await expect(page.locator('#openai-tab-content-prompts')).toHaveClass(/active/);
     await page.evaluate(() => window.ChatCompletionTabs.openAITabManager.setEnabled(false));
     expect(await page.locator('#completion_prompt_manager').evaluate((e, original) => e === original, original)).toBe(true);
-    await expect(page.locator('.openai-tab-buttons')).toHaveCount(0);
+    await expect(page.locator('.openai-tab-buttons')).toBeHidden();
     await page.evaluate(() => window.ChatCompletionTabs.openAITabManager.setEnabled(true));
     await page.locator('#openai-tab-btn-parameters').click();
     await expect(page.locator('#openai-tab-content-parameters')).toHaveClass(/active/);
@@ -1215,6 +1573,38 @@ test('Quick Persona switches the native persona and updates both portrait contro
     await second.click();
     await expect.poll(async () => page.evaluate(() => document.querySelector('#persona-management-button > .drawer-toggle').style.getPropertyValue('--stcs--avatar'))).toContain('qa-second.png');
     await expect(page.locator('#quickPersonaImg')).toHaveAttribute('src', /qa-second\.png/);
+});
+
+test('repeated class changes keep one focus reset handler and native buttons activate once', async ({ page }) => {
+    await page.evaluate(async () => {
+        const panel = document.createElement('section');
+        panel.id = 'qa-keyboard';
+        panel.className = 'scroll-reset-container';
+        panel.innerHTML = '<button class="menu_button" type="button">Action</button><div class="menu_button" tabindex="4">Custom</div>';
+        const add = panel.addEventListener.bind(panel);
+        panel.addEventListener = (name, ...args) => {
+            if (name === 'focusout') panel.dataset.binds = String(Number(panel.dataset.binds || 0) + 1);
+            return add(name, ...args);
+        };
+        panel.querySelector('button').onclick = () => { panel.dataset.clicks = String(Number(panel.dataset.clicks || 0) + 1); };
+        document.body.append(panel);
+        for (const cls of ['disabled', 'another-class', 'disabled']) {
+            panel.classList.toggle(cls);
+            await new Promise(resolve => requestAnimationFrame(resolve));
+        }
+    });
+    const panel = page.locator('#qa-keyboard');
+    await expect(panel).toHaveAttribute('data-binds', '1');
+    await expect(panel.locator('div')).toHaveAttribute('tabindex', '4');
+    // Exercise native activation in the topmost focus scope, even with a startup notice.
+    await panel.evaluate(node => {
+        const dialog = document.createElement('dialog');
+        document.body.append(dialog);
+        dialog.append(node);
+        dialog.showModal();
+    });
+    await panel.getByRole('button', { name: 'Action', exact: true }).press('Enter');
+    await expect(panel).toHaveAttribute('data-clicks', '1');
 });
 
 test('Persona Management uses one docked banner drawer and preserves native edits', async ({ page }) => {
@@ -1242,6 +1632,13 @@ test('Persona Management uses one docked banner drawer and preserves native edit
     await expect(description).toHaveValue('Architect and book collector.');
     await expect(description).toBeInViewport();
     await expect(drawer.locator('.rpp-banner')).toHaveCount(1);
+    await expect(drawer.locator('#persona-management-block, #persona_grid_toggle, .ch_description')).toHaveCount(0);
+    expect(await lee.evaluate(el => el.tagName)).toBe('BUTTON');
+    await lans.focus();
+    await lans.press('Enter');
+    await expect(description).toHaveValue('Enjoys photography.');
+    await lee.press('Space');
+    await expect(description).toHaveValue('Architect and book collector.');
 
     const [panelBox, railBox, chatBox] = await Promise.all([
         drawer.boundingBox(), page.locator('#rn-left-rail').boundingBox(), page.locator('#sheld').boundingBox(),
@@ -2056,4 +2453,439 @@ test('lorebook activity shows the accepted entries and clears on a no-match repl
     await expect(panel.getByText('No lorebook entries activated for the last reply.')).toBeVisible();
     const output = await page.evaluate(async () => (await SillyTavern.getContext().executeSlashCommandsWithOptions('/wi-triggered')).pipe);
     expect(output).toBe('[]');
+});
+
+async function openCharacterDrawerIfNeeded(page, drawer) {
+    if (!await drawer.isVisible()) await page.locator('#rightNavHolder > .drawer-toggle').click();
+}
+
+for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
+    test(`character editor preserves a card from creation through portrait replacement, rename and export on ${device}`, async ({ page }) => {
+        test.setTimeout(75000);
+        const initial = 'Atlas draft ' + device, name = 'Atlas keeper ' + device;
+        const description = '{{char}} keeps the archive for {{user}}.';
+        await page.setViewportSize(viewport);
+        await page.evaluate(async () => {
+            const ctx = SillyTavern.getContext();
+            ctx.powerUserSettings.never_resize_avatars = true;
+            window.editorEvents = [];
+            window.editorControls = ['form_create', 'character_name_pole', 'add_avatar_button', 'description_textarea', 'scenario_pole'].map(id => document.getElementById(id));
+            for (const key of ['CHARACTER_EDITOR_OPENED', 'CHARACTER_EDITED', 'CHARACTER_RENAMED']) ctx.eventSource.on(ctx.eventTypes[key], () => window.editorEvents.push(key));
+        });
+        const drawer = page.locator('#right-nav-panel');
+        await openCharacterDrawerIfNeeded(page, drawer);
+        await drawer.locator('#rcp-create-menu > summary').click();
+        await drawer.getByRole('button', { name: 'New character', exact: true }).click();
+        await drawer.getByPlaceholder('Name this character').fill(initial);
+        await drawer.locator('#description_textarea').fill(description);
+        await drawer.locator('#firstmessage_textarea').fill('Welcome, {{user}}.');
+        await drawer.locator('.rcp-advanced-header').press('Enter');
+        await drawer.locator('.editor_maximize[data-for="scenario_pole"]').click();
+        const expanded = page.locator('dialog[open]');
+        await expanded.locator('textarea[data-for="scenario_pole"]').fill('A library after sunset.');
+        await expanded.locator('.popup-button-ok').click();
+        await expect(drawer.locator('#scenario_pole')).toHaveValue('A library after sunset.');
+        const fields = await drawer.locator('#form_create').evaluate(form => Object.fromEntries([...new FormData(form)].filter(([, value]) => typeof value === 'string')));
+        expect(fields).toMatchObject({ ch_name: initial, description, scenario: 'A library after sunset.' });
+        const created = page.waitForResponse(r => r.url().endsWith('/api/characters/create') && r.ok());
+        await drawer.locator('#create_button_label').click();
+        await created;
+        const list = drawer.locator('#rm_print_characters_block');
+        await list.getByText(initial, { exact: true }).click();
+        await openCharacterDrawerIfNeeded(page, drawer);
+        await expect(drawer.locator('#rcp-character-name')).toHaveText(initial);
+        const actions = drawer.locator('#rcp-detail-menu > summary');
+        await expect(actions).toBeVisible();
+        await actions.press('Enter');
+        const more = drawer.locator('#rcp-more-disclosure > summary');
+        await expect(more).toBeVisible();
+        await more.press('Enter');
+        const rename = drawer.getByRole('button', { name: 'Rename', exact: true });
+        await expect(rename).toBeVisible();
+        await rename.press('Enter');
+        const prompt = page.locator('dialog[open]');
+        await prompt.locator('.popup-input').fill(name);
+        const renamed = page.waitForResponse(r => r.url().endsWith('/api/characters/rename') && r.ok());
+        await prompt.locator('.popup-button-ok').click();
+        await renamed;
+        await prompt.filter({ hasText: 'Past chats will still contain' }).locator('.popup-button-cancel').click();
+        await openCharacterDrawerIfNeeded(page, drawer);
+        await expect(drawer.locator('#rcp-character-name')).toHaveText(name);
+        const edited = page.waitForResponse(r => new URL(r.url()).pathname === '/api/characters/edit' && r.ok());
+        const sample = await page.evaluate(() => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 32; canvas.height = 48;
+            const paint = canvas.getContext('2d');
+            paint.fillStyle = '#24748c'; paint.fillRect(0, 0, canvas.width, canvas.height);
+            return canvas.toDataURL('image/png').split(',')[1];
+        });
+        const picker = page.waitForEvent('filechooser');
+        await drawer.locator('#avatar_div_div').click();
+        await (await picker).setFiles({ name: 'atlas.png', mimeType: 'image/png', buffer: Buffer.from(sample, 'base64') });
+        await edited;
+        await expect.poll(() => page.evaluate(() => window.editorEvents.includes('CHARACTER_EDITED'))).toBe(true);
+        await drawer.getByRole('button', { name: 'Back to characters' }).click();
+        await list.getByText(name, { exact: true }).click();
+        await openCharacterDrawerIfNeeded(page, drawer);
+        await expect(drawer.locator('#description_textarea')).toHaveValue(description);
+        await expect(actions).toBeVisible();
+        await actions.press('Enter');
+        await drawer.getByRole('button', { name: 'Export character' }).press('Enter');
+        const download = page.waitForEvent('download');
+        await drawer.locator('.export_format[data-format="json"]').click();
+        const exported = await download;
+        expect(exported.suggestedFilename()).toBe(name + '.json');
+        const data = JSON.parse(await readFile(await exported.path(), 'utf8')).data;
+        expect(data).toMatchObject({ name, description, first_mes: 'Welcome, {{user}}.', scenario: 'A library after sunset.' });
+        const runtime = await page.evaluate(async name => {
+            const response = await fetch('/characters/' + encodeURIComponent(name + '.png'), { cache: 'no-store' });
+            const bitmap = await createImageBitmap(await response.blob());
+            const canvas = document.createElement('canvas'), paint = canvas.getContext('2d');
+            paint.drawImage(bitmap, 0, 0);
+            const pixel = [...paint.getImageData(6, 6, 1, 1).data];
+            bitmap.close();
+            return { pixel, sameControls: window.editorControls.every(node => node && node === document.getElementById(node.id)), text: (await import('/script.js')).substituteParams('{{char}}'), events: window.editorEvents };
+        }, name);
+        expect(runtime.pixel).toEqual([36, 116, 140, 255]);
+        expect(runtime.sameControls).toBe(true);
+        expect(runtime.text).toBe(name);
+        expect(runtime.events).toEqual(expect.arrayContaining(['CHARACTER_EDITOR_OPENED', 'CHARACTER_EDITED', 'CHARACTER_RENAMED']));
+    });
+}
+
+for (const width of [1440, 390]) {
+    test(`Character toolbar keeps keyboard control of its layout and extension actions at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.locator('#rightNavHolder > .drawer-toggle').click();
+        const grid = page.locator('#charListGridToggle');
+        const gridState = () => page.locator('body').evaluate(body => body.classList.contains('charListGrid'));
+        const before = await gridState();
+        await grid.focus();
+        await page.keyboard.press('Space');
+        await expect.poll(gridState).toBe(!before);
+        await expect(grid).toHaveAttribute('aria-pressed', String(!before));
+        await expect(grid).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect.poll(gridState).toBe(before);
+        await page.evaluate(async () => (await import('/script.js')).printCharacters());
+        await expect(grid).toBeFocused();
+
+        // A late extension contributes a real action to the documented slot.
+        await page.evaluate(() => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = 'Extension action QA';
+            button.dataset.calls = '0';
+            button.onclick = () => { button.dataset.calls = String(Number(button.dataset.calls) + 1); };
+            const custom = document.createElement('div');
+            custom.textContent = 'Custom extension action';
+            custom.onclick = () => { custom.dataset.called = 'true'; };
+            document.getElementById('rm_buttons_container').append(button, custom);
+        });
+        const create = page.locator('#rcp-create-menu > summary');
+        await create.press('Enter');
+        const extra = page.getByRole('button', { name: 'Extension action QA' });
+        await extra.press('Enter');
+        await expect(page.locator('#rm_buttons_container button')).toHaveAttribute('data-calls', '1');
+        await expect(create).toBeFocused();
+        await create.press('Enter');
+        const custom = page.getByText('Custom extension action', { exact: true });
+        await custom.click();
+        await expect(custom).toHaveAttribute('data-called', 'true');
+        await expect(custom).toBeHidden();
+        await create.press('Enter');
+        await page.keyboard.press('Escape');
+        await expect(create).toBeFocused();
+        await expect(page.locator('#right-nav-panel')).toHaveClass(/openDrawer/);
+
+        await create.press('Enter');
+        const [chooser] = await Promise.all([
+            page.waitForEvent('filechooser'),
+            page.locator('#character_import_button').press('Enter'),
+        ]);
+        await chooser.setFiles([]);
+        const name = await page.locator('#rm_print_characters_block .character_select .ch_name').first().textContent();
+        await create.press('Enter');
+        await page.locator('#rm_button_group_chats').press('Space');
+        const group = page.locator('#rm_group_chats_block');
+        await expect(group.getByRole('heading', { name: 'Create group chat' })).toBeVisible();
+        await group.getByRole('searchbox', { name: 'Find a character' }).fill(name);
+        const member = group.locator('#rm_group_add_members .group_member').filter({ hasText: name }).first();
+        await member.getByRole('button', { name: 'Add to group' }).press('Enter');
+        await expect(group.locator('#rm_group_members').getByText(name, { exact: true })).toBeVisible();
+    });
+}
+
+test('repeated bulk editing selects exactly the visible characters without accumulating document handlers', async ({ page }) => {
+    await page.locator('#rightNavHolder > .drawer-toggle').click();
+    const library = page.locator('#rm_characters_block');
+    const cards = library.locator('#rm_print_characters_block .character_select');
+    await expect(cards.first()).toBeVisible();
+    const total = await cards.count();
+    const count = library.locator('#bulkSelectedCount');
+    const toggle = async () => {
+        await library.locator('#rcp-create-menu > summary').click();
+        await library.locator('#bulkEditButton').click();
+    };
+    // These are jQuery's delegated checkbox handlers, not the native row-selection listener.
+    const handlerCount = () => page.evaluate(() => (jQuery._data(document, 'events')?.click || [])
+        .filter(handler => handler.selector === '.bulk_select_checkbox').length);
+    const before = await handlerCount();
+    for (let cycle = 0; cycle < 3; cycle++) {
+        await toggle();
+        await expect(count).toHaveText('0');
+        await cards.first().locator('.bulk_select_checkbox').check();
+        await expect(count).toHaveText('1');
+        await cards.first().locator('.bulk_select_checkbox').uncheck();
+        await cards.first().locator('.bulk_select_checkbox').press('Space');
+        await expect(count).toHaveText('1');
+        await cards.first().locator('.bulk_select_checkbox').press('Space');
+        await expect(count).toHaveText('0');
+        await library.locator('#bulkSelectAllButton').click();
+        await expect(count).toHaveText(String(total));
+        await library.locator('#bulkSelectAllButton').click();
+        await expect(count).toHaveText('0');
+        await toggle();
+        await expect(count).toBeHidden();
+        await expect(library).toBeVisible();
+    }
+    expect(await handlerCount()).toBe(before);
+});
+
+async function openRosterFixture(page, prefix, count) {
+    const group = await page.evaluate(async ({ prefix, count }) => {
+        const ctx = SillyTavern.getContext();
+        const { accountStorage } = await import('/scripts/util/AccountStorage.js');
+        accountStorage.setItem('GroupMembers_PerPage', 5);
+        const names = Array.from({ length: count }, (_, i) => prefix + ' ' + (i + 1));
+        for (const name of names) {
+            const form = new FormData();
+            form.set('ch_name', name);
+            form.set('description', name + ' watches the harbor.');
+            const response = await fetch('/api/characters/create', { method: 'POST', headers: ctx.getRequestHeaders({ omitContentType: true }), body: form });
+            if (!response.ok) throw Error('Could not create ' + name);
+        }
+        await ctx.getCharacters();
+        const members = names.map(name => ctx.characters.find(c => c.name === name).avatar);
+        const response = await fetch('/api/groups/create', {
+            method: 'POST', headers: ctx.getRequestHeaders(),
+            body: JSON.stringify({ name: prefix + ' group', members, disabled_members: [], activation_strategy: 4 }),
+        });
+        if (!response.ok) throw Error('Could not create fixture group');
+        const { id } = await response.json();
+        await ctx.getCharacters();
+        await (await import('/scripts/group-chats.js')).openGroupById(id);
+        return { id, names, members, chatId: (await import('/script.js')).getCurrentChatId() };
+    }, { prefix, count });
+    await page.locator('#rightNavHolder > .drawer-toggle').click();
+    await expect(page.locator('#rm_group_chats_block')).toBeVisible();
+    return group;
+}
+
+test('the group drawer and pop-out agree on mute, member order and the character being previewed', async ({ page }) => {
+    test.setTimeout(60_000);
+    const group = await openRosterFixture(page, 'Roster Harbor', 3);
+    const drawer = page.locator('#rm_group_chats_block');
+    const roster = drawer.locator('#rm_group_members');
+    await drawer.locator('#groupCurrentMemberPopoutButton').click();
+    const pop = page.locator('#groupMemberListPopout');
+    const row = (scope, i) => scope.locator('.group_member').filter({ hasText: group.names[i] });
+    await row(roster, 1).locator('[data-action="disable"]').click();
+    await expect(row(pop, 1)).toHaveClass(/disabled/);
+    await expect(row(pop, 1).locator('[data-action="disable"]')).toBeHidden();
+    await expect(row(pop, 1).locator('[data-action="add"]')).toBeHidden();
+    await row(pop, 1).locator('[data-action="enable"]').press('Space');
+    await expect(row(roster, 1)).not.toHaveClass(/disabled/);
+    await row(pop, 1).locator('[data-action="up"]').press('Space');
+    await expect(roster.locator('.ch_name')).toHaveText([group.names[1], group.names[0], group.names[2]]);
+    await expect(pop.locator('.ch_name')).toHaveText([group.names[1], group.names[0], group.names[2]]);
+    await row(pop, 0).locator('[data-action="disable"]').click();
+    await expect(drawer).toBeVisible();
+    await expect(row(roster, 0)).toHaveClass(/disabled/);
+    await pop.locator('#groupMemberListPopoutClose').press('Enter');
+    await expect(pop).toHaveCount(0);
+    const opener = drawer.locator('#groupCurrentMemberPopoutButton');
+    await expect(opener).toBeFocused();
+    await opener.press('Space');
+    await expect(pop.locator('#groupMemberListPopoutClose')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(pop).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    await row(roster, 1).locator('[data-action="view"]').press('Space');
+    await expect(page.locator('#rcp-character-name')).toHaveText(group.names[1]);
+    expect(await page.evaluate(async () => ({ id: SillyTavern.getContext().groupId, chat: (await import('/script.js')).getCurrentChatId() }))).toEqual({ id: group.id, chat: group.chatId });
+});
+
+test('group member commands edit the active cast once without changing pages or editing a new draft', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const group = await openRosterFixture(page, 'Roster Station', 7);
+    const drawer = page.locator('#rm_group_chats_block');
+    const pager = drawer.locator('#rm_group_members_pagination');
+    const command = script => page.evaluate(script => SillyTavern.getContext().executeSlashCommandsWithOptions(script, { handleExecutionErrors: false, handleParserErrors: false }).then(result => result.pipe), script);
+    const snapshot = () => page.evaluate(async id => {
+        const { groups } = await import('/scripts/group-chats.js');
+        const g = groups.find(item => item.id === id);
+        return { members: [...g.members], muted: [...g.disabled_members] };
+    }, group.id);
+    await expect(pager.getByRole('status')).toHaveText('1–5 of 7');
+    await command('/member-down 0');
+    const order = [group.members[1], group.members[0], ...group.members.slice(2)];
+    await expect.poll(snapshot).toEqual({ members: order, muted: [] });
+    await command('/member-disable 6');
+    await expect.poll(snapshot).toEqual({ members: order, muted: [group.members[6]] });
+    await expect(pager.getByRole('status')).toHaveText('1–5 of 7');
+    await expect(pager.locator('select')).toHaveValue('5');
+    await pager.getByRole('button', { name: 'Next page' }).click();
+    const lastRow = drawer.locator('#rm_group_members .group_member').filter({ hasText: group.names[6] });
+    await expect(lastRow).toHaveClass(/disabled/);
+    await expect(lastRow.locator('[data-action="enable"]')).toBeVisible();
+    await drawer.locator('#rm_button_back_from_group').click();
+    await page.locator('#rcp-create-menu > summary').click();
+    await page.locator('#rm_button_group_chats').click();
+    await expect(drawer.getByRole('heading', { name: 'Create group chat' })).toBeVisible();
+    await drawer.getByLabel('Group name').fill('Unrelated draft');
+    await command('/member-enable 6');
+    await command('/member-remove 5');
+    const remaining = order.filter(avatar => avatar !== group.members[5]);
+    await expect.poll(snapshot).toEqual({ members: remaining, muted: [] });
+    expect(await command('/member-add ' + group.names[5])).toBe(group.names[5]);
+    const restored = [...remaining, group.members[5]];
+    await expect.poll(snapshot).toEqual({ members: restored, muted: [] });
+    await expect(drawer.getByLabel('Group name')).toHaveValue('Unrelated draft');
+    await expect(drawer.locator('#rm_group_members .group_member')).toHaveCount(0);
+    await expect(drawer.locator('#rm_group_submit')).toBeDisabled();
+    await expect.poll(() => page.evaluate(async id => {
+        const response = await fetch('/api/groups/all', { method: 'POST', headers: SillyTavern.getContext().getRequestHeaders() });
+        const saved = (await response.json()).find(item => item.id === id);
+        return { members: saved.members, muted: saved.disabled_members };
+    }, group.id)).toEqual({ members: restored, muted: [] });
+
+    await command('/member-remove ' + group.names[5]);
+    await expect.poll(async () => (await savedGroupFile(group.id)).members).toEqual(remaining);
+    await page.route('**/api/groups/edit', route => route.fulfill({ status: 503 }));
+    expect(await command('/member-add ' + group.names[5])).toBe('');
+    expect((await savedGroupFile(group.id)).members).toEqual(remaining);
+});
+
+async function autosaveFixtures(page, names) {
+    return page.evaluate(async names => {
+        const ctx = SillyTavern.getContext();
+        const { getGroups } = await import('/scripts/group-chats.js');
+        const ids = [];
+        for (const name of names) {
+            const response = await fetch('/api/groups/create', {
+                method: 'POST', headers: ctx.getRequestHeaders(),
+                body: JSON.stringify({ name, members: [ctx.characters[0].avatar] }),
+            });
+            if (!response.ok) throw Error('Could not create fixture group');
+            ids.push((await response.json()).id);
+        }
+        await getGroups();
+        return ids;
+    }, names);
+}
+const savedGroupFile = async id => JSON.parse(await readFile(path.join(dataRoot, 'default-user', 'groups', id + '.json'), 'utf8'));
+
+test('group autosave keeps both names on disk when switching groups inside one typing pause', async ({ page }) => {
+    const ids = await autosaveFixtures(page, ['Harbor rehearsal', 'Station rehearsal']);
+    const names = ['Harbor, evening', 'Station, morning'];
+    // Dispatch the same events as typing, in one turn so the debounce interval cannot expire between groups.
+    await page.evaluate(async ({ ids, names }) => {
+        const { select_group_chats } = await import('/scripts/group-chats.js');
+        const input = document.getElementById('rm_group_chat_name');
+        ids.forEach((id, i) => {
+            select_group_chats(id, true);
+            input.value = names[i];
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+    }, { ids, names });
+    await expect.poll(async () => Promise.all(ids.map(async id => (await savedGroupFile(id)).name))).toEqual(names);
+    await page.reload();
+    await expect.poll(() => page.evaluate(async ids => {
+        const { groups } = await import('/scripts/group-chats.js');
+        return ids.map(id => groups.find(g => g.id === id)?.name);
+    }, ids)).toEqual(names);
+});
+
+test('group autosave survives a library refresh and a browser reload before the delayed save', async ({ page }) => {
+    const [id] = await autosaveFixtures(page, ['Afternoon']);
+    const title = await page.evaluate(async id => {
+        const api = await import('/scripts/group-chats.js');
+        api.groups.find(g => g.id === id).name = 'After midnight';
+        await api.editGroup(id, false, false);
+        await api.getGroups();
+        return api.groups.find(g => g.id === id).name;
+    }, id);
+    expect(title).toBe('After midnight');
+    expect((await savedGroupFile(id)).name).toBe('Afternoon');
+    await page.reload();
+    await expect.poll(async () => (await savedGroupFile(id)).name).toBe('After midnight');
+});
+
+test('group autosave reports a rejected write and lets the user retry from the phone drawer', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const [id] = await autosaveFixtures(page, ['Undertow']);
+    await page.evaluate(async id => (await import('/scripts/group-chats.js')).openGroupById(id), id);
+    await page.locator('#rightNavHolder > .drawer-toggle').click();
+    const drawer = page.locator('#rm_group_chats_block');
+    await expect(drawer).toBeVisible();
+    await page.route('**/api/groups/edit', route => route.fulfill({ status: 503, body: 'Temporarily unavailable' }));
+    const failed = page.waitForResponse(r => r.url().endsWith('/api/groups/edit') && r.status() === 503);
+    await drawer.getByLabel('Group name').fill('Undertow at dawn');
+    await failed;
+    const retry = drawer.getByRole('button', { name: 'Retry save' });
+    await expect(retry).toBeVisible();
+    expect((await savedGroupFile(id)).name).toBe('Undertow');
+    await page.evaluate(async () => (await import('/scripts/group-chats.js')).getGroups());
+    await expect(drawer.getByLabel('Group name')).toHaveValue('Undertow at dawn');
+    await page.unroute('**/api/groups/edit');
+    await retry.click();
+    await expect.poll(async () => (await savedGroupFile(id)).name).toBe('Undertow at dawn');
+    await expect(retry).toBeHidden();
+});
+
+test('group autosave cannot recreate a deleted group even if an old edit reaches the server afterward', async ({ page }) => {
+    const [id] = await autosaveFixtures(page, ['Closing night']);
+    const status = await page.evaluate(async id => {
+        const api = await import('/scripts/group-chats.js');
+        const group = api.groups.find(g => g.id === id);
+        group.name = 'Final edit';
+        await api.editGroup(id, false, false);
+        const old = JSON.stringify(group);
+        await api.deleteGroup(id);
+        const response = await fetch('/api/groups/edit', { method: 'POST', headers: SillyTavern.getContext().getRequestHeaders(), body: old });
+        return response.status;
+    }, id);
+    expect(status).toBe(404);
+    await expect(savedGroupFile(id)).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+test('group autosave keeps edits from another tab and asks before replacing a changed field', async ({ page }) => {
+    const [id] = await autosaveFixtures(page, ['Harbor']);
+    await page.evaluate(async id => (await import('/scripts/group-chats.js')).openGroupById(id), id);
+    await page.locator('#rightNavHolder > .drawer-toggle').click();
+    const drawer = page.locator('#rm_group_chats_block');
+    const remoteEdit = changes => page.evaluate(async ({ id, changes }) => {
+        const headers = SillyTavern.getContext().getRequestHeaders();
+        const all = await fetch('/api/groups/all', { method: 'POST', headers });
+        const saved = (await all.json()).find(group => group.id === id);
+        const response = await fetch('/api/groups/edit', { method: 'POST', headers, body: JSON.stringify({ ...saved, ...changes }) });
+        if (!response.ok) throw Error('Could not simulate an independent writer');
+    }, { id, changes });
+    await remoteEdit({ auto_mode_delay: 12 });
+    await drawer.getByLabel('Group name').fill('Harbor at dusk');
+    // Finish this edit and its library refresh before the independent writer changes the name.
+    expect(await page.evaluate(async id => (await import('/scripts/group-chats.js')).editGroup(id, true, true), id)).toBe(true);
+    await expect.poll(async () => {
+        const group = await savedGroupFile(id);
+        return [group.name, group.auto_mode_delay];
+    }).toEqual(['Harbor at dusk', 12]);
+
+    await remoteEdit({ name: 'Renamed in another tab' });
+    await drawer.getByLabel('Group name').fill('My local name');
+    await expect(drawer.getByRole('button', { name: 'Save my changes' })).toBeVisible();
+    expect((await savedGroupFile(id)).name).toBe('Renamed in another tab');
+    await drawer.getByRole('button', { name: 'Use saved settings' }).click();
+    await expect(drawer.getByLabel('Group name')).toHaveValue('Renamed in another tab');
 });

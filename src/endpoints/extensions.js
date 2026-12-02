@@ -8,7 +8,7 @@ import { CheckRepoActions, default as simpleGit } from 'simple-git';
 import { PUBLIC_DIRECTORIES } from '../constants.js';
 import { color, getConfigValue, isValidUrl } from '../util.js';
 import { createGitClient } from '../git/client.js';
-import { integratedExtensionByRepository, isIntegratedExtension } from '../../public/scripts/chlolirium/legacy-extensions.js';
+import { integratedExtensionByRepository, isIntegratedExtension } from '../../public/shared/compat/integrated-extensions.js';
 
 const gitBackend = getConfigValue('git.backend', 'auto');
 

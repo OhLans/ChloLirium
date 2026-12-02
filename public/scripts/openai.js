@@ -1671,36 +1671,20 @@ function getChatCompletionErrorMessage(data, response) {
  * @param {boolean?} [options.quiet=false] Suppress toast messages
  */
 export function tryParseStreamingError(response, decoded, { quiet = false } = {}) {
+    let data;
     try {
-        const data = JSON.parse(decoded);
-
-        if (!data) {
-            return;
-        }
-
-        checkQuotaError(data, { quiet });
-        checkModerationError(data, { quiet });
-
-        // these do not throw correctly (equiv to Error("[object Object]"))
-        // if trying to fix "[object Object]" displayed to users, start here
-
-        if (data.error) {
-            !quiet && toastr.error(getChatCompletionErrorMessage(data, response), 'Chat Completion API');
-            throw new Error(data);
-        }
-
-        if (data.message) {
-            !quiet && toastr.error(data.message, 'Chat Completion API');
-            throw new Error(data);
-        }
-
-        if (data.detail) {
-            !quiet && toastr.error(getChatCompletionErrorMessage(data, response), 'Chat Completion API');
-            throw new Error(data);
-        }
+        data = JSON.parse(decoded);
     } catch {
-        // No JSON. Do nothing.
+        return;
     }
+    if (!data) return;
+    checkQuotaError(data, { quiet });
+    checkModerationError(data, { quiet });
+    // Some successful providers include a structured "message" on the opening event.
+    if (!data.error && !data.detail && typeof data.message !== 'string') return;
+    const message = typeof data.message === 'string' ? data.message : getChatCompletionErrorMessage(data, response);
+    if (!quiet) toastr.error(message, 'Chat Completion API');
+    throw Object.assign(new Error(message), { alreadyNotified: !quiet });
 }
 
 /**
@@ -3193,25 +3177,31 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null } =
             const swipes = [];
             const toolCalls = [];
             const state = { reasoning: '', images: [], signature: '', toolSignatures: {} };
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) return;
-                const rawData = value.data;
-                if (rawData === '[DONE]') return;
-                tryParseStreamingError(response, rawData);
-                const parsed = JSON.parse(rawData);
+            try {
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) return;
+                    const rawData = value.data;
+                    if (rawData === '[DONE]') return;
+                    tryParseStreamingError(response, rawData);
+                    const parsed = JSON.parse(rawData);
 
-                if (canMultiSwipe && Array.isArray(parsed?.choices) && parsed?.choices?.[0]?.index > 0) {
-                    const swipeIndex = parsed.choices[0].index - 1;
-                    // FIXME: state.reasoning should be an array to support multi-swipe
-                    swipes[swipeIndex] = (swipes[swipeIndex] || '') + getStreamingReply(parsed, state, { overrideShowThoughts: false });
-                } else {
-                    text += getStreamingReply(parsed, state);
+                    if (canMultiSwipe && Array.isArray(parsed?.choices) && parsed?.choices?.[0]?.index > 0) {
+                        const swipeIndex = parsed.choices[0].index - 1;
+                        // FIXME: state.reasoning should be an array to support multi-swipe
+                        swipes[swipeIndex] = (swipes[swipeIndex] || '') + getStreamingReply(parsed, state, { overrideShowThoughts: false });
+                    } else {
+                        text += getStreamingReply(parsed, state);
+                    }
+
+                    ToolManager.parseToolCalls(toolCalls, parsed, state.toolSignatures);
+
+                    yield { text, swipes: swipes, logprobs: parseChatCompletionLogprobs(parsed), toolCalls: toolCalls, state: state };
                 }
-
-                ToolManager.parseToolCalls(toolCalls, parsed, state.toolSignatures);
-
-                yield { text, swipes: swipes, logprobs: parseChatCompletionLogprobs(parsed), toolCalls: toolCalls, state: state };
+            } finally {
+                // A DONE event or a partial response can end before the HTTP body does.
+                try { await reader.cancel(); } catch { /* The transport may already have failed. */ }
+                reader.releaseLock();
             }
         };
     } else {
@@ -6581,7 +6571,7 @@ function onProxyPresetChange() {
     saveSettingsDebounced();
 }
 
-$('#save_proxy').on('click', async function () {
+function saveProxyPreset() {
     const presetName = $('#openai_reverse_proxy_name').val();
     const reverseProxy = $('#openai_reverse_proxy').val();
     const proxyPassword = $('#openai_proxy_access_key').val();
@@ -6597,15 +6587,16 @@ $('#save_proxy').on('click', async function () {
         $('#openai_proxy_preset').append(option);
     }
     $('#openai_proxy_preset').val(presetName);
-});
+}
 
-$('#delete_proxy').on('click', async function () {
+function deleteProxyPreset() {
     const presetName = $('#openai_reverse_proxy_name').val();
     const index = proxies.findIndex(preset => preset.name === presetName);
 
     if (index !== -1) {
         proxies.splice(index, 1);
-        $('#openai_proxy_preset option[value="' + presetName + '"]').remove();
+        const select = document.getElementById('openai_proxy_preset');
+        Array.from(select.options).find(option => option.value === presetName)?.remove();
 
         if (proxies.length > 0) {
             const newIndex = Math.max(0, index - 1);
@@ -6626,7 +6617,7 @@ $('#delete_proxy').on('click', async function () {
     } else {
         toastr.error(t`Could not find proxy with name '${presetName}'`);
     }
-});
+}
 
 function runProxyCallback(_, value) {
     if (!value) {
@@ -6798,6 +6789,8 @@ function updateFeatureSupportFlags() {
 }
 
 export function initOpenAI() {
+    $('#save_proxy').on('click', saveProxyPreset);
+    $('#delete_proxy').on('click', deleteProxyPreset);
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
         name: 'proxy',
         callback: runProxyCallback,

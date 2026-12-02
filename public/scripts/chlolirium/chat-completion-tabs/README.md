@@ -1,15 +1,5 @@
-# Chat Completion Tabs
+# Response configuration tabs
 
-Lightweight SillyTavern extension that adds Parameters/Prompts tabs to the Chat Completion presets panel. Keep the OpenAI preset editor tidy while quickly switching between the controls you tweak the most.
+The application includes this navigation. Its controller selects a view in the AI Response Configuration drawer and honors the saved `extension_settings.ChatCompletionTabs.enabled` preference. The permanent controls and templates belong to [presets](../presets/); provider fields belong to [connections](../connections/). The classic and tabbed layouts edit the same settings.
 
-<img src=".github/preview.png" alt="Extension preview" width="400" height="auto">
-
-## Installation
-
-Go to **Extensions > Install extension** , then paste the following Git URL:
-```
-https://github.com/RivelleDays/SillyTavern-ChatCompletionTabs
-```
-
-#  License
-AGPL-3.0
+The previous extension is [RivelleDays/SillyTavern-ChatCompletionTabs](https://github.com/RivelleDays/SillyTavern-ChatCompletionTabs). License: AGPL-3.0.

@@ -1,20 +1,18 @@
-import { test, expect } from '@playwright/test';
+import { test as base, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pickPromptPreset } from '../../public/scripts/chlolirium/presets/model.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-let dataRoot, server, url;
-let serverLog = '';
 const errors = new WeakMap();
-test.use({ video: 'off', viewport: { width: 1440, height: 1000 } });
 
-test.beforeAll(async () => {
-    test.setTimeout(60000);
-    dataRoot = await mkdtemp(path.join(tmpdir(), 'chlo-left-presets-'));
+// Several tests intentionally save or rename the same presets. A fresh browser
+// context alone does not isolate those files, so each test also owns its server.
+async function seedPresetProfile(dataRoot) {
     const user = path.join(dataRoot, 'default-user');
     await mkdir(path.join(user, 'OpenAI Settings'), { recursive: true });
     const settings = JSON.parse(await readFile(path.join(root, 'default/content/settings.json'), 'utf8'));
@@ -34,31 +32,49 @@ test.beforeAll(async () => {
     other.chlo_preset = { cover: `data:image/png;base64,${(await readFile(path.join(root, 'public/img/logo.png'))).toString('base64')}` };
     other.prompts.find(prompt => prompt.identifier === 'voice-qa').content = 'Sola QA voice.';
     await writeFile(path.join(user, 'OpenAI Settings/Sola QA.json'), JSON.stringify(other));
-    const port = 20000 + Math.floor(Math.random() * 10000);
-    url = `http://127.0.0.1:${port}`;
-    server = spawn(process.execPath, ['server.js', '--dataRoot', dataRoot, '--port', String(port), '--browserLaunchEnabled', 'false', '--listen', 'false'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
-    server.stdout.on('data', data => serverLog += data);
-    server.stderr.on('data', data => serverLog += data);
-    for (let i = 0; i < 400; i++) {
-        try { if ((await fetch(url)).ok) return; } catch { /* Starting server. */ }
-        await new Promise(resolve => setTimeout(resolve, 100));
-    }
-    throw new Error(serverLog.slice(-3000));
-});
+}
 
-test.afterAll(async () => {
-    if (server && server.exitCode === null) {
-        const stopped = new Promise(resolve => server.once('exit', resolve));
-        server.kill('SIGTERM');
-        await stopped;
+async function startPresetProfile(use) {
+    const dataRoot = await mkdtemp(path.join(tmpdir(), 'chlo-left-presets-'));
+    let server;
+    try {
+        await seedPresetProfile(dataRoot);
+        const reservation = createServer();
+        await new Promise((resolve, reject) => reservation.once('error', reject).listen(0, '127.0.0.1', resolve));
+        const { port } = reservation.address();
+        await new Promise(resolve => reservation.close(resolve));
+        const url = `http://127.0.0.1:${port}`;
+        server = spawn(process.execPath, ['server.js', '--dataRoot', dataRoot, '--port', String(port), '--browserLaunchEnabled', 'false', '--listen', 'false'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+        let log = '';
+        const record = chunk => { log = (log + chunk).slice(-6000); };
+        server.stdout.on('data', record);
+        server.stderr.on('data', record);
+        for (let i = 0; i < 400 && server.exitCode === null; i++) {
+            let ready = false;
+            try { ready = (await fetch(url + '/csrf-token')).ok; } catch { /* Starting server. */ }
+            if (ready) { await use({ url, dataRoot }); return; }
+            await new Promise(resolve => setTimeout(resolve, 100));
+        }
+        throw new Error('Preset test server did not start: ' + log);
+    } finally {
+        if (server && server.exitCode === null && server.signalCode === null) {
+            const stopped = new Promise(resolve => server.once('exit', resolve));
+            server.kill('SIGTERM');
+            await stopped;
+        }
+        await rm(dataRoot, { recursive: true, force: true });
     }
-    if (dataRoot) await rm(dataRoot, { recursive: true, force: true });
-});
+}
 
-test.beforeEach(async ({ page }) => {
+const test = base.extend({
+    presetProfile: [async ({}, use) => { await startPresetProfile(use); }, { timeout: 60000 }],
+});
+test.use({ video: 'off', viewport: { width: 1440, height: 1000 } });
+
+test.beforeEach(async ({ page, presetProfile }) => {
     errors.set(page, []);
     page.on('pageerror', error => errors.get(page).push(error.message));
-    await page.goto(url);
+    await page.goto(presetProfile.url);
     await page.waitForFunction(() => !document.getElementById('preloader'));
     await page.waitForFunction(async () => (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
     await page.evaluate(() => document.querySelectorAll('dialog[open] .popup-button-ok').forEach(button => button.click()));
@@ -175,7 +191,7 @@ test('all tabs share a compact header with their main content immediately below'
         await page.locator('#openai-tab-btn-presets').click();
         const buttons = await panel.locator('.chlo-preset-card.selected .chlo-preset-card-buttons button')
             .evaluateAll(items => items.map(item => ({ label: item.textContent.trim(), y: item.getBoundingClientRect().y })));
-        expect(buttons.map(item => item.label)).toEqual(['Use', 'Edit', 'Delete']);
+        expect(buttons.map(item => item.label)).toEqual(['Edit', 'Delete']);
         expect(new Set(buttons.map(item => item.y)).size).toBe(1);
     }
     await expect(libraryTools).toBeHidden();
@@ -255,7 +271,7 @@ test('parameter groups retain native model availability and keep provider warnin
     await expect(parameters.getByText('No controls in this section for the selected provider.')).toBeHidden();
 });
 
-test('native prompt edit form stays within the drawer and saves roles, content and depth normally', async ({ page }) => {
+test('native prompt edit form stays within the drawer and saves roles, content and depth normally', async ({ page, presetProfile }) => {
     await page.locator('.chlo-preset-card').filter({ hasText: 'Sola QA' }).locator('.chlo-preset-edit').click();
     const block = page.locator('[data-pm-identifier="voice-qa"]');
     await block.locator('.prompt-manager-edit-action').click();
@@ -284,22 +300,31 @@ test('native prompt edit form stays within the drawer and saves roles, content a
     const response = page.waitForResponse('**/api/presets/save');
     await page.locator('#update_oai_preset').click();
     await response;
-    const stored = JSON.parse(await readFile(path.join(dataRoot, 'default-user/OpenAI Settings/Sola QA.json'), 'utf8'));
+    const stored = JSON.parse(await readFile(path.join(presetProfile.dataRoot, 'default-user/OpenAI Settings/Sola QA.json'), 'utf8'));
     expect(stored.prompts.find(prompt => prompt.identifier === 'voice-qa')).toMatchObject({ content: 'Native editor instructions.' });
     expect(stored.temperature).toBe((await shared(page)).temperature);
 });
 
 test('disabling the existing tab layout restores the original native editor and controls', async ({ page }) => {
     const input = await page.locator('#temp_openai').elementHandle();
+    const editor = page.locator('#completion_prompt_manager_popup_entry_form_prompt');
+    const originalEditor = await editor.elementHandle();
     await page.evaluate(() => window.ChatCompletionTabs.openAITabManager.setEnabled(false));
-    await expect(page.locator('.openai-tab-buttons')).toHaveCount(0);
+    await expect(page.locator('.openai-tab-buttons')).toBeHidden();
     await expect(page.locator('#chlo-preset-collection')).toBeHidden();
-    await expect(page.locator('#left-nav-panel #completion_prompt_manager_popup')).toHaveCount(0);
     await expect(page.locator('#completion_prompt_manager_popup')).toHaveCount(1);
     await expect(page.locator('#completion_prompt_manager_list')).toHaveAttribute('data-editor-view', 'order');
     expect(await page.locator('#completion_prompt_manager_list').evaluate(node => $(node).sortable('option', 'disabled'))).toBe(false);
     expect(await page.locator('#temp_openai').evaluate((node, original) => node === original, input)).toBe(true);
+    await page.locator('[data-pm-identifier="voice-qa"] .prompt-manager-edit-action').click();
+    await expect(page.locator('#completion_prompt_manager_popup:popover-open')).toBeVisible();
+    await editor.fill('Written in classic layout.');
+    await page.locator('#completion_prompt_manager_popup_entry_form_name').press('Enter');
     await page.evaluate(() => window.ChatCompletionTabs.openAITabManager.setEnabled(true));
+    await page.locator('#openai-tab-btn-prompts').click();
+    await page.locator('[data-pm-identifier="voice-qa"] .prompt-manager-edit-action').click();
+    await expect(editor).toHaveValue('Written in classic layout.');
+    expect(await editor.evaluate((node, original) => node === original, originalEditor)).toBe(true);
     await expect(page.locator('#left-nav-panel #completion_prompt_manager_popup')).toHaveCount(1);
     await expect(page.locator('#completion_prompt_manager_list')).toHaveAttribute('data-editor-view', 'grouped');
 });
@@ -403,7 +428,7 @@ test('prompt cards start immediately after the compact toolbar on desktop and ph
     await expect(tools).toBeFocused();
 });
 
-test('native import and export remain available and the collection follows the native preset options', async ({ page }) => {
+test('native import and export remain available and the collection follows the native preset options', async ({ page, presetProfile }) => {
     const preset = JSON.parse(await readFile(path.join(root, 'default/content/presets/openai/Default.json'), 'utf8'));
     const before = await shared(page);
     const parameters = { temperature: 0.85, frequency_penalty: 0.2, presence_penalty: 0, top_p: 0.95, top_k: 64, openai_max_context: 64000, openai_max_tokens: 16384, stream_openai: true, function_calling: false };
@@ -428,7 +453,7 @@ test('native import and export remain available and the collection follows the n
     const saved = page.waitForResponse('**/api/presets/save');
     await page.locator('#update_oai_preset').click();
     await saved;
-    const stored = JSON.parse(await readFile(path.join(dataRoot, 'default-user/OpenAI Settings/Native import QA.json'), 'utf8'));
+    const stored = JSON.parse(await readFile(path.join(presetProfile.dataRoot, 'default-user/OpenAI Settings/Native import QA.json'), 'utf8'));
     expect(stored).toMatchObject({ ...parameters, temperature: 0.72 });
     for (const key of ['custom_url', 'custom_model', 'chat_completion_source']) expect(stored).not.toHaveProperty(key);
     await page.locator('#openai-tab-btn-parameters').click();
@@ -467,7 +492,7 @@ test('native import and export remain available and the collection follows the n
     expect(exported).toMatchObject({ ...parameters, temperature: 0.72 });
 });
 
-test('the duplicate toolbar is replaced by native actions in their respective pages', async ({ page }) => {
+test('the duplicate toolbar is replaced by native actions in their respective pages', async ({ page, presetProfile }) => {
     await expect(page.locator('#chlo-native-preset-toolbar')).toBeHidden();
     await page.locator('.chlo-preset-card').filter({ hasText: 'Sola QA' }).locator('.chlo-preset-open').click();
     await expect(page.locator('#openai-tab-content-presets')).toHaveClass(/active/);
@@ -489,7 +514,7 @@ test('the duplicate toolbar is replaced by native actions in their respective pa
     await openParameterGroup(page, 'advanced');
     await page.locator('#chlo-preset-layout-setting summary').click();
     const storedSetting = async () => {
-        const settings = JSON.parse(await readFile(path.join(dataRoot, 'default-user/settings.json'), 'utf8'));
+        const settings = JSON.parse(await readFile(path.join(presetProfile.dataRoot, 'default-user/settings.json'), 'utf8'));
         return settings.extension_settings.ChatCompletionTabs?.enabled;
     };
     await page.locator('#ChatCompletionTabs-enabled').uncheck();
@@ -498,6 +523,11 @@ test('the duplicate toolbar is replaced by native actions in their respective pa
     await expect(page.locator('#chlo-native-preset-toolbar #delete_oai_preset')).toBeVisible();
     await expect(page.locator('#range_block_openai > .range-block').first().locator('#oai_max_context_unlocked')).toBeVisible();
     await expect.poll(storedSetting).toBe(false);
+    await page.reload();
+    await page.waitForFunction(async () => (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
+    await page.locator('[data-rn-key="aiconfig"]').click();
+    await expect(page.locator('#settings_preset_openai')).toBeVisible();
+    await expect(page.locator('.openai-tab-buttons')).toBeHidden();
     await page.locator('#ChatCompletionTabs-enabled').check();
     await expect(page.locator('#chlo-native-preset-toolbar')).toBeHidden();
     // This worker reuses its fixture directory. Let the debounced save finish.
@@ -527,7 +557,7 @@ test('both examples are seeded and show real grouped native blocks without repla
     }
 });
 
-test('Prompt order enables native dragging, and toggles and saves preserve the resulting order', async ({ page }) => {
+test('Prompt order enables native dragging, and toggles and saves preserve the resulting order', async ({ page, presetProfile }) => {
     await page.locator('.chlo-preset-card').filter({ hasText: 'Chlo - Loom example' }).locator('.chlo-preset-edit').click();
     const row = page.locator('[data-pm-identifier="pacing"]');
     await expect(row).toHaveClass(/prompt_disabled/);
@@ -550,13 +580,13 @@ test('Prompt order enables native dragging, and toggles and saves preserve the r
     const response = page.waitForResponse('**/api/presets/save');
     await page.locator('#update_oai_preset').click();
     await response;
-    const stored = JSON.parse(await readFile(path.join(dataRoot, 'default-user/OpenAI Settings/Chlo - Loom example.json'), 'utf8'));
+    const stored = JSON.parse(await readFile(path.join(presetProfile.dataRoot, 'default-user/OpenAI Settings/Chlo - Loom example.json'), 'utf8'));
     expect(stored.prompt_order[0].order[0]).toEqual({ identifier: 'pacing', enabled: true });
     expect(stored.prompt_order[0].order.every(entry => typeof entry?.identifier === 'string')).toBe(true);
     expect(stored.prompts.find(prompt => prompt.identifier === 'pacing').chlo_category).toBe('Core instructions');
 });
 
-test('grouping wrappers and late instructions preserves saved order and the actual generated request', async ({ page }) => {
+test('grouping wrappers and late instructions preserves saved order and the actual generated request', async ({ page, presetProfile }) => {
     await page.locator('.chlo-preset-card').filter({ hasText: 'Banana QA' }).locator('.chlo-preset-edit').click();
     const before = await shared(page);
     const original = await page.evaluate(async () => {
@@ -632,13 +662,13 @@ test('grouping wrappers and late instructions preserves saved order and the actu
     const saved = page.waitForResponse('**/api/presets/save');
     await page.locator('#update_oai_preset').click();
     await saved;
-    const stored = JSON.parse(await readFile(path.join(dataRoot, 'default-user/OpenAI Settings/Banana QA.json'), 'utf8'));
+    const stored = JSON.parse(await readFile(path.join(presetProfile.dataRoot, 'default-user/OpenAI Settings/Banana QA.json'), 'utf8'));
     expect(stored.prompts).toEqual(original.prompts);
     expect(stored.prompt_order).toEqual(original.prompt_order);
     expect(await shared(page)).toEqual(before);
 });
 
-test('editor organization persists separately, search opens collapsed matches, and new blocks save in place', async ({ page }) => {
+test('editor organization persists separately, search opens collapsed matches, and new blocks save in place', async ({ page, presetProfile }) => {
     await page.locator('.chlo-preset-card').filter({ hasText: 'Banana QA' }).locator('.chlo-preset-edit').click();
     const original = await page.evaluate(async () => {
         const { oai_settings: s } = await import('/scripts/openai.js');
@@ -655,7 +685,7 @@ test('editor organization persists separately, search opens collapsed matches, a
     const saved = page.waitForResponse('**/api/presets/save');
     await page.locator('#update_oai_preset').click();
     await saved;
-    const stored = JSON.parse(await readFile(path.join(dataRoot, 'default-user/OpenAI Settings/Banana QA.json'), 'utf8'));
+    const stored = JSON.parse(await readFile(path.join(presetProfile.dataRoot, 'default-user/OpenAI Settings/Banana QA.json'), 'utf8'));
     expect(stored.prompts).toEqual(original.prompts);
     expect(stored.prompt_order).toEqual(original.order);
     expect(stored.chlo_preset.editor_layout.assignments['voice-qa']).toBe('context');
@@ -690,7 +720,8 @@ test('editor organization persists separately, search opens collapsed matches, a
     expect(created.entry.enabled).toBe(true);
 });
 
-test('custom prompt sections can be arranged, filled and removed without changing sending order', async ({ page }) => {
+test('custom prompt sections can be arranged, filled and removed without changing sending order', async ({ page, presetProfile }) => {
+    test.setTimeout(75000);
     const openPreset = name => page.locator('.chlo-preset-card').filter({ hasText: name }).locator('.chlo-preset-edit').click();
     const getNativePrompts = () => page.evaluate(async () => {
         const { oai_settings: s } = await import('/scripts/openai.js');
@@ -757,7 +788,7 @@ test('custom prompt sections can be arranged, filled and removed without changin
     const saved = page.waitForResponse('**/api/presets/save');
     await page.locator('#update_oai_preset').click();
     await saved;
-    const file = path.join(dataRoot, 'default-user/OpenAI Settings/Banana QA.json');
+    const file = path.join(presetProfile.dataRoot, 'default-user/OpenAI Settings/Banana QA.json');
     const data = JSON.parse(await readFile(file, 'utf8'));
     expect(data.prompts).toEqual(original.prompts);
     expect(data.prompt_order).toEqual(original.order);
@@ -779,12 +810,38 @@ test('custom prompt sections can be arranged, filled and removed without changin
     expect(await getNativePrompts()).toEqual(original);
 });
 
-test('dragging a divider changes its boundary while every prompt card stays in place', async ({ page }) => {
+test('opening another preset never exposes the previous preset’s prompt buttons', async ({ page }) => {
+    const edit = name => page.locator('.chlo-preset-card').filter({ hasText: name }).locator('.chlo-preset-edit').click();
+    const pane = page.locator('#openai-tab-content-prompts');
+    await edit('Chlo - Loom example');
+    await expect(pane.locator('[data-pm-identifier="pacing"]')).toBeVisible();
+    await page.locator('#openai-tab-btn-presets').click();
+    // Sample the moment the editor actually opens, before a debounced token count can repaint it.
+    await pane.evaluate(node => {
+        window.firstPresetRows = new Promise(resolve => {
+            const observer = new MutationObserver(() => {
+                if (!node.classList.contains('active')) return;
+                observer.disconnect();
+                resolve([...node.querySelectorAll('[data-pm-identifier]')].map(row => row.dataset.pmIdentifier));
+            });
+            observer.observe(node, { attributes: true, attributeFilter: ['class'] });
+        });
+    });
+    await edit('Sola QA');
+    const opened = await page.evaluate(() => window.firstPresetRows);
+    expect(opened).not.toContain('pacing');
+    await expect(pane.locator('[data-pm-identifier="voice-qa"]')).toBeVisible();
+});
+
+test('dragging a divider changes its boundary while every prompt card stays in place', async ({ page, presetProfile }) => {
     await page.setViewportSize({ width: 1440, height: 1800 });
     await page.locator('.chlo-preset-card').filter({ hasText: 'Sola QA' }).locator('.chlo-preset-edit').click();
     const list = page.locator('#completion_prompt_manager_list');
     const row = id => list.locator(`[data-pm-identifier="${id}"]`);
     const cards = () => list.locator('[data-pm-identifier]').evaluateAll(rows => rows.map(row => row.dataset.pmIdentifier));
+    await expect(page.locator('#chlo-preset-editor-title')).toBeVisible();
+    await expect(page.locator('#chlo-preset-editor-title')).toHaveText('Sola QA');
+    await expect(list.locator('[data-pm-identifier]').first()).toHaveAttribute('data-pm-identifier', 'voice-qa');
     const before = await cards();
     const native = await page.evaluate(async () => {
         const { oai_settings: s } = await import('/scripts/openai.js');
@@ -822,14 +879,14 @@ test('dragging a divider changes its boundary while every prompt card stays in p
     const saved = page.waitForResponse('**/api/presets/save');
     await page.locator('#update_oai_preset').click();
     await saved;
-    const stored = JSON.parse(await readFile(path.join(dataRoot, 'default-user/OpenAI Settings/Sola QA.json'), 'utf8'));
+    const stored = JSON.parse(await readFile(path.join(presetProfile.dataRoot, 'default-user/OpenAI Settings/Sola QA.json'), 'utf8'));
     expect(stored.prompts).toEqual(native.prompts);
     expect(stored.prompt_order).toEqual(native.order);
     expect(stored.chlo_preset.editor_layout.order).toEqual(before);
     expect(stored.chlo_preset.editor_layout.assignments['voice-qa']).toBe('ungrouped');
 });
 
-test('a separator can be inserted at a specific prompt without moving either neighboring block', async ({ page }) => {
+test('a separator can be inserted at a specific prompt without moving either neighboring block', async ({ page, presetProfile }) => {
     await page.locator('.chlo-preset-card').filter({ hasText: 'Banana QA' }).locator('.chlo-preset-edit').click();
     await openPromptTools(page);
     await page.getByRole('button', { name: 'Manage sections' }).click();
@@ -874,7 +931,7 @@ test('a separator can be inserted at a specific prompt without moving either nei
     const saved = page.waitForResponse('**/api/presets/save');
     await page.locator('#update_oai_preset').click();
     await saved;
-    const stored = JSON.parse(await readFile(path.join(dataRoot, 'default-user/OpenAI Settings/Banana QA.json'), 'utf8'));
+    const stored = JSON.parse(await readFile(path.join(presetProfile.dataRoot, 'default-user/OpenAI Settings/Banana QA.json'), 'utf8'));
     expect(stored.prompts).toEqual(original.prompts);
     expect(stored.prompt_order).toEqual(original.order);
     const layout = stored.chlo_preset.editor_layout;
@@ -884,7 +941,7 @@ test('a separator can be inserted at a specific prompt without moving either nei
     expect(sectionNames.get(layout.assignments.enhanceDefinitions)).toBe('Style notes');
 });
 
-test('Loom import uses the same Import control and rejects unsupported macros before saving', async ({ page }) => {
+test('Loom import uses the same Import control and rejects unsupported macros before saving', async ({ page, presetProfile }) => {
     const before = await shared(page);
     const loom = JSON.parse(await readFile(path.join(root, 'tests/fixtures/chlolirium/loom-example.loom'), 'utf8'));
     await page.locator('#openai_preset_import_file').setInputFiles({ name: 'Loom import QA.loom', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(loom)) });
@@ -899,10 +956,10 @@ test('Loom import uses the same Import control and rejects unsupported macros be
     await expect(page.locator('.toast-error')).toContainText('Nothing was imported');
     await expect(page.locator('#chlo-preset-editor-title')).toHaveText(selected);
     await expect(page.locator('.chlo-preset-card').filter({ hasText: 'Unsupported QA' })).toHaveCount(0);
-    await expect(readFile(path.join(dataRoot, 'default-user/OpenAI Settings/Unsupported QA.json'))).rejects.toThrow();
+    await expect(readFile(path.join(presetProfile.dataRoot, 'default-user/OpenAI Settings/Unsupported QA.json'))).rejects.toThrow();
 });
 
-test('card deletion confirms the named inactive preset and leaves the active settings alone', async ({ page }) => {
+test('card deletion confirms the named inactive preset and leaves the active settings alone', async ({ page, presetProfile }) => {
     const name = 'Delete & keep active QA';
     const active = await page.evaluate(async name => {
         const { oai_settings, saveChatCompletionPromptPreset } = await import('/scripts/openai.js');
@@ -913,7 +970,7 @@ test('card deletion confirms the named inactive preset and leaves the active set
     const card = page.getByRole('article', { name, exact: true });
     const remove = card.getByRole('button', { name: `Delete ${name}` });
     const dialog = page.locator('dialog[open]');
-    const file = path.join(dataRoot, 'default-user/OpenAI Settings', `${name}.json`);
+    const file = path.join(presetProfile.dataRoot, 'default-user/OpenAI Settings', `${name}.json`);
     await expect(card.locator('.chlo-preset-open')).toHaveAttribute('aria-pressed', 'false');
     await remove.press('Enter');
     await expect(dialog.getByRole('heading')).toHaveText(`Delete “${name}”?`);
@@ -937,7 +994,7 @@ test('card deletion confirms the named inactive preset and leaves the active set
     expect(await shared(page)).toEqual(before);
 });
 
-test('cover upload saves an inactive preset without switching it and survives rename, save-as and export', async ({ page }) => {
+test('cover upload saves an inactive preset without switching it and survives rename, save-as and export', async ({ page, presetProfile }) => {
     const before = await shared(page);
     const active = await page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings.preset_settings_openai);
     const card = page.locator('.chlo-preset-card').filter({ hasText: 'Banana QA' });
@@ -974,7 +1031,7 @@ test('cover upload saves an inactive preset without switching it and survives re
     await page.locator('dialog[open] textarea').fill('Cover renamed QA');
     await page.locator('dialog[open] .popup-button-ok').click();
     await expect(page.locator('#chlo-preset-editor-title')).toHaveText('Cover renamed QA');
-    await expect.poll(async () => JSON.parse(await readFile(path.join(dataRoot, 'default-user/OpenAI Settings/Cover renamed QA.json'), 'utf8')).chlo_preset.cover).toBe(cover);
+    await expect.poll(async () => JSON.parse(await readFile(path.join(presetProfile.dataRoot, 'default-user/OpenAI Settings/Cover renamed QA.json'), 'utf8')).chlo_preset.cover).toBe(cover);
     await page.locator('#openai-tab-btn-presets').click();
     await expect(page.locator('.chlo-preset-card').filter({ hasText: 'Cover renamed QA' }).locator('img')).toHaveAttribute('src', cover);
     await openPresetTools(page);
@@ -992,7 +1049,7 @@ test('cover upload saves an inactive preset without switching it and survives re
     await expect(page.locator('.chlo-preset-card .chlo-preset-open[aria-pressed="true"]')).toHaveCount(1);
 });
 
-test('a saved image loads on reload, and removing it restores the book tile', async ({ page }) => {
+test('a saved image loads on reload, and removing it restores the book tile', async ({ page, presetProfile }) => {
     const card = page.locator('.chlo-preset-card').filter({ hasText: 'Sola QA' });
     await expect(card.locator('img')).toBeVisible();
     await card.locator('.chlo-preset-cover').click();
@@ -1000,11 +1057,11 @@ test('a saved image loads on reload, and removing it restores the book tile', as
     await page.locator('dialog[open] .popup-button-ok').click();
     await expect(card.locator('img')).toHaveCount(0);
     await expect(card.locator('.fa-book-open')).toBeVisible();
-    await expect.poll(async () => JSON.parse(await readFile(path.join(dataRoot, 'default-user/OpenAI Settings/Sola QA.json'), 'utf8')).chlo_preset.cover).toBe('');
+    await expect.poll(async () => JSON.parse(await readFile(path.join(presetProfile.dataRoot, 'default-user/OpenAI Settings/Sola QA.json'), 'utf8')).chlo_preset.cover).toBe('');
 });
 
-test('invalid image input cannot save, and cancelling leaves the preset file intact', async ({ page }) => {
-    const file = path.join(dataRoot, 'default-user/OpenAI Settings/Banana QA.json');
+test('invalid image input cannot save, and cancelling leaves the preset file intact', async ({ page, presetProfile }) => {
+    const file = path.join(presetProfile.dataRoot, 'default-user/OpenAI Settings/Banana QA.json');
     const before = await readFile(file, 'utf8');
     await page.locator('.chlo-preset-card').filter({ hasText: 'Banana QA' }).locator('.chlo-preset-cover').click();
     await page.getByLabel('Choose preset image').setInputFiles({ name: 'invalid.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>') });
@@ -1015,7 +1072,8 @@ test('invalid image input cannot save, and cancelling leaves the preset file int
     expect(await readFile(file, 'utf8')).toBe(before);
 });
 
-test('stateful Loom import generates through native controls with either macro engine and keeps preset regex scoped', async ({ page }) => {
+test('stateful Loom import generates through native controls with either macro engine and keeps preset regex scoped', async ({ page, presetProfile }) => {
+    test.setTimeout(75000);
     const before = await shared(page);
     await page.evaluate(async () => {
         const ctx = SillyTavern.getContext();
@@ -1079,21 +1137,26 @@ test('stateful Loom import generates through native controls with either macro e
         expect(regex.old).not.toContain('<panel>');
         expect(regex.state).toEqual({ mind });
     }
-    // Exercise the native regex editor's existing handler, even with its drawer closed.
-    await page.evaluate(() => document.querySelector('#saved_preset_scripts .edit_existing_regex').click());
-    const regexEditor = page.locator('dialog[open]');
+    await page.locator('[data-rn-key="regex"]').click();
+    const regexDrawer = page.locator('#chlo-regex-drawer');
+    await regexDrawer.getByRole('group', { name: 'Filter scripts by scope' }).getByRole('button', { name: 'Preset', exact: true }).click();
+    await regexDrawer.getByRole('button', { name: 'Notes / Active mind note', exact: true }).click();
+    const regexEditor = regexDrawer.locator('form.chlo-regex-inline-editor');
     await expect(regexEditor.locator('.regex_script_name')).toBeVisible();
     await expect(regexEditor.locator('select[name="substitute_regex"] option[value="1"]')).toHaveJSProperty('disabled', true);
     await regexEditor.locator('.regex_script_name').fill('Edited Loom note');
+    await regexEditor.getByText('Advanced options', { exact: true }).click();
     await regexEditor.locator('#regex_test_mode_toggle').click();
     await regexEditor.locator('#regex_test_input').fill('((OOC hello');
     await expect(regexEditor.locator('#regex_test_output')).toContainText('mind="Alternate"');
     const regexSaved = page.waitForResponse('**/api/presets/save');
-    await regexEditor.locator('.popup-button-ok').click();
+    await regexEditor.getByRole('button', { name: 'Save script' }).click();
     await regexSaved;
+    await page.locator('[data-rn-key="aiconfig"]').click();
+    await page.locator('#openai-tab-btn-prompts').click();
     await openPromptTools(page);
     await page.locator('#update_oai_preset').click();
-    const stored = JSON.parse(await readFile(path.join(dataRoot, 'default-user/OpenAI Settings/loom-stateful.json'), 'utf8'));
+    const stored = JSON.parse(await readFile(path.join(presetProfile.dataRoot, 'default-user/OpenAI Settings/loom-stateful.json'), 'utf8'));
     expect(stored.chlo_preset.loom_compat).toBe(1);
     expect(stored.extensions.regex_scripts).toHaveLength(2);
     expect(stored.extensions.regex_scripts[0]).toMatchObject({ scriptName: 'Edited Loom note', chlo_loom: { version: 1, mode: 'escaped' } });
@@ -1118,7 +1181,7 @@ test('stateful Loom import generates through native controls with either macro e
     expect(ordinary).toEqual({ count: 0, text: '((OOC hi))' });
 });
 
-test('visible grouped handles reorder and regroup blocks without modifying native sending order', async ({ page }) => {
+test('visible grouped handles reorder and regroup blocks without modifying native sending order', async ({ page, presetProfile }) => {
     await page.setViewportSize({ width: 1440, height: 1800 });
     await page.locator('.chlo-preset-card').filter({ hasText: 'Chlo - Loom example' }).locator('.chlo-preset-edit').click();
     const original = await page.evaluate(async () => {
@@ -1150,7 +1213,7 @@ test('visible grouped handles reorder and regroup blocks without modifying nativ
     const saved = page.waitForResponse('**/api/presets/save');
     await page.locator('#update_oai_preset').click();
     await saved;
-    const stored = JSON.parse(await readFile(path.join(dataRoot, 'default-user/OpenAI Settings/Chlo - Loom example.json'), 'utf8'));
+    const stored = JSON.parse(await readFile(path.join(presetProfile.dataRoot, 'default-user/OpenAI Settings/Chlo - Loom example.json'), 'utf8'));
     expect(stored.prompts).toEqual(original.prompts);
     expect(stored.prompt_order).toEqual(original.order);
     expect(stored.chlo_preset.editor_layout.assignments.continuity).toBe('context');
@@ -1174,4 +1237,45 @@ test('preset rows can be reordered and retain their library order after a reload
     await page.evaluate(() => document.querySelectorAll('dialog[open] .popup-button-ok').forEach(button => button.click()));
     await page.locator('[data-rn-key="aiconfig"]').click();
     expect(await cards.evaluateAll(nodes => nodes.map(node => node.dataset.name))).toEqual(expected);
+});
+
+test('refreshing the configuration preserves keyboard focus on the active preset tool', async ({ page }) => {
+    await page.getByRole('button', { name: 'Preset tools', exact: true }).click();
+    const action = page.locator('#export_oai_preset');
+    await action.focus();
+    await expect(action).toBeFocused();
+    await page.evaluate(() => {
+        for (let i = 0; i < 3; i++) window.ChatCompletionTabs.openAITabManager.refreshTabs();
+    });
+    await expect(action).toBeFocused();
+});
+
+test('provider switching preserves shared settings and a named proxy survives reload and deletion', async ({ page }) => {
+    const drawer = page.locator('#rm_api_block');
+    const source = drawer.getByLabel('Chat Completion Source');
+    const proxy = drawer.locator('#openai_proxy_preset');
+    const proxyName = 'Workshop "A"';
+    const initial = await shared(page);
+    await page.route('**/api/backends/chat-completions/status', route => route.fulfill({ json: { data: [] } }));
+    await page.locator('[data-rn-key="api"]').click();
+    await expect(source).toHaveValue('custom');
+    await source.selectOption('openai');
+    await drawer.getByText('Reverse Proxy', { exact: true }).click();
+    await drawer.locator('#openai_reverse_proxy_name').fill(proxyName);
+    await drawer.locator('#openai_reverse_proxy').fill('http://127.0.0.1:9');
+    const saved = page.waitForResponse('**/api/settings/save');
+    await drawer.getByRole('button', { name: 'Save Proxy' }).click();
+    await expect(proxy).toHaveValue(proxyName);
+    await saved;
+    await page.reload();
+    await page.waitForFunction(async () => (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
+    await page.locator('[data-rn-key="api"]').click();
+    await expect(source).toHaveValue('openai');
+    await drawer.getByText('Reverse Proxy', { exact: true }).click();
+    await expect(proxy).toHaveValue(proxyName);
+    await drawer.getByRole('button', { name: 'Delete Proxy' }).click();
+    await expect(proxy.locator('option', { hasText: proxyName })).toHaveCount(0);
+    await source.selectOption('custom');
+    await expect(drawer.locator('#custom_model_id')).toHaveValue(initial.model);
+    expect(await shared(page)).toEqual(initial);
 });

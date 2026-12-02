@@ -12,6 +12,9 @@ import express from 'express';
 import { Jimp } from '../jimp.js';
 import { getConfigValue, isPathUnderParent, uuidv4 } from '../util.js';
 
+import { isAnimatedApng, isAnimatedWebP } from '../storage/image-headers.js';
+export { isAnimatedApng, isAnimatedWebP };
+
 export const METADATA_FILE = 'image-metadata.json';
 
 /**
@@ -55,25 +58,6 @@ export function getThumbnailResolution(type) {
         return Number(dims[0]) * Number(dims[1]);
     }
     return 0;
-}
-
-/**
- * Checks if a buffer contains an animated PNG (APNG) by looking for the 'acTL' chunk.
- * @param {Buffer} buffer The file buffer.
- * @returns {boolean}
- */
-export function isAnimatedApng(buffer) {
-    return buffer.subarray(0, 200).includes('acTL');
-}
-
-/**
- * Checks if a WebP buffer is animated by looking for 'ANIM' or 'ANMF' chunks.
- * @param {Buffer} buffer The WebP file buffer (can be full file or header)
- * @returns {boolean} True if the WebP is animated
- */
-export function isAnimatedWebP(buffer) {
-    const headerBuffer = buffer.length > 200 ? buffer.subarray(0, 200) : buffer;
-    return headerBuffer.includes('ANIM') || headerBuffer.includes('ANMF');
 }
 
 /**

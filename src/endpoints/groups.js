@@ -4,9 +4,10 @@ import path from 'node:path';
 
 import express from 'express';
 import sanitize from 'sanitize-filename';
-import { sync as writeFileAtomicSync, default as writeFileAtomic } from 'write-file-atomic';
+import writeFileAtomic from 'write-file-atomic';
 
 import { color, tryParse } from '../util.js';
+import { readGroupDefinition, writeGroupDefinition, replaceGroupDefinition } from '../storage/group-definitions.js';
 import { getFileNameValidationFunction } from '../middleware/validateFileName.js';
 
 export const router = express.Router();
@@ -112,6 +113,7 @@ export async function migrateGroupChatsMetadataFormat(userDirectories) {
 
 router.post('/all', (request, response) => {
     const groups = [];
+    const revisions = request.get('X-Group-Revisions') === '1' ? Object.create(null) : null;
 
     if (!fs.existsSync(request.user.directories.groups)) {
         fs.mkdirSync(request.user.directories.groups);
@@ -123,8 +125,7 @@ router.post('/all', (request, response) => {
     files.forEach(function (file) {
         try {
             const filePath = path.join(request.user.directories.groups, file);
-            const fileContents = fs.readFileSync(filePath, 'utf8');
-            const group = JSON.parse(fileContents);
+            const { group, revision } = readGroupDefinition(filePath, Boolean(revisions));
             const groupStat = fs.statSync(filePath);
             group.date_added = groupStat.birthtimeMs;
             group.create_date = new Date(groupStat.birthtimeMs).toISOString();
@@ -145,12 +146,13 @@ router.post('/all', (request, response) => {
             group.date_last_chat = date_last_chat;
             group.chat_size = chat_size;
             groups.push(group);
+            if (revisions) revisions[group.id] = revision;
         } catch (error) {
             console.error(error);
         }
     });
 
-    return response.send(groups);
+    return response.vary('X-Group-Revisions').send(revisions ? { groups, revisions } : groups);
 });
 
 router.post('/create', (request, response) => {
@@ -177,13 +179,12 @@ router.post('/create', (request, response) => {
         generation_mode_join_suffix: request.body.generation_mode_join_suffix ?? '',
     };
     const pathToFile = path.join(request.user.directories.groups, sanitize(`${id}.json`));
-    const fileData = JSON.stringify(groupMetadata, null, 4);
 
     if (!fs.existsSync(request.user.directories.groups)) {
         fs.mkdirSync(request.user.directories.groups);
     }
 
-    writeFileAtomicSync(pathToFile, fileData);
+    writeGroupDefinition(pathToFile, groupMetadata);
     return response.send(groupMetadata);
 });
 
@@ -194,9 +195,14 @@ router.post('/edit', getFileNameValidationFunction('id'), (request, response) =>
     warnOnGroupMetadata(request.body);
     const id = request.body.id;
     const pathToFile = path.join(request.user.directories.groups, sanitize(`${id}.json`));
-    const fileData = JSON.stringify(request.body, null, 4);
-
-    writeFileAtomicSync(pathToFile, fileData);
+    const expected = request.get('If-Match');
+    const result = replaceGroupDefinition(pathToFile, request.body, {
+        acceptedRevisions: expected && expected !== '*' ? expected.split(',').map(tag => tag.trim()) : null,
+        includeRevision: Boolean(expected),
+    });
+    if (result.state === 'missing') return response.sendStatus(404);
+    if (result.revision) response.set('ETag', result.revision);
+    if (result.state === 'changed') return response.status(412).json({ group: result.group });
     return response.send({ ok: true });
 });
 

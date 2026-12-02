@@ -1,0 +1,28 @@
+# Stabilization benchmark
+
+Run from the root with Node 20+ and the dependencies installed in both the root and `tests/`:
+
+    node tests/performance/stabilization.mjs
+
+Pass `--phone` for a 390 × 844 Chromium viewport with touch emulation and a 3× device scale. Pass `--interact` to scroll back to an earlier message and type a 14-character draft while the 80-chunk reply streams. This run checks that all keystrokes reached the composer during streaming, that the draft survived, and that the anchored message moved no more than four CSS pixels. It reports input-event to next animation-frame timings. These samples do not measure a hardware keyboard or the physical display. Compare normal streaming runs with other normal runs; scrolling, typing and tracking the anchor add work.
+
+Set `CHROMIUM_PATH` to an installed Chromium binary or install Playwright's browser. Optional `ST_BENCH_ROOT` selects another checkout with its server dependencies installed inside that checkout. Do not symlink the entire dependency tree to a different worktree: the image codec must be able to load its own shipped assets. In every case run **the same copy of the harness**. Use checkouts on the same filesystem and the same browser, Node, machine and settings. Do not run browser suites concurrently with a timing run.
+
+The script starts a loopback server with a fresh temporary data root and an isolated copy of the checkout's default configuration. It creates its own cards, personas, lorebooks and transcripts; the streaming provider is synthetic. It checks list sizes, that the deliberately missing search word has no results, and that decoding the resulting portrait gives a real 96 × 144 thumbnail. It never uses an existing user profile.
+
+The JSON includes app startup, unique avatar thumbnail URLs requested before the first chat opens, six samples per list/search route, five real chat switches, ten drawer open/close cycles, scroll frame intervals and post-GC heap. Library measurements start after client hydration. The character-list measurement follows the revision's actual native request method. `firstRequestTiming` separates browser queueing, time to headers, transfer and remaining client time where available. `steadyCharacters` repeats the native request after background traffic settles and records body sizes. Within each set, report the first value separately and the median of the next five as warm.
+
+The mixed workload opens the 800-message chat and delivers **80 synthetic SSE chunks** (6,168 characters total) at a nominal 25 ms cadence. The producer does not wait for a paint before enqueueing the next chunk. `chunkToFrameMs` measures browser enqueue to the first animation frame at which the marker is present in the DOM. JavaScript timers and sampling share the browser's main thread; this is neither provider latency nor physical display timing. The saved reply must match the complete source string. While this runs, a separate client fetches 20 unseen fixture portraits, six at a time, and times small loopback HTTP requests on another connection (`coldPortraits.probeMs`). These measure server availability, separately from browser rendering. Use the nearest-rank p95 for each independent run. The older 12-chunk, paint-gated results in the first-pass report are not directly comparable.
+
+Targets set before the comparison: render 100 visible Persona choices with fewer than 700 total drawer descendants; read unchanged transcript and lorebook bodies zero times on warm listings; scan a missing word once per message and take less than half the baseline median. Ten drawer cycles should retain less than 5 MiB after collection, and the p95 synthetic chunk-to-frame time should stay below 125 ms on the reference runner. Report slow first loads, startup, chat switching and scroll tails alongside warm improvements. See the [first-pass results](../../docs/stabilization.md) and [current stabilization tracker](../../docs/stabilization-tracker.md).
+
+## Character library refresh
+
+    node tests/performance/character-refresh.mjs
+    node tests/performance/character-refresh.mjs --shallow
+
+Use the same Chromium binary, Node version and copy of this harness on both checkouts. `ST_BENCH_ROOT` selects the app revision; `--shallow` switches the server’s actual list setting. Alternate the order of the two revisions. Each run creates 100 different character cards with generated PNG portraits and varied descriptions in a new temporary profile; the app also installs its bundled default card. No provider is needed.
+
+After startup, the harness calls the public character refresh with the drawer closed, then open. It discards one warm-up per state and records seven more refreshes. It checks the configured representation and verifies that the page really replaced 50 card elements, including the first card’s name and ID. Both states render the list; only one has a visible drawer.
+
+The response-to-headers column includes browser queueing and server work; body/JSON includes reading and parsing the validated representation. The other fields measure name sanitization, the group-list request, and paging, including its row-building callback. These are nested timings: do not add them together. `refresh` ends when the app operation returns; `throughFrames` includes the next two animation frames as well. The latter is a browser scheduling measure, not a physical display or input-latency measurement. Compare per-run medians and individual slow samples. See the [Character round report](../../docs/character-stabilization.md).

@@ -2,6 +2,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { promises as fsPromises } from 'node:fs';
 import { Buffer } from 'node:buffer';
+import { createHash } from 'node:crypto';
 
 import express from 'express';
 import sanitize from 'sanitize-filename';
@@ -10,7 +11,7 @@ import yaml from 'yaml';
 import _ from 'lodash';
 import mime from 'mime-types';
 import { Jimp, JimpMime } from '../jimp.js';
-import storage from 'node-persist';
+import { CharacterDiskCache, getCharacterCacheKey, getCharacterListState } from '../storage/character-cache.js';
 
 import { AVATAR_WIDTH, AVATAR_HEIGHT, DEFAULT_AVATAR_PATH } from '../constants.js';
 import { default as validateAvatarUrlMiddleware, getFileNameValidationFunction, forbiddenRegExp } from '../middleware/validateFileName.js';
@@ -20,8 +21,8 @@ import { parse, read, write } from '../character-card-parser.js';
 import { readWorldInfoFile } from './worldinfo.js';
 import { invalidateThumbnail } from './thumbnails.js';
 import { importRisuSprites } from './sprites.js';
-import { getUserDirectories } from '../users.js';
-import { getChatInfo } from './chats.js';
+import { getUserDirectoriesList } from '../users.js';
+import { getChatInfo } from '../storage/chat-summary.js';
 import { ByafParser } from '../byaf.js';
 import { CharXParser, persistCharXAssets } from '../charx.js';
 import cacheBuster from '../middleware/cacheBuster.js';
@@ -35,151 +36,18 @@ const isAndroid = process.platform === 'android';
 const useShallowCharacters = !!getConfigValue('performance.lazyLoadCharacters', false, 'boolean');
 const useDiskCache = !!getConfigValue('performance.useDiskCache', true, 'boolean');
 
-class DiskCache {
-    /**
-     * @type {string}
-     * @readonly
-     */
-    static DIRECTORY = 'characters';
-
-    /**
-     * @type {number}
-     * @readonly
-     */
-    static SYNC_INTERVAL = 5 * 60 * 1000;
-
-    /** @type {import('node-persist').LocalStorage} */
-    #instance;
-
-    /** @type {NodeJS.Timeout} */
-    #syncInterval;
-
-    /**
-     * Queue of user handles to sync.
-     * @type {Set<string>}
-     * @readonly
-     */
-    syncQueue = new Set();
-
-    /**
-     * Path to the cache directory.
-     * @returns {string}
-     */
-    get cachePath() {
-        return path.join(globalThis.DATA_ROOT, '_cache', DiskCache.DIRECTORY);
-    }
-
-    /**
-     * Returns the list of hashed keys in the cache.
-     * @returns {string[]}
-     */
-    get hashedKeys() {
-        return fs.readdirSync(this.cachePath);
-    }
-
-    /**
-     * Processes the synchronization queue.
-     * @returns {Promise<void>}
-     */
-    async #syncCacheEntries() {
-        try {
-            if (!useDiskCache || this.syncQueue.size === 0) {
-                return;
-            }
-
-            const directories = [...this.syncQueue].map(entry => getUserDirectories(entry));
-            this.syncQueue.clear();
-
-            await this.verify(directories);
-        } catch (error) {
-            console.error('Error while synchronizing cache entries:', error);
-        }
-    }
-
-    /**
-     * Gets the disk cache instance.
-     * @returns {Promise<import('node-persist').LocalStorage>}
-     */
-    async instance() {
-        if (this.#instance) {
-            return this.#instance;
-        }
-
-        this.#instance = storage.create({
-            dir: this.cachePath,
-            ttl: false,
-            forgiveParseErrors: true,
-            expiredInterval: 0,
-            // @ts-ignore
-            maxFileDescriptors: 100,
-        });
-        await this.#instance.init();
-        this.#syncInterval = setInterval(this.#syncCacheEntries.bind(this), DiskCache.SYNC_INTERVAL);
-        return this.#instance;
-    }
-
-    /**
-     * Verifies disk cache size and prunes it if necessary.
-     * @param {import('../users.js').UserDirectoryList[]} directoriesList List of user directories
-     * @returns {Promise<void>}
-     */
-    async verify(directoriesList) {
-        try {
-            if (!useDiskCache) {
-                return;
-            }
-
-            const cache = await this.instance();
-            const validKeys = new Set();
-            for (const dir of directoriesList) {
-                const files = fs.readdirSync(dir.characters, { withFileTypes: true });
-                for (const file of files.filter(f => f.isFile() && path.extname(f.name) === '.png')) {
-                    const filePath = path.join(dir.characters, file.name);
-                    const cacheKey = getCacheKey(filePath);
-                    validKeys.add(path.parse(cache.getDatumPath(cacheKey)).base);
-                }
-            }
-            for (const key of this.hashedKeys) {
-                if (!validKeys.has(key)) {
-                    await cache.removeItem(key);
-                }
-            }
-        } catch (error) {
-            console.error('Error while verifying disk cache:', error);
-        }
-    }
-
-    dispose() {
-        if (this.#syncInterval) {
-            clearInterval(this.#syncInterval);
-        }
-    }
-}
-
-export const diskCache = new DiskCache();
-
-/**
- * Gets the cache key for the specified image file.
- * @param {string} inputFile - Path to the image file
- * @returns {string} - Cache key
- */
-function getCacheKey(inputFile) {
-    if (fs.existsSync(inputFile)) {
-        const stat = fs.statSync(inputFile);
-        return `${inputFile}-${stat.mtimeMs}`;
-    }
-
-    return inputFile;
-}
+export const diskCache = new CharacterDiskCache(
+    () => path.join(globalThis.DATA_ROOT, '_cache', 'characters'), getUserDirectoriesList, useDiskCache,
+);
 
 /**
  * Reads the character card from the specified image file.
  * @param {string} inputFile - Path to the image file
  * @param {string} inputFormat - 'png'
+ * @param {string} cacheKey - Key from the same file stat when available
  * @returns {Promise<string | undefined>} - Character card data
  */
-async function readCharacterData(inputFile, inputFormat = 'png') {
-    const cacheKey = getCacheKey(inputFile);
+async function readCharacterData(inputFile, inputFormat = 'png', cacheKey = getCharacterCacheKey(inputFile)) {
     if (memoryCache.has(cacheKey)) {
         return memoryCache.get(cacheKey);
     }
@@ -188,6 +56,7 @@ async function readCharacterData(inputFile, inputFormat = 'png') {
             const cache = await diskCache.instance();
             const cachedData = await cache.getItem(cacheKey);
             if (cachedData) {
+                if (!isAndroid) memoryCache.set(cacheKey, cachedData);
                 return cachedData;
             }
         } catch (error) {
@@ -333,30 +202,6 @@ async function tryReadImage(imgPath, crop) {
     }
 }
 
-/**
- * calculateChatSize - Calculates the total chat size for a given character.
- *
- * @param  {string} charDir The directory where the chats are stored.
- * @return { {chatSize: number, dateLastChat: number} }         The total chat size.
- */
-const calculateChatSize = (charDir) => {
-    let chatSize = 0;
-    let dateLastChat = 0;
-
-    if (fs.existsSync(charDir)) {
-        const chats = fs.readdirSync(charDir);
-        if (Array.isArray(chats) && chats.length) {
-            for (const chat of chats) {
-                const chatStat = fs.statSync(path.join(charDir, chat));
-                chatSize += chatStat.size;
-                dateLastChat = Math.max(dateLastChat, chatStat.mtimeMs);
-            }
-        }
-    }
-
-    return { chatSize, dateLastChat };
-};
-
 // Calculate the total string length of the data object
 const calculateDataSize = (data) => {
     return typeof data === 'object' ? Object.values(data).reduce((acc, val) => acc + String(val).length, 0) : 0;
@@ -401,28 +246,37 @@ const toShallow = (character) => {
  * @param  {import('../users.js').UserDirectoryList} directories User directories
  * @param  {object} options Options for the character processing
  * @param  {boolean} options.shallow If true, only return the core character's metadata
- * @return {Promise<object>}     A Promise that resolves when the character processing is done.
+ * @param {boolean} [options.serialize] Return a JSON row prefixed with its fixed-length digest for list revalidation
  */
-const processCharacter = async (item, directories, { shallow }) => {
+const processCharacter = async (item, directories, { shallow, serialize = false }) => {
     try {
         const imgFile = path.join(directories.characters, item);
-        const imgData = await readCharacterData(imgFile);
+        const { cardKey, dateAdded, chatSize, dateLastChat } = getCharacterListState(imgFile, path.join(directories.chats, item.replace('.png', '')));
+        // A NUL cannot occur in a path. Derived rows and raw cards share the configured memory budget.
+        const rowKey = serialize && !isAndroid ? ['list', cardKey, shallow, chatSize, dateLastChat].join('\0') : null;
+        if (rowKey && memoryCache.has(rowKey)) return memoryCache.get(rowKey);
+        const imgData = await readCharacterData(imgFile, 'png', cardKey);
         if (imgData === undefined) throw new Error('Failed to read character file');
 
-        let jsonObject = getCharaCardV2(JSON.parse(imgData), directories, false);
-        jsonObject.avatar = item;
-        const character = jsonObject;
+        const raw = JSON.parse(imgData);
+        // Dropped-in cards without a saved chat generate a time-based name on each read.
+        const hasSavedChat = raw.chat != null;
+        const character = getCharaCardV2(raw, directories, false);
+        character.avatar = item;
         character.json_data = imgData;
-        const charStat = fs.statSync(path.join(directories.characters, item));
-        character.date_added = charStat.ctimeMs;
-        character.create_date = jsonObject.create_date || new Date(Math.round(charStat.ctimeMs)).toISOString();
-        const chatsDirectory = path.join(directories.chats, item.replace('.png', ''));
-
-        const { chatSize, dateLastChat } = calculateChatSize(chatsDirectory);
+        character.date_added = dateAdded;
+        character.create_date ||= new Date(Math.round(dateAdded)).toISOString();
         character.chat_size = chatSize;
         character.date_last_chat = dateLastChat;
-        character.data_size = calculateDataSize(jsonObject?.data);
-        return shallow ? toShallow(character) : character;
+        character.data_size = calculateDataSize(character.data);
+        const view = shallow ? toShallow(character) : character;
+        if (!serialize) return view;
+        if (!view.name) return null;
+        // The row and its digest share a single entry in the existing bounded string cache.
+        const json = JSON.stringify(view);
+        const row = createHash('sha256').update(json).digest('hex') + json;
+        if (rowKey && hasSavedChat) memoryCache.set(rowKey, row);
+        return row;
     } catch (err) {
         console.error(`Could not process character: ${item}`);
 
@@ -432,7 +286,7 @@ const processCharacter = async (item, directories, { shallow }) => {
             console.error('An unexpected error occurred: ', err);
         }
 
-        return {
+        return serialize ? null : {
             date_added: 0,
             date_last_chat: 0,
             chat_size: 0,
@@ -1449,33 +1303,31 @@ router.post('/delete', validateAvatarUrlMiddleware, async function (request, res
     return response.sendStatus(200);
 });
 
-/**
- * HTTP POST endpoint for the "/api/characters/all" route.
- *
- * This endpoint is responsible for reading character files from the `charactersPath` directory,
- * parsing character data, calculating stats for each character and responding with the data.
- * Stats are calculated only on the first run, on subsequent runs the stats are fetched from
- * the `charStats` variable.
- * The stats are calculated by the `calculateStats` function.
- * The characters are processed by the `processCharacter` function.
- *
- * @param  {import("express").Request} request The HTTP request object.
- * @param  {import("express").Response} response The HTTP response object.
- * @return {void}
- */
-router.post('/all', async function (request, response) {
+/** List cards in filesystem order, honoring the configured full or shallow wire format. */
+async function listCharacters(request, response) {
+    // Browsers must revalidate the authenticated representation on every refresh.
+    if (request.method !== 'POST') response.set('Cache-Control', 'private, no-cache').vary('Cookie').vary('Authorization');
     try {
         const files = fs.readdirSync(request.user.directories.characters);
         const pngFiles = files.filter(file => file.endsWith('.png'));
-        const processingPromises = pngFiles.map(file => processCharacter(file, request.user.directories, { shallow: useShallowCharacters }));
-        const data = (await Promise.all(processingPromises)).filter(c => c.name);
-        return response.send(data);
+        const rows = await Promise.all(pngFiles.map(file => processCharacter(file, request.user.directories, { shallow: useShallowCharacters, serialize: true })));
+        const valid = rows.filter(Boolean);
+        // Hash the ordered digests of the exact JSON rows. A warm GET needn't join, encode or hash the full library again.
+        const digestChars = 64;
+        const hash = createHash('sha256');
+        for (const row of valid) hash.update(row.slice(0, digestChars));
+        response.set('ETag', 'W/"' + hash.digest('hex') + '"');
+        if (request.fresh) return response.status(304).end();
+        return response.type('json').send('[' + valid.map(row => row.slice(digestChars)).join(',') + ']');
     } catch (err) {
         console.error(err);
         const isRangeError = err instanceof RangeError;
         response.status(500).send({ overflow: isRangeError, error: true });
     }
-});
+}
+
+router.get('/all', listCharacters);
+router.post('/all', listCharacters); // Existing extensions use this route and expect the full body.
 
 router.post('/get', validateAvatarUrlMiddleware, async function (request, response) {
     try {

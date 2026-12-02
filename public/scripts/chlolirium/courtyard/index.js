@@ -1,7 +1,6 @@
 import { features } from './features.js';
 import * as navigator from './features/navigator/index.js';
 import * as characterPanels from './features/character-panels/index.js';
-import * as personaPanels from './features/persona-panels/index.js';
 import * as icons from './features/icons/index.js';
 import { createFrameTask, onSillyTavernEvents, refreshEventBindings, disposeEventBindings } from './core/runtime.js';
 
@@ -34,10 +33,6 @@ export function initCourtyard() {
         characterPanels.init();
         modules.push(characterPanels);
     }
-    if (features.personaPanels) {
-        personaPanels.init();
-        modules.push(personaPanels);
-    }
 
     onSillyTavernEvents(['APP_READY', 'EXTENSIONS_FIRST_LOAD'], scheduleRefresh);
     // One bounded startup sequence covers native/companion controls arriving
@@ -45,7 +40,7 @@ export function initCourtyard() {
     for (const delay of [150, 500, 1200, 2500]) {
         startupTimers.push(setTimeout(refresh, delay));
     }
-    console.info('[ChloLirium] Navigation and character/persona panels ready');
+    console.info('[ChloLirium] Navigation and character panels ready');
 }
 
 window.addEventListener('pagehide', event => {

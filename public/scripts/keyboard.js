@@ -31,6 +31,9 @@ if (CSS.supports('selector(:has(*))')) {
     interactableSelectors.push('#extensionsMenu div:has(.extensionsMenuExtensionButton)');
 }
 
+let interactableSelectorList = interactableSelectors.join(',');
+const scrollResetBound = new WeakSet();
+
 export const INTERACTABLE_CONTROL_CLASS = 'interactable';
 export const CUSTOM_INTERACTABLE_CONTROL_CLASS = 'custom_interactable';
 
@@ -42,17 +45,17 @@ export const DISABLED_CONTROL_CLASS = 'disabled';
  * @type {MutationObserver}
  */
 const observer = new MutationObserver(mutations => {
-    mutations.forEach(mutation => {
-        if (mutation.type === 'childList') {
-            mutation.addedNodes.forEach(handleNodeChange);
-        }
-        if (mutation.type === 'attributes') {
-            const target = mutation.target;
-            if (mutation.attributeName === 'class' && target instanceof Element) {
-                handleNodeChange(target);
-            }
-        }
-    });
+    const roots = new Set();
+    for (const mutation of mutations) {
+        if (mutation.type === 'attributes') roots.add(mutation.target);
+        else for (const node of mutation.addedNodes) if (node instanceof Element) roots.add(node);
+    }
+    for (const root of roots) {
+        if (!root.isConnected) continue;
+        let parent = root.parentElement;
+        while (parent && !roots.has(parent)) parent = parent.parentElement;
+        if (!parent) handleNodeChange(root);
+    }
 });
 
 /**
@@ -86,6 +89,7 @@ function handleNodeChange(node) {
  */
 export function registerInteractableType(interactableSelector, { disabledByDefault = false, notFocusableByDefault = false } = {}) {
     interactableSelectors.push(interactableSelector);
+    interactableSelectorList = interactableSelectors.join(',');
 
     const interactables = document.querySelectorAll(interactableSelector);
 
@@ -107,7 +111,7 @@ export function registerInteractableType(interactableSelector, { disabledByDefau
  */
 export function isKeyboardInteractable(control) {
     // Check if this control matches any of the selectors
-    return interactableSelectors.some(selector => control.matches(selector));
+    return control.matches(interactableSelectorList);
 }
 
 /**
@@ -148,8 +152,9 @@ export function makeKeyboardInteractable(...interactables) {
             if (!interactable.hasAttribute('tabindex')) {
                 const tabIndex = interactable.getAttribute('data-original-tabindex') ?? '0';
                 interactable.setAttribute('tabindex', tabIndex);
+                interactable.removeAttribute('data-original-tabindex');
             }
-        } else {
+        } else if (interactable.hasAttribute('tabindex')) {
             interactable.setAttribute('data-original-tabindex', interactable.getAttribute('tabindex'));
             interactable.removeAttribute('tabindex');
         }
@@ -173,8 +178,7 @@ function initializeInteractables(element = document) {
  * @returns {HTMLElement[]} An array containing all the interactables that match the given selectors
  */
 function getAllInteractables(element) {
-    // Query each selector individually and combine all to a big array to return
-    return [].concat(...interactableSelectors.map(selector => Array.from(element.querySelectorAll(`${selector}`))));
+    return Array.from(element.querySelectorAll(interactableSelectorList));
 }
 
 /**
@@ -182,6 +186,8 @@ function getAllInteractables(element) {
  * @param {Element} container - The container
  */
 const applyScrollResetBehavior = (container) => {
+    if (scrollResetBound.has(container)) return;
+    scrollResetBound.add(container);
     container.addEventListener('focusout', (e) => {
         setTimeout(() => {
             const focusedElement = document.activeElement;
@@ -210,8 +216,11 @@ function initializeScrollResetBehaviors(element = document) {
  */
 function handleGlobalKeyDown(event) {
     if (event.key === 'Enter') {
-        if (!(event.target instanceof HTMLElement))
+        if (event.defaultPrevented || !(event.target instanceof HTMLElement))
             return;
+
+        // Browsers already activate real buttons, links and form controls with Enter.
+        if (event.target.closest('button, input, textarea, select, summary, a[href], [contenteditable=true]')) return;
 
         // Only count enter on this interactable if no modifier key is pressed
         if (event.altKey || event.ctrlKey || event.shiftKey)

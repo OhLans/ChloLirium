@@ -1,0 +1,351 @@
+/* GROUP CHATS */
+
+.group_pagination {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+#rm_group_chats_block .tag.filterByFolder,
+#rm_group_chats_block .tag.filterByGroups {
+    display: none;
+}
+
+#rm_group_chats_block {
+    display: none;
+    align-items: flex-start;
+    padding: 0 5px;
+    overflow-y: auto;
+}
+
+#rm_group_chats_block h3,
+#rm_group_chats_block h5 {
+    margin-top: 5px;
+    margin-bottom: 5px;
+}
+
+#rm_group_buttons>div {
+    display: flex;
+    flex-direction: column;
+}
+
+#rm_group_buttons .checkbox {
+    display: flex;
+}
+
+#rm_group_buttons textarea {
+    margin: 0px;
+    min-width: 200px;
+}
+
+:is(#rm_group_members, .rm_group_members),
+#rm_group_add_members {
+    margin-top: 0.25rem;
+    margin-bottom: 0.5rem;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 10px;
+    background-color: var(--black30a);
+    padding: 2px;
+}
+
+#rm_group_delete {
+    color: rgb(190, 0, 0);
+}
+
+:is(#rm_group_members, .rm_group_members):empty {
+    width: 100%;
+    padding: 0.5em 0;
+}
+
+:is(#rm_group_members, .rm_group_members):empty::before {
+    content: attr(group_empty_text);
+
+    font-weight: bolder;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    opacity: 0.8;
+}
+
+#rm_group_add_members:empty {
+    width: 100%;
+}
+
+#rm_group_add_members:empty::before {
+    content: attr(no_characters_text);
+
+    font-weight: bolder;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    opacity: 0.8;
+}
+
+.group_member_icon {
+    display: flex;
+    column-gap: 10px;
+    align-items: center;
+    justify-content: end;
+    flex-grow: 1;
+}
+
+.group_member {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    width: 100%;
+    padding: 5px;
+    border-radius: 10px;
+}
+
+.group_member .group_member_name {
+    flex-grow: 1;
+    margin-left: 10px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    width: calc(100% - 110px);
+    display: flex;
+    gap: 5px;
+    height: 100%;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.group_member_icon .flex-container {
+    gap: 0px;
+}
+
+:is(#rm_group_members, .rm_group_members) .right_menu_button,
+#rm_group_add_members .right_menu_button {
+    padding: 0px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+}
+
+:is(#rm_group_members, .rm_group_members) .right_menu_button[data-action="speak"],
+:is(#rm_group_members, .rm_group_members) .group_member:not(.disabled) .right_menu_button[data-action="disable"] {
+    opacity: 0.4;
+    filter: brightness(0.5);
+    transition: all var(--animation-duration-2x) ease-in-out;
+}
+
+:is(#rm_group_members, .rm_group_members) .group_member:not(.disabled) .right_menu_button[data-action="disable"]:hover {
+    opacity: inherit;
+    filter: drop-shadow(0px 0px 5px rgb(243, 166, 65));
+}
+
+:is(#rm_group_members, .rm_group_members) .group_member.disabled .right_menu_button[data-action="enable"] {
+    filter: drop-shadow(0px 0px 5px rgb(243, 166, 65));
+}
+
+
+:is(#rm_group_members, .rm_group_members) .right_menu_button[data-action="speak"]:hover {
+    opacity: inherit;
+    filter: drop-shadow(0px 0px 5px rgb(153, 255, 153));
+}
+
+/* Rules for icon display */
+#rm_group_add_members .right_menu_button:not([data-action="add"], [data-action="view"]),
+:is(#rm_group_members, .rm_group_members) .right_menu_button[data-action="add"],
+:is(#rm_group_members, .rm_group_members) .group_member.disabled .right_menu_button[data-action="disable"],
+:is(#rm_group_members, .rm_group_members) .group_member:not(.disabled) .right_menu_button[data-action="enable"] {
+    display: none;
+}
+
+.group_select {
+    display: flex;
+    flex-direction: row;
+    padding: 5px;
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.group_select:hover {
+    background-color: var(--white30a);
+}
+
+.group_select.avatar {
+    padding: 0;
+}
+
+.group_select.missing-avatar.inline_avatar {
+    justify-content: center;
+}
+
+.group_select .avatar {
+    flex: 0;
+}
+
+.group_select .group_icon {
+    width: 20px;
+    height: 20px;
+    margin: 0 10px;
+}
+
+.group_select .group_fav_icon {
+    filter: drop-shadow(0px 0px 1px black);
+    color: #c5b457;
+    font-size: 12px;
+    order: -1;
+    margin-left: -18px;
+    margin-top: 3px;
+}
+
+.group_member .avatar {
+    flex-shrink: 0;
+    flex-basis: auto;
+}
+
+/* Group drawer */
+#rm_group_chats_block.chlo-group-panel {
+    align-items: stretch;
+    flex: 1;
+    min-height: 0;
+    height: 100%;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 8px 14px 0;
+}
+.chlo-group-heading, .chlo-group-section-heading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.chlo-group-heading {
+    flex: none;
+    padding-block-end: 8px;
+    border-block-end: 1px solid var(--settings-line, var(--SmartThemeBorderColor));
+}
+#rm_group_chats_block .chlo-group-heading h3 { margin: 0; font-size: 1.06em; overflow-wrap: anywhere; }
+
+.chlo-group-scroll {
+    display: grid;
+    align-content: start;
+    flex: 1;
+    min-height: 0;
+    gap: 14px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 10px 1px;
+}
+.chlo-group-field, .chlo-group-section { display: grid; gap: 5px; min-width: 0; }
+.chlo-group-field > span, .chlo-group-section h4 { font-size: .92em; font-weight: 650; margin: 0; }
+.chlo-group-field input { margin: 0; }
+.chlo-group-section-heading { justify-content: space-between; }
+.chlo-group-draft #groupCurrentMemberPopoutButton, .chlo-group-footer[hidden] { display: none; }
+.chlo-group-draft #rm_group_members_pagination { display: none; }
+
+.chlo-group-panel :is(:is(#rm_group_members, .rm_group_members), #rm_group_add_members) {
+    margin: 0;
+    background: none;
+    border: none;
+    padding: 0;
+    min-width: 0;
+}
+.chlo-group-panel :is(:is(#rm_group_members, .rm_group_members), #rm_group_add_members):empty::before {
+    justify-content: flex-start;
+    padding: 7px 2px;
+    font-size: .86em;
+    font-weight: normal;
+    text-align: start;
+}
+.chlo-group-panel .group_member { padding: 5px 3px; gap: 8px; min-height: 46px; }
+.chlo-group-panel .group_member .group_member_name { margin: 0; width: auto; min-width: 0; }
+.chlo-group-panel .group_member .ch_name { white-space: normal; overflow-wrap: anywhere; }
+.chlo-group-panel .group_member :is(.tags, .ch_additional_info) { display: none; }
+.chlo-group-panel #rm_group_add_members .right_menu_button[data-action="view"] { display: none; }
+.chlo-group-panel #rm_group_add_members .right_menu_button[data-action="add"] { padding: 5px 9px; min-height: 26px; }
+.chlo-group-panel #rm_group_members .right_menu_button[data-action="remove"] { padding: 3px; min-width: 22px; justify-content: center; }
+.chlo-group-draft #rm_group_members:not(:empty) { display: flex; flex-wrap: wrap; gap: 5px; }
+.chlo-group-draft #rm_group_members .group_member {
+    flex: 0 1 auto;
+    max-width: 100%;
+    width: auto;
+    min-height: 36px;
+    padding: 4px 5px;
+    border: 1px solid var(--settings-line, var(--SmartThemeBorderColor));
+}
+body.rivelle-character-panels #right-nav-panel .chlo-group-draft #rm_group_members .group_member > .avatar { width: 26px; }
+.chlo-group-draft #rm_group_members .group_member_icon > :not([data-action="remove"]) { display: none; }
+.chlo-group-panel .group_pagination { display: block; }
+
+.chlo-group-fold {
+    border: 1px solid var(--settings-line, var(--SmartThemeBorderColor));
+    border-radius: 8px;
+    background: var(--settings-surface, transparent);
+}
+.chlo-group-fold > summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    cursor: pointer;
+    list-style: none;
+}
+.chlo-group-fold > summary::-webkit-details-marker { display: none; }
+.chlo-group-fold > summary span { flex: 1; }
+.chlo-group-fold > summary .fa-chevron-down { opacity: .74; font-size: .75em; }
+.chlo-group-fold[open] > summary .fa-chevron-down { rotate: 180deg; }
+.chlo-group-fold #rm_group_buttons {
+    display: grid;
+    gap: 6px;
+    padding: 0 10px 10px;
+}
+.chlo-group-fold #rm_group_buttons textarea { min-width: 0; }
+.chlo-group-fold #group-metadata-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 0 10px 10px; }
+.chlo-group-footer {
+    display: flex;
+    justify-content: flex-end;
+    flex: none;
+    gap: 6px;
+    padding-block: 8px;
+    border-block-start: 1px solid var(--settings-line, var(--SmartThemeBorderColor));
+}
+.chlo-group-footer #rm_group_submit:not(:disabled) {
+    background: var(--settings-surface-active, var(--settings-hover, var(--SmartThemeBorderColor)));
+    border-color: var(--settings-accent, var(--SmartThemeQuoteColor));
+}
+.chlo-group-panel .chlo-settings-search-row { margin: 0; padding-inline: 8px; }
+.chlo-group-panel .chlo-settings-search-row input { padding-block: 6px; }
+
+.chlo-group-panel label[for="group_avatar_button"]:focus-within {
+    outline: 2px solid var(--SmartThemeQuoteColor);
+    outline-offset: 2px;
+}
+
+.group_member button.right_menu_button:not(.chlo-settings-button) {
+    background: transparent;
+    border: 0;
+    color: inherit;
+    cursor: pointer;
+}
+
+#groupMemberListPopout {
+    height: 50%;
+    max-height: 90dvh;
+    overflow: auto;
+    padding: 0.6em;
+    background-color: var(--SmartThemeBlurTintColor);
+    backdrop-filter: blur(var(--SmartThemeBlurStrength));
+}
+#groupMemberListPopout > h4 { margin: 0 4.5em 0.65em 0; }
+#groupMemberListPopoutClose { width: 28px; height: 28px; padding: 0; }
+#groupMemberListPopout .rm_group_members { background: transparent; border: 0; }
+#groupMemberListPopout .group_pagination { display: block; }
+
+.chlo-group-save-notice:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 8px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 6px;
+}
+.chlo-group-save-notice [role="status"] { flex: 1 1 100%; }
+.chlo-group-save-notice[hidden], .chlo-group-save-notice button[hidden] { display: none; }

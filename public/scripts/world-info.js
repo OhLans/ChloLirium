@@ -64,6 +64,7 @@ export const scan_state = {
 
 const lorebookDrafts = new WeakSet();
 let lorebookSelectionRequest = 0;
+let pendingLorebookSelection = Promise.resolve();
 let displayedLorebook = '';
 
 const WI_ENTRY_HEADER_TEMPLATE = $('#entry_edit_template .world_entry');
@@ -6027,9 +6028,44 @@ export async function importWorldInfo(file) {
     }
 }
 
+async function loadSelectedLorebook() {
+    const request = ++lorebookSelectionRequest;
+    const name = currentLorebookName();
+    if (!await dismissLorebookEntry()) {
+        if (request === lorebookSelectionRequest) {
+            const previousIndex = world_names.indexOf(displayedLorebook);
+            $('#world_editor_select').val(previousIndex < 0 ? '' : previousIndex);
+        }
+        return;
+    }
+    if (request !== lorebookSelectionRequest) return;
+    displayedLorebook = name;
+    $('#world_info_search').val('');
+    worldInfoFilter.setFilterData(FILTER_TYPES.WORLD_INFO_SEARCH, '', true);
+    if (!name) {
+        await hideWorldEditor();
+        return;
+    }
+    showLorebookEntriesTab();
+    updateLorebookEntryList(false, 0, false, t`Loading lorebook…`);
+    $('#world_popup_entries_list, #world_info_pagination').empty();
+    try {
+        const data = await loadWorldInfo(name);
+        if (request !== lorebookSelectionRequest) return;
+        await displayWorldEntries(name, data);
+        if (!data) updateLorebookEntryList(false, 0, false, t`Could not load this lorebook.`);
+    } catch (error) {
+        if (request !== lorebookSelectionRequest) return;
+        await hideWorldEditor();
+        updateLorebookEntryList(false, 0, false, t`Could not load this lorebook.`);
+        console.error(error);
+    }
+}
+
 /**
  * Forces the world info editor to open on a specific world.
  * @param {string} worldName The name of the world to open
+ * @returns {Promise<void>} Resolves after the selected book's actions are ready.
  */
 export function openWorldInfoEditor(worldName) {
     console.log(`Opening lorebook for ${worldName}`);
@@ -6037,7 +6073,9 @@ export function openWorldInfoEditor(worldName) {
         $('#WIDrawerIcon').trigger('click');
     }
     const index = world_names.indexOf(worldName);
-    if (index >= 0) $('#world_editor_select').val(index).trigger('change');
+    if (index < 0) return Promise.resolve();
+    $('#world_editor_select').val(index).trigger('change');
+    return pendingLorebookSelection;
 }
 
 function setChatLorebook(name) {
@@ -6311,38 +6349,9 @@ export function initWorldInfo() {
         }
     });
 
-    $('#world_editor_select').on('change', async () => {
-        const request = ++lorebookSelectionRequest;
-        const name = currentLorebookName();
-        if (!await dismissLorebookEntry()) {
-            if (request === lorebookSelectionRequest) {
-                const previousIndex = world_names.indexOf(displayedLorebook);
-                $('#world_editor_select').val(previousIndex < 0 ? '' : previousIndex);
-            }
-            return;
-        }
-        if (request !== lorebookSelectionRequest) return;
-        displayedLorebook = name;
-        $('#world_info_search').val('');
-        worldInfoFilter.setFilterData(FILTER_TYPES.WORLD_INFO_SEARCH, '', true);
-        if (!name) {
-            await hideWorldEditor();
-            return;
-        }
-        showLorebookEntriesTab();
-        updateLorebookEntryList(false, 0, false, t`Loading lorebook…`);
-        $('#world_popup_entries_list, #world_info_pagination').empty();
-        try {
-            const data = await loadWorldInfo(name);
-            if (request !== lorebookSelectionRequest) return;
-            await displayWorldEntries(name, data);
-            if (!data) updateLorebookEntryList(false, 0, false, t`Could not load this lorebook.`);
-        } catch (error) {
-            if (request !== lorebookSelectionRequest) return;
-            await hideWorldEditor();
-            updateLorebookEntryList(false, 0, false, t`Could not load this lorebook.`);
-            console.error(error);
-        }
+    $('#world_editor_select').on('change', () => {
+        pendingLorebookSelection = loadSelectedLorebook();
+        return pendingLorebookSelection;
     });
 
     const saveSettings = () => {

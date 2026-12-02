@@ -1,5 +1,5 @@
 import { disableExtension, enableExtension, extensionNames, findExtension } from './extensions.js';
-import { providesNativeExtension } from './chlolirium/legacy-extensions.js';
+import { providesNativeExtension } from '../shared/compat/integrated-extensions.js';
 import { SlashCommand } from './slash-commands/SlashCommand.js';
 import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from './slash-commands/SlashCommandArgument.js';
 import { SlashCommandClosure } from './slash-commands/SlashCommandClosure.js';

@@ -51,6 +51,49 @@ describe('getChatInfo', () => {
         expect(info.chat_metadata).toEqual({ note: 'meta' });
     });
 
+    test('unchanged summaries avoid reading the transcript; request metadata stays private to the caller', async () => {
+        fs.writeFileSync(chatFile, makeChatJsonl());
+        const reads = jest.spyOn(fs, 'createReadStream');
+        const first = await chats.getChatInfo(chatFile, { avatar: 'A.png' }, true);
+        first.chat_metadata.note = 'mutated by caller';
+        const second = await chats.getChatInfo(chatFile, { group: 'B' });
+        expect(second).not.toHaveProperty('chat_metadata');
+        expect(second).not.toHaveProperty('avatar');
+        expect((await chats.getChatInfo(chatFile, {}, true)).chat_metadata.note).toBe('meta');
+        expect(reads).toHaveBeenCalledTimes(1);
+
+        // Atomic replacement with the same byte length and mtime.
+        const stat = fs.statSync(chatFile);
+        fs.writeFileSync(chatFile + '.new', makeChatJsonl().replace('Second message', 'Edited message'));
+        fs.utimesSync(chatFile + '.new', stat.atime, stat.mtime);
+        fs.renameSync(chatFile + '.new', chatFile);
+        expect((await chats.getChatInfo(chatFile)).mes).toBe('Edited message');
+        expect(reads).toHaveBeenCalledTimes(2);
+        fs.unlinkSync(chatFile);
+        expect(await chats.getChatInfo(chatFile)).toEqual({ match: false });
+    });
+
+    test('search batches preserve file order, include file-name matches, and skip unrelated entries', async () => {
+        const { findChatSummaries } = await import('../src/storage/chat-search.js');
+        const files = ['7', '4', '3', '2', '1', '0'].map(id => path.join(tmpDir, id + '.jsonl'));
+        for (const file of files) fs.writeFileSync(file, makeChatJsonl());
+        const named = path.join(tmpDir, 'first second.jsonl');
+        fs.writeFileSync(named, '');
+        const irrelevant = path.join(tmpDir, 'different.jsonl');
+        fs.writeFileSync(irrelevant, JSON.stringify({ chat_metadata: {} }) + '\n' + JSON.stringify({ name: 'Other', mes: 'unrelated' }));
+        const matches = [];
+        for await (const item of findChatSummaries([files[0], irrelevant, named, ...files.slice(1)], 'First second', false)) matches.push(item.file_id);
+        expect(matches).toEqual(['7', 'first second', '4', '3', '2', '1', '0']);
+    });
+
+    test('full-text queries span messages even after a summary has been cached', async () => {
+        const { createChatTextMatcher } = await import('../src/storage/chat-search.js');
+        fs.writeFileSync(chatFile, makeChatJsonl());
+        await chats.getChatInfo(chatFile);
+        expect((await chats.getChatInfo(chatFile, {}, false, createChatTextMatcher(['first', 'second']))).match).toBe(true);
+        expect((await chats.getChatInfo(chatFile, {}, false, createChatTextMatcher(['missing']))).match).toBe(false);
+    });
+
     test('returns defaults for an empty chat file', async () => {
         fs.writeFileSync(chatFile, '');
         const info = await chats.getChatInfo(chatFile);

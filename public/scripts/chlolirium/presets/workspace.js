@@ -44,23 +44,7 @@ export function promptEditorLoaded(manager, prompt) {
     manager.workspaceFormSnapshot = formSnapshot(manager);
     document.querySelectorAll('#completion_prompt_manager_list [data-pm-identifier]').forEach(row => row.classList.toggle('chlo-block-selected', row.dataset.pmIdentifier === prompt.identifier));
     const popup = document.getElementById('completion_prompt_manager_popup');
-    popup.querySelector('.chlo-block-heading')?.remove();
-    const heading = document.createElement('h3');
-    heading.className = 'chlo-block-heading';
-    heading.textContent = prompt.name || 'New block';
-    popup.querySelector('#completion_prompt_manager_popup_entry_form_prompt').closest('form').prepend(heading);
-    const save = popup.querySelector('#completion_prompt_manager_popup_entry_form_save');
-    if (!save.querySelector('.chlo-block-action-label')) save.insertAdjacentHTML('beforeend', '<span class="chlo-block-action-label">Save block</span>');
-    const close = popup.querySelector('#completion_prompt_manager_popup_entry_form_close');
-    if (!close.querySelector('.chlo-block-action-label')) close.insertAdjacentHTML('beforeend', '<span class="chlo-block-action-label">Close editor</span>');
-    for (const button of [save, close]) {
-        if (button.hasAttribute('tabindex')) continue;
-        button.tabIndex = 0;
-        button.setAttribute('role', 'button');
-        button.addEventListener('keydown', event => {
-            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); button.click(); }
-        });
-    }
+    popup.querySelector('.chlo-block-heading').textContent = prompt.name || 'New block';
 }
 
 export function filterPromptWorkspace(manager) {
@@ -219,7 +203,8 @@ export function mountPromptWorkspace(manager) {
             if (!neighbor) return;
             if (event.key === 'ArrowUp') neighbor.before(heading);
             else neighbor.after(heading);
-            manager.workspaceDividerFocus = group;
+            // Moving a focused element removes its focus in Chromium.
+            handle.focus({ preventScroll: true });
             savePromptWorkspaceOrder(manager);
         });
         const button = document.createElement('button');
@@ -235,9 +220,4 @@ export function mountPromptWorkspace(manager) {
         });
     }
     filterPromptWorkspace(manager);
-    if (manager.workspaceDividerFocus) {
-        const heading = [...list.querySelectorAll('[data-pm-group]')].find(row => row.dataset.pmGroup === manager.workspaceDividerFocus);
-        heading?.querySelector('.chlo-section-handle')?.focus({ preventScroll: true });
-        manager.workspaceDividerFocus = undefined;
-    }
 }

@@ -44,7 +44,6 @@ import { accountStorage } from './util/AccountStorage.js';
 import { getCurrentUserHandle } from './user.js';
 import { kai_settings } from './kai-settings.js';
 
-var RPanelPin = document.getElementById('rm_button_panel_pin');
 var LPanelPin = document.getElementById('lm_button_panel_pin');
 var WIPanelPin = document.getElementById('WI_panel_pin');
 
@@ -195,14 +194,10 @@ export function getMessageTimeStamp(timestamp = Date.now()) {
 }
 
 
-// triggers:
-$('#rm_button_create').on('click', function () {                 //when "+New Character" is clicked
-    $(SelectedCharacterTab).children('h2').html('');        // empty nav's 3rd panel tab
+// The editor header and body share a form. Listen on their stable common host.
+$('#right-nav-panel').on('input', function (event) {
+    if (event.target.form?.id === 'form_create' || event.target.closest('#form_create')) countTokensDebounced();
 });
-//when any input is made to the create/edit character form textareas
-$('#rm_ch_create_block').on('input', function () { countTokensDebounced(); });
-//when any input is made to the advanced editing popup textareas
-$('#character_popup').on('input', function () { countTokensDebounced(); });
 //function:
 export async function RA_CountCharTokens() {
     counterNonce = Date.now();
@@ -690,6 +685,8 @@ export const autoFitSendTextAreaDebounced = debounce(autoFitSendTextArea, deboun
 // ---------------------------------------------------
 
 export function initRossMods() {
+    const RPanelPin = document.getElementById('rm_button_panel_pin');
+    $('#rm_button_create').on('click', () => $(SelectedCharacterTab).children('h2').empty());
     // initial status check
     checkStatusDebounced();
 
@@ -1108,7 +1105,6 @@ export function initRossMods() {
                 isSwipingAllowed() &&
                 !isNanogallery2LightboxActive() &&  // Check if lightbox is NOT active
                 $('#send_textarea').val() === '' &&
-                $('#character_popup').css('display') === 'none' &&
                 !$('#select_chat_popup').hasClass('openDrawer') &&
                 !isInputElementInFocus() &&
                 !isModifiedKeyboardEvent(event) &&
@@ -1123,7 +1119,6 @@ export function initRossMods() {
                 isSwipingAllowed() &&
                 !isNanogallery2LightboxActive() &&  // Check if lightbox is NOT active
                 $('#send_textarea').val() === '' &&
-                $('#character_popup').css('display') === 'none' &&
                 !$('#select_chat_popup').hasClass('openDrawer') &&
                 !isInputElementInFocus() &&
                 !isModifiedKeyboardEvent(event) &&
@@ -1140,7 +1135,6 @@ export function initRossMods() {
                 hotkeyTargets.send_textarea.value === '' &&
                 chatbarInFocus === true &&
                 ($('.swipe_right:last').css('display') === 'flex' || $('.last_mes').attr('is_system') === 'true') &&
-                $('#character_popup').css('display') === 'none' &&
                 !$('#select_chat_popup').hasClass('openDrawer')
             ) {
                 const isUserMesList = document.querySelectorAll('div[is_user="true"]');
@@ -1160,7 +1154,6 @@ export function initRossMods() {
                 chatbarInFocus === true &&
                 //$('.swipe_right:last').css('display') === 'flex' &&
                 $('.last_mes .mes_buttons').is(':visible') &&
-                $('#character_popup').css('display') === 'none' &&
                 !$('#select_chat_popup').hasClass('openDrawer')
             ) {
                 const lastMes = document.querySelector('.last_mes');
@@ -1193,11 +1186,6 @@ export function initRossMods() {
 
             if ($('#select_chat_popup').hasClass('openDrawer')) {
                 $('#select_chat_cross').trigger('click', { restoreFocus: true });
-                return;
-            }
-
-            if ($('#character_popup').is(':visible')) {
-                $('#character_cross').trigger('click');
                 return;
             }
 

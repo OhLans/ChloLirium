@@ -3,9 +3,8 @@ import path from 'node:path';
 
 import express from 'express';
 import sanitize from 'sanitize-filename';
-import _ from 'lodash';
 import { sync as writeFileAtomicSync } from 'write-file-atomic';
-import { tryParse } from '../util.js';
+import { getLorebookSummary } from '../storage/lorebook-summary.js';
 
 /**
  * Reads a World Info file and returns its contents
@@ -46,16 +45,7 @@ router.post('/list', async (request, response) => {
         for (const file of jsonFiles) {
             try {
                 const filePath = path.join(request.user.directories.worlds, file.name);
-                const fileContents = await fs.promises.readFile(filePath, 'utf8');
-                const fileContentsParsed = tryParse(fileContents) || {};
-                const fileExtensions = fileContentsParsed?.extensions || {};
-                const fileNameWithoutExt = path.parse(file.name).name;
-                const fileData = {
-                    file_id: fileNameWithoutExt,
-                    name: fileContentsParsed?.name || fileNameWithoutExt,
-                    extensions: _.isObjectLike(fileExtensions) ? fileExtensions : {},
-                };
-                data.push(fileData);
+                data.push(await getLorebookSummary(filePath));
             } catch (err) {
                 console.warn(`Error reading or parsing World Info file ${file.name}:`, err);
             }

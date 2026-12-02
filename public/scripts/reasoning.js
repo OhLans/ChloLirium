@@ -311,6 +311,7 @@ export class ReasoningHandler {
         /** @type {HTMLElement} Reasoning content DOM element `.mes_reasoning` */
         this.messageReasoningContentDom = null;
         this.renderedReasoningHtml = null;
+        this.renderedReasoningText = null;
         /** @type {HTMLElement} Reasoning header DOM element `.mes_reasoning_header_title` */
         this.messageReasoningHeaderDom = null;
     }
@@ -560,8 +561,9 @@ export class ReasoningHandler {
      *
      * @param {number} messageId - The ID of the message to update
      * @param {HTMLElement?} [messageElement] - The mounted element for an active stream
+     * @param {boolean} preview Reuse unchanged formatted reasoning only during this stream
      */
-    updateDom(messageId, messageElement = null) {
+    updateDom(messageId, messageElement = null, preview = false) {
         this.#checkDomElements(messageId, messageElement);
 
         // Main CSS class to show this message includes reasoning
@@ -579,21 +581,25 @@ export class ReasoningHandler {
         const hasStoredReasoning = Boolean(this.reasoningDisplayText || this.reasoning);
         const hasReasoningContent = Boolean(String(rawReasoning ?? '').trim());
         setDatasetProperty(this.messageReasoningDetailsDom, 'hasContent', hasReasoningContent ? 'true' : null);
-        const displayReasoning = messageFormatting(reasoning, '', false, false, messageId, {}, true);
-
-        if (this.renderedReasoningHtml !== displayReasoning) {
-            patchChatStreamHtml(this.messageReasoningContentDom, displayReasoning);
-            this.renderedReasoningHtml = displayReasoning;
+        if (!preview || this.renderedReasoningText !== reasoning) {
+            const displayReasoning = messageFormatting(reasoning, '', false, false, messageId, {}, true);
+            if (this.renderedReasoningHtml !== displayReasoning) {
+                patchChatStreamHtml(this.messageReasoningContentDom, displayReasoning);
+                this.renderedReasoningHtml = displayReasoning;
+            }
+            this.renderedReasoningText = reasoning;
         }
 
         // Update tooltip for hidden reasoning edit
         /** @type {HTMLElement} */
         const button = this.messageDom.querySelector('.mes_edit_add_reasoning');
         const isHiddenLikeReasoning = this.state === ReasoningState.Hidden || (hasStoredReasoning && !hasReasoningContent);
-        button.title = isHiddenLikeReasoning ? t`Hidden reasoning - Add reasoning block` : t`Add reasoning block`;
+        const buttonTitle = isHiddenLikeReasoning ? t`Hidden reasoning - Add reasoning block` : t`Add reasoning block`;
+
+        if (button.title !== buttonTitle) button.title = buttonTitle;
 
         // Make sure that hidden reasoning headers are collapsed by default, to not show a useless edit button
-        if (this.state === ReasoningState.Hidden) {
+        if (this.state === ReasoningState.Hidden && this.messageReasoningDetailsDom.open) {
             this.messageReasoningDetailsDom.open = false;
         }
 
@@ -615,6 +621,7 @@ export class ReasoningHandler {
             this.messageReasoningContentDom = null;
             this.messageReasoningHeaderDom = null;
             this.renderedReasoningHtml = null;
+            this.renderedReasoningText = null;
         }
         if (this.messageReasoningDetailsDom === null) {
             this.messageReasoningDetailsDom = this.messageDom.querySelector('.mes_reasoning_details');
@@ -637,19 +644,19 @@ export class ReasoningHandler {
         const element = this.messageReasoningHeaderDom;
         const duration = this.getDuration();
         let data = null;
-        let title = '';
+        let title = '', caption;
         if (duration) {
             const seconds = moment.duration(duration).asSeconds();
 
             const durationStr = moment.duration(duration).locale(getCurrentLocale()).humanize({ s: 50, ss: 3 });
-            element.textContent = t`Thought for ${durationStr}`;
+            caption = t`Thought for ${durationStr}`;
             data = String(seconds);
             title = `${seconds} seconds`;
         } else if ([ReasoningState.Done, ReasoningState.Hidden].includes(this.state)) {
-            element.textContent = t`Thought for some time`;
+            caption = t`Thought for some time`;
             data = 'unknown';
         } else {
-            element.textContent = t`Thinking...`;
+            caption = t`Thinking...`;
             data = null;
         }
 
@@ -657,7 +664,8 @@ export class ReasoningHandler {
             title += ` [${translate(this.type)}]`;
             title = title.trim();
         }
-        element.title = title;
+        if (element.title !== title) element.title = title;
+        if (element.textContent !== caption) element.textContent = caption;
 
         setDatasetProperty(this.messageReasoningDetailsDom, 'duration', data);
         setDatasetProperty(element, 'duration', data);
@@ -1690,10 +1698,14 @@ export async function loadReasoningTemplates(data) {
     UI.$select.val(power_user.reasoning.name);
 }
 
+let reasoningInitialized = false;
+
 /**
- * Initializes reasoning settings and event handlers.
+ * Initializes reasoning settings and event handlers once per document.
  */
 export function initReasoning() {
+    if (reasoningInitialized) return;
+    reasoningInitialized = true;
     loadReasoningSettings();
     setReasoningEventHandlers();
     registerReasoningSlashCommands();

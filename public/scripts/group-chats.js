@@ -12,8 +12,6 @@ import {
     getBase64Async,
     resetScrollHeight,
     initScrollHeight,
-    renderPaginationDropdown,
-    paginationDropdownChangeHandler,
     waitUntilCondition,
     uuidv4,
 } from './utils.js';
@@ -80,12 +78,15 @@ import {
     ensureMessageMediaIsArray,
 } from '../script.js';
 import { applyTagsOnCharacterSelect, tag_map } from './tags.js';
-import { compactPagination } from './chlolirium/compact-pagination.js';
+import { renderMemberPage, setVisibleMemberMuted } from './chlolirium/groups/members.js';
+import { toggleMemberWindow, closeMemberWindow, renderGroupSaveNotice } from './chlolirium/groups/view.js';
+import { createGroupAutosave } from './util/group-autosave.js';
+import { createGroupSaveRecovery } from './util/group-save-recovery.js';
+import { accountsEnabled, currentUser, getCurrentUserHandle } from './user.js';
 import { FILTER_TYPES, FilterHelper } from './filters.js';
 import { isExternalMediaAllowed } from './chats.js';
 import { POPUP_TYPE, Popup, callGenericPopup } from './popup.js';
 import { t } from './i18n.js';
-import { accountStorage } from './util/AccountStorage.js';
 import { compressRequest } from './request-compression.js';
 
 export {
@@ -175,7 +176,29 @@ export const groupCandidatesFilter = new FilterHelper(debounce(() => printGroupC
 export const groupMembersFilter = new FilterHelper(debounce(() => printGroupMembers(true), debounce_timeout.quick));
 let autoModeWorker = null;
 const groupListTagOverrides = { [FILTER_TYPES.TAG]: { selected: [], excluded: [] } };
-const saveGroupDebounced = debounce(async (group, reload) => await _save(group, reload), debounce_timeout.relaxed);
+const groupSaves = createGroupAutosave({
+    delay: debounce_timeout.relaxed,
+    write: writeGroupSettings,
+    async refresh() {
+        // The settings are already on disk; a failed library refresh is not a failed save.
+        try { await getCharacters(); } catch (error) { console.warn('Could not refresh the group library', error); }
+    },
+    changed() {
+        groupRecovery.changed();
+        renderGroupSaveNotice(groupSaves.errorFor(openGroupId));
+    },
+    report(group, reason, error) {
+        groupRecovery.checkpoint();
+        renderGroupSaveNotice(groupSaves.errorFor(openGroupId));
+        if (error) console.warn('Could not save group settings:', group.id, error.message);
+        const message = reason === 'missing' ? t`This group no longer exists.`
+            : reason === 'conflict' ? t`The saved version changed. Open the group to choose which settings to keep.`
+                : t`Your changes are still in this tab. Open the group to retry.`;
+        toastr.warning(message, t`Group settings: ${group.name}`, { escapeHtml: true, preventDuplicates: true });
+    },
+});
+const groupRecovery = createGroupSaveRecovery(groupSaves, () => accountsEnabled && !currentUser ? null : getCurrentUserHandle());
+let nextGroupListRead = 0, lastGroupListApplied = 0;
 /** @type {Map<string, number>} */
 let groupChatQueueOrder = new Map();
 
@@ -185,20 +208,24 @@ function setAutoModeWorker() {
     autoModeWorker = setInterval(groupChatAutoModeWorker, autoModeDelay * 1000);
 }
 
-/**
- * Saves a group to the server.
- * @param {Group} group Group object to save
- * @param {boolean} reload Whether to reload characters after saving
- */
-async function _save(group, reload = true) {
-    await fetch('/api/groups/edit', {
+/** Persist a group definition; a failed HTTP response is not a successful save. */
+async function writeGroupSettings(group, revision) {
+    const response = await fetch('/api/groups/edit', {
         method: 'POST',
-        headers: getRequestHeaders(),
+        headers: { ...getRequestHeaders(), 'If-Match': revision || '*' },
         body: JSON.stringify(group),
     });
-    if (reload) {
-        await getCharacters();
+    if (!response.ok) {
+        const error = Object.assign(new Error('Group edit returned ' + response.status), { status: response.status });
+        if (response.status === 412) {
+            const { group: current } = await response.json();
+            if (current && String(current.id) === group.id) {
+                Object.assign(error, { current: normalizeGroup(current), revision: response.headers.get('ETag') });
+            }
+        }
+        throw error;
     }
+    return response.headers.get('ETag');
 }
 
 // Group chats
@@ -802,43 +829,50 @@ export async function renameGroupMember(oldAvatar, newAvatar, newName) {
     }
 }
 
+/** Preserve compatibility with groups created before IDs, chat lists and mute lists were normalized. */
+function normalizeGroup(group) {
+    if (typeof group.id === 'number') {
+        group.id = String(group.id);
+    }
+    if (group.disabled_members == undefined) {
+        group.disabled_members = [];
+    }
+    if (group.chat_id == undefined) {
+        group.chat_id = group.id;
+        group.chats = [group.id];
+        group.members = group.members
+            .map(x => characters.find(y => y.name == x)?.avatar)
+            .filter(x => x)
+            .filter(onlyUnique);
+    }
+    if (typeof group.chat_id === 'number') {
+        group.chat_id = String(group.chat_id);
+    }
+    if (Array.isArray(group.chats) && group.chats.some(x => typeof x === 'number')) {
+        group.chats = group.chats.map(x => String(x));
+    }
+    return group;
+}
+
 /**
  * Fetches all groups from the server and processes them.
  */
 async function getGroups() {
-    const response = await fetch('/api/groups/all', {
-        method: 'POST',
-        headers: getRequestHeaders({ omitContentType: true }),
-    });
-
-    if (response.ok) {
-        /** @type {Group[]} */
+    const order = ++nextGroupListRead;
+    const read = groupSaves.startRead();
+    try {
+        const response = await fetch('/api/groups/all', {
+            method: 'POST', headers: { ...getRequestHeaders({ omitContentType: true }), 'X-Group-Revisions': '1' },
+        });
+        if (!response.ok) return;
         const data = await response.json();
-        groups = data.slice();
-
-        // Convert groups to new format
-        for (const group of groups) {
-            if (typeof group.id === 'number') {
-                group.id = String(group.id);
-            }
-            if (group.disabled_members == undefined) {
-                group.disabled_members = [];
-            }
-            if (group.chat_id == undefined) {
-                group.chat_id = group.id;
-                group.chats = [group.id];
-                group.members = group.members
-                    .map(x => characters.find(y => y.name == x)?.avatar)
-                    .filter(x => x)
-                    .filter(onlyUnique);
-            }
-            if (typeof group.chat_id === 'number') {
-                group.chat_id = String(group.chat_id);
-            }
-            if (Array.isArray(group.chats) && group.chats.some(x => typeof x === 'number')) {
-                group.chats = group.chats.map(x => String(x));
-            }
-        }
+        if (order < lastGroupListApplied) return;
+        lastGroupListApplied = order;
+        const rows = Array.isArray(data) ? data : data.groups;
+        groups = rows.map(group => groupSaves.fromRead(read, normalizeGroup(group), data.revisions?.[group.id])).filter(Boolean);
+        groupRecovery.restoreOnce(groups);
+    } finally {
+        groupSaves.endRead(read);
     }
 }
 
@@ -886,7 +920,7 @@ export function getGroupBlock(group) {
  * @param {Group} group Group object
  */
 function updateGroupAvatar(group) {
-    $('#group_avatar_preview').empty().append(getGroupAvatar(group));
+    if (group.id === openGroupId) $('#group_avatar_preview').empty().append(getGroupAvatar(group));
 
     $('.group_select').each(function () {
         if ($(this).data('id') == group.id) {
@@ -1382,53 +1416,46 @@ function activateNaturalOrder(members, input, lastMessage, allowSelfResponses, i
  * @returns {Promise<void>} Promise that resolves when the group is deleted
  */
 async function deleteGroup(id) {
-    const group = groups.find((x) => x.id === id);
-
-    const response = await fetch('/api/groups/delete', {
-        method: 'POST',
-        headers: getRequestHeaders(),
-        body: JSON.stringify({ id: id }),
-    });
-
-    if (group && Array.isArray(group.chats)) {
-        for (const chatId of group.chats) {
-            await eventSource.emit(event_types.GROUP_CHAT_DELETED, chatId);
-        }
-    }
-
-    if (response.ok) {
-        await clearChat();
-        selected_group = null;
-        delete tag_map[id];
-        resetChatState();
-        await printMessages();
-        await getCharacters();
-
-        select_rm_info('group_delete', id);
-
-        $('#rm_button_selected_ch').children('h2').text('');
-    }
-}
-
-/**
- * Edits a group by ID.
- * @param {string} id Group ID to edit
- * @param {boolean} immediately Whether to save immediately
- * @param {boolean} reload Whether to reload the groups after saving
- * @returns {Promise<void>} Promise that resolves when the group is edited
- */
-export async function editGroup(id, immediately, reload = true) {
-    let group = groups.find((x) => x.id === id);
-
-    if (!group) {
+    const group = groups.find(x => x.id === id);
+    try {
+        const removed = await groupSaves.remove(id, async () => {
+            const response = await fetch('/api/groups/delete', {
+                method: 'POST', headers: getRequestHeaders(), body: JSON.stringify({ id }),
+            });
+            if (!response.ok) throw new Error('Group deletion returned ' + response.status);
+        });
+        if (!removed) return;
+    } catch (error) {
+        console.warn('Could not delete group', id, error);
+        toastr.error(t`The group could not be deleted. Try again.`);
         return;
     }
 
-    if (immediately) {
-        return await _save(group, reload);
+    for (const chatId of group?.chats ?? []) {
+        await eventSource.emit(event_types.GROUP_CHAT_DELETED, chatId);
     }
+    delete tag_map[id];
+    if (selected_group === id) {
+        await clearChat();
+        selected_group = null;
+        resetChatState();
+        await printMessages();
+        $('#rm_button_selected_ch').children('h2').text('');
+    }
+    await getCharacters();
+    if (openGroupId === id && menu_type === 'group_edit') select_rm_info('group_delete', id);
+}
 
-    saveGroupDebounced(group, reload);
+/**
+ * A deferred call schedules this group's settings; an immediate one waits for the write.
+ * @param {string} id Group ID to edit
+ * @param {boolean} immediately Whether to flush now
+ * @param {boolean} reload Whether to refresh the library after saving
+ * @returns {Promise<boolean>} True when scheduled (deferred) or persisted (immediate).
+ */
+export async function editGroup(id, immediately, reload = true) {
+    const group = groups.find(x => x.id === id);
+    return group ? groupSaves.queue(group, immediately, reload) : false;
 }
 
 /**
@@ -1476,74 +1503,65 @@ async function groupChatAutoModeWorker() {
 }
 
 /**
- * Modifies a group member by adding or removing them.
- * @param {string} groupId Group ID
- * @param {JQuery<HTMLElement>} groupMember Group member element
- * @param {boolean} isDelete If true, removes the member; otherwise adds the member
+ * Operate on a saved cast by ID, or on the open unsaved draft (null).
+ * The active chat, displayed drawer, and floating window need not be the same thing.
+ * @param {string|null} groupId Group ID, or null for the draft.
+ * @param {string} avatar Stable character filename.
+ * @param {string} action Roster action from the drawer or a slash command.
+ * @param {{append?: boolean, immediately?: boolean}} options Add position and save timing.
  */
-async function modifyGroupMember(groupId, groupMember, isDelete) {
-    const id = groupMember.data('id');
-    const thisGroup = groups.find((x) => x.id == groupId);
-    const membersArray = thisGroup?.members ?? newGroupMembers;
+export async function performGroupMemberAction(groupId, avatar, action, { append = false, immediately = false } = {}) {
+    const group = groupId == null ? null : groups.find(x => x.id === groupId);
+    if (!avatar || (!group && (groupId != null || openGroupId != null))) return;
+    const members = group?.members ?? newGroupMembers;
+    const index = members.indexOf(avatar);
+    const displayed = groupId === openGroupId;
+    if (action === 'view' || action === 'speak') {
+        const chid = characters.findIndex(character => character.avatar === avatar);
+        if (chid < 0) return;
+        if (action === 'view') await openCharacterDefinition(chid);
+        else if (group && group.id === selected_group && index >= 0) Generate('normal', { force_chid: chid });
+        else return;
+        await eventSource.emit(event_types.GROUP_UPDATED);
+        return;
+    }
 
-    if (isDelete) {
-        const index = membersArray.findIndex((x) => x === id);
-        if (index !== -1) {
-            membersArray.splice(index, 1);
+    if (action === 'enable' || action === 'disable') {
+        if (!group || index < 0) return;
+        const muted = group.disabled_members ??= [];
+        const old = muted.indexOf(avatar);
+        if (action === 'disable' && old === -1) muted.push(avatar);
+        else if (action === 'enable' && old !== -1) muted.splice(old, 1);
+        else return;
+        if (displayed) setVisibleMemberMuted(avatar, action === 'disable');
+    } else {
+        if (action === 'add' && index === -1) {
+            if (group && !append) members.unshift(avatar);
+            else members.push(avatar);
+        } else if (action === 'remove' && index !== -1) {
+            members.splice(index, 1);
+            if (group?.disabled_members?.includes(avatar)) group.disabled_members = group.disabled_members.filter(id => id !== avatar);
+        } else if (index !== -1 && (action === 'up' || action === 'down')) {
+            const to = index + (action === 'up' ? -1 : 1);
+            if (to < 0 || to >= members.length) return;
+            [members[index], members[to]] = [members[to], members[index]];
+        } else return;
+        if (displayed) {
+            printGroupMembers();
+            if (action === 'add' || action === 'remove') {
+                printGroupCandidates();
+                $('#rm_group_submit').prop('disabled', !members.length);
+            }
         }
-    } else if (!membersArray.includes(id)) {
-        if (thisGroup) membersArray.unshift(id);
-        else membersArray.push(id);
-    }
-
-    if (openGroupId) {
-        await unshallowGroupMembers(openGroupId);
-        await editGroup(openGroupId, false, false);
-        updateGroupAvatar(thisGroup);
-    }
-
-    printGroupCandidates();
-    printGroupMembers();
-
-    const groupHasMembers = getGroupCharacters({ doFilter: false, onlyMembers: true }).length > 0;
-    $('#rm_group_submit').prop('disabled', !groupHasMembers);
-}
-
-/**
- * Reorders a group member up or down.
- * @param {string} groupId Group ID
- * @param {JQuery<HTMLElement>} groupMember Group member element
- * @param {string} direction Direction to move the member ('up' or 'down')
- * @returns {Promise<void>} Promise that resolves when the member has been reordered
- */
-async function reorderGroupMember(groupId, groupMember, direction) {
-    const id = groupMember.data('id');
-    const thisGroup = groups.find((x) => x.id == groupId);
-    const memberArray = thisGroup?.members ?? newGroupMembers;
-
-    const indexOf = memberArray.indexOf(id);
-    if (direction == 'down') {
-        const next = memberArray[indexOf + 1];
-        if (next) {
-            memberArray[indexOf + 1] = memberArray[indexOf];
-            memberArray[indexOf] = next;
-        }
-    }
-    if (direction == 'up') {
-        const prev = memberArray[indexOf - 1];
-        if (prev) {
-            memberArray[indexOf - 1] = memberArray[indexOf];
-            memberArray[indexOf] = prev;
+        if (group) updateGroupAvatar(group);
+        if (group && action === 'add') {
+            const chid = characters.findIndex(character => character.avatar === avatar);
+            if (chid >= 0) await unshallowCharacter(String(chid));
         }
     }
-
-    printGroupMembers();
-
-    // Existing groups need to modify members list
-    if (openGroupId) {
-        await editGroup(groupId, false, false);
-        updateGroupAvatar(thisGroup);
-    }
+    const accepted = group ? await editGroup(group.id, immediately, false) : true;
+    await eventSource.emit(event_types.GROUP_UPDATED);
+    return accepted;
 }
 
 async function onGroupActivationStrategyInput(e) {
@@ -1553,17 +1571,16 @@ async function onGroupActivationStrategyInput(e) {
         group.activation_strategy = strategy;
         await editGroup(openGroupId, false, false);
     }
-    toggleHiddenControls(group);
+    toggleHiddenControls();
 }
 
 async function onGroupGenerationModeInput(e) {
-    if (openGroupId) {
-        let _thisGroup = groups.find((x) => x.id == openGroupId);
-        _thisGroup.generation_mode = Number(e.target.value);
-        await editGroup(openGroupId, false, false);
-
-        toggleHiddenControls(_thisGroup);
+    const group = groups.find(x => x.id === openGroupId);
+    if (group) {
+        group.generation_mode = Number(e.target.value);
+        await editGroup(group.id, false, false);
     }
+    toggleHiddenControls();
 }
 
 async function onGroupAutoModeDelayInput(e) {
@@ -1594,182 +1611,46 @@ async function onGroupNameInput() {
     }
 }
 
-/**
- * Checks if a character with the given avatar ID is a member of the group.
- * @param {Group} group Group object
- * @param {string} avatarId Avatar ID to check
- * @returns {boolean} True if the avatar is a member of the group, false otherwise
- */
-function isGroupMember(group, avatarId) {
-    if (group && Array.isArray(group.members)) {
-        return group.members.includes(avatarId);
-    } else {
-        return newGroupMembers.includes(avatarId);
-    }
-}
-
-/**
- * Gets group characters based on filters.
- * @param {object} param
- * @param {boolean} [param.doFilter=false] Whether to apply filters
- * @param {boolean} [param.onlyMembers=false] Whether to include only group members
- * @returns {Array<{item: Character, id: number, type: string}>} Array of group character objects
- */
 function getGroupCharacters({ doFilter = false, onlyMembers = false } = {}) {
-    function applyFilterAndSort(results, filter, filterSelector) {
-        let filtered = results;
-        if (doFilter) {
-            filtered = filter.applyFilters(filtered, { tempOverrides: groupListTagOverrides });
-        }
-        const useFilterOrder = doFilter && !!$(filterSelector).val();
-        sortEntitiesList(filtered, useFilterOrder, filter);
-        filter.clearFuzzySearchCaches();
-        return filtered;
-    }
-
-    function handleMembers(results, thisGroup) {
-        const membersArray = thisGroup?.members ?? newGroupMembers;
-
-        // Create index map for O(1) lookups in member sort function
-        // (separate from characterIndexMap which maps character objects to their array indices)
-        const memberIndexMap = new Map(membersArray.map((avatar, index) => [avatar, index]));
-
-        function sortMembersFn(a, b) {
-            const aIndex = memberIndexMap.get(a.item.avatar) ?? -1;
-            const bIndex = memberIndexMap.get(b.item.avatar) ?? -1;
-            return aIndex - bIndex;
-        }
-
-        // Apply manual member sort before filter and sort
-        let filtered = results;
-        if (doFilter) {
-            filtered = groupMembersFilter.applyFilters(filtered, { tempOverrides: groupListTagOverrides });
-        }
-        filtered.sort(sortMembersFn);
-
-        groupMembersFilter.clearFuzzySearchCaches();
-        return filtered;
-    }
-
-    const thisGroup = openGroupId && groups.find((x) => x.id == openGroupId);
-
-    // Create index map for O(1) lookups when mapping characters to their array indices
-    // (separate from memberIndexMap used later for sorting members by their group order)
-    const characterIndexMap = new Map(characters.map((char, index) => [char, index]));
-
-    const results = characters
-        .filter((x) => isGroupMember(thisGroup, x.avatar) == onlyMembers)
-        .map((x) => ({ item: x, id: characterIndexMap.get(x), type: 'character' }));
-
-    // Early return for candidates (non-members)
-    if (!onlyMembers) {
-        return applyFilterAndSort(results, groupCandidatesFilter, '#rm_group_filter');
-    }
-
-    // Handle members with manual sort capability
-    return handleMembers(results, thisGroup);
+    const group = groups.find(x => x.id === openGroupId);
+    const positions = new Map((group?.members ?? newGroupMembers).map((avatar, index) => [avatar, index]));
+    const entities = [];
+    characters.forEach((item, id) => {
+        if (positions.has(item.avatar) === onlyMembers) entities.push({ item, id, type: 'character' });
+    });
+    const filter = onlyMembers ? groupMembersFilter : groupCandidatesFilter;
+    const results = doFilter ? filter.applyFilters(entities, { tempOverrides: groupListTagOverrides }) : entities;
+    if (onlyMembers) results.sort((a, b) => positions.get(a.item.avatar) - positions.get(b.item.avatar));
+    else sortEntitiesList(results, doFilter && !!$('#rm_group_filter').val(), filter);
+    filter.clearFuzzySearchCaches();
+    return results;
 }
 
-/**
- * Updates a roster or candidate page using its own controls and list.
- * @param {JQuery<HTMLElement>} pager Pagination container
- * @param {JQuery<HTMLElement>} list Character rows container
- * @param {CharacterEntity[]} items Filtered characters
- * @param {object} options Page settings
- * @param {string} options.storageKey Stored page size key
- * @param {string} options.singular Singular count label
- * @param {string} options.plural Plural count label
- * @param {boolean} options.resetPage Whether to return to the first page
- * @param {boolean} [options.showAll] Show the whole draft roster
- */
-function printGroupList(pager, list, items, { storageKey, singular, plural, resetPage, showAll = false }) {
-    const pageSize = showAll ? Math.max(items.length, 1) : Number(accountStorage.getItem(storageKey)) || 5;
-    const currentPage = !resetPage && pager.data('pagination') ? pager.pagination('getCurrentPageNum') : 1;
-    pager.pagination({
-        ...compactPagination(singular, plural),
-        dataSource: items,
-        pageNumber: Math.min(currentPage, Math.max(Math.ceil(items.length / pageSize), 1)),
-        position: 'bottom',
-        showSizeChanger: !showAll,
-        formatSizeChanger: renderPaginationDropdown(pageSize, [5, 10, 25, 50, 100, 200, 500, 1000]),
-        pageSize,
-        afterSizeSelectorChange: function (e, size) {
-            accountStorage.setItem(storageKey, e.target.value);
-            paginationDropdownChangeHandler(e, size);
-        },
-        callback: function (data) {
-            list.empty();
-            for (const { item } of data) list.append(getGroupCharacterBlock(item));
-        },
-    });
+function memberViewContext() {
+    return {
+        avatarUrl: avatar => getThumbnailUrl('avatar', avatar),
+        auxField: power_user.aux_field || 'character_version',
+        queue: groupChatQueueOrder,
+        muted: new Set(groups.find(x => x.id === openGroupId)?.disabled_members),
+        draft: openGroupId == null,
+    };
 }
 
 function printGroupCandidates(resetPage = false) {
-    printGroupList($('#rm_group_add_members_pagination'), $('#rm_group_add_members'), getGroupCharacters({ doFilter: true, onlyMembers: false }), {
+    renderMemberPage($('#rm_group_add_members_pagination'), $('#rm_group_add_members'), getGroupCharacters({ doFilter: true }), {
         storageKey: 'GroupCandidates_PerPage', singular: t`available character`, plural: t`available characters`, resetPage,
-    });
+    }, memberViewContext);
 }
 
-function printGroupMembers(resetPage = false) {
+function printGroupMembers(resetPage = false, pagers = $('.rm_group_members_pagination')) {
     const members = getGroupCharacters({ doFilter: true, onlyMembers: true });
-    $('.rm_group_members_pagination').each(function () {
+    const showAll = openGroupId == null;
+    pagers.each(function () {
         const pager = $(this);
-        printGroupList(pager, pager.siblings('.rm_group_members'), members, {
-            storageKey: 'GroupMembers_PerPage', singular: t`member`, plural: t`members`, resetPage, showAll: !openGroupId,
-        });
+        renderMemberPage(pager, pager.siblings('.rm_group_members'), members, {
+            storageKey: 'GroupMembers_PerPage', singular: t`member`, plural: t`members`, resetPage, showAll,
+        }, memberViewContext);
     });
-}
-
-/**
- * Creates a jQuery element representing a group character block.
- * @param {Character} character Character object
- * @returns {JQuery<HTMLElement>} jQuery element representing the group character block
- */
-function getGroupCharacterBlock(character) {
-    const avatar = getThumbnailUrl('avatar', character.avatar);
-    const template = $('#group_member_template .group_member').clone();
-    const isFav = !!character.fav || character.fav == 'true';
-    template.data('id', character.avatar);
-    template.find('.avatar img').attr({ src: avatar, alt: '' });
-    template.find('.ch_name').text(character.name);
-    template.attr('data-chid', characters.indexOf(character));
-    template.find('.ch_fav').val(String(isFav));
-    template.toggleClass('is_fav', isFav);
-
-    const auxFieldName = power_user.aux_field || 'character_version';
-    const auxFieldValue = (character.data && character.data[auxFieldName]) || '';
-    if (auxFieldValue) {
-        template.find('.character_version').text(auxFieldValue);
-    } else {
-        template.find('.character_version').hide();
-    }
-
-    let queuePosition = groupChatQueueOrder.get(character.avatar);
-    if (queuePosition) {
-        template.find('.queue_position').text(queuePosition);
-        template.toggleClass('is_queued', queuePosition > 1);
-        template.toggleClass('is_active', queuePosition === 1);
-    }
-
-    template.toggleClass('disabled', isGroupMemberDisabled(character.avatar));
-
-    if (!openGroupId) {
-        template.find('[data-action="speak"]').hide();
-        template.find('[data-action="enable"]').hide();
-        template.find('[data-action="disable"]').hide();
-    }
-
-    return template;
-}
-
-/**
- * Checks if a group member is disabled.
- * @param {string} avatarId Avatar ID of the group member
- * @returns {boolean} True if the group member is disabled, false otherwise
- */
-function isGroupMemberDisabled(avatarId) {
-    const thisGroup = openGroupId && groups.find((x) => x.id == openGroupId);
-    return Boolean(thisGroup && thisGroup.disabled_members.includes(avatarId));
 }
 
 async function onDeleteGroupClick() {
@@ -1817,14 +1698,10 @@ async function onHideMutedSpritesClick(value) {
     }
 }
 
-/**
- * Toggles the visibility of hidden controls based on the group's generation mode.
- * @param {Group} group Group object
- * @param {number|null} generationMode Generation mode, or null to use the group's current generation mode
- */
-function toggleHiddenControls(group, generationMode = null) {
+/** The controls already contain the selected values for both drafts and saved groups. */
+function toggleHiddenControls() {
     const isScene = Number($('#rm_group_activation_strategy').val()) === group_activation_strategy.SCENE;
-    const isJoin = !isScene && [group_generation_mode.APPEND, group_generation_mode.APPEND_DISABLED].includes(generationMode ?? group?.generation_mode);
+    const isJoin = !isScene && [group_generation_mode.APPEND, group_generation_mode.APPEND_DISABLED].includes(Number($('#rm_group_generation_mode').val()));
     $('#rm_group_scene_reply_hint').toggle(isScene);
     $('#rm_group_generation_mode').parent().toggle(!isScene);
     $('#rm_group_allow_self_responses').closest('label').toggle(!isScene);
@@ -1843,7 +1720,9 @@ function toggleHiddenControls(group, generationMode = null) {
  * @param {boolean} skipAnimation If true, skips the animation when selecting the group
  */
 function select_group_chats(groupId, skipAnimation) {
+    if (openGroupId !== groupId) closeMemberWindow();
     openGroupId = groupId;
+    renderGroupSaveNotice(groupSaves.errorFor(groupId));
     newGroupMembers = [];
     const group = openGroupId && groups.find((x) => x.id == openGroupId);
     const groupName = group?.name ?? '';
@@ -1883,7 +1762,7 @@ function select_group_chats(groupId, skipAnimation) {
 
     $('#rm_group_generation_mode_join_prefix').val(group?.generation_mode_join_prefix ?? '').attr('setting', 'generation_mode_join_prefix');
     $('#rm_group_generation_mode_join_suffix').val(group?.generation_mode_join_suffix ?? '').attr('setting', 'generation_mode_join_suffix');
-    toggleHiddenControls(group, generationMode);
+    toggleHiddenControls();
 
     // bottom buttons
     if (openGroupId) {
@@ -1916,8 +1795,8 @@ function select_group_chats(groupId, skipAnimation) {
 
     // Toggle textbox sizes, as input events have not fired here
     if (!CSS.supports('field-sizing', 'content')) {
-        $('#rm_group_chats_block .autoSetHeight').each(element => {
-            resetScrollHeight(element);
+        $('#rm_group_chats_block .autoSetHeight').each((_, element) => {
+            resetScrollHeight($(element));
         });
     }
 
@@ -1998,52 +1877,7 @@ async function restoreGroupAvatar() {
 
 async function onGroupActionClick(event) {
     event.stopPropagation();
-    const action = $(this).data('action');
-    const member = $(this).closest('.group_member');
-
-    if (action === 'remove') {
-        await modifyGroupMember(openGroupId, member, true);
-    }
-
-    if (action === 'add') {
-        await modifyGroupMember(openGroupId, member, false);
-    }
-
-    if (action === 'enable') {
-        member.removeClass('disabled');
-        const _thisGroup = groups.find(x => x.id === openGroupId);
-        const index = _thisGroup.disabled_members.indexOf(member.data('id'));
-        if (index !== -1) {
-            _thisGroup.disabled_members.splice(index, 1);
-            await editGroup(openGroupId, false, false);
-        }
-    }
-
-    if (action === 'disable') {
-        member.addClass('disabled');
-        const _thisGroup = groups.find(x => x.id === openGroupId);
-        if (!_thisGroup.disabled_members.includes(member.data('id'))) {
-            _thisGroup.disabled_members.push(member.data('id'));
-            await editGroup(openGroupId, false, false);
-        }
-    }
-
-    if (action === 'up' || action === 'down') {
-        await reorderGroupMember(openGroupId, member, action);
-    }
-
-    if (action === 'view') {
-        await openCharacterDefinition(member);
-    }
-
-    if (action === 'speak') {
-        const chid = Number(member.attr('data-chid'));
-        if (Number.isInteger(chid)) {
-            Generate('normal', { force_chid: chid });
-        }
-    }
-
-    await eventSource.emit(event_types.GROUP_UPDATED);
+    await performGroupMemberAction(openGroupId, $(this).closest('.group_member').data('id'), this.dataset.action);
 }
 
 function updateFavButtonState(state) {
@@ -2091,20 +1925,14 @@ export async function openGroupById(groupId) {
 }
 
 /**
- * Peeks the character definition from a group member element.
- * @param {JQuery<HTMLElement>} characterSelect Character select element
+ * Opens a member’s definition without switching away from the active group chat.
+ * @param {number} chid Character index
  * @returns {Promise<void>}
  */
-async function openCharacterDefinition(characterSelect) {
+async function openCharacterDefinition(chid) {
     if (is_group_generating) {
         toastr.warning(t`Can't peek a character while group reply is being generated`);
         console.warn('Can\'t peek a character def while group reply is being generated');
-        return;
-    }
-
-    const chid = characterSelect.attr('data-chid');
-
-    if (chid === null || chid === undefined) {
         return;
     }
 
@@ -2113,8 +1941,7 @@ async function openCharacterDefinition(characterSelect) {
     select_selected_character(chid);
     // Gentle nudge to recalculate tokens
     RA_CountCharTokens();
-    // Do a little tomfoolery to spoof the tag selector
-    applyTagsOnCharacterSelect.call(characterSelect);
+    applyTagsOnCharacterSelect(chid);
 }
 
 function filterGroupMembers() {
@@ -2464,45 +2291,36 @@ function stopAutoModeGeneration() {
 }
 
 function doCurMemberListPopout() {
-    //repurposes the zoomed avatar template to server as a floating group member list
-    if ($('#groupMemberListPopout').length === 0) {
-        console.debug('did not see popout yet, creating');
-        const roster = $('#currentGroupMembers').clone().removeAttr('id aria-labelledby');
-        roster.find('.chlo-group-section-heading').remove();
-        roster.find('[id]').removeAttr('id');
-        const template = $('#zoomed_avatar_template').html();
-        const controlBarHtml = `<div class="panelControlBar flex-container">
-        <div id="groupMemberListPopoutheader" class="fa-solid fa-grip drag-grabber hoverglow"></div>
-        <div id="groupMemberListPopoutClose" class="fa-solid fa-circle-xmark hoverglow"></div>
-    </div>`;
-        const newElement = $(template);
-
-        newElement.attr('id', 'groupMemberListPopout')
-            .removeClass('zoomed_avatar')
-            .addClass('draggable')
-            .empty()
-            .append(controlBarHtml)
-            .append(roster);
-
-        // Remove pagination from popout
-        newElement.find('.group_pagination').empty();
-
-        $('#movingDivs').append(newElement);
-        loadMovingUIState();
-        $('#groupMemberListPopout').fadeIn(animation_duration);
-        dragElement(newElement);
-        $('#groupMemberListPopoutClose').off('click').on('click', function () {
-            $('#groupMemberListPopout').fadeOut(animation_duration, () => { $('#groupMemberListPopout').remove(); });
-        });
-
-        printGroupMembers();
-    } else {
-        console.debug('saw existing popout, removing');
-        $('#groupMemberListPopout').fadeOut(animation_duration, () => { $('#groupMemberListPopout').remove(); });
-    }
+    if (!openGroupId) return;
+    const element = toggleMemberWindow();
+    if (!element) return;
+    const panel = $(element);
+    loadMovingUIState();
+    panel.fadeIn(animation_duration);
+    dragElement(panel);
+    printGroupMembers(true, panel.find('.rm_group_members_pagination'));
+    panel.find('#groupMemberListPopoutClose').trigger('focus');
 }
 
-jQuery(() => {
+/** Bind once after the builder and its controls have been mounted. */
+export function initGroupChats() {
+    $('#chlo-group-save-retry').on('click', () => groupSaves.retry(openGroupId));
+    $('#chlo-group-save-discard').on('click', async () => {
+        const id = openGroupId;
+        if (!groupSaves.discard(id)) return;
+        await getGroups();
+        if (openGroupId === id && menu_type === 'group_edit') select_group_chats(id, true);
+    });
+    window.addEventListener('pagehide', () => groupRecovery.checkpoint());
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') groupRecovery.checkpoint();
+    });
+    window.addEventListener('beforeunload', event => {
+        if (groupSaves.hasPending() && !groupRecovery.checkpoint()) {
+            event.preventDefault();
+            event.returnValue = true;
+        }
+    });
     if (!CSS.supports('field-sizing', 'content')) {
         $(document).on('input', '#rm_group_chats_block .autoSetHeight', function () {
             resetScrollHeight($(this));
@@ -2529,6 +2347,9 @@ jQuery(() => {
     });
     $('#send_textarea').on('keyup', onSendTextareaInput);
     $('#groupCurrentMemberPopoutButton').on('click', doCurMemberListPopout);
+    eventSource.on(event_types.CHAT_CHANGED, () => {
+        if (openGroupId !== selected_group) closeMemberWindow();
+    });
     $('#rm_group_chat_name').on('input', onGroupNameInput);
     $('#rm_group_delete').off().on('click', onDeleteGroupClick);
     $('#group_favorite_button').on('click', onFavoriteGroupClick);
@@ -2541,4 +2362,4 @@ jQuery(() => {
     $('#group_avatar_button').on('input', uploadGroupAvatar);
     $('#rm_group_restore_avatar').on('click', restoreGroupAvatar);
     $(document).on('click', '.group_member .right_menu_button', onGroupActionClick);
-});
+}

@@ -1,6 +1,6 @@
 # Native ChloLirium interface
 
-Moonlit Echoes, Courtyard's Navigator and character/persona panels, Identity
+Moonlit Echoes, Courtyard's Navigator and character panels, the Persona drawer, Identity
 Switch, Chat Completion Tabs, Emoji Picker and Quick Persona are integrated
 into core startup. Their source lives in `public/scripts/chlolirium/`, outside
 the extension directories. They have no extension manifests, registration,
@@ -9,7 +9,8 @@ loader enable flags or entries in extension management.
 `public/script.js` calls `initChloLirium()` after settings load, whether or not
 extensions are enabled in the server configuration. Startup explicitly calls
 each feature's initializer once. The core page owns the composer buttons and
-native setting locations; `public/css/chlolirium-interface.css` owns the shared
+native setting locations. Persona's view mounts from `public/scripts/chlolirium/personas/`
+before settings, locale and extension bindings; `public/css/chlolirium-interface.css` owns shared
 styles. Theme styles remain switchable with the appearance setting.
 
 ## Settings and controls
@@ -43,14 +44,10 @@ the tabs. Library, Parameters and Prompts each use a single column and the
 same drawer scroll area. Theme colors, API profiles and all native parameter
 nodes are retained.
 The opening page is a searchable vertical preset list with cover cards.
-Selecting a title expands its preview inside the card without applying it;
-Edit opens its blocks. Visible preset handles reorder the library using
-pointer dragging or Up/Down keys. This browser-local library order survives
-reloads without changing native select indices, preset contents or activation.
-Use applies a card through that select's normal change handler while staying in
-the collection, so Export/Delete can target it there. Use also reloads an active
-preset's saved values. Edit opens Prompts and preserves unsaved
-edits when that preset is already active.
+Clicking a card activates the preset through the native select; Edit opens its blocks.
+The active preset stays visible in the list. Cover, edit, delete and drag actions do not
+select the card. Drag or use Up/Down on a handle to reorder the library without changing
+the native select indices or the order of blocks inside a preset.
 Parameters is another page in the workspace. Loading a preset applies
 the generation settings it actually contains. Prompt-only presets leave those
 settings current; missing fields never require manual reconfiguration.

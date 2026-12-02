@@ -1,0 +1,362 @@
+<template data-editor-header>
+    <header id="avatar-and-name-block">
+        <section id="rcp-character-hero" hidden>
+            <div class="rcp-hero-image"></div>
+            <div class="rcp-hero-gradient"></div>
+            <div class="rcp-hero-bottom" id="avatar_div">
+                <label id="avatar_div_div" class="rcp-avatar-picker" for="add_avatar_button">
+                    <img loading="lazy" decoding="async" id="avatar_load_preview" src="img/ai4.png" alt="">
+                    <input type="file" id="add_avatar_button" name="avatar" form="form_create" accept="image/*" aria-label="Change character avatar" data-i18n="[aria-label]Change character avatar">
+                </label>
+            </div>
+        </section>
+        <div id="rcp-character-name-row" hidden>
+            <div id="rcp-back-slot">
+                <button type="button" id="rm_button_back" class="menu_button fa-solid fa-left-long"><span class="rcp-control-label" data-i18n="Back to characters">Back to characters</span></button>
+            </div>
+            <span id="rcp-character-name"></span>
+            <div id="rcp-name-slot" hidden>
+                <div id="name_div">
+                    <input id="character_name_pole" name="ch_name" form="form_create" class="text_pole" data-i18n="[placeholder]Name this character" placeholder="Name this character" value="" autocomplete="off">
+                    <div class="extension_token_counter">
+                        <span data-i18n="extension_token_counter">Tokens:</span> <span data-token-counter="character_name_pole" data-token-permanent="true">counting...</span>
+                    </div>
+                </div>
+            </div>
+            <div id="rcp-favorite-slot">
+                <button type="button" id="favorite_button" class="menu_button fa-solid fa-star" title="Add to Favorites" data-i18n="[title]Add to Favorites"><span class="rcp-control-label" data-i18n="Favorite">Favorite</span></button>
+            </div>
+            <div id="rcp-create-submit-slot">
+                <label for="create_button" id="create_button_label" class="menu_button fa-solid fa-user-check" title="Create Character" data-i18n="[title]Create Character">
+                    <span class="rcp-control-label" data-i18n="Create">Create</span>
+                    <input type="submit" aria-label="Create" data-i18n="[aria-label]Create" id="create_button" name="create_button" form="form_create" value="Create">
+                </label>
+            </div>
+            <details id="rcp-detail-menu">
+                <summary class="chlo-settings-button rcp-icon-button" aria-label="Character actions" data-i18n="[aria-label]Character actions"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></summary>
+                <div id="rcp-actions-panel">
+                    <div id="rcp-primary-actions">
+                        <div id="avatar_controls" class="form_create_bottom_buttons_block">
+                            <button type="button" id="world_button" class="menu_button fa-solid fa-globe rcp-detail-action" title="Character Lore&#10;&#10;Click to load&#10;Shift/Alt-click or long-press to open 'Link to World Info' popup" data-i18n="[title]world_button_title"><span class="rcp-control-label" data-i18n="Character lorebook">Character lorebook</span></button>
+                            <button type="button" class="chat_lorebook_button menu_button fa-solid fa-passport rcp-detail-action" title="Chat Lore&#10;&#10;Click to load&#10;Shift/Alt-click or long-press to open 'Link to Chat Lorebook' popup" data-i18n="[title]chat_lorebook_button_title"><span class="rcp-control-label" data-i18n="Chat lorebook">Chat lorebook</span></button>
+                            <button type="button" id="char_connections_button" class="menu_button fa-solid fa-face-smile rcp-detail-action" title="Connected Personas" data-i18n="[title]Connected Personas"><span class="rcp-control-label" data-i18n="Connected personas">Connected personas</span></button>
+                            <button type="button" id="export_button" class="menu_button fa-solid fa-file-export rcp-detail-action" title="Export and Download" data-i18n="[title]Export and Download"><span class="rcp-control-label" data-i18n="Export character">Export character</span></button>
+                            <button type="button" id="dupe_button" class="menu_button fa-solid fa-clone rcp-detail-action" title="Duplicate Character" data-i18n="[title]Duplicate Character"><span class="rcp-control-label" data-i18n="Duplicate character">Duplicate character</span></button>
+                            <button type="button" id="delete_button" class="menu_button fa-solid fa-skull red_button rcp-detail-action" title="Delete Character" data-i18n="[title]Delete Character"><span class="rcp-control-label" data-i18n="Delete character">Delete character</span></button>
+                            <button type="button" title="Toggle character info panel" data-i18n="[title]Toggle character info panel" id="hideCharPanelAvatarButton" aria-pressed="true" class="fa-solid fa-eye right_menu_button rcp-detail-action"><span class="rcp-control-label" data-i18n="Toggle character banner">Toggle character banner</span></button>
+                        </div>
+                    </div>
+                    <details id="rcp-more-disclosure">
+                        <summary><i class="fa-solid fa-ellipsis" aria-hidden="true"></i><span data-i18n="More actions">More actions</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+                        <div id="rcp-more-actions"></div>
+                    </details>
+                </div>
+                <div id="export_format_popup" class="list-group">
+                    <button type="button" class="export_format list-group-item" data-format="png">PNG</button>
+                    <button type="button" class="export_format list-group-item" data-format="json">JSON</button>
+                </div>
+            </details>
+        </div>
+    </header>
+</template>
+
+<template data-editor-body>
+    <form id="form_create" method="post" enctype="multipart/form-data">
+        <section id="rcp-character-shell" data-rcp-pane="description">
+            <nav id="rcp-section-nav" aria-label="Character editor sections" data-i18n="[aria-label]Character editor sections">
+                <button class="rcp-section-tab active" type="button" data-rcp-pane="description" aria-pressed="true" data-i18n="Description">Description</button>
+                <button class="rcp-section-tab rcp-notes-tab" type="button" data-rcp-pane="creator-notes" aria-pressed="false" data-i18n="Creator Notes">Creator Notes</button>
+            </nav>
+            <section id="rcp-content-panes">
+                <div class="rcp-content-pane active" data-rcp-pane="description">
+                    <small id="creators_note_desc_hidden" data-i18n="Character details are hidden.">Character details are hidden.</small>
+                    <div id="descriptionWrapper" class="flex-container flexFlowColumn flex1">
+                        <div id="description_div" class="title_restorable">
+                            <div class="flex-container alignitemscenter">
+                                <span data-i18n="Character Description" class="mdhotkey_location">Description</span>
+                                <i class="editor_maximize fa-solid fa-maximize right_menu_button" data-for="description_textarea" title="Expand the editor" data-i18n="[title]Expand the editor"></i>
+                            </div>
+                        </div>
+                        <textarea id="description_textarea" class="mdHotkeys" data-macros data-i18n="[placeholder]Describe your character's physical and mental traits here." placeholder="Describe your character's physical and mental traits here." name="description"></textarea>
+                        <div class="extension_token_counter">
+                            <span data-i18n="extension_token_counter">Tokens:</span> <span data-token-counter="description_textarea" data-token-permanent="true">counting...</span>
+                        </div>
+                    </div>
+                    <div id="firstMessageWrapper" class="flex-container flexFlowColumn flex1">
+                        <div id="first_message_div" class="title_restorable">
+                            <div class="flex-container alignitemscenter flex1">
+                                <span data-i18n="First message" class="mdhotkey_location">First message</span>
+                                <i class="editor_maximize fa-solid fa-maximize right_menu_button" data-for="firstmessage_textarea" title="Expand the editor" data-i18n="[title]Expand the editor"></i>
+                            </div>
+                        </div>
+                        <textarea id="firstmessage_textarea" class="mdHotkeys" data-macros data-i18n="[placeholder]This will be the first message from the character that starts every chat." placeholder="This will be the first message from the character that starts every chat." name="first_mes" placeholder=""></textarea>
+                        <div class="extension_token_counter">
+                            <span data-i18n="extension_token_counter">Tokens:</span> <span data-token-counter="firstmessage_textarea">counting...</span>
+                        </div>
+                    </div>
+                    <div id="rcp-field-actions">
+                        <div id="character_open_media_overrides" class="rcp-field-action menu_button menu_button_icon open_media_overrides" title="Click to allow/forbid the use of external media for this character." data-i18n="[title]Click to allow/forbid the use of external media for this character.">
+                            <i id="character_media_allowed_icon" class="fa-solid fa-fw fa-link"></i>
+                            <i id="character_media_forbidden_icon" class="fa-solid fa-fw fa-link-slash"></i>
+                            <span data-i18n="Ext. Media">
+                                Ext. Media
+                            </span>
+                        </div>
+                        <div class="rcp-field-action menu_button menu_button_icon open_alternate_greetings margin0" title="Click to set additional greeting messages" data-i18n="[title]Click to set additional greeting messages">
+                            <span data-i18n="Alt. Greetings">
+                                Alt. Greetings
+                            </span>
+                        </div>
+                    </div>
+                    <details id="rcp-advanced-inline">
+                        <summary id="advanced_div" class="rcp-advanced-header"><span class="rcp-advanced-title" data-i18n="Advanced Definitions">Advanced Definitions</span><span id="rcp-advanced-toggle" aria-hidden="true"><i class="fa-solid fa-chevron-down"></i></span></summary>
+                        <div id="character_popup">
+                            <div id="rcp-advanced-body">
+                                <div class="inline-drawer">
+                                    <div class="inline-drawer-toggle inline-drawer-header">
+                                        <h4>
+                                            <span data-i18n="Prompt Overrides">Prompt Overrides</span>
+                                            <small data-i18n="(For Chat Completion and Instruct Mode)">(For Chat Completion and Instruct Mode)</small>
+                                        </h4>
+                                        <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+                                    </div>
+                                    <div class="inline-drawer-content">
+                                        <small data-i18n="Insert {{original}} into either box to include the respective default prompt from system settings.">Insert {{original}} into either box to include the respective default prompt from system settings.</small>
+                                        <div>
+                                            <h4 class="flex-container alignItemsBaseline">
+                                                <span data-i18n="Main Prompt">Main Prompt</span>
+                                                <i class="editor_maximize fa-solid fa-maximize right_menu_button" data-for="system_prompt_textarea" title="Expand the editor" data-i18n="[title]Expand the editor"></i>
+                                            </h4>
+                                            <textarea id="system_prompt_textarea" name="system_prompt" data-macros data-i18n="[placeholder]Any contents here will replace the default Main Prompt used for this character. (v2 spec: system_prompt)" placeholder="Any contents here will replace the default Main Prompt used for this character.&#10;(v2 spec: system_prompt)" form="form_create" class="text_pole" autocomplete="off" rows="3"></textarea>
+                                            <div class="extension_token_counter">
+                                                <span data-i18n="extension_token_counter">Tokens:</span> <span data-token-counter="system_prompt_textarea">counting...</span>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <h4 class="flex-container alignItemsBaseline">
+                                                <span data-i18n="Post-History Instructions">Post-History Instructions</span>
+                                                <i class="editor_maximize fa-solid fa-maximize right_menu_button" data-for="post_history_instructions_textarea" title="Expand the editor" data-i18n="[title]Expand the editor"></i>
+                                            </h4>
+                                            <textarea id="post_history_instructions_textarea" name="post_history_instructions" data-macros data-i18n="[placeholder]Any contents here will replace the default Post-History Instructions used for this character. (v2 spec: post_history_instructions)" placeholder="Any contents here will replace the default Post-History Instructions used for this character.&#10;(v2 spec: post_history_instructions)" form="form_create" class="text_pole" autocomplete="off" rows="3"></textarea>
+                                            <div class="extension_token_counter">
+                                                <span data-i18n="extension_token_counter">Tokens:</span> <span data-token-counter="post_history_instructions_textarea">counting...</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <hr>
+                                <div class="inline-drawer">
+                                    <div class="inline-drawer-toggle inline-drawer-header">
+                                        <h4 data-i18n="Creator's Metadata (Not sent with the AI prompt)"><!-- This data-i18n attribute on the left is kept for backward compatibility, use the ones below when translating -->
+                                            <span data-i18n="Creator's Metadata">Creator's Metadata</span>
+                                            <small data-i18n="(Not sent with the AI Prompt)">(Not sent with the AI Prompt)</small>
+                                        </h4>
+                                        <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+                                    </div>
+                                    <div class="inline-drawer-content">
+                                        <small data-i18n="Everything here is optional">Everything here is optional</small>
+                                        <div class="flex-container flexnowrap">
+                                            <div class="flex1">
+                                                <h4 data-i18n="Created by">Created by</h4>
+                                                <textarea id="creator_textarea" name="creator" data-i18n="[placeholder](Botmaker's name / Contact Info)" placeholder="(Botmaker's name / Contact info)" form="form_create" class="text_pole" autocomplete="off" rows="2"></textarea>
+                                            </div>
+                                            <div class="flex1">
+                                                <h4 data-i18n="Character Version">Character Version</h4>
+                                                <textarea id="character_version_textarea" name="character_version" data-i18n="[placeholder](If you want to track character versions)" placeholder="(If you want to track character versions)" form="form_create" class="text_pole" autocomplete="off" rows="2"></textarea>
+                                            </div>
+                                        </div>
+                                        <div class="flex-container flexnowrap">
+                                            <div class="flex1">
+                                                <h4 class="flex-container alignItemsBaseline">
+                                                    <span data-i18n="Creator's Notes">Creator's Notes</span>
+                                                    <i class="editor_maximize fa-solid fa-maximize" data-for="creator_notes_textarea" title="Expand the editor" data-i18n="[title]Expand the editor"></i>
+                                                </h4>
+                                                <textarea id="creator_notes_textarea" name="creator_notes" data-i18n="[placeholder](Describe the bot, give use tips, or list the chat models it has been tested on. This will be displayed in the character list.)" placeholder="(Describe the bot, give use tips, or list the chat models it has been tested on. This will be displayed in the character list.)" form="form_create" class="text_pole" autocomplete="off" rows="4"></textarea>
+                                            </div>
+                                            <div class="flex1">
+                                                <h4 class="flex-container alignItemsBaseline">
+                                                    <span data-i18n="Tags to Embed">Tags to Embed</span>
+                                                    <i class="editor_maximize fa-solid fa-maximize" data-for="tags_textarea" title="Expand the editor" data-i18n="[title]Expand the editor"></i>
+                                                </h4>
+                                                <textarea id="tags_textarea" name="tags" data-i18n="[placeholder](Write a comma-separated list of tags)" placeholder="(Write a comma-separated list of tags)" form="form_create" class="text_pole" autocomplete="off" rows="4"></textarea>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <hr>
+                                <div id="personality_div">
+                                    <h4 class="flex-container alignItemsBaseline">
+                                        <span data-i18n="Personality summary">Personality summary</span>
+                                        <i class="editor_maximize fa-solid fa-maximize right_menu_button" data-for="personality_textarea" title="Expand the editor" data-i18n="[title]Expand the editor"></i>
+                                    </h4>
+                                    <textarea id="personality_textarea" name="personality" data-macros data-i18n="[placeholder](A brief description of the personality)" placeholder="(A brief description of the personality)" form="form_create" class="text_pole" autocomplete="off" rows="4"></textarea>
+                                    <div class="extension_token_counter">
+                                        <span data-i18n="extension_token_counter">Tokens:</span> <span data-token-counter="personality_textarea" data-token-permanent="true">counting...</span>
+                                    </div>
+                                </div>
+                                <div id="scenario_div">
+                                    <h4 class="flex-container alignItemsBaseline">
+                                        <span data-i18n="Scenario">Scenario</span>
+                                        <i class="editor_maximize fa-solid fa-maximize right_menu_button" data-for="scenario_pole" title="Expand the editor" data-i18n="[title]Expand the editor"></i>
+                                    </h4>
+                                    <textarea id="scenario_pole" name="scenario" data-macros data-i18n="[placeholder](Circumstances and context of the interaction)" placeholder="(Circumstances and context of the interaction)" class="text_pole" value="" autocomplete="off" form="form_create" rows="4"></textarea>
+                                    <div class="extension_token_counter">
+                                        <span data-i18n="extension_token_counter">Tokens:</span> <span data-token-counter="scenario_pole" data-token-permanent="true">counting...</span>
+                                    </div>
+                                </div>
+                                <div id="depth_prompt_div" class="flex-container">
+                                    <div class="flex1">
+                                        <h4 class="flex-container alignItemsBaseline">
+                                            <span data-i18n="Character's Note">
+                                                Character's Note
+                                            </span>
+                                            <i class="editor_maximize fa-solid fa-maximize right_menu_button" data-for="depth_prompt_prompt" title="Expand the editor" data-i18n="[title]Expand the editor"></i>
+                                        </h4>
+                                        <textarea id="depth_prompt_prompt" name="depth_prompt_prompt" data-macros class="text_pole" rows="5" autocomplete="off" form="form_create" data-i18n="[placeholder](Text to be inserted in-chat @ designated depth and role)" placeholder="(Text to be inserted in-chat @ designated depth and role)"></textarea>
+                                    </div>
+                                    <div>
+                                        <h4>
+                                            <span data-i18n="@ Depth">
+                                                @ Depth
+                                            </span>
+                                        </h4>
+                                        <input id="depth_prompt_depth" name="depth_prompt_depth" class="text_pole textarea_compact m-t-0" type="number" min="0" max="9999" value="4" form="form_create" />
+                                        <h4>
+                                            <span data-i18n="Role">
+                                                Role
+                                            </span>
+                                        </h4>
+                                        <select id="depth_prompt_role" name="depth_prompt_role" form="form_create" class="text_pole textarea_compact m-t-0">
+                                            <option value="system" data-i18n="System">System</option>
+                                            <option value="user" data-i18n="User">User</option>
+                                            <option value="assistant" data-i18n="Assistant">Assistant</option>
+                                        </select>
+                                        <div class="extension_token_counter">
+                                            <span data-i18n="extension_token_counter">Tokens:</span> <span data-token-counter="depth_prompt_prompt" data-token-permanent="true">counting...</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div id="talkativeness_div">
+                                    <h4><span data-i18n="Talkativeness">Talkativeness</span></h4>
+                                    <h5 data-i18n="How often the character speaks in group chats!"><!-- This data-i18n attribute on the left is kept for backward compatibility, use the ones below when translating -->
+                                        <span data-i18n="How often the character speaks in">How often the character speaks in</span>&nbsp;<span class="warning" data-i18n="group chats!">group chats!</span>
+                                    </h5>
+                                    <input id="talkativeness_slider" name="talkativeness" type="range" min="0" max="1" step="0.05" value="0.5" form="form_create">
+                                    <div class="slider_hint">
+                                        <span data-i18n="Shy">Shy</span>
+                                        <span data-i18n="Normal">Normal</span>
+                                        <span data-i18n="Chatty">Chatty</span>
+                                    </div>
+                                </div>
+                                <hr>
+                                <div id="mes_example_div" class="flex-container flexFlowColumn">
+                                    <div>
+                                        <h4 class="flex-container alignItemsBaseline">
+                                            <span data-i18n="Examples of dialogue" class="mdhotkey_location">Examples of dialogue</span>
+                                            <i class="editor_maximize fa-solid fa-maximize right_menu_button" data-for="mes_example_textarea" title="Expand the editor" data-i18n="[title]Expand the editor"></i>
+                                        </h4>
+                                        <h5>
+                                            <span data-i18n="Important to set the character's writing style.">Important to set the character's writing style.</span>
+                                        </h5>
+                                    </div>
+                                    <textarea id="mes_example_textarea" class="flexGrow mdHotkeys" name="mes_example" data-macros data-i18n="[placeholder](Examples of chat dialog. Begin each example with START on a new line.)" placeholder="(Examples of chat dialog. Begin each example with &lt;START&gt; on a new line.)" form="form_create" rows="6"></textarea>
+                                    <div class="extension_token_counter">
+                                        <span data-i18n="extension_token_counter">Tokens:</span> <span data-token-counter="mes_example_textarea">counting...</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                </div>
+                <div class="rcp-content-pane" data-rcp-pane="creator-notes">
+                    <div id="spoiler_free_desc" class="inline-drawer flex-container flexFlowColumn flexNoGap">
+                        <div class="inline-drawer-toggle inline-drawer-header padding0 gap5px standoutHeader">
+                            <div id="creators_notes_div" class="title_restorable flexGap5 wide100p ">
+                                <span class="flex1" data-i18n="Creator's Notes">Creator's Notes</span>
+                                <div id="creators_note_styles_button" class="margin0 menu_button fa-solid fa-palette fa-fw" title="Allow / Forbid the use of global styles for this character." data-i18n="[title]Allow / Forbid the use of global styles for this character."></div>
+                                <div id="spoiler_free_desc_button" class="margin0 menu_button fa-solid fa-eye fa-fw" title="Show / Hide Description and First Message" data-i18n="[title]Show / Hide Description and First Message"></div>
+                            </div>
+                            <div class="flex-container widthFitContent">
+                                <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down interactable"></div>
+                            </div>
+                        </div>
+                        <div class="inline-drawer-content">
+                            <div id="creator_notes_spoiler"></div>
+                            <div id="creator_notes_empty" data-i18n="No Creator's Notes provided.">
+                                No Creator's Notes provided.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            <details id="rcp-usage" class="chlo-group-fold">
+                <summary><span data-i18n="Usage">Usage</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+                <div id="rcp-usage-summary">
+                    <div id="result_info">
+                        <div id="result_info_text" title="Token counts may be inaccurate and provided just for reference." data-i18n="[title]Token counts may be inaccurate and provided just for reference.">
+                            <div>
+                                <strong id="result_info_total_tokens" title="Total tokens" data-i18n="[title]Total tokens"><span data-i18n="Calculating...">Calculating...</span></strong>&nbsp;<span data-i18n="Tokens">Tokens</span>
+                            </div>
+                            <div>
+                                <small title="Permanent tokens" data-i18n="[title]Permanent tokens">
+                                    (<span id="result_info_permanent_tokens"></span>&nbsp;<span data-i18n="Permanent">Permanent</span>)
+                                </small>
+                            </div>
+                        </div>
+                        <span id="chartokenwarning" class="fa-solid fa-triangle-exclamation" role="img" tabindex="0" aria-label="Character definition uses a large share of the context" title="Character definition uses a large share of the context" data-i18n="[title]Character definition uses a large share of the context;[aria-label]Character definition uses a large share of the context"></span>
+                    </div>
+                    <button type="button" class="rm_stats_button rcp-show-stats chlo-settings-button" data-i18n="Show Stats">Show Stats</button>
+                </div>
+            </details>
+        </section>
+        <!-- Card serialization and extension command/tag registries. -->
+        <div hidden>
+            <select id="char-management-dropdown" class="text_pole">
+                <option value="default" disabled selected data-i18n="More...">More...</option>
+                <option id="set_character_world" data-i18n="Link to World Info">
+                    Link to World Info
+                </option>
+                <option id="import_character_info" data-i18n="Import Card Lore">
+                    Import Card Lore
+                </option>
+                <option id="set_chat_character_settings" data-i18n="Character Settings Overrides">
+                    Character Settings Overrides
+                </option>
+                <option id="convert_to_persona" data-i18n="Convert to Persona">
+                    Convert to Persona
+                </option>
+                <option id="renameCharButton" data-i18n="Rename">
+                    Rename
+                </option>
+                <option id="character_source" data-i18n="Link to Source">
+                    Link to Source
+                </option>
+                <option id="replace_update" data-i18n="Replace / Update">
+                    Replace / Update
+                </option>
+                <option id="import_tags" hidden disabled data-i18n="Import Tags">
+                    Import Tags
+                </option>
+                <option id="set_as_assistant" data-i18n="Set / Unset as Welcome Page Assistant">
+                    Set / Unset as Welcome Page Assistant
+                </option>
+            </select>
+            <input type="hidden" id="fav_checkbox" name="fav" />
+            <div id="tags_div">
+                <div class="tag_controls">
+                    <input id="tagInput" class="text_pole textarea_compact tag_input wide100p margin0" data-i18n="[placeholder]Search / Create Tags" placeholder="Search / Create tags" />
+                    <div class="tags_view menu_button fa-solid fa-tags" title="View all tags" data-i18n="[title]View all tags"></div>
+                </div>
+                <div id="tagList" class="tags"></div>
+            </div>
+            <div id="hidden-divs">
+                <input id="character_json_data" name="json_data" type="hidden">
+                <input id="avatar_url_pole" name="avatar_url" type="hidden">
+                <input id="selected_chat_pole" name="chat" type="hidden">
+                <input id="create_date_pole" name="create_date" type="hidden">
+                <input id="last_mes_pole" name="last_mes" type="hidden">
+                <input id="character_world" name="world" type="hidden">
+            </div>
+        </div>
+    </form>
+</template>

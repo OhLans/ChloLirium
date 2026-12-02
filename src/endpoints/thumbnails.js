@@ -3,13 +3,11 @@ import path from 'node:path';
 
 import express from 'express';
 import sanitize from 'sanitize-filename';
-import { Jimp, JimpMime } from '../jimp.js';
-import { sync as writeFileAtomicSync } from 'write-file-atomic';
+import { createThumbnail, hasCurrentThumbnail, removeThumbnail } from '../storage/thumbnail-cache.js';
 import { imageSize as sizeOf } from 'image-size';
 
 import { getConfigValue, invalidateFirefoxCache } from '../util.js';
-import { getThumbnailResolution, isAnimatedWebP, isAnimatedApng, thumbnailDimensions as dimensions } from './image-metadata.js';
-import { ResizeStrategy } from '@jimp/plugin-resize';
+import { getThumbnailResolution, thumbnailDimensions as dimensions } from './image-metadata.js';
 
 export const publicRouter = express.Router();
 export const apiRouter = express.Router();
@@ -86,9 +84,7 @@ export function invalidateThumbnail(directories, type, file) {
 
     const pathToThumbnail = path.join(folder, sanitize(file));
 
-    if (fs.existsSync(pathToThumbnail)) {
-        fs.unlinkSync(pathToThumbnail);
-    }
+    removeThumbnail(pathToThumbnail);
 }
 
 /**
@@ -114,130 +110,23 @@ export async function generateThumbnail(directories, type, file, forceGenerate =
     try {
         const pathToOriginalFile = path.join(originalFolder, file);
 
-        // Check if thumbnail already exists and return it if not forcing regeneration
-        if (!forceGenerate && fs.existsSync(pathToCachedFile)) {
+        const stat = fs.statSync(pathToOriginalFile, { throwIfNoEntry: false });
+        const empty = { path: null, aspectRatio: null, resolution: null };
+        if (!stat || SKIPPED_EXTENSIONS.has(path.extname(file).toLowerCase())) return empty;
+        const resolution = getThumbnailResolution(type);
+        if (!forceGenerate && hasCurrentThumbnail(stat, pathToCachedFile)) {
             try {
-                // Check if original image was updated after thumbnail creation
-                const originalFileExists = fs.existsSync(pathToOriginalFile);
-                if (originalFileExists) {
-                    const originalStat = fs.statSync(pathToOriginalFile);
-                    const cachedStat = fs.statSync(pathToCachedFile);
-
-                    if (originalStat.mtimeMs > cachedStat.ctimeMs) {
-                        // Original file changed, regenerate thumbnail
-                        forceGenerate = true;
-                    }
-                }
-
-                if (!forceGenerate) {
-                    const buffer = fs.readFileSync(pathToCachedFile);
-                    const fileDimensions = sizeOf(buffer);
-                    const ratio = (fileDimensions.height > 0) ? (fileDimensions.width / fileDimensions.height) : 1.0;
-                    // When a thumbnail exists, return the current resolution from config so the JSON can be updated.
-                    const resolution = getThumbnailResolution(type);
-                    return { path: pathToCachedFile, aspectRatio: ratio, resolution };
-                }
-            } catch (e) {
-                forceGenerate = true;
-            }
+                const { width, height } = sizeOf(await fs.promises.readFile(pathToCachedFile));
+                return { path: pathToCachedFile, aspectRatio: height > 0 ? width / height : 1, resolution };
+            } catch { /* Rebuild a missing or unreadable cache entry. */ }
         }
-        if (!fs.existsSync(pathToOriginalFile)) {
-            console.error(`[generateThumbnail] Cannot generate thumbnail, original file not found: ${pathToOriginalFile}`);
-            return { path: null, aspectRatio: null, resolution: null };
-        }
-
-        const fileExtension = path.extname(file).toLowerCase();
-
-        // For WebP files, we must check if they are animated, as Jimp cannot process them.
-        // If isKnownAnimated is false, we assume the caller knows it is static and skip this check.
-        if (fileExtension === '.webp' && isKnownAnimated !== false) {
-            const buffer = fs.readFileSync(pathToOriginalFile);
-            const isAnimated = isAnimatedWebP(buffer);
-            if (isAnimated) {
-                // The client is expected to handle it.
-                return { path: null, aspectRatio: null, resolution: null };
-            }
-        }
-
-        // For PNG files, check if they are actually APNGs.
-        if (fileExtension === '.png' && isKnownAnimated !== false) {
-            const buffer = fs.readFileSync(pathToOriginalFile);
-            const isAnimated = isAnimatedApng(buffer);
-            if (isAnimated) {
-                // The client is expected to handle it.
-                return { path: null, aspectRatio: null, resolution: null };
-            }
-        }
-
-        if (SKIPPED_EXTENSIONS.has(fileExtension)) {
-            return { path: null, aspectRatio: null, resolution: null };
-        }
-
-        // Process the image to generate thumbnail
-        const result = await processSingleImage(file, originalFolder, thumbnailFolder, type);
-        if (result.success) {
-            return { path: pathToCachedFile, aspectRatio: result.aspectRatio ?? null, resolution: result.resolution ?? null };
-        } else {
-            console.error(`[generateThumbnail] Failed to process image ${file}:`, result.error);
-            return { path: null, aspectRatio: null, resolution: null };
-        }
+        const aspectRatio = await createThumbnail(pathToOriginalFile, pathToCachedFile, stat, {
+            dimensions: dimensions[type], background: type === 'bg', pngFormat, quality, checkAnimation: isKnownAnimated !== false,
+        });
+        return aspectRatio === null ? empty : { path: pathToCachedFile, aspectRatio, resolution };
     } catch (error) {
         console.error(`[generateThumbnail] Unexpected error processing ${file}:`, error);
         return { path: null, aspectRatio: null, resolution: null };
-    }
-}
-
-/**
- * Processes a single image to generate its thumbnail.
- * @param {string} file - The filename of the image.
- * @param {string} originalFolder - Path to the original image folder.
- * @param {string} thumbnailFolder - Path to the thumbnail output folder.
- * @param {ThumbnailType} type - The type of thumbnail to generate.
- * @returns {Promise<{success: boolean, filename?: string, error?: string, aspectRatio?: number, resolution?: number}>} Result of the processing.
- */
-async function processSingleImage(file, originalFolder, thumbnailFolder, type) {
-    const pathToOriginalFile = path.join(originalFolder, file);
-    const pathToCachedFile = path.join(thumbnailFolder, file);
-
-    try {
-        const fileBuffer = fs.readFileSync(pathToOriginalFile);
-        const image = await Jimp.read(fileBuffer);
-
-        // Calculate aspect ratio from original image dimensions
-        const originalWidth = image.bitmap.width;
-        const originalHeight = image.bitmap.height;
-        const aspectRatio = (originalHeight > 0) ? (originalWidth / originalHeight) : 1.0;
-
-        const thumbImage = image.clone();
-        const thumbnailResolution = getThumbnailResolution(type);
-
-        if (type === 'bg') {
-            const [configWidth, configHeight] = dimensions[type];
-            const targetPixelArea = configWidth * configHeight;
-
-            // Calculate thumbnail dimensions to maintain target pixel area while preserving aspect ratio
-            // For aspect ratio w:h, if area = w*h and ratio = w/h, then:
-            // w = sqrt(area * ratio) and h = sqrt(area / ratio)
-            const thumbWidth = Math.round(Math.sqrt(targetPixelArea * aspectRatio));
-            const thumbHeight = Math.round(Math.sqrt(targetPixelArea / aspectRatio));
-
-            thumbImage.resize({ w: thumbWidth, h: thumbHeight, mode: ResizeStrategy.BILINEAR });
-        } else if (type === 'avatar' || type === 'persona') {
-            // Crop and resize to fixed dimensions
-            const [configWidth, configHeight] = dimensions[type];
-            thumbImage.cover({ w: configWidth, h: configHeight });
-        }
-
-        const buffer = pngFormat
-            ? await thumbImage.getBuffer(JimpMime.png)
-            : await thumbImage.getBuffer(JimpMime.jpeg, { quality: quality, jpegColorSpace: 'ycbcr' });
-
-        writeFileAtomicSync(pathToCachedFile, buffer);
-
-        return { success: true, aspectRatio, resolution: thumbnailResolution };
-    } catch (error) {
-        console.warn(`[Thumbnails] Failed to process image ${file}:`, error);
-        return { success: false, filename: file, error: error.message };
     }
 }
 
@@ -285,13 +174,12 @@ publicRouter.get('/', async function (request, response) {
         const thumbnailFolder = getThumbnailFolder(request.user.directories, type);
         const pathToCachedFile = path.join(thumbnailFolder, file);
 
-        // Try to generate thumbnail if it doesn't exist
-        if (!fs.existsSync(pathToCachedFile)) {
-            const thumbResult = await generateThumbnail(request.user.directories, type, file, false);
-            // If generation failed (path is null), serve the original file
-            if (!thumbResult.path) {
-                return serveOriginal();
-            }
+        const original = path.join(getOriginalFolder(request.user.directories, type), file);
+        const stat = fs.statSync(original, { throwIfNoEntry: false });
+        if (!stat) return response.sendStatus(404);
+        if (!hasCurrentThumbnail(stat, pathToCachedFile)) {
+            const thumbResult = await generateThumbnail(request.user.directories, type, file, true);
+            if (!thumbResult.path) return serveOriginal();
         }
 
         if (fs.existsSync(pathToCachedFile)) {

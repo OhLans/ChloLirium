@@ -1,0 +1,158 @@
+<div class="rpp-shell">
+    <header class="chlo-settings-header rpp-header">
+        <h3 id="rpp-heading" data-i18n="Persona Management">Persona Management</h3>
+        <button type="button" id="rpp-close" class="chlo-settings-button rpp-icon-button" title="Close Persona Management" data-i18n="[title]Close Persona Management;[aria-label]Close Persona Management" aria-label="Close Persona Management"><svg class="rpp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </header>
+    <div class="rpp-scroll">
+        <section class="rpp-picker">
+            <div class="rpp-switcher">
+                <div class="rpp-strip">
+                    <div id="user_avatar_block" role="group" aria-label="Switch persona" data-i18n="[aria-label]Switch persona"></div>
+                    <span class="rpp-switcher-empty" data-i18n="No personas found">No personas found</span>
+                </div>
+                <button type="button" aria-expanded="false" aria-controls="rpp-picker-tools" id="rpp-find" class="chlo-settings-button rpp-icon-button" title="Find personas" data-i18n="[title]Find personas;[aria-label]Find personas" aria-label="Find personas"><svg class="rpp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg></button>
+                <button type="button" id="create_dummy_persona" class="chlo-settings-button rpp-new-persona" title="New persona" data-i18n="[title]New persona;[aria-label]New persona" aria-label="New persona"><svg class="rpp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button>
+            </div>
+            <div id="rpp-picker-tools" class="rpp-picker-tools" hidden>
+                <label class="chlo-settings-search-row rpp-search"><svg class="rpp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg>
+                    <input id="persona_search_bar" type="search" class="text_pole" aria-label="Find a persona" placeholder="Find a persona…" data-i18n="[aria-label]Find a persona;[placeholder]Find a persona…">
+                </label>
+                <select id="persona_sort_order" aria-label="Sort personas" data-i18n="[aria-label]Sort personas">
+                    <option value="search" data-i18n="Search" hidden>Search</option>
+                    <option value="asc">A-Z</option>
+                    <option value="desc">Z-A</option>
+                </select>
+            </div>
+            <div id="persona_pagination_container" class="rpp-pagination"></div>
+        </section>
+        <section class="rpp-banner">
+            <img class="rpp-banner-image" alt="" decoding="async" draggable="false" hidden>
+            <div id="persona_controls" class="rpp-banner-caption">
+                <div class="rpp-banner-identity">
+                    <h5 id="your_name" class="persona_name"></h5>
+                    <span class="rpp-current-chip" data-i18n="Current">Current</span>
+                </div>
+                <details id="rpp-actions" class="rpp-actions-menu">
+                    <summary data-i18n="Actions" aria-controls="rpp-actions-content">Actions</summary>
+                    <div id="rpp-actions-content" class="rpp-disclosure-content">
+                        <div class="persona_controls_buttons_block">
+                            <button type="button" id="persona_rename_button" class="rpp-action" title="Rename persona" data-i18n="[title]Rename persona;[aria-label]Rename persona" aria-label="Rename persona"><svg class="rpp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 16-1 5 5-1L20 8a2.8 2.8 0 0 0-4-4L4 16Zm10-10 4 4"/></svg><span data-i18n="Rename persona">Rename persona</span></button>
+                            <button type="button" id="persona_set_image_button" class="rpp-action" title="Change persona image" data-i18n="[title]Change persona image;[aria-label]Change persona image" aria-label="Change persona image"><svg class="rpp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg><span data-i18n="Change persona image">Change persona image</span></button>
+                            <button type="button" id="persona_lore_button" class="rpp-action" title="Persona lorebook" data-i18n="[title]Persona lorebook;[aria-label]Persona lorebook" aria-label="Persona lorebook"><svg class="rpp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><span data-i18n="Persona lorebook">Persona lorebook</span></button>
+                            <button type="button" id="rpp-link-lorebook" class="rpp-action" title="Link to persona lorebook" data-i18n="[title]Link to persona lorebook;[aria-label]Link to persona lorebook" aria-label="Link to persona lorebook"><svg class="rpp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 14 4-4m-5-1 2-2a4.2 4.2 0 0 1 6 6l-2 2m-6-6-2 2a4.2 4.2 0 0 0 6 6l2-2"/></svg><span data-i18n="Link to persona lorebook">Link to persona lorebook</span></button>
+                            <button type="button" id="sync_name_button" class="rpp-action" title="Apply persona to chat messages" data-i18n="[title]Apply persona to chat messages;[aria-label]Apply persona to chat messages" aria-label="Apply persona to chat messages"><svg class="rpp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 0 0-14-5L3 8m0-5v5h5M4 14a8 8 0 0 0 14 5l3-3m-5 0h5v5"/></svg><span data-i18n="Apply persona to chat messages">Apply persona to chat messages</span></button>
+                            <button type="button" id="persona_duplicate_button" class="rpp-action" title="Duplicate persona" data-i18n="[title]Duplicate persona;[aria-label]Duplicate persona" aria-label="Duplicate persona"><svg class="rpp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg><span data-i18n="Duplicate persona">Duplicate persona</span></button>
+                            <button type="button" id="persona_delete_button" class="rpp-action red_button" title="Delete persona" data-i18n="[title]Delete persona;[aria-label]Delete persona" aria-label="Delete persona"><svg class="rpp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg><span data-i18n="Delete persona">Delete persona</span></button>
+                        </div>
+                        <label hidden for="persona-management-dropdown">
+                            <select id="persona-management-dropdown" class="text_pole">
+                                <option value="default" disabled selected data-i18n="More...">More...</option>
+                                <option id="persona_lorebook_link" data-i18n="Link to Persona Lorebook">Link to Persona Lorebook</option>
+                            </select>
+                        </label>
+                        <div class="rpp-library-actions">
+                            <button type="button" id="rpp-create-image" class="rpp-action" title="Create persona from image" data-i18n="[title]Create persona from image;[aria-label]Create persona from image" aria-label="Create persona from image"><svg class="rpp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg><span data-i18n="Create persona from image">Create persona from image</span></button>
+                            <button type="button" id="personas_backup" class="rpp-action" title="Backup personas" data-i18n="[title]Backup personas;[aria-label]Backup personas" aria-label="Backup personas"><svg class="rpp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-4 4 4-4 4 4M4 14v6h16v-6"/></svg><span data-i18n="Backup personas">Backup personas</span></button>
+                            <button type="button" id="personas_restore" class="rpp-action" title="Restore personas" data-i18n="[title]Restore personas;[aria-label]Restore personas" aria-label="Restore personas"><svg class="rpp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13m-4-4 4 4 4-4M4 14v6h16v-6"/></svg><span data-i18n="Restore personas">Restore personas</span></button>
+                            <button type="button" id="rpp-stats" class="rpp-action user_stats_button" title="Usage stats" data-i18n="[title]Usage stats;[aria-label]Usage stats" aria-label="Usage stats"><svg class="rpp-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M6 16V9m6 7V4m6 12v-5"/></svg><span data-i18n="Usage stats">Usage stats</span></button>
+                        </div>
+                    </div>
+                </details>
+            </div>
+        </section>
+        <section class="rpp-description">
+            <h4 class="flex-container alignItemsBaseline">
+                <label id="rpp-description-label" for="persona_description" data-i18n="Persona Description">Persona Description</label>
+                <i class="editor_maximize fa-solid fa-maximize right_menu_button" data-for="persona_description" title="Expand the editor" data-i18n="[title]Expand the editor"></i>
+                <span class="extension_token_counter"><span data-i18n="Tokens persona description">Tokens</span>: <span id="persona_description_token_count">0</span></span>
+            </h4>
+            <textarea id="persona_description" name="persona_description" data-macros data-i18n="[placeholder]Example: [{{user}} is a 28-year-old Romanian cat girl.]" placeholder="Example:&#10;[{{user}} is a 28-year-old Romanian cat girl.]" class="text_pole textarea_compact" aria-labelledby="rpp-description-label" autocomplete="off" rows="8"></textarea>
+        </section>
+        <details id="rpp-connections" class="rpp-fold">
+            <summary data-i18n="Connections" aria-controls="rpp-connections-content">Connections</summary>
+            <div id="rpp-connections-content" class="rpp-disclosure-content">
+                <div id="persona_connections_buttons" class="flex-container">
+                    <div id="lock_persona_default" class="menu_button menu_button_icon" title="Click to select this as default persona for the new chats. Click again to remove it." data-i18n="[title]Click to select this as default persona for the new chats. Click again to remove it.">
+                        <i class="icon fa-solid fa-crown fa-fw"></i>
+                        <div data-i18n="Default">Default</div>
+                    </div>
+                    <div id="lock_persona_to_char" class="menu_button menu_button_icon" title="Click to lock your selected persona to the current character. Click again to remove the lock." data-i18n="[title]Click to lock your selected persona to the current character. Click again to remove the lock.">
+                        <i class="icon fa-solid fa-unlock fa-fw"></i>
+                        <div data-i18n="Character">Character</div>
+                    </div>
+                    <div id="lock_user_name" class="menu_button menu_button_icon" title="Click to lock your selected persona to the current chat. Click again to remove the lock." data-i18n="[title]Click to lock your selected persona to the current chat. Click again to remove the lock.">
+                        <i class="icon fa-solid fa-unlock fa-fw"></i>
+                        <div data-i18n="Chat">Chat</div>
+                    </div>
+                </div>
+                <div id="persona_connections_info_block"></div>
+                <div id="persona_connections_list" class="text_muted m-b-1 avatars_inline avatars_multiline scroll-reset-container expander">
+                </div>
+            </div>
+        </details>
+        <details id="rpp-prompt-placement" class="rpp-fold">
+            <summary data-i18n="Prompt placement" aria-controls="rpp-prompt-placement-content">Prompt placement</summary>
+            <div id="rpp-prompt-placement-content" class="rpp-disclosure-content">
+                <div class="persona_management_description_position_container">
+                    <select id="persona_description_position" aria-label="Persona description position" data-i18n="[aria-label]Persona description position">
+                        <option value="9" data-i18n="None (disabled)">None (disabled)</option>
+                        <option value="0" data-i18n="In Story String / Prompt Manager">In Story String / Prompt Manager</option>
+                        <option value="2" data-i18n="Top of Author's Note">Top of Author's Note</option>
+                        <option value="3" data-i18n="Bottom of Author's Note">Bottom of Author's Note</option>
+                        <option value="4" data-i18n="In-chat @ Depth">In-chat @ Depth</option>
+                    </select>
+                    <div id="persona_depth_position_settings" class="flex-container">
+                        <div class="flex1">
+                            <label for="persona_depth_value" data-i18n="Depth:">Depth:</label>
+                            <input id="persona_depth_value" class="text_pole" type="number" min="0" max="9999" step="1">
+                        </div>
+                        <div class="flex1">
+                            <label for="persona_depth_role" data-i18n="Role:">Role:</label>
+                            <select id="persona_depth_role" class="text_pole">
+                                <option data-i18n="System" value="0">System</option>
+                                <option data-i18n="User" value="1">User</option>
+                                <option data-i18n="Assistant" value="2">Assistant</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </details>
+        <details id="rpp-global-settings" class="rpp-fold">
+            <summary data-i18n="Global settings" aria-controls="rpp-global-settings-content">Global settings</summary>
+            <div id="rpp-global-settings-content" class="rpp-disclosure-content">
+                <div class="persona_management_global_settings">
+                <div class="range-block">
+                        <label for="persona_show_notifications" class="checkbox_label">
+                            <input id="persona_show_notifications" type="checkbox" />
+                            <span data-i18n="Show notifications on switching personas">
+                                Show notifications on switching personas
+                            </span>
+                        </label>
+                    </div>
+                    <div class="range-block">
+                        <label for="persona_allow_multi_connections" class="checkbox_label" title="When multiple personas are connected to a character, a popup will appear to select which one to use." data-i18n="[title]When multiple personas are connected to a character, a popup will appear to select which one to use">
+                            <input id="persona_allow_multi_connections" type="checkbox" />
+                            <span data-i18n="Allow multiple persona connections per character">
+                                Allow multiple persona connections per character
+                            </span>
+                        </label>
+                    </div>
+                    <div class="range-block">
+                        <label for="persona_auto_lock" class="checkbox_label" title="Whenever a persona is selected, it will be locked to the current chat and automatically selected when the chat is opened." data-i18n="[title]Whenever a persona is selected, it will be locked to the current chat and automatically selected when the chat is opened.">
+                            <input id="persona_auto_lock" type="checkbox" />
+                            <span data-i18n="Auto-lock a chosen persona to the chat">
+                                Auto-lock a chosen persona to the chat
+                            </span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </details>
+    </div>
+    <form id="form_upload_avatar" method="post" enctype="multipart/form-data" hidden>
+        <input type="file" id="avatar_upload_file" accept="image/*" name="avatar">
+        <input type="hidden" id="avatar_upload_overwrite" name="overwrite_name" value="">
+    </form>
+    <input id="personas_restore_input" type="file" accept=".json" hidden>
+</div>

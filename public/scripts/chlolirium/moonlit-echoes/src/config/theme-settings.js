@@ -297,7 +297,6 @@ export const themeCustomSettings = [
             #left-nav-panel,
             #right-nav-panel,
             .drawer-content,
-            #character_popup,
             #logprobsViewer,
             #floatingPrompt,
             #cfgConfig {
@@ -372,8 +371,7 @@ export const themeCustomSettings = [
                 #floatingPrompt,
                 #cfgConfig,
                 #logprobsViewer,
-                #movingDivs > div,
-                #character_popup {
+                #movingDivs > div {
                     max-height: calc(100dvh - var(--topBarBlockSize)) !important;
                     padding-bottom: 15px !important;
                 }

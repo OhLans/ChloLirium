@@ -57,6 +57,7 @@ import {
     saveGroupChat,
     getGroups,
     generateGroupWrapper,
+    initGroupChats,
     is_group_generating,
     resetSelectedGroup,
     select_group_chats,
@@ -91,6 +92,7 @@ import {
     MAX_RESPONSE_DEFAULT,
     renderStoryString,
     sortEntitiesList,
+    initCharacterSorting,
     registerDebugFunction,
     flushEphemeralStoppingStrings,
     resetMovableStyles,
@@ -186,6 +188,14 @@ import {
 import { debounce_timeout, GENERATION_TYPE_TRIGGERS, IGNORE_SYMBOL, inject_ids, MEDIA_DISPLAY, MEDIA_SOURCE, MEDIA_TYPE, OVERSWIPE_BEHAVIOR, SCROLL_BEHAVIOR, SWIPE_DIRECTION, SWIPE_SOURCE, SWIPE_STATE } from './scripts/constants.js';
 
 import { cancelDebouncedMetadataSave, doDailyExtensionUpdatesCheck, extension_settings, initExtensions, loadExtensionSettings, runGenerationInterceptors } from './scripts/extensions.js';
+import { createCharacterListReader } from './scripts/util/character-list-response.js';
+import { createCharacterCard } from './scripts/chlolirium/courtyard/features/character-panels/cards.js';
+import { mountProviderForms } from './scripts/chlolirium/connections/view.js';
+import { mountPresetDrawer } from './scripts/chlolirium/presets/view.js';
+import { mountGroupBuilder } from './scripts/chlolirium/groups/view.js';
+import { mountCharacterToolbar } from './scripts/chlolirium/courtyard/features/character-panels/toolbar.js';
+import { mountCharacterEditor, closeCharacterDefinitions } from './scripts/chlolirium/courtyard/features/character-panels/editor.js';
+import { mountPersonaDrawer } from './scripts/chlolirium/personas/index.js';
 import { initChloLirium } from './scripts/chlolirium/index.js';
 import { compactPagination } from './scripts/chlolirium/compact-pagination.js';
 import { displayPastChats, initChatHistory, isChatHistoryOpen, setChatHistoryOpen } from './scripts/chlolirium/chat-history/index.js';
@@ -436,9 +446,7 @@ export let CLIENT_VERSION = 'SillyTavern:UNKNOWN:Cohee#1207'; // For Horde heade
 let optionsPopper = Popper.createPopper(document.getElementById('options_button'), document.getElementById('options'), {
     placement: 'top-start',
 });
-let exportPopper = Popper.createPopper(document.getElementById('export_button'), document.getElementById('export_format_popup'), {
-    placement: 'left',
-});
+let exportPopper;
 let isExportPopupOpen = false;
 
 // Saved here for performance reasons
@@ -548,7 +556,6 @@ export const depth_prompt_depth_default = 4;
 export const depth_prompt_role_default = 'system';
 const per_page_default = 50;
 
-var is_advanced_char_open = false;
 
 /**
  * The type of the right menu
@@ -721,6 +728,7 @@ async function firstLoadInit() {
         overlayContent: initLoaderOverlay,
     });
 
+    await mountPersonaDrawer();
     registerPromptManagerMigration();
     initDomHandlers();
     initStandaloneMode();
@@ -905,48 +913,6 @@ export async function selectCharacterById(id, { switchMenu = true } = {}) {
     }
 }
 
-function getCharacterBlock(item, id) {
-    let this_avatar = default_avatar;
-    if (item.avatar != 'none') {
-        this_avatar = getThumbnailUrl('avatar', item.avatar);
-    }
-    // Populate the template
-    const template = $('#character_template .character_select').clone();
-    template.attr({ 'data-chid': id, 'id': `CharID${id}` });
-    template.find('img').attr('src', this_avatar).attr('alt', item.name);
-    template.find('.avatar').attr('title', `[Character] ${item.name}\nFile: ${item.avatar}`);
-    template.find('.ch_name').text(item.name).attr('title', `[Character] ${item.name}`);
-    if (power_user.show_card_avatar_urls) {
-        template.find('.ch_avatar_url').text(item.avatar);
-    }
-    template.find('.ch_fav_icon').css('display', 'none');
-    template.toggleClass('is_fav', item.fav || item.fav == 'true');
-    template.find('.ch_fav').val(item.fav);
-
-    const isAssistant = item.avatar === getPermanentAssistantAvatar();
-    if (!isAssistant) {
-        template.find('.ch_assistant').remove();
-    }
-
-    const description = item.data?.creator_notes || '';
-    if (description) {
-        template.find('.ch_description').text(description);
-    } else {
-        template.find('.ch_description').hide();
-    }
-
-    const auxFieldName = power_user.aux_field || 'character_version';
-    const auxFieldValue = (item.data && item.data[auxFieldName]) || '';
-    if (auxFieldValue) {
-        template.find('.character_version').text(auxFieldValue);
-    } else {
-        template.find('.character_version').hide();
-    }
-
-    // Add to the list
-    return template;
-}
-
 /**
  * Prints the global character list, optionally doing a full refresh of the list
  * Use this function whenever the reprinting of the character list is the primary focus, otherwise using `printCharactersDebounced` is preferred for a cleaner, non-blocking experience.
@@ -958,11 +924,8 @@ export async function printCharacters(fullRefresh = false) {
     const storageKey = 'Characters_PerPage';
     const listId = '#rm_print_characters_block';
 
-    let currentScrollTop = $(listId).scrollTop();
-
     if (fullRefresh) {
         saveCharactersPage = 0;
-        currentScrollTop = 0;
         await delay(1);
     }
 
@@ -978,6 +941,9 @@ export async function printCharacters(fullRefresh = false) {
     const counts = hasGroups
         ? (hasCharacters ? [t`result`, t`results`] : [t`group`, t`groups`])
         : [t`character`, t`characters`];
+    const list = document.querySelector(listId);
+    const previousTop = list.scrollTop, targetTop = fullRefresh ? 0 : previousTop;
+    let firstPageRender = true;
     $('#rm_print_characters_pagination').pagination({
         ...compactPagination(counts[0], counts[1]),
         dataSource: entities,
@@ -988,14 +954,25 @@ export async function printCharacters(fullRefresh = false) {
         showSizeChanger: true,
         formatSizeChanger: renderPaginationDropdown(pageSize, sizeChangerOptions),
         callback: function (/** @type {Entity[]} */ data) {
-            $(listId).empty();
+            const page = document.createDocumentFragment();
+            const source = document.querySelector('#character_template .character_select');
+            const options = { assistantAvatar: getPermanentAssistantAvatar(), showAvatarUrl: power_user.show_card_avatar_urls, auxField: power_user.aux_field || 'character_version' };
+            for (const { type, item, id } of data) {
+                if (type === 'group') page.append(getGroupBlock(item)[0]);
+                else {
+                    const portrait = item.avatar !== 'none' ? getThumbnailUrl('avatar', item.avatar) : default_avatar;
+                    page.append(createCharacterCard(source, item, id, portrait, options));
+                }
+            }
             if (!data.length) {
-                $(listId).append($('<p class="rcp-empty" role="status">').text(t`No characters or groups found.`));
+                page.append($('<p class="rcp-empty" role="status">').text(t`No characters or groups found.`)[0]);
             }
-            for (const i of data) {
-                $(listId).append(i.type === 'group' ? getGroupBlock(i.item) : getCharacterBlock(i.item, i.id));
-            }
-
+            // Keep jQuery's cleanup for extension-owned row handlers; insert the new page together.
+            $(list).empty();
+            list.append(page);
+            // Do not force layout just to restore zero on an already unscrolled list.
+            if (!firstPageRender || previousTop !== 0) list.scrollTop = targetTop;
+            firstPageRender = false;
             eventSource.emit(event_types.CHARACTER_PAGE_LOADED);
         },
         afterSizeSelectorChange: function (e, size) {
@@ -1004,9 +981,6 @@ export async function printCharacters(fullRefresh = false) {
         },
         afterPaging: function (e) {
             saveCharactersPage = e;
-        },
-        afterRender: function () {
-            $(listId).scrollTop(currentScrollTop);
         },
     });
 
@@ -1239,27 +1213,25 @@ export function getCharacterSource(chId = this_chid) {
     return '';
 }
 
+const readCharacterListResponse = createCharacterListReader();
+let nextCharacterListRead = 0, lastCharacterListApplied = 0;
 export async function getCharacters() {
-    const response = await fetch('/api/characters/all', {
-        method: 'POST',
-        headers: getRequestHeaders(),
-        body: JSON.stringify({}),
-    });
+    const read = ++nextCharacterListRead;
+    const response = await fetch('/api/characters/all');
+    if (read < lastCharacterListApplied) return;
     if (response.ok) {
-        const previousAvatar = this_chid !== undefined ? characters[this_chid]?.avatar : null;
-        characters.splice(0, characters.length);
-        const getData = await response.json();
-        for (let i = 0; i < getData.length; i++) {
-            characters[i] = getData[i];
-            characters[i].name = DOMPurify.sanitize(characters[i].name);
-
-            // For dropped-in cards
-            if (!characters[i].chat) {
-                characters[i].chat = `${characters[i].name} - ${humanizedDateTime()}`;
-            }
-
-            characters[i].chat = String(characters[i].chat);
+        const getData = await readCharacterListResponse(response);
+        if (read < lastCharacterListApplied) return;
+        for (const character of getData) {
+            character.name = DOMPurify.sanitize(character.name);
+            // Dropped-in cards may have no saved chat yet.
+            character.chat = String(character.chat || `${character.name} - ${humanizedDateTime()}`);
         }
+        // Keep the published array and the current selection intact until the complete list is ready.
+        const previousAvatar = this_chid !== undefined ? characters[this_chid]?.avatar : null;
+        lastCharacterListApplied = read;
+        characters.length = 0;
+        for (const character of getData) characters.push(character);
 
         if (previousAvatar) {
             const newCharacterId = characters.findIndex(x => x.avatar === previousAvatar);
@@ -1268,16 +1240,18 @@ export async function getCharacters() {
                 await selectCharacterById(newCharacterId, { switchMenu: false });
             } else {
                 await Popup.show.text(t`ERROR: The active character is no longer available.`, t`The page will be refreshed to prevent data loss. Press "OK" to continue.`);
-                return location.reload();
+                if (read === lastCharacterListApplied && !characters.some(card => card.avatar === previousAvatar)) location.reload();
+                return;
             }
         }
 
+        if (read !== lastCharacterListApplied) return;
         await getGroups();
-        await printCharacters(true);
+        if (read === lastCharacterListApplied) await printCharacters(true);
     } else {
         console.error('Failed to fetch characters:', response.statusText);
         const errorData = await response.json();
-        if (errorData?.overflow) {
+        if (read >= lastCharacterListApplied && errorData?.overflow) {
             await Popup.show.text(t`Character data length limit reached`, t`To resolve this, set "performance.lazyLoadCharacters" to "true" in config.yaml and restart the server.`);
         }
     }
@@ -1480,37 +1454,22 @@ export async function redisplayChat({ targetChat = chat, startIndex = 0, fade = 
 }
 
 export function scrollOnMediaLoad() {
-    const started = Date.now();
-    const media = chatElement.find('.mes_block img, .mes_block video, .mes_block audio').toArray();
-    let mediaLoaded = 0;
-
-    for (const currentElement of media) {
-        if (currentElement instanceof HTMLImageElement) {
-            if (currentElement.complete) {
-                incrementAndCheck();
-            } else {
-                currentElement.addEventListener('load', incrementAndCheck);
-                currentElement.addEventListener('error', incrementAndCheck);
-            }
-        }
-        if (currentElement instanceof HTMLMediaElement) {
-            if (currentElement.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
-                incrementAndCheck();
-            } else {
-                currentElement.addEventListener('loadeddata', incrementAndCheck);
-                currentElement.addEventListener('error', incrementAndCheck);
-            }
-        }
-    }
-
-    function incrementAndCheck() {
-        const MAX_DELAY = 1000; // 1 second
-        if ((Date.now() - started) > MAX_DELAY) {
-            return;
-        }
-        mediaLoaded++;
-        if (mediaLoaded === media.length) {
-            scrollChatToBottom({ waitForFrame: true });
+    const pending = new Set(chatElement.find('.mes_block img, .mes_block video, .mes_block audio').toArray());
+    if (!pending.size) return;
+    const chatId = getCurrentChatId();
+    const signal = AbortSignal.timeout(1000);
+    const settled = element => {
+        if (!pending.delete(element) || pending.size || !element.isConnected || getCurrentChatId() !== chatId) return;
+        scrollChatToBottom({ waitForFrame: true, respectScrollLock: true });
+    };
+    for (const element of pending) {
+        const image = element instanceof HTMLImageElement;
+        if (image ? element.complete : element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+            settled(element);
+        } else {
+            const onLoad = () => settled(element);
+            element.addEventListener(image ? 'load' : 'loadeddata', onLoad, { once: true, signal });
+            element.addEventListener('error', onLoad, { once: true, signal });
         }
     }
 }
@@ -1530,8 +1489,13 @@ export function cancelDebouncedChatSave() {
  * Visually removes all chat message elements.
  * @param {object} [options] Options
  * @param {boolean} [options.clearData=false] Optionally clear the chat array's contents.
+ * @param {(() => boolean)?} [options.stillCurrent] Guard when switching between chat files.
  */
-export async function clearChat({ clearData = false } = {}) {
+export async function clearChat({ clearData = false, stillCurrent = null } = {}) {
+    if (stillCurrent) {
+        await saveItemizedPrompts(getCurrentChatId());
+        if (!stillCurrent()) return;
+    }
     cancelDebouncedChatSave();
     cancelDebouncedMetadataSave();
     closeMessageEditor();
@@ -1546,7 +1510,7 @@ export async function clearChat({ clearData = false } = {}) {
         $('.zoomed_avatar[forChar]').remove();
     } else { console.debug('saw no avatars'); }
 
-    await saveItemizedPrompts(getCurrentChatId());
+    if (!stillCurrent) await saveItemizedPrompts(getCurrentChatId());
     itemizedPrompts.length = 0;
 
     if (clearData) chat.length = 0;
@@ -3528,7 +3492,9 @@ class StreamingProcessor {
         this.sendTextarea = document.querySelector('#send_textarea');
         this.type = type;
         this.force_name2 = forceName2;
-        this.isStopped = false;
+        this.chatId = getCurrentChatId();
+        this.group = selected_group;
+        this.avatar = characters[this_chid]?.avatar;
         this.isFinished = false;
         this.generator = this.nullStreamingGeneration;
         this.abortController = new AbortController();
@@ -3553,6 +3519,34 @@ class StreamingProcessor {
         this.renderQueue = null;
         this.renderedHtml = null;
         this.targetMessage = null;
+        this.targetSwipe = undefined;
+        this.createdMessage = false;
+    }
+
+    abandon() {
+        this.onStopStreaming();
+        if (streamingProcessor === this) {
+            streamingProcessor = null;
+            unblockGeneration(this.type);
+        }
+    }
+
+    restoreReplacedMessage() {
+        if (!this.replacedMessage || !this.ownsChat() || chat.length !== this.replacedIndex) return false;
+        chat.push(this.replacedMessage);
+        addOneMessage(this.replacedMessage);
+        this.replacedMessage = null;
+        return true;
+    }
+
+    ownsChat() {
+        return streamingProcessor === this && getCurrentChatId() === this.chatId && selected_group === this.group
+            && (this.group || characters[this_chid]?.avatar === this.avatar);
+    }
+
+    ownsTarget() {
+        return this.ownsChat() && (this.type === 'impersonate' || (this.targetMessage
+            && chat[this.messageId] === this.targetMessage && this.targetMessage.swipe_id === this.targetSwipe));
     }
 
     /**
@@ -3600,9 +3594,18 @@ class StreamingProcessor {
             this.sendTextarea.value = '';
             this.sendTextarea.dispatchEvent(new Event('input', { bubbles: true }));
         } else {
-            await saveReply({ type: this.type, getMessage: text, fromStreaming: true });
+            const length = chat.length;
+            const pending = saveReply({ type: this.type, getMessage: text, fromStreaming: true, isCurrent: () => this.ownsChat() });
             messageId = chat.length - 1;
+            const target = chat[messageId];
+            await pending;
+            if (!this.ownsChat() || chat[messageId] !== target) return -1;
+            this.createdMessage = messageId >= length;
+            this.messageId = messageId;
+            this.targetMessage = target;
+            this.targetSwipe = target.swipe_id;
             await this.#checkDomElements(messageId, continueOnReasoning);
+            if (!this.ownsTarget()) return -1;
             this.reasoningHandler.updateDom(messageId, this.messageDom);
             this.markUIGenStarted();
         }
@@ -3612,7 +3615,7 @@ class StreamingProcessor {
     }
 
     async onProgressStreaming(messageId, text, isFinal) {
-        if (this.type !== 'impersonate' && chat[messageId] !== this.targetMessage) return;
+        if (!this.ownsTarget()) return;
         if (!isFinal && this.abortController.signal.aborted) return;
         const isImpersonate = this.type == 'impersonate';
         const isContinue = this.type == 'continue';
@@ -3633,7 +3636,7 @@ class StreamingProcessor {
             getMessage: text,
             isImpersonate: isImpersonate,
             isContinue: isContinue,
-            displayIncompleteSentences: !isFinal,
+            displayIncompleteSentences: !isFinal || this.abortController.signal.aborted,
             stoppingStrings: this.stoppingStrings,
         });
 
@@ -3652,7 +3655,7 @@ class StreamingProcessor {
             const mesChanged = chat[messageId].mes !== processedText;
             await this.#checkDomElements(messageId);
             if (!isFinal && this.abortController.signal.aborted) return;
-            if (chat[messageId] !== this.targetMessage) return;
+            if (!this.ownsTarget()) return;
             this.#updateMessageBlockVisibility();
             const currentTime = new Date();
             chat[messageId].mes = processedText;
@@ -3665,14 +3668,14 @@ class StreamingProcessor {
 
             // Update reasoning
             await this.reasoningHandler.process(messageId, mesChanged, this.promptReasoning);
-            if (chat[messageId] !== this.targetMessage) return;
-            this.reasoningHandler.updateDom(messageId, this.messageDom);
+            if (!this.ownsTarget()) return;
+            this.reasoningHandler.updateDom(messageId, this.messageDom, !isFinal);
             processedText = chat[messageId].mes;
 
             // Token count update.
             const tokenCountText = this.reasoningHandler.reasoning + processedText;
             const currentTokenCount = isFinal && power_user.message_token_count_enabled ? await getTokenCountAsync(tokenCountText, 0) : 0;
-            if (chat[messageId] !== this.targetMessage) return;
+            if (!this.ownsTarget()) return;
             if (currentTokenCount) {
                 chat[messageId].extra.token_count = currentTokenCount;
                 if (this.messageTokenCounterDom instanceof HTMLElement) {
@@ -3701,9 +3704,9 @@ class StreamingProcessor {
                 }
             }
 
-            const timePassed = formatGenerationTimer(this.timeStarted, currentTime, currentTokenCount, this.reasoningHandler.getDuration(), this.timeToFirstToken);
-            if (this.messageTimerDom instanceof HTMLElement) {
-                this.messageTimerDom.textContent = timePassed.timerValue;
+            if (this.messageTimerDom instanceof HTMLElement && (isFinal || power_user.timer_enabled)) {
+                const timePassed = formatGenerationTimer(this.timeStarted, currentTime, currentTokenCount, this.reasoningHandler.getDuration(), this.timeToFirstToken);
+                if (this.messageTimerDom.textContent !== timePassed.timerValue) this.messageTimerDom.textContent = timePassed.timerValue;
                 this.messageTimerDom.title = timePassed.timerTitle;
             }
 
@@ -3716,19 +3719,23 @@ class StreamingProcessor {
     /**
      * Finalizes an intermediary message after generation is complete, or a tool call is performed.
      * Performs essential message processing (code blocks, reasoning, swipes, attachments, events)
-     * without the heavier finish operations (UI unlock - optional, auto-swipe, sound, save chat).
+     * without unlocking the UI, auto-swiping, playing sound or saving the chat.
      * @param {number} messageId - The message ID to finalize.
      * @param {string} text - The message text.
-     * @param {Object} options - Additional options for finalization.
-     * @param {boolean} options.unlockUI - Whether to unlock the generation UI.
      */
-    async finalizeIntermediaryMessage(messageId, text, { unlockUI = true }) {
+    async finalizeIntermediaryMessage(messageId, text) {
         await this.onProgressStreaming(messageId, text, true);
-        const messageElement = chatElement.find(`.mes[mesid="${messageId}"]`);
+        if (!this.ownsTarget()) return;
+        if (this.type === 'impersonate') {
+            await eventSource.emit(event_types.IMPERSONATE_READY, text);
+            return;
+        }
+        const messageElement = $(this.messageDom);
         const message = chat[messageId];
         addCopyToCodeBlocks(messageElement);
 
         await this.reasoningHandler.finish(messageId);
+        if (!this.ownsTarget()) return;
 
         if (Array.isArray(this.swipes) && this.swipes.length > 0) {
             const swipeInfoExtra = structuredClone(message.extra ?? {});
@@ -3752,6 +3759,7 @@ class StreamingProcessor {
 
         if (Array.isArray(this.images) && this.images.length > 0) {
             await processImageAttachment(message, { imageUrls: this.images });
+            if (!this.ownsTarget()) return;
             appendMediaToMessage(message, $(this.messageDom));
         }
 
@@ -3761,42 +3769,33 @@ class StreamingProcessor {
             message.extra.reasoning_signature = this.reasoningSignature;
         }
 
-        if (unlockUI) {
-            this.markUIGenStopped();
-        }
-
-        if (this.type !== 'impersonate') {
-            await eventSource.emit(event_types.MESSAGE_RECEIVED, this.messageId, this.type);
-            await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, this.messageId, this.type);
-        } else {
-            await eventSource.emit(event_types.IMPERSONATE_READY, text);
-        }
-
+        await eventSource.emit(event_types.MESSAGE_RECEIVED, this.messageId, this.type);
+        if (!this.ownsTarget()) return;
+        await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, this.messageId, this.type);
+        if (!this.ownsTarget()) return;
         updateSwipeCounter(messageId, { message, messageElement });
     }
 
     async onFinishStreaming(messageId, text) {
-        await this.finalizeIntermediaryMessage(messageId, text, { unlockUI: true });
-
-        const isAborted = this.abortController.signal.aborted;
-        if (!isAborted && power_user.auto_swipe && generatedTextFiltered(text)) {
-            return await swipe(null, SWIPE_DIRECTION.RIGHT, { source: SWIPE_SOURCE.AUTO_SWIPE, repeated: true, forceMesId: chat.length - 1 });
-        }
-        await saveChatConditional();
-
-        playMessageSound();
-    }
-
-    onErrorStreaming() {
-        this.abortController.abort();
-        this.isStopped = true;
-
-        this.markUIGenStopped();
-
-        const noEmitTypes = ['swipe', 'impersonate', 'continue'];
-        if (!noEmitTypes.includes(this.type)) {
-            eventSource.emit(event_types.MESSAGE_RECEIVED, this.messageId, this.type);
-            eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, this.messageId, this.type);
+        const interrupted = this.abortController.signal.aborted;
+        try {
+            if (interrupted && !this.result && !this.reasoningHandler.reasoning && !this.images.length
+                && this.createdMessage && this.targetMessage === chat.at(-1)) {
+                await deleteLastMessage();
+                this.restoreReplacedMessage();
+                await saveChatConditional(() => this.ownsChat());
+                return;
+            }
+            await this.finalizeIntermediaryMessage(messageId, text);
+            if (!this.ownsTarget()) return;
+            if (!interrupted && power_user.auto_swipe && generatedTextFiltered(text)) {
+                this.markUIGenStopped();
+                return await swipe(null, SWIPE_DIRECTION.RIGHT, { source: SWIPE_SOURCE.AUTO_SWIPE, repeated: true, forceMesId: chat.length - 1 });
+            }
+            await saveChatConditional(() => this.ownsTarget());
+            if (!interrupted && this.ownsTarget()) playMessageSound();
+        } finally {
+            if (streamingProcessor === this) this.markUIGenStopped();
         }
     }
 
@@ -3817,7 +3816,6 @@ class StreamingProcessor {
     onStopStreaming() {
         this.abortController.abort();
         void this.renderQueue?.close();
-        this.isFinished = true;
     }
 
     /**
@@ -3828,10 +3826,9 @@ class StreamingProcessor {
     }
 
     async generate() {
-        if (this.messageId == -1) {
-            this.messageId = await this.onStartStreaming(this.firstMessageText);
-            this.targetMessage = chat[this.messageId];
-        }
+        if (!this.ownsChat() || this.abortController.signal.aborted) return this.result;
+        this.messageId = await this.onStartStreaming(this.firstMessageText);
+        if (!this.ownsTarget()) return this.result;
 
         // Stopping strings are expensive to calculate, especially with macros enabled. To remove stopping strings
         // when streaming, we cache the result of getStoppingStrings instead of calling it once per token.
@@ -3842,7 +3839,7 @@ class StreamingProcessor {
         let latestReasoning = null;
         let lastPaintedReasoning = null;
         this.renderQueue = new ChatStreamRenderQueue(async ({ text, reasoning }) => {
-            if (this.abortController.signal.aborted || (this.type !== 'impersonate' && chat[this.messageId] !== this.targetMessage)) return;
+            if (this.abortController.signal.aborted || !this.ownsTarget()) return;
             this.reasoningHandler.updateReasoning(this.messageId, reasoning);
             lastPaintedReasoning = reasoning;
             await this.onProgressStreaming(this.messageId, this.continueMessage + text, false);
@@ -3853,8 +3850,9 @@ class StreamingProcessor {
                 if (!this.timeToFirstToken) {
                     this.timeToFirstToken = Date.now() - this.createdAt.getTime();
                 }
-                if (this.isStopped || this.abortController.signal.aborted) {
-                    return this.result;
+                if (!this.ownsTarget() || this.abortController.signal.aborted) {
+                    this.onStopStreaming();
+                    break;
                 }
 
                 this.toolCalls = toolCalls;
@@ -3870,17 +3868,16 @@ class StreamingProcessor {
                 await eventSource.emit(event_types.STREAM_TOKEN_RECEIVED, text);
             }
         } catch (err) {
-            // in the case of a self-inflicted abort, we have already cleaned up
-            if (!this.isFinished) {
-                console.error(err);
-                this.onErrorStreaming();
+            if (!this.abortController.signal.aborted) {
+                this.abortController.abort();
+                console.warn('Generation stream interrupted', err);
+                if (this.ownsTarget() && !err?.alreadyNotified) toastr.warning(t`Response interrupted.`);
             }
-            return this.result;
         } finally {
             await this.renderQueue.close();
             // Finalization uses the authoritative buffer, even if the last
             // preview was still queued when the provider finished or stopped.
-            if (latestReasoning !== lastPaintedReasoning && chat[this.messageId] === this.targetMessage) {
+            if (latestReasoning !== lastPaintedReasoning && this.type !== 'impersonate' && this.ownsTarget()) {
                 this.reasoningHandler.updateReasoning(this.messageId, latestReasoning);
             }
         }
@@ -5310,6 +5307,8 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         return Promise.resolve();
     }
 
+    let ownedProcessor;
+
     /**
      * Saves itemized prompt bits and calls streaming or non-streaming generation API.
      * @returns {Promise<void|*|Awaited<*>|String|{fromStream}|string|undefined|Object>}
@@ -5373,16 +5372,23 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
 
         if (isStreamingEnabled() && type !== 'quiet') {
             continue_mag = promptReasoning.removePrefix(continue_mag);
-            streamingProcessor = new StreamingProcessor(type, force_name2, generation_started, continue_mag, promptReasoning);
+            const processor = new StreamingProcessor(type, force_name2, generation_started, continue_mag, promptReasoning);
+            ownedProcessor = streamingProcessor = processor;
+            processor.replacedIndex = chat.length;
+            processor.replacedMessage = type === 'regenerate' && !lastMessage?.is_user ? lastMessage : null;
             if (isContinue) {
                 // Save reply does add cycle text to the prompt, so it's not needed here
-                streamingProcessor.firstMessageText = '';
+                processor.firstMessageText = '';
             }
 
-            streamingProcessor.generator = await sendStreamingRequest(type, generate_data, { jsonSchema });
+            processor.generator = await sendStreamingRequest(type, generate_data, { jsonSchema });
 
             hideSwipeButtons();
-            let getMessage = await streamingProcessor.generate();
+            let getMessage = await processor.generate();
+            if (!processor.isFinished || !processor.ownsTarget()) {
+                processor.abandon();
+                return;
+            }
             let messageChunk = cleanUpMessage({
                 getMessage: getMessage,
                 isImpersonate: isImpersonate,
@@ -5394,19 +5400,20 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 getMessage = continue_mag + getMessage;
             }
 
-            const isStreamFinished = streamingProcessor && !streamingProcessor.isStopped && streamingProcessor.isFinished;
-            const isStreamWithToolCalls = streamingProcessor && Array.isArray(streamingProcessor.toolCalls) && streamingProcessor.toolCalls.length;
-            if (canPerformToolCalls && isStreamFinished && isStreamWithToolCalls) {
+            const isStreamWithToolCalls = Array.isArray(processor.toolCalls) && processor.toolCalls.length;
+            if (canPerformToolCalls && !processor.abortController.signal.aborted && isStreamWithToolCalls) {
                 const lastMessage = chat[chat.length - 1];
-                const hasToolCalls = ToolManager.hasToolCalls(streamingProcessor.toolCalls);
-                const shouldDeleteMessage = type !== 'swipe' && ['', '...'].includes(lastMessage?.mes) && !lastMessage?.extra?.reasoning && !streamingProcessor.reasoningHandler.reasoning && ['', '...'].includes(streamingProcessor.result);
+                const hasToolCalls = ToolManager.hasToolCalls(processor.toolCalls);
+                const shouldDeleteMessage = type !== 'swipe' && ['', '...'].includes(lastMessage?.mes) && !lastMessage?.extra?.reasoning && !processor.reasoningHandler.reasoning && ['', '...'].includes(processor.result);
                 hasToolCalls && shouldDeleteMessage && await deleteLastMessage();
                 if (hasToolCalls && !shouldDeleteMessage) {
-                    await streamingProcessor.finalizeIntermediaryMessage(streamingProcessor.messageId, getMessage, { unlockUI: false });
+                    await processor.finalizeIntermediaryMessage(processor.messageId, getMessage);
                 }
-                const invocationResult = await ToolManager.invokeFunctionTools(streamingProcessor.toolCalls, {
-                    reasoningText: streamingProcessor.reasoningHandler.reasoning,
+                if (!processor.ownsChat()) return processor.abandon();
+                const invocationResult = await ToolManager.invokeFunctionTools(processor.toolCalls, {
+                    reasoningText: processor.reasoningHandler.reasoning,
                 });
+                if (!processor.ownsChat()) return processor.abandon();
                 const shouldStopGeneration = (!invocationResult.invocations.length && shouldDeleteMessage) || invocationResult.stealthCalls.length;
                 if (hasToolCalls) {
                     if (shouldStopGeneration) {
@@ -5425,15 +5432,16 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 }
             }
 
-            if (isStreamFinished) {
-                await streamingProcessor.onFinishStreaming(streamingProcessor.messageId, getMessage);
+            await processor.onFinishStreaming(processor.messageId, getMessage);
+            if (streamingProcessor === processor) {
+                const mayContinue = !processor.abortController.signal.aborted && processor.ownsTarget();
                 streamingProcessor = null;
-                triggerAutoContinue(messageChunk, isImpersonate);
-                return Object.defineProperties(new String(getMessage), {
-                    'messageChunk': { value: messageChunk },
-                    'fromStream': { value: true },
-                });
+                if (mayContinue) triggerAutoContinue(messageChunk, isImpersonate);
             }
+            return Object.defineProperties(new String(getMessage), {
+                'messageChunk': { value: messageChunk },
+                'fromStream': { value: true },
+            });
         } else {
             return await sendGenerationRequest(type, generate_data, { jsonSchema });
         }
@@ -5576,7 +5584,14 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
      * @param {Error|object} exception Error or response JSON
      * @throws {Error|object} Re-throws the exception
      */
-    function onError(exception) {
+    async function onError(exception) {
+        if (ownedProcessor && streamingProcessor !== ownedProcessor) throw exception;
+        if (ownedProcessor?.restoreReplacedMessage()) await saveChatConditional(() => ownedProcessor.ownsChat());
+        if (ownedProcessor?.abortController.signal.aborted) {
+            streamingProcessor = null;
+            unblockGeneration(type);
+            return;
+        }
         // if the response JSON was thrown (novel|textgenerationwebui|kobold), show the error message
         if (typeof exception?.error?.message === 'string') {
             toastr.error(exception.error.message, t`Text generation error`, { timeOut: 10000, extendedTimeOut: 20000 });
@@ -6619,6 +6634,7 @@ async function processImageAttachment(message, { imageUrls }) {
  * @property {string} type Type of generation
  * @property {string} getMessage Generated message
  * @property {boolean} [fromStreaming] If the message is from streaming
+ * @property {() => boolean} [isCurrent] Guard against a chat switch during asynchronous initialization
  * @property {string} [title] Message tooltip
  * @property {string[]} [swipes] Extra swipes
  * @property {string} [reasoning] Message reasoning
@@ -6629,7 +6645,7 @@ async function processImageAttachment(message, { imageUrls }) {
  * @property {string} type Type of generation
  * @property {string} getMessage Generated message
  */
-export async function saveReply({ type, getMessage, fromStreaming = false, title = '', swipes = [], reasoning = '', imageUrls = [], reasoningSignature = null }) {
+export async function saveReply({ type, getMessage, fromStreaming = false, title = '', swipes = [], reasoning = '', imageUrls = [], reasoningSignature = null, isCurrent = null }) {
     // Backward compatibility
     if (arguments.length > 1 && typeof arguments[0] !== 'object') {
         console.trace('saveReply called with positional arguments. Please use an object instead.');
@@ -6677,6 +6693,7 @@ export async function saveReply({ type, getMessage, fromStreaming = false, title
                 const tokenCountText = (reasoning || '') + lastMessage.mes;
                 lastMessage.extra.token_count = await getTokenCountAsync(tokenCountText, 0);
             }
+            if (isCurrent && (!isCurrent() || chat.at(-1) !== lastMessage)) return { type, getMessage };
             const chat_id = (chat.length - 1);
             !fromStreaming && await eventSource.emit(event_types.MESSAGE_RECEIVED, chat_id, type);
             addOneMessage(chat[chat_id], { type: 'swipe' });
@@ -6702,6 +6719,7 @@ export async function saveReply({ type, getMessage, fromStreaming = false, title
             const tokenCountText = (reasoning || '') + lastMessage.mes;
             lastMessage.extra.token_count = await getTokenCountAsync(tokenCountText, 0);
         }
+        if (isCurrent && (!isCurrent() || chat.at(-1) !== lastMessage)) return { type, getMessage };
         const chat_id = (chat.length - 1);
         !fromStreaming && await eventSource.emit(event_types.MESSAGE_RECEIVED, chat_id, type);
         addOneMessage(chat[chat_id], { type: 'swipe' });
@@ -6724,6 +6742,7 @@ export async function saveReply({ type, getMessage, fromStreaming = false, title
             const tokenCountText = (reasoning || '') + lastMessage.mes;
             lastMessage.extra.token_count = await getTokenCountAsync(tokenCountText, 0);
         }
+        if (isCurrent && (!isCurrent() || chat.at(-1) !== lastMessage)) return { type, getMessage };
         const chat_id = (chat.length - 1);
         !fromStreaming && await eventSource.emit(event_types.MESSAGE_RECEIVED, chat_id, type);
         addOneMessage(chat[chat_id], { type: 'swipe' });
@@ -6754,6 +6773,7 @@ export async function saveReply({ type, getMessage, fromStreaming = false, title
             newMessage.extra.token_count = await getTokenCountAsync(tokenCountText, 0);
         }
 
+        if (isCurrent && (!isCurrent() || chat.at(-1) !== newMessage)) return { type, getMessage };
         if (selected_group) {
             console.debug('entering chat update for groups');
             const sceneReply = getActiveSceneReply();
@@ -6770,6 +6790,7 @@ export async function saveReply({ type, getMessage, fromStreaming = false, title
         }
 
         await processImageAttachment(newMessage, { imageUrls });
+        if (isCurrent && (!isCurrent() || chat.at(-1) !== newMessage)) return { type, getMessage };
         const chat_id = (chat.length - 1);
 
         !fromStreaming && await eventSource.emit(event_types.MESSAGE_RECEIVED, chat_id, type);
@@ -7625,57 +7646,71 @@ export async function unshallowCharacter(characterId) {
     await getOneCharacter(avatar);
 }
 
-export async function getChat() {
-    try {
-        await unshallowCharacter(this_chid);
+let latestCharacterChatRead = 0;
 
+export async function getChat() {
+    await loadCharacterChatFile();
+}
+
+// Fetch before switching the selected file. A late or failed read must never become the active transcript.
+async function loadCharacterChatFile({ switchTo } = {}) {
+    const ticket = ++latestCharacterChatRead;
+    const chid = this_chid;
+    const avatar = characters[chid]?.avatar;
+    let expectedFile = characters[chid]?.chat;
+    const group = selected_group;
+    const current = () => ticket === latestCharacterChatRead && this_chid === chid && selected_group === group
+        && characters[chid]?.avatar === avatar && characters[chid]?.chat === expectedFile;
+    if (!avatar) return false;
+    try {
+        await unshallowCharacter(chid);
+        if (!current()) return false;
         const response = await fetch('/api/chats/get', {
             method: 'POST',
             headers: getRequestHeaders(),
             cache: 'no-cache',
-            body: JSON.stringify({
-                ch_name: characters[this_chid].name,
-                file_name: characters[this_chid].chat,
-                avatar_url: characters[this_chid].avatar,
-            }),
+            body: JSON.stringify({ ch_name: characters[chid].name, file_name: switchTo ?? expectedFile, avatar_url: avatar }),
         });
-
-        if (!response.ok) {
-            throw new Error('Chat could not be loaded');
-        }
-
+        if (!response.ok) throw new Error('Chat read returned ' + response.status);
         const data = await response.json();
-        if (Array.isArray(data) && data.length > 0) {
-            /** @type {ChatHeader} */
-            const chatHeader = data.shift();
-            chat_metadata = chatHeader?.chat_metadata ?? {};
-            chat.splice(0, chat.length, ...data);
-            chat.forEach(ensureMessageMediaIsArray);
-        } else {
-            // An empty/corrupted chat file
-            chat.splice(0, chat.length);
-            chat_metadata = {};
+        if (!current()) return false;
+        if (!Array.isArray(data) && (!data || typeof data !== 'object' || Object.keys(data).length)) throw new Error('Invalid chat response');
+        if (switchTo !== undefined) {
+            await waitUntilCondition(() => !isChatSaving, debounce_timeout.extended, 10);
+            if (!current()) return false;
+            await clearChat({ clearData: true, stillCurrent: current });
+            if (!current()) return false;
+            expectedFile = switchTo;
+            characters[chid].chat = switchTo;
         }
-        if (!chat_metadata.integrity) {
-            chat_metadata.integrity = uuidv4();
-        }
-        await getChatResult();
-        eventSource.emit(event_types.CHAT_LOADED, { detail: { id: this_chid, character: characters[this_chid] } });
-
-        // Focus on the textarea if not already focused on a visible text input
-        delay(debounce_timeout.short).then(() => {
-            if ($(document.activeElement).is('input:visible, textarea:visible')) {
-                return;
+        // Keep the public array identity; spreading an unbounded transcript can exceed the JS argument limit.
+        chat.length = 0;
+        chat_metadata = data?.[0]?.chat_metadata ?? {};
+        if (Array.isArray(data)) {
+            for (let i = 1; i < data.length; i++) {
+                ensureMessageMediaIsArray(data[i]);
+                chat.push(data[i]);
             }
+        }
+        if (!chat_metadata.integrity) chat_metadata.integrity = uuidv4();
+        await getChatResult(current);
+        if (!current()) return false;
+        eventSource.emit(event_types.CHAT_LOADED, { detail: { id: chid, character: characters[chid] } });
+        delay(debounce_timeout.short).then(() => {
+            if (!current() || document.activeElement?.closest('input, textarea, select, button, summary, dialog, [contenteditable=true], [role=button]')) return;
             $('#send_textarea').trigger('click').trigger('focus');
         });
+        return true;
     } catch (error) {
-        await getChatResult();
-        console.log(error);
+        if (current()) {
+            console.error('Could not open chat', error);
+            toastr.error(t`Could not open this chat file.`);
+        }
+        return false;
     }
 }
 
-async function getChatResult() {
+async function getChatResult(current) {
     name2 = characters[this_chid].name;
     let freshChat = false;
     if (chat.length === 0) {
@@ -7685,18 +7720,23 @@ async function getChatResult() {
             freshChat = true;
         }
         // Make sure the chat appears on the server
-        await saveChatConditional();
+        await saveChatConditional(current);
     }
-    await loadItemizedPrompts(getCurrentChatId());
+    if (!current()) return;
+    await loadItemizedPrompts(getCurrentChatId(), current);
+    if (!current()) return;
     await printMessages();
+    if (!current()) return;
     select_selected_character(this_chid);
 
     await eventSource.emit(event_types.CHAT_CHANGED, (getCurrentChatId()));
+    if (!current()) return;
     if (freshChat) await eventSource.emit(event_types.CHAT_CREATED);
 
-    if (chat.length === 1) {
+    if (current() && chat.length === 1) {
         const chat_id = (chat.length - 1);
         await eventSource.emit(event_types.MESSAGE_RECEIVED, chat_id, 'first_message');
+        if (!current()) return;
         await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, chat_id, 'first_message');
     }
 }
@@ -7736,11 +7776,8 @@ function getFirstMessage() {
 }
 
 export async function openCharacterChat(file_name) {
-    await waitUntilCondition(() => !isChatSaving, debounce_timeout.extended, 10);
-    await clearChat({ clearData: true });
-    characters[this_chid].chat = file_name;
-    chat_metadata = {};
-    await getChat();
+    if (!await loadCharacterChatFile({ switchTo: file_name })) return;
+    if (getCurrentChatId() !== file_name) return;
     $('#selected_chat_pole').val(file_name);
     await createOrEditCharacter(new CustomEvent('newChat'));
 }
@@ -8589,7 +8626,6 @@ export function select_selected_character(chid, { switchMenu = true } = {}) {
 
     $('#add_avatar_button').val('');
 
-    $('#character_popup-button-h3').text(characters[chid].name);
     $('#character_name_pole').val(characters[chid].name);
     $('#description_textarea').val(characters[chid].description);
     $('#character_world').val(characters[chid].data?.extensions?.world || '');
@@ -8618,7 +8654,7 @@ export function select_selected_character(chid, { switchMenu = true } = {}) {
 
     updateFavButtonState(characters[chid].fav || characters[chid].fav == 'true');
 
-    const avatarUrl = characters[chid].avatar != 'none' ? getThumbnailUrl('avatar', characters[chid].avatar) : default_avatar;
+    const avatarUrl = characters[chid].avatar !== 'none' ? '/characters/' + encodeURIComponent(characters[chid].avatar) : default_avatar;
     $('#avatar_load_preview').attr('src', avatarUrl);
     $('.open_alternate_greetings').data('chid', chid);
     $('#set_character_world').data('chid', chid);
@@ -8674,7 +8710,7 @@ function select_rm_create({ switchMenu = true } = {}) {
     //create text poles
     $('#rm_button_back').css('display', '');
     $('#character_import_button').css('display', '');
-    $('#character_popup-button-h3').text('Create character');
+
     $('#character_name_pole').val(create_save.name);
     $('#description_textarea').val(create_save.description);
     $('#character_world').val(create_save.world);
@@ -8694,7 +8730,6 @@ function select_rm_create({ switchMenu = true } = {}) {
     $('#depth_prompt_role').val(create_save.depth_prompt_role);
     $('#mes_example_textarea').val(create_save.mes_example);
     $('#character_json_data').val('');
-    $('#avatar_div').css('display', 'flex');
     $('#avatar_load_preview').attr('src', default_avatar);
     $('#renameCharButton').css('display', 'none');
     $('#name_div').removeClass('displayNone');
@@ -8793,7 +8828,7 @@ function updateFavButtonState(state) {
     // TODO: This is bad and needs to be refactored.
     fav_ch_checked = state;
     $('#fav_checkbox').prop('checked', state);
-    $('#favorite_button').toggleClass('fav_on', state);
+    $('#favorite_button').attr('aria-pressed', String(Boolean(state))).toggleClass('fav_on', state);
     $('#favorite_button').toggleClass('fav_off', !state);
 }
 
@@ -9253,13 +9288,16 @@ export async function saveMetadata() {
     return await saveChatConditional();
 }
 
-export async function saveChatConditional() {
+/** @param {(() => boolean)?} [stillCurrent] Optional owner check after waiting for another save. */
+export async function saveChatConditional(stillCurrent = null) {
     try {
         await waitUntilCondition(() => !isChatSaving, DEFAULT_SAVE_EDIT_TIMEOUT, 100);
     } catch {
         console.warn('Timeout waiting for chat to save');
         return;
     }
+
+    if (typeof stillCurrent === 'function' && !stillCurrent()) return;
 
     try {
         cancelDebouncedChatSave();
@@ -9272,6 +9310,7 @@ export async function saveChatConditional() {
             await saveChat();
         }
 
+        if (typeof stillCurrent === 'function' && !stillCurrent()) return;
         // Save token and prompts cache to IndexedDB storage
         saveTokenCache();
         saveItemizedPrompts(getCurrentChatId());
@@ -9645,7 +9684,7 @@ export async function createOrEditCharacter(e) {
 
             const avatarId = await fetchResult.text();
 
-            $('#character_cross').trigger('click'); //closes the advanced character editing popup
+            closeCharacterDefinitions();
             const fields = [
                 { id: '#character_name_pole', callback: value => create_save.name = value },
                 { id: '#description_textarea', callback: value => create_save.description = value },
@@ -9684,13 +9723,10 @@ export async function createOrEditCharacter(e) {
             }
             create_save.extra_books = [];
 
-            $('#character_popup-button-h3').text('Create character');
 
             create_save.avatar = null;
 
-            $('#add_avatar_button').replaceWith(
-                $('#add_avatar_button').val('').clone(true),
-            );
+            $('#add_avatar_button').val('');
 
             let oldSelectedChar = null;
             if (this_chid !== undefined) {
@@ -9738,9 +9774,7 @@ export async function createOrEditCharacter(e) {
             await getOneCharacter(formData.get('avatar_url'));
             favsToHotswap(); // Update fav state
 
-            $('#add_avatar_button').replaceWith(
-                $('#add_avatar_button').val('').clone(true),
-            );
+            $('#add_avatar_button').val('');
             $('#create_button').attr('value', 'Save');
             crop_data = undefined;
             await eventSource.emit(event_types.CHARACTER_EDITED, { detail: { id: this_chid, character: characters[this_chid] } });
@@ -10735,7 +10769,7 @@ export async function deleteCharacter(characterKey, { deleteChats = true } = {})
 async function removeCharacterFromUI() {
     preserveNeutralChat();
     await clearChat();
-    $('#character_cross').trigger('click');
+    closeCharacterDefinitions();
     resetChatState();
     $(document.getElementById('rm_button_selected_ch')).children('h2').text('');
     restoreNeutralChat();
@@ -10901,40 +10935,16 @@ function initCharacterSearch() {
         entitiesFilter.setFilterData(FILTER_TYPES.SEARCH, searchQuery);
     });
 
-    const searchForm = $('#form_character_search_form');
-    const searchInput = $('#character_search_bar');
-    const searchButton = $('#rm_button_search');
-
-    const storageKey = 'characterSearchFormVisible';
-
-    searchInput.on('input', function () {
-        const searchQuery = String($(this).val());
-        debouncedCharacterSearch(searchQuery);
-    });
-
-    searchButton.on('click', function () {
-        const newVisibility = !searchForm.is(':visible');
-        searchForm.toggle(newVisibility);
-        searchButton.toggleClass('active', newVisibility);
-        accountStorage.setItem(storageKey, String(newVisibility));
-        if (newVisibility) {
-            searchInput.trigger('focus');
-        }
-    });
-
-    eventSource.on(event_types.APP_READY, () => {
-        const isVisible = accountStorage.getItem(storageKey) === 'true';
-        searchForm.toggle(isVisible);
-        searchButton.toggleClass('active', isVisible);
+    $('#character_search_bar').on('input', function () {
+        debouncedCharacterSearch(String($(this).val()));
     });
 }
 
 // MARK: DOM Handlers Start
 jQuery(async function () {
-    setTimeout(function () {
-        $('#groupControlsToggle').trigger('click');
-        $('#groupCurrentMemberListToggle .inline-drawer-icon').trigger('click');
-    }, 200);
+    await Promise.all([mountCharacterEditor(), mountCharacterToolbar(), mountPresetDrawer(), mountProviderForms(), mountGroupBuilder()]);
+    initGroupChats();
+    exportPopper = Popper.createPopper(document.getElementById('export_button'), document.getElementById('export_format_popup'), { placement: 'left' });
 
     $(document).on('click', '.api_loading', () => cancelStatusCheck('Canceled because connecting was manually canceled'));
 
@@ -10979,6 +10989,7 @@ jQuery(async function () {
     $(document).on('click', '.last_mes .swipe_left', async (e, data) => await swipe(e, SWIPE_DIRECTION.LEFT, data));
 
     initCharacterSearch();
+    initCharacterSorting();
 
     $('#mes_impersonate').on('click', function () {
         $('#option_impersonate').trigger('click');
@@ -11157,36 +11168,6 @@ jQuery(async function () {
         }
     });
 
-    $('#advanced_div').on('click', function () {
-        if (!is_advanced_char_open) {
-            is_advanced_char_open = true;
-            $('#character_popup').css({ 'display': 'flex', 'opacity': 0.0 }).addClass('open');
-            $('#character_popup').transition({
-                opacity: 1.0,
-                duration: animation_duration,
-                easing: animation_easing,
-            });
-        } else {
-            is_advanced_char_open = false;
-            $('#character_popup').css('display', 'none').removeClass('open');
-        }
-    });
-
-    $('#character_cross').on('click', function () {
-        is_advanced_char_open = false;
-        $('#character_popup').transition({
-            opacity: 0,
-            duration: animation_duration,
-            easing: animation_easing,
-        });
-        setTimeout(function () { $('#character_popup').css('display', 'none'); }, animation_duration);
-    });
-
-    $('#character_popup_ok').on('click', function () {
-        is_advanced_char_open = false;
-        $('#character_popup').css('display', 'none');
-    });
-
     $('#dialogue_popup_ok').on('click', async function (_e) {
         dialogueCloseStop = false;
         $('#shadow_popup').transition({
@@ -11239,7 +11220,10 @@ jQuery(async function () {
         read_avatar_load(inputElement);
     });
 
-    $('#form_create').on('submit', (e) => createOrEditCharacter(e.originalEvent));
+    $('#form_create').on('submit', event => {
+        event.preventDefault();
+        return createOrEditCharacter(event.originalEvent);
+    });
 
     $('#delete_button').on('click', async function () {
         if (this_chid === undefined || !characters[this_chid]) {
@@ -11992,7 +11976,6 @@ jQuery(async function () {
         }
 
         const forbiddenTargets = [
-            '#character_cross',
             '#avatar-and-name-block',
             '#shadow_popup',
             '.popup',
@@ -12011,7 +11994,9 @@ jQuery(async function () {
         }
 
         // This autocloses open drawers that are not pinned if a click happens inside the app which does not target them.
-        const targetParentHasOpenDrawer = clickTarget.parents('.openDrawer').length;
+        // A detached group roster is still part of its open drawer when using the mouse or touch.
+        const targetParentHasOpenDrawer = clickTarget.parents('.openDrawer').length
+            || (clickTarget.closest('#groupMemberListPopout').length && $('#right-nav-panel').hasClass('openDrawer'));
         if (!clickTarget.hasClass('drawer-icon') && !clickTarget.hasClass('openDrawer')) {
             const $openDrawers = $('.openDrawer').not('.pinnedOpen');
             if ($openDrawers.length && targetParentHasOpenDrawer === 0) {
@@ -12387,13 +12372,7 @@ jQuery(async function () {
         }
     });
 
-    $('#charListGridToggle').on('click', async () => {
-        doCharListDisplaySwitch();
-    });
-
-    $('#hideCharPanelAvatarButton').on('click', () => {
-        $('#avatar-and-name-block').slideToggle();
-    });
+    $('#charListGridToggle').on('click', doCharListDisplaySwitch);
 
     $(document).on('click', '#show_more_messages', async function (event) {
         event.stopPropagation();

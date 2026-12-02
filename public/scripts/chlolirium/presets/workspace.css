@@ -1,5 +1,9 @@
 /* One compact column inside the native AI configuration drawer. */
-#chlo-config-header, .chlo-block-action-label, .chlo-block-heading, .chlo-block-organization { display: none; }
+#left-nav-panel:not(.chlo-preset-panel) #chlo-config-header,
+#left-nav-panel:not(.chlo-preset-panel) .chlo-config-actions { display: contents; }
+#left-nav-panel:not(.chlo-preset-panel) .chlo-config-tabs,
+#left-nav-panel:not(.chlo-preset-panel) .chlo-config-actions > button,
+.chlo-block-action-label, .chlo-block-heading, .chlo-block-organization { display: none; }
 #left-nav-panel.chlo-preset-panel #clickSlidersTips,
 #left-nav-panel.chlo-preset-panel > .topRightInset { display: none !important; }
 
@@ -104,3 +108,15 @@
 .chlo-section-split { overflow-wrap: anywhere; }
 .chlo-section-split label:not([hidden]) { display: grid; gap: 4px; margin-block: 10px; }
 .chlo-section-split :is(input, select) { box-sizing: border-box; width: 100%; min-width: 0; margin: 0; }
+
+/* Classic presentation of the same form. In browsers with popovers it escapes the scrolling drawer. */
+#left-nav-panel:not(.chlo-preset-panel) #completion_prompt_manager_popup {
+    position: fixed;
+    inset: var(--topBarBlockSize) 0 auto;
+    margin: 0 auto;
+    width: min(96vw, var(--sheldWidth, 800px));
+    max-height: calc(100dvh - var(--topBarBlockSize));
+    box-sizing: border-box;
+    color: var(--SmartThemeBodyColor);
+    backdrop-filter: blur(var(--SmartThemeBlurStrength));
+}

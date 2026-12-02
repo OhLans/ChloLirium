@@ -2331,6 +2331,22 @@ function validateStoryString(storyString, params) {
 }
 
 
+/** Bind after the Character toolbar is mounted; other settings bind on DOM ready. */
+export function initCharacterSorting() {
+    const sort = document.getElementById('character_sort_order');
+    $(sort).on('change', () => {
+        const { field, order, rule } = sort.selectedOptions[0].dataset;
+        // Search relevance is temporary; clearing the query restores the saved sort.
+        if (field !== 'search') {
+            power_user.sort_field = field;
+            power_user.sort_order = order;
+            power_user.sort_rule = rule;
+            saveSettingsDebounced();
+        }
+        printCharactersDebounced();
+    });
+}
+
 const sortFunc = (a, b) => power_user.sort_order == 'asc' ? compareFunc(a, b) : compareFunc(b, a);
 const compareFunc = (first, second) => {
     const a = first[power_user.sort_field];
@@ -3549,18 +3565,6 @@ jQuery(() => {
 
     $('#auto_save_msg_edits').on('input', function () {
         power_user.auto_save_msg_edits = !!$(this).prop('checked');
-        saveSettingsDebounced();
-    });
-
-    $('#character_sort_order').on('change', function () {
-        const field = String($(this).find(':selected').data('field'));
-        // Save sort order, but do not save search sorting, as this is a temporary sorting option
-        if (field !== 'search') {
-            power_user.sort_field = field;
-            power_user.sort_order = $(this).find(':selected').data('order');
-            power_user.sort_rule = $(this).find(':selected').data('rule');
-        }
-        printCharactersDebounced();
         saveSettingsDebounced();
     });
 

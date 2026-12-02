@@ -1,0 +1,82 @@
+<div id="openai_api-presets">
+    <div id="chlo-native-preset-toolbar">
+        <div class="margin0 title_restorable standoutHeader">
+            <strong>
+                <span data-i18n="openaipresets">Chat Completion Presets</span>
+            </strong>
+
+            <div class="flex-container gap3px">
+                <label for="bind_preset_to_connection" class="margin0 menu_button menu_button_icon" title="Bind presets to API connections" data-i18n="[title]Bind presets to API connections">
+                    <input id="bind_preset_to_connection" type="checkbox" class="displayNone" />
+                    <i class="fa-fw fa-solid fa-link toggleOn"></i>
+                    <i class="fa-fw fa-solid fa-link-slash toggleOff"></i>
+                </label>
+                <button type="button" id="import_oai_preset" class="margin0 menu_button menu_button_icon" title="Import preset" data-i18n="[title]Import preset" data-compact-slot="chlo-preset-library-actions">
+                    <i class="fa-fw fa-solid fa-file-import"></i><span class="chlo-preset-action-label">Import</span>
+                </button>
+                <button type="button" id="export_oai_preset" class="margin0 menu_button menu_button_icon" title="Export preset" data-i18n="[title]Export preset" data-compact-slot="chlo-preset-library-actions">
+                    <i class="fa-fw fa-solid fa-file-export"></i><span class="chlo-preset-action-label">Export</span>
+                </button>
+                <div id="delete_oai_preset" class="margin0 menu_button menu_button_icon" title="Delete the preset" data-i18n="[title]Delete the preset">
+                    <i class="fa-fw fa-solid fa-trash-can"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex-container flexNoGap">
+            <select id="settings_preset_openai" class="flex1 text_pole" data-preset-manager-for="openai">
+                <option value="gui" data-i18n="Default">Default</option>
+            </select>
+            <div class="flex-container marginLeft5 gap3px">
+                <input id="openai_preset_import_file" type="file" accept=".json,.settings,.loom" hidden />
+                <button type="button" id="update_oai_preset" class="menu_button menu_button_icon" title="Update current preset" data-i18n="[title]Update current preset" data-compact-slot="chlo-preset-editor-actions">
+                    <i class="fa-fw fa-solid fa-save"></i><span class="chlo-preset-action-label">Save preset</span>
+                </button>
+                <button type="button" data-preset-manager-rename="openai" class="menu_button menu_button_icon" title="Rename current preset" data-i18n="[title]Rename current preset" data-compact-slot="chlo-preset-editor-actions">
+                    <i class="fa-fw fa-solid fa-pencil"></i><span class="chlo-preset-action-label">Rename</span>
+                </button>
+                <button type="button" id="new_oai_preset" class="menu_button menu_button_icon" title="Save preset as" data-i18n="[title]Save preset as" data-compact-slot="chlo-preset-editor-actions">
+                    <i class="fa-fw fa-solid fa-file-circle-plus"></i><span class="chlo-preset-action-label">Save as</span>
+                </button>
+            </div>
+        </div>
+        <label class="checkbox_label" data-compact-slot="chlo-preset-layout-setting">
+            <input id="ChatCompletionTabs-enabled" type="checkbox">
+            <span data-i18n="Separate presets, parameters and prompts">Separate presets, parameters and prompts</span>
+        </label>
+    </div>
+    <section id="openai-tab-content-presets" class="openai-tab-content" aria-labelledby="openai-tab-btn-presets">
+        <div id="chlo-preset-collection" aria-label="Presets">
+            <header id="chlo-preset-library-header">
+                <div class="chlo-block-navigation chlo-library-navigation">
+                    <input type="search" class="text_pole chlo-block-search chlo-preset-search" aria-label="Search presets" placeholder="Search presets…">
+                    <button type="button" class="menu_button chlo-tools-button" aria-label="Preset tools" title="Preset tools" aria-expanded="false" aria-controls="chlo-preset-library-tools">⋯</button>
+                </div>
+                <div id="chlo-preset-library-tools" class="chlo-tools-panel" hidden>
+                    <small id="chlo-preset-current"></small>
+                    <div id="chlo-preset-library-actions" class="chlo-preset-actions" role="group" aria-label="Library actions"></div>
+                </div>
+            </header>
+            <div id="chlo-preset-cards"></div>
+        </div>
+    </section>
+    <section id="openai-tab-content-parameters" class="openai-tab-content" aria-labelledby="openai-tab-btn-parameters">
+        <template id="chlo-parameter-fields"></template>
+    </section>
+    <section id="openai-tab-content-prompts" class="openai-tab-content" aria-labelledby="openai-tab-btn-prompts">
+        <header id="chlo-preset-editor-header">
+            <div class="chlo-prompt-caption"><h3 id="chlo-preset-editor-title"></h3><small class="chlo-prompt-active-view" hidden>Sending order</small></div>
+            <div class="chlo-block-navigation">
+                <input type="search" class="text_pole chlo-block-search" aria-label="Find a block" placeholder="Find a block…">
+                <button type="button" class="menu_button chlo-add-block"><span aria-hidden="true">+</span> Add block</button>
+                <button type="button" class="menu_button chlo-tools-button chlo-prompt-tools-button" aria-label="Prompt tools" title="Prompt tools" aria-expanded="false" aria-controls="chlo-prompt-tools-panel">⋯</button>
+            </div>
+            <div id="chlo-prompt-tools-panel" class="chlo-tools-panel" hidden>
+                <div class="chlo-prompt-list-tools"></div>
+                <div id="chlo-preset-editor-actions" class="chlo-preset-actions" role="group" aria-label="Preset actions"></div>
+            </div>
+        </header>
+        <div id="completion_prompt_manager"></div>
+        <template id="chlo-prompt-editor"></template>
+    </section>
+</div>

@@ -4,6 +4,10 @@ import { readFile } from 'node:fs/promises';
 
 const publicRoot = new URL('../../public/', import.meta.url);
 const mapping = JSON.parse(await readFile(new URL('../../src/chlolirium/lucide-map.json', import.meta.url), 'utf8'));
+const iconSources = Object.fromEntries(await Promise.all([...new Set(Object.values(mapping))].map(async name => {
+    const svg = await readFile(new URL(`icons/lucide/${name}.svg`, publicRoot), 'utf8');
+    return [name, svg.replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ').trim()];
+})));
 let server;
 let url;
 
@@ -60,7 +64,7 @@ test('native aliases render Lucide without changing icon color or fixed-width co
     }, mapping);
     expect(results).toHaveLength(Object.keys(mapping).length);
     for (const result of results) {
-        expect(result.mask, result.alias).toContain(`lucide-${result.name}`);
+        expect(result.mask, result.alias).toContain(iconSources[result.name]);
         expect(result.width, result.alias).toBe('20px');
         expect(result.box, result.alias).toBe(25);
         expect(result.color, result.alias).toBe('rgb(220, 200, 180)');
@@ -139,9 +143,9 @@ test('Moonlit masks use Lucide at 20px while portrait controls stay portrait-fir
     expect(result.portraitDisplay).not.toBe('none');
 });
 
-test('toggle and background pseudo-icons retain separate active, inactive, and locked states', async ({ page }) => {
+test('toggle and background selection indicators retain separate active, inactive, and locked states', async ({ page }) => {
     const result = await page.evaluate(() => {
-        document.body.innerHTML = '<button class="menu_button toggleable toggled"></button><div class="bg_example selected-background locked-background"></div>';
+        document.body.innerHTML = '<button class="menu_button toggleable toggled"></button><section id="Backgrounds" class="bg-selection-mode"><div id="bg_menu_content"><div class="bg_example folder-group-selected locked-background"></div></div></section>';
         const toggle = document.querySelector('button');
         const background = document.querySelector('.bg_example');
         const mask = (el, pseudo = '::before') => decodeURIComponent(getComputedStyle(el, pseudo).maskImage);

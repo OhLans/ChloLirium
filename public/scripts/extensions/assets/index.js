@@ -185,13 +185,6 @@ function createAssetBlock(asset, assetType, element) {
 
     const assetBlock = $('<i></i>').append(element).append(infoDiv);
 
-    assetBlock.find('.tag').on('click', function (e) {
-        const a = document.createElement('a');
-        a.href = 'https://docs.sillytavern.app/for-contributors/function-calling/';
-        a.target = '_blank';
-        a.click();
-    });
-
     if (assetType === 'character') {
         if (asset.highlight) {
             nameSpan.append($('<i>', { class: 'fa-solid fa-sm fa-trophy' }));

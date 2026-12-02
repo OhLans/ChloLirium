@@ -11,7 +11,7 @@ import { debounce_timeout } from './constants.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { SimpleMutex } from './util/SimpleMutex.js';
 import { initExtensionsDrawer } from './chlolirium/extensions/drawer.js';
-import { integratedExtensionByRepository, isIntegratedExtension, providesNativeExtension } from './chlolirium/legacy-extensions.js';
+import { integratedExtensionByRepository, isIntegratedExtension, providesNativeExtension } from '../shared/compat/integrated-extensions.js';
 
 export {
     getContext,

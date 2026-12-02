@@ -1,5 +1,5 @@
 /** The saved format is shared with the former CSS Snippets extension. */
-export const legacySnippetFolder = 'SillyTavern-CssSnippets';
+export { legacySnippetFolder } from '../../../shared/compat/integrated-extensions.js';
 export const syncedSnippetKey = 'csss--syncedList';
 
 const list = value => Array.isArray(value) ? value : [];

@@ -74,7 +74,7 @@ function saveRecentChatsSettings(settings) {
 }
 
 /**
- * @typedef {Pick<RecentChat, 'group' | 'avatar' | 'file_name'>} PinnedChat
+ * @typedef {import('../shared/chat-files.js').PinnedChat} PinnedChat
  */
 
 /**

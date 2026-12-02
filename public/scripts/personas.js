@@ -57,6 +57,7 @@ import { t } from './i18n.js';
 import { openWorldInfoEditor, world_names } from './world-info.js';
 import { renderTemplateAsync } from './templates.js';
 import { saveMetadataDebounced } from './extensions.js';
+import { createPersonaChoice, updatePersonaDrawer } from './chlolirium/personas/index.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { SlashCommand } from './slash-commands/SlashCommand.js';
 import { SlashCommandNamedArgument, ARGUMENT_TYPE, SlashCommandArgument } from './slash-commands/SlashCommandArgument.js';
@@ -99,7 +100,6 @@ export const persona_description_positions = {
 const USER_AVATAR_PATH = 'User Avatars/';
 
 let savePersonasPage = 0;
-const GRID_STORAGE_KEY = 'Personas_GridView';
 const DEFAULT_DEPTH = 2;
 const DEFAULT_ROLE = 0;
 
@@ -121,11 +121,6 @@ let navigateToAvatar = () => { };
  */
 export function isPersonaPanelOpen() {
     return document.querySelector('#persona-management-button .drawer-content')?.classList.contains('openDrawer') ?? false;
-}
-
-function switchPersonaGridView() {
-    const state = accountStorage.getItem(GRID_STORAGE_KEY) === 'true';
-    $('#user_avatar_block').toggleClass('gridView', state);
 }
 
 /**
@@ -223,36 +218,6 @@ function verifyPersonaSearchSortRule() {
 }
 
 /**
- * Gets a rendered avatar block.
- * @param {string} avatarId Avatar file name
- * @returns {JQuery<HTMLElement>} Avatar block
- */
-function getUserAvatarBlock(avatarId) {
-    const template = $('#user_avatar_template .avatar-container').clone();
-    const personaName = power_user.personas[avatarId];
-    const personaDescription = power_user.persona_descriptions[avatarId]?.description;
-    const personaTitle = power_user.persona_descriptions[avatarId]?.title;
-
-    template.find('.ch_name').text(personaName || '[Unnamed Persona]');
-    template.find('.ch_description').text(personaDescription || $('#user_avatar_block').attr('no_desc_text')).toggleClass('text_muted', !personaDescription);
-    template.find('.ch_additional_info').text(personaTitle || '');
-    template.attr('data-avatar-id', avatarId);
-    template.find('.avatar').attr('data-avatar-id', avatarId).attr('title', avatarId);
-    template.toggleClass('default_persona', avatarId === power_user.default_persona);
-    const avatarUrl = getThumbnailUrl('persona', avatarId, isFirefox());
-    template.find('img').attr('src', avatarUrl);
-
-    // Make sure description block has at least three rows. Otherwise height looks inconsistent. I don't have a better idea for this.
-    const currentText = template.find('.ch_description').text();
-    if (currentText.split('\n').length < 3) {
-        template.find('.ch_description').text(currentText + '\n\xa0\n\xa0');
-    }
-
-    $('#user_avatar_block').append(template);
-    return template;
-}
-
-/**
  * Initialize missing personas in the power user settings.
  * @param {string[]} avatarsList List of avatar file names
  * @returns {Promise<void>}
@@ -310,11 +275,10 @@ export async function getUserAvatars(doRender = true, openPageAt = '') {
             showSizeChanger: true,
             formatSizeChanger: renderPaginationDropdown(perPage, sizeChangerOptions),
             callback: function (data) {
-                $(listId).empty();
-                for (const item of data) {
-                    $(listId).append(getUserAvatarBlock(item));
-                }
-                updatePersonaUIStates();
+                document.querySelector(listId).replaceChildren(...data.map(id => createPersonaChoice(
+                    id, power_user.personas[id] || t`Unnamed persona`, getThumbnailUrl('persona', id, isFirefox()),
+                )));
+                updatePersonaUIStates({ choicesChanged: true });
             },
             afterSizeSelectorChange: function (e, size) {
                 accountStorage.setItem(storageKey, e.target.value);
@@ -432,6 +396,7 @@ async function changeUserAvatar(e) {
             await fetch(getUserAvatar(String(dataPath)), { cache: 'reload' });
             await fetch(getThumbnailUrl('persona', String(dataPath)), { cache: 'reload' });
             reloadUserAvatar(true);
+            if (dataPath === user_avatar) updatePersonaDrawer(user_avatar, { imageChanged: true });
         }
 
         if (!overwriteName && dataPath) {
@@ -1218,9 +1183,6 @@ async function onPersonaDescriptionInput() {
         object.description = power_user.persona_description;
     }
 
-    $(`.avatar-container[data-avatar-id="${user_avatar}"] .ch_description`)
-        .text(power_user.persona_description || $('#user_avatar_block').attr('no_desc_text'))
-        .toggleClass('text_muted', !power_user.persona_description);
     saveSettingsDebounced();
 
     if (power_user.personas[user_avatar]) {
@@ -1439,9 +1401,9 @@ function getPersonaStates(avatarId) {
  * Additionally, it manages the display of temporary persona lock information.
  * @param {Object} [options={}] - Optional settings
  * @param {boolean} [options.navigateToCurrent=false] - Whether to navigate to the current persona in the persona list
+ * @param {boolean} [options.choicesChanged=false] - Whether the picker buttons were replaced
  */
-
-function updatePersonaUIStates({ navigateToCurrent = false } = {}) {
+function updatePersonaUIStates({ navigateToCurrent = false, choicesChanged = false } = {}) {
     if (navigateToCurrent) {
         navigateToAvatar(user_avatar);
     }
@@ -1454,9 +1416,12 @@ function updatePersonaUIStates({ navigateToCurrent = false } = {}) {
         $(this).toggleClass('locked_to_chat', states.locked.chat);
         $(this).toggleClass('locked_to_character', states.locked.character);
         $(this).toggleClass('selected', avatarId === user_avatar);
+        this.setAttribute('aria-pressed', String(avatarId === user_avatar));
     });
 
-    // Buttons for the persona panel on the right
+    updatePersonaDrawer(user_avatar, { choicesChanged });
+
+    // Controls for the current persona
     const personaStates = getPersonaStates(user_avatar);
 
     $('#lock_persona_default').toggleClass('locked', personaStates.default);
@@ -2944,12 +2909,6 @@ export async function initPersonas() {
         getUserAvatars(true, user_avatar);
         saveSettingsDebounced();
     });
-    $('#persona_grid_toggle').on('click', () => {
-        const state = accountStorage.getItem(GRID_STORAGE_KEY) === 'true';
-        accountStorage.setItem(GRID_STORAGE_KEY, String(!state));
-        switchPersonaGridView();
-    });
-
     const debouncedPersonaSearch = debounce((searchQuery) => {
         personasFilter.setFilterData(FILTER_TYPES.PERSONA_SEARCH, searchQuery);
     });
@@ -2969,11 +2928,12 @@ export async function initPersonas() {
 
     $('#persona_rename_button').on('click', () => renamePersona(user_avatar));
 
-    $(document).on('click', '#user_avatar_block .avatar_upload', function () {
+    $('#rpp-create-image').on('click', function () {
         $('#avatar_upload_overwrite').val('');
         $('#avatar_upload_file').trigger('click');
     });
 
+    $('#rpp-link-lorebook').on('click', () => onPersonaLoreButtonClick({ shiftKey: true, altKey: false }));
     $('#persona_duplicate_button').on('click', () => duplicatePersona(user_avatar));
 
     $('#persona_set_image_button').on('click', function () {
@@ -2995,5 +2955,4 @@ export async function initPersonas() {
     });
     eventSource.on(event_types.CHAT_CHANGED, updatePersonaUIStates);
     eventSource.on(event_types.CHAT_CHANGED, loadPersonaForCurrentChat);
-    switchPersonaGridView();
 }

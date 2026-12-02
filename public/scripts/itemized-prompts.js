@@ -18,22 +18,22 @@ export let itemizedPrompts = [];
 /**
  * Gets the itemized prompts for a chat.
  * @param {string} chatId Chat ID to load
+ * @param {(() => boolean)?} [stillCurrent] Whether the chat selection still owns this read.
  */
-export async function loadItemizedPrompts(chatId) {
+export async function loadItemizedPrompts(chatId, stillCurrent = null) {
     try {
         if (!chatId) {
             itemizedPrompts = [];
             return;
         }
 
-        itemizedPrompts = await promptStorage.getItem(chatId);
-
-        if (!itemizedPrompts) {
-            itemizedPrompts = [];
-        }
+        const saved = await promptStorage.getItem(chatId);
+        if (stillCurrent && !stillCurrent()) return;
+        itemizedPrompts = saved || [];
 
         await eventSource.emit(event_types.ITEMIZED_PROMPTS_LOADED, { chatId: chatId });
     } catch {
+        if (stillCurrent && !stillCurrent()) return;
         console.log('Error loading itemized prompts for chat', chatId);
         itemizedPrompts = [];
     }

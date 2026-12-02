@@ -6,7 +6,7 @@ import { event_types, eventSource, is_send_press, main_api, substituteParams } f
 import { is_group_generating } from './group-chats.js';
 import { Message, MessageCollection, TokenHandler } from './openai.js';
 import { power_user } from './power-user.js';
-import { debounce, waitUntilCondition, escapeHtml, uuidv4 } from './utils.js';
+import { cancelDebounce, debounce, waitUntilCondition, escapeHtml, uuidv4 } from './utils.js';
 import { debounce_timeout } from './constants.js';
 import { renderTemplateAsync } from './templates.js';
 import { Popup } from './popup.js';
@@ -499,8 +499,8 @@ class PromptManager {
         };
 
         // Save prompt edit form to settings and close form.
-        this.handleSavePrompt = (event) => {
-            const promptId = event.currentTarget.dataset.pmPrompt;
+        this.handleSavePrompt = () => {
+            const promptId = document.getElementById(this.configuration.prefix + 'prompt_manager_popup_entry_form_save').dataset.pmPrompt;
             const prompt = this.getPromptById(promptId);
 
             if (null === prompt) {
@@ -831,7 +831,16 @@ class PromptManager {
         });
 
         // Prepare prompt edit form buttons
-        document.getElementById(this.configuration.prefix + 'prompt_manager_popup_entry_form_save').addEventListener('click', this.handleSavePrompt);
+        const save = document.getElementById(this.configuration.prefix + 'prompt_manager_popup_entry_form_save');
+        if (save.type === 'submit' && save.form) {
+            save.form.addEventListener('submit', event => {
+                event.preventDefault();
+                this.handleSavePrompt();
+            });
+        } else {
+            // Other PromptManager consumers may still supply a standalone Save action.
+            save.addEventListener('click', this.handleSavePrompt);
+        }
         document.getElementById(this.configuration.prefix + 'prompt_manager_popup_entry_form_reset').addEventListener('click', this.handleResetPrompt);
 
         const closeAndClearPopup = async () => {
@@ -847,7 +856,7 @@ class PromptManager {
         closeAndClearPopup();
 
         // Re-render prompt manager on openai preset change
-        eventSource.on(event_types.OAI_PRESET_CHANGED_AFTER, () => {
+        eventSource.on(event_types.OAI_PRESET_CHANGED_AFTER, async () => {
             this.sanitizeServiceSettings();
             const mainPrompt = this.getPromptById('main');
             this.updateQuickEdit('main', mainPrompt);
@@ -862,10 +871,22 @@ class PromptManager {
             this.workspaceSearch = '';
             this.workspaceSelectedId = undefined;
             this.workspaceCollapsed = [];
-            this.workspaceDividerFocus = undefined;
             if (inPromptWorkspace(this)) this.#setScrollPosition(0);
             this.hidePopup();
             this.clearEditForm();
+            // The editor can open as soon as this event finishes. Publish the new
+            // rows and drag handles together; a delayed rebuild can cancel a drag.
+            if (this.listElement?.closest('#left-nav-panel.chlo-preset-panel.openDrawer')) {
+                if (!is_send_press && !is_group_generating) {
+                    cancelDebounce(this.renderDebounced);
+                    this.error = null;
+                    await this.#paintPromptManager(true, () => 0, false);
+                    return;
+                }
+                // Do not wait for, or start a dry run during, an active reply.
+                await this.renderPromptManagerListItems();
+                this.makeDraggable();
+            }
             this.renderDebounced();
         });
 
@@ -911,33 +932,43 @@ class PromptManager {
         const getScrollPosition = () => savedScrollPosition !== undefined && popupRevision === this.popupScrollRevision
             ? savedScrollPosition : this.#getScrollPosition();
 
-        waitUntilCondition(() => !is_send_press && !is_group_generating, 1024 * 1024, 100).then(async () => {
-            if (true === afterTryGenerate) {
-                // Executed during dry-run for determining context composition
-                this.profileStart('filling context');
-                this.tryGenerate().finally(async () => {
-                    this.profileEnd('filling context');
-                    this.profileStart('render');
-                    const scrollPosition = getScrollPosition();
-                    await this.renderPromptManager();
-                    await this.renderPromptManagerListItems();
-                    this.makeDraggable();
-                    this.#setScrollPosition(scrollPosition);
-                    this.profileEnd('render');
-                });
-            } else {
-                // Executed during live communication
-                this.profileStart('render');
-                const scrollPosition = getScrollPosition();
-                await this.renderPromptManager();
-                await this.renderPromptManagerListItems();
-                this.makeDraggable();
-                this.#setScrollPosition(scrollPosition);
-                this.profileEnd('render');
+        return waitUntilCondition(() => !is_send_press && !is_group_generating, 1024 * 1024, 100)
+            .then(() => this.#paintPromptManager(afterTryGenerate, getScrollPosition))
+            .catch(error => console.warn('Could not refresh the prompt manager', error));
+    }
+
+    #pendingPaint = Promise.resolve();
+
+    async #paintPromptManager(afterTryGenerate, getScrollPosition, keepFocus = true) {
+        if (afterTryGenerate) {
+            this.profileStart('filling context');
+            try {
+                await this.tryGenerate();
+            } catch (error) {
+                console.warn('Could not refresh prompt token counts', error);
+            } finally {
+                this.profileEnd('filling context');
             }
-        }).catch(() => {
-            console.log('Timeout while waiting for send press to be false');
+        }
+        // Header, rows and sortable bindings share one list element. A second
+        // refresh must not replace it while the first is mounting controls.
+        const paint = this.#pendingPaint.then(async () => {
+            this.profileStart('render');
+            const scrollPosition = getScrollPosition();
+            const focused = document.activeElement;
+            const divider = keepFocus && this.listElement?.contains(focused) && focused.matches('.chlo-section-handle')
+                ? focused.closest('[data-pm-group]')?.dataset.pmGroup : null;
+            await this.renderPromptManager();
+            await this.renderPromptManagerListItems();
+            this.makeDraggable();
+            if (divider && document.activeElement === document.body) {
+                this.listElement?.querySelector(`[data-pm-group="${CSS.escape(divider)}"] .chlo-section-handle`)?.focus({ preventScroll: true });
+            }
+            this.#setScrollPosition(scrollPosition);
+            this.profileEnd('render');
         });
+        this.#pendingPaint = paint.catch(() => {});
+        return paint;
     }
 
     /**
@@ -1705,17 +1736,16 @@ class PromptManager {
     async renderPromptManagerListItems() {
         if (!this.serviceSettings.prompts) return;
 
-        const promptManagerList = this.listElement;
-        promptManagerList.innerHTML = '';
-
         const { prefix } = this.configuration;
+        const promptManagerList = this.listElement;
+        let listItemHtml = await renderTemplateAsync('promptManagerListHeader', { prefix });
+        if (!promptManagerList?.isConnected || promptManagerList !== this.listElement) return;
 
         const prompts = this.getPromptsForCharacter(this.activeCharacter).filter(Boolean);
         const positions = new Map(prompts.map((prompt, index) => [prompt.identifier, index]));
         const grouped = promptManagerList.closest('#left-nav-panel.chlo-preset-panel') && (this.promptEditorView ?? 'grouped') === 'grouped';
         promptManagerList.dataset.editorView = grouped ? 'grouped' : 'order';
         const groups = grouped ? promptEditorGroups(prompts, this.serviceSettings.chlo_preset?.editor_layout) : [{ prompts }];
-        let listItemHtml = await renderTemplateAsync('promptManagerListHeader', { prefix });
 
         const entries = groups.flatMap(group => [
             ...(group.label ? [{ section: group }] : []),
@@ -1829,7 +1859,7 @@ class PromptManager {
             `;
         });
 
-        promptManagerList.insertAdjacentHTML('beforeend', listItemHtml);
+        promptManagerList.innerHTML = listItemHtml;
 
         // Now that the new elements are in the DOM, you can add the event listeners.
         Array.from(promptManagerList.getElementsByClassName('prompt-manager-detach-action')).forEach(el => {
@@ -2015,7 +2045,7 @@ class PromptManager {
     }
 
     /**
-     * Slides down the edit form and adds the class 'openDrawer' to the first element of '#openai_prompt_manager_popup'.
+     * Open the shared form inline in the tabbed workspace, or above the classic drawer.
      * @returns {void}
      */
     showPopup(area = 'edit') {
@@ -2031,17 +2061,16 @@ class PromptManager {
             return;
         }
         this.popupScrollRevision = (this.popupScrollRevision ?? 0) + 1;
-        if (!popup.hasClass('openDrawer')) {
-            // The inline form hides the list and collapses its scroll range.
-            this.popupScrollPosition = popup.closest('#left-nav-panel.chlo-preset-panel').length ? this.#getScrollPosition() : undefined;
+        const el = popup[0];
+        if (el.showPopover) {
+            el.setAttribute('popover', 'manual');
+            el.showPopover();
         }
-        popup.stop(true, true)
-            .slideDown(200, 'swing')
-            .addClass('openDrawer');
+        popup.show().addClass('openDrawer');
     }
 
     /**
-     * Slides up the edit form and removes the class 'openDrawer' from the first element of '#openai_prompt_manager_popup'.
+     * Close the form and restore the inline list's scroll position.
      * @returns {number|undefined} - Previous inline list position, when applicable
      */
     hidePopup() {
@@ -2054,18 +2083,10 @@ class PromptManager {
             this.#setScrollPosition(position);
             return position;
         }
-        const scrollPosition = popup.closest('#left-nav-panel.chlo-preset-panel').length ? this.popupScrollPosition : undefined;
         this.popupScrollPosition = undefined;
-        const revision = this.popupScrollRevision = (this.popupScrollRevision ?? 0) + 1;
-        const restore = () => {
-            if (revision === this.popupScrollRevision) this.#setScrollPosition(scrollPosition);
-        };
-        popup.stop(true, true)
-            .slideUp(200, 'swing', restore)
-            .removeClass('openDrawer');
-        // Restore when the list reappears and again after the form animation.
-        restore();
-        return scrollPosition;
+        this.popupScrollRevision = (this.popupScrollRevision ?? 0) + 1;
+        popup[0]?.removeAttribute('popover');
+        popup.hide().removeClass('openDrawer');
     }
 
     /**

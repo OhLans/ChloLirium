@@ -70,7 +70,7 @@ import { getMessageTimeStamp, isMobile } from './RossAscends-mods.js';
 import { hideChatMessageRange } from './chats.js';
 import { getContext, saveMetadataDebounced } from './extensions.js';
 import { getRegexedString, regex_placement } from './extensions/regex/engine.js';
-import { findGroupMemberId, groups, is_group_generating, openGroupById, regenerateGroup, resetSelectedGroup, saveGroupChat, selected_group, getGroupMembers } from './group-chats.js';
+import { findGroupMemberId, groups, is_group_generating, openGroupById, regenerateGroup, resetSelectedGroup, performGroupMemberAction, selected_group, getGroupMembers } from './group-chats.js';
 import { chat_completion_sources, MINIMAX_ENDPOINT, oai_settings, POLLINATIONS_ENDPOINT, promptManager, SILICONFLOW_ENDPOINT, ZAI_ENDPOINT } from './openai.js';
 import { user_avatar } from './personas.js';
 import { addEphemeralStoppingString, chat_styles, context_presets, flushEphemeralStoppingStrings, playMessageSound, power_user } from './power-user.js';
@@ -4753,38 +4753,6 @@ async function unhideMessageCallback(args, value) {
     return '';
 }
 
-/**
- * Copium for running group actions when the member is offscreen.
- * @param {number} chid - character ID
- * @param {string} action - one of 'enable', 'disable', 'up', 'down', 'view', 'remove'
- * @returns {void}
- */
-function performGroupMemberAction(chid, action) {
-    const memberSelector = `.group_member[data-chid="${chid}"]`;
-    // Do not optimize. Paginator gets recreated on every action
-    const paginationSelector = '#rm_group_members_pagination';
-    const pageSizeSelector = '#rm_group_members_pagination select';
-    let wasOffscreen = false;
-    let paginationValue = null;
-    let pageValue = null;
-
-    if ($(memberSelector).length === 0) {
-        wasOffscreen = true;
-        paginationValue = Number($(pageSizeSelector).val());
-        pageValue = $(paginationSelector).pagination('getCurrentPageNum');
-        $(pageSizeSelector).val($(pageSizeSelector).find('option').last().val()).trigger('change');
-    }
-
-    $(memberSelector).find(`[data-action="${action}"]`).trigger('click');
-
-    if (wasOffscreen) {
-        $(pageSizeSelector).val(paginationValue).trigger('change');
-        if ($(paginationSelector).length) {
-            $(paginationSelector).pagination('go', pageValue);
-        }
-    }
-}
-
 async function disableGroupMemberCallback(_, arg) {
     if (!selected_group) {
         toastr.warning(t`Cannot run /member-disable command outside of a group chat.`);
@@ -4798,7 +4766,7 @@ async function disableGroupMemberCallback(_, arg) {
         return '';
     }
 
-    performGroupMemberAction(chid, 'disable');
+    await performGroupMemberAction(selected_group, characters[chid].avatar, 'disable');
     return '';
 }
 
@@ -4815,7 +4783,7 @@ async function enableGroupMemberCallback(_, arg) {
         return '';
     }
 
-    performGroupMemberAction(chid, 'enable');
+    await performGroupMemberAction(selected_group, characters[chid].avatar, 'enable');
     return '';
 }
 
@@ -4832,7 +4800,7 @@ async function moveGroupMemberUpCallback(_, arg) {
         return '';
     }
 
-    performGroupMemberAction(chid, 'up');
+    await performGroupMemberAction(selected_group, characters[chid].avatar, 'up');
     return '';
 }
 
@@ -4849,7 +4817,7 @@ async function moveGroupMemberDownCallback(_, arg) {
         return '';
     }
 
-    performGroupMemberAction(chid, 'down');
+    await performGroupMemberAction(selected_group, characters[chid].avatar, 'down');
     return '';
 }
 
@@ -4871,7 +4839,7 @@ async function peekCallback(_, arg) {
         return '';
     }
 
-    performGroupMemberAction(chid, 'view');
+    await performGroupMemberAction(selected_group, characters[chid].avatar, 'view');
     return '';
 }
 
@@ -4897,7 +4865,7 @@ async function removeGroupMemberCallback(_, arg) {
         return '';
     }
 
-    performGroupMemberAction(chid, 'remove');
+    await performGroupMemberAction(selected_group, characters[chid].avatar, 'remove');
     return '';
 }
 
@@ -4932,12 +4900,8 @@ async function addGroupMemberCallback(_, name) {
         return '';
     }
 
-    group.members.push(avatar);
-    await saveGroupChat(selected_group, true);
-
-    // Trigger to reload group UI
-    $('#rm_button_selected_ch').trigger('click');
-    return character.name;
+    const saved = await performGroupMemberAction(group.id, avatar, 'add', { append: true, immediately: true });
+    return saved ? character.name : '';
 }
 
 async function triggerGenerationCallback(args, value) {

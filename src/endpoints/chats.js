@@ -9,6 +9,9 @@ import sanitize from 'sanitize-filename';
 import { sync as writeFileAtomicSync } from 'write-file-atomic';
 import _ from 'lodash';
 
+import { getChatInfo } from '../storage/chat-summary.js';
+import { findChatSummaries } from '../storage/chat-search.js';
+
 import validateAvatarUrlMiddleware from '../middleware/validateFileName.js';
 import {
     getConfigValue,
@@ -16,13 +19,14 @@ import {
     tryParse,
     generateTimestamp,
     removeOldBackups,
-    formatBytes,
     tryWriteFileSync,
     tryReadFileSync,
     tryDeleteFile,
     readFirstLine,
     isPathUnderParent,
 } from '../util.js';
+
+export { getChatInfo }; // Existing server/plugin import path.
 
 const isBackupEnabled = !!getConfigValue('backups.chat.enabled', true, 'boolean');
 const maxTotalChatBackups = Number(getConfigValue('backups.chat.maxTotalBackups', -1, 'number'));
@@ -366,143 +370,6 @@ async function checkChatIntegrity(filePath, integritySlug) {
 
     // Check if the integrity matches
     return chatIntegrity === integritySlug;
-}
-
-/**
- * @typedef {Object} ChatInfo
- * @property {string} [file_id] - The name of the chat file (without extension)
- * @property {string} [file_name] - The name of the chat file (with extension)
- * @property {string} [file_size] - The size of the chat file in a human-readable format
- * @property {number} [chat_items] - The number of chat items in the file
- * @property {string} [mes] - The last message in the chat
- * @property {number|string} [last_mes] - The timestamp of the last message
- * @property {object} [chat_metadata] - Additional chat metadata
- * @property {boolean} [match] - Whether the chat matches the search criteria
- */
-
-/**
- * Reads the information from a chat file.
- * @param {string} pathToFile - Path to the chat file
- * @param {object} additionalData - Additional data to include in the result
- * @param {boolean} withMetadata - Whether to read chat metadata
- * @param {ChatMatchFunction|null} matcher - Optional function to match messages
- * @returns {Promise<ChatInfo>}
- *
- * @typedef {(textArray: string[]) => boolean} ChatMatchFunction
- */
-export async function getChatInfo(pathToFile, additionalData = {}, withMetadata = false, matcher = null) {
-    const parsedPath = path.parse(pathToFile);
-    const hasMatcher = (typeof matcher === 'function');
-
-    // A chat that is deleted while a scan is running is not an error: treat it like a corrupted chat and move on.
-    const chatVanished = () => {
-        console.warn('Chat file was deleted while it was being scanned:', pathToFile);
-        return { match: false };
-    };
-
-    let stats;
-    try {
-        stats = await fs.promises.stat(pathToFile);
-    } catch (error) {
-        if (error.code === 'ENOENT') {
-            return chatVanished();
-        }
-        throw error;
-    }
-
-    const chatData = {
-        match: false,
-        file_id: parsedPath.name,
-        file_name: parsedPath.base,
-        file_size: formatBytes(stats.size),
-        chat_items: 0,
-        mes: '[The chat is empty]',
-        last_mes: stats.mtimeMs,
-        ...additionalData,
-    };
-
-    if (stats.size === 0) {
-        return chatData;
-    }
-
-    return new Promise((res, rej) => {
-        const fileStream = fs.createReadStream(pathToFile);
-
-        // The file can still disappear between the stat above and the stream opening
-        fileStream.on('error', (error) => {
-            if (error.code === 'ENOENT') {
-                res(chatVanished());
-                return;
-            }
-            rej(error);
-        });
-
-        const rl = readline.createInterface({
-            input: fileStream,
-            crlfDelay: Infinity,
-        });
-
-        // readline re-emits input stream errors; without a listener the emit throws
-        rl.on('error', (error) => {
-            if (error.code === 'ENOENT') {
-                res(chatVanished());
-                return;
-            }
-            rej(error);
-        });
-
-        let lastLine;
-        let itemCounter = 0;
-        let hasAnyMatch = false;
-        let matchBuffer = [];
-        rl.on('line', (line) => {
-            if (withMetadata && itemCounter === 0) {
-                const jsonData = tryParse(line);
-                if (jsonData && _.isObjectLike(jsonData.chat_metadata)) {
-                    chatData.chat_metadata = jsonData.chat_metadata;
-                }
-            }
-            // Skip matching if any match was already found
-            if (hasMatcher && !hasAnyMatch && itemCounter > 0) {
-                const jsonData = tryParse(line);
-                if (jsonData) {
-                    matchBuffer.push(jsonData.mes || '');
-                    if (matcher(matchBuffer)) {
-                        hasAnyMatch = true;
-                        matchBuffer = [];
-                    }
-                }
-            }
-            itemCounter++;
-            lastLine = line;
-        });
-        rl.on('close', () => {
-            if (lastLine) {
-                const jsonData = tryParse(lastLine);
-                if (jsonData && (jsonData.name || jsonData.character_name || jsonData.chat_metadata)) {
-                    chatData.chat_items = (itemCounter - 1);
-                    chatData.mes = jsonData.mes || '[The message is empty]';
-                    chatData.last_mes = jsonData.send_date || new Date(Math.round(stats.mtimeMs)).toISOString();
-                    chatData.match = hasMatcher ? hasAnyMatch : true;
-
-                    res(chatData);
-                } else {
-                    // The last line is unparseable or lacks known fields (e.g. a truncated write or an external edit).
-                    // Resolve a degraded preview from the stat data instead of hiding an otherwise intact chat
-                    // from the chat list, search and recents.
-                    console.warn('Found an invalid or corrupted last line in a chat file:', pathToFile);
-                    // Exclude both the metadata line and the unreadable trailing line.
-                    chatData.chat_items = Math.max(itemCounter - 2, 0);
-                    chatData.mes = '[The message is empty]';
-                    chatData.match = hasMatcher ? hasAnyMatch : true;
-                    res(chatData);
-                }
-            } else {
-                // The file was truncated after the stat reported a non-zero size; treat it like an empty chat
-                res(chatData);
-            }
-        });
-    });
 }
 
 export const router = express.Router();
@@ -1007,44 +874,16 @@ router.post('/search', validateAvatarUrlMiddleware, async function (request, res
          */
         const results = [];
 
-        /** @type {string[]} */
-        const fragments = query ? query.trim().toLowerCase().split(/\s+/).filter(x => x) : [];
-
-        /** @type {ChatMatchFunction} */
-        const hasTextMatch = (textArray) => {
-            if (fragments.length === 0) {
-                return true;
-            }
-            return fragments.every(fragment => textArray.some(text => String(text ?? '').toLowerCase().includes(fragment)));
-        };
-
-        for (const chatFile of chatFiles) {
-            const matcher = query ? hasTextMatch : null;
-            const chatInfo = await getChatInfo(chatFile, {}, include_background === true, matcher);
-            const hasMatch = chatInfo.match || hasTextMatch([chatInfo.file_id ?? '']);
-
-            // Skip corrupted or invalid chat files
-            if (!chatInfo.file_name) {
-                continue;
-            }
-
-            // Empty chats without a file name match are skipped when searching with a query
-            if (query && chatInfo.chat_items === 0 && !hasMatch) {
-                continue;
-            }
-
-            // If no search query or a match was found, include the chat in results
-            if (!query || hasMatch) {
-                const background = chatInfo.chat_metadata?.custom_background;
-                results.push({
-                    file_name: chatInfo.file_id,
-                    file_size: chatInfo.file_size,
-                    message_count: chatInfo.chat_items,
-                    last_mes: chatInfo.last_mes,
-                    preview_message: getPreviewMessage(chatInfo.mes),
-                    ...(typeof background === 'string' && background.length <= 2048 ? { background } : {}),
-                });
-            }
+        for await (const chatInfo of findChatSummaries(chatFiles, query, include_background === true)) {
+            const background = chatInfo.chat_metadata?.custom_background;
+            results.push({
+                file_name: chatInfo.file_id,
+                file_size: chatInfo.file_size,
+                message_count: chatInfo.chat_items,
+                last_mes: chatInfo.last_mes,
+                preview_message: getPreviewMessage(chatInfo.mes),
+                ...(typeof background === 'string' && background.length <= 2048 ? { background } : {}),
+            });
         }
 
         return response.send(results);
@@ -1059,7 +898,7 @@ router.post('/recent', async function (request, response) {
         /** @typedef {{pngFile?: string, groupId?: string, filePath: string, mtime: number}} ChatFile */
         /** @type {ChatFile[]} */
         const allChatFiles = [];
-        /** @type {import('../../public/scripts/welcome-screen.js').PinnedChat[]} */
+        /** @type {import('../../public/shared/chat-files.js').PinnedChat[]} */
         const pinnedChats = Array.isArray(request.body.pinned) ? request.body.pinned : [];
 
         const getCharacterChatFiles = async () => {

@@ -13,14 +13,9 @@ let initialized = false;
 export function initPresetPanel() {
     if (initialized) return;
     const select = document.getElementById('settings_preset_openai');
-    const collection = document.createElement('div');
-    collection.id = 'chlo-preset-collection';
-    collection.setAttribute('aria-label', 'Presets');
-    const cards = document.createElement('div');
-    cards.id = 'chlo-preset-cards';
-    collection.append(cards);
-    document.getElementById('openai_api-presets').append(collection);
-    initPresetActions(collection);
+    const collection = document.getElementById('chlo-preset-collection');
+    const cards = document.getElementById('chlo-preset-cards');
+    initPresetActions();
     const search = collection.querySelector('.chlo-preset-search');
     let catalogOrder = [];
     try {
@@ -107,8 +102,9 @@ export function initPresetPanel() {
             const request = ++selection;
             if (!openEditor || oai_settings.preset_settings_openai !== card.dataset.name) {
                 $(select).val(card.dataset.value).trigger('change');
-                await getPresetApplicationPromise();
             }
+            // A just-selected card may still be applying when the user clicks Edit.
+            await getPresetApplicationPromise();
             if (openEditor && request === selection && oai_settings.preset_settings_openai === card.dataset.name) document.getElementById('openai-tab-btn-prompts')?.click();
         } catch (error) {
             console.error('Could not open or update preset', error);

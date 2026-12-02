@@ -2570,8 +2570,8 @@ export function toggleDrawer(drawer, expand = true) {
  */
 export function setDatasetProperty(element, name, value) {
     if (value === null) {
-        delete element.dataset[name];
-    } else {
+        if (Object.hasOwn(element.dataset, name)) delete element.dataset[name];
+    } else if (element.dataset[name] !== String(value)) {
         element.dataset[name] = value;
     }
 }

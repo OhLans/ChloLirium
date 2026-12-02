@@ -168,7 +168,12 @@ function compareCards(a, b) {
 }
 
 
+// Only the open quick switch uses the third-party navbar measurement. Theme changes
+// still refresh its compatibility classes even when the switch is closed.
+const menuLayoutObserver = new MutationObserver(syncLayoutModeClass);
+
 function closeCharacterMenu() {
+    menuLayoutObserver.disconnect();
     document.querySelector('.stis--ctxBlocker')?.remove();
     characterMenuOpen = false;
 }
@@ -181,6 +186,8 @@ async function openCharacterMenu(event) {
     event.stopPropagation();
 
     characterMenuOpen = true;
+    syncLayoutModeClass();
+    menuLayoutObserver.observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
 
     const blocker = document.createElement('div');
     blocker.className = 'stis--ctxBlocker stcs--ctxBlocker';
@@ -390,7 +397,6 @@ export function initIdentityControls() {
     eventSource.on(event_types.APP_READY, refresh);
     for (const id of ['rightNavHolder', 'persona-management-button']) {
         const holder = document.getElementById(id);
-        if (holder) new MutationObserver(refresh).observe(holder, { childList: true });
+        if (holder) new MutationObserver(bindTriggers).observe(holder, { childList: true });
     }
-    new MutationObserver(syncLayoutModeClass).observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
 }

@@ -67,7 +67,6 @@
     }
 
     /* .world_entry_thin_controls, */
-    #persona-management-block,
     #character_popup .flex-container {
         flex-direction: column;
     }
@@ -153,7 +152,6 @@
 
 
     #sheld,
-    #character_popup,
     .drawer-content {
         width: 100dvw !important;
         margin: 0 auto;
@@ -181,12 +179,10 @@
         display: block !important;
     }
 
-    #character_popup,
     #world_popup {
         overflow-y: auto;
     }
 
-    #character_popup,
     #send_form {
         border: 1px solid var(--SmartThemeBorderColor);
         backdrop-filter: blur(calc(var(--SmartThemeBlurStrength) * 2));
@@ -463,7 +459,6 @@
 
     }
 
-    #character_popup,
     #world_popup,
     #left-nav-panel,
     #right-nav-panel,
@@ -488,7 +483,6 @@
 
     }
 
-    #character_popup,
     #world_popup,
     .drawer-content {
         margin-top: 36px;

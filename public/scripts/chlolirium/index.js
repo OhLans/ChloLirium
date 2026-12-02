@@ -1,7 +1,7 @@
 import { extension_settings } from '../extensions.js';
 import { saveSettingsDebounced } from '../../script.js';
 import { addLocaleData, getCurrentLocale } from '../i18n.js';
-import { migrateNativeInterfaceSettings } from './legacy-extensions.js';
+import { migrateNativeInterfaceSettings } from '../../shared/compat/integrated-extensions.js';
 import { initLoreActivity } from './lorebooks/activity.js';
 
 let initialization;

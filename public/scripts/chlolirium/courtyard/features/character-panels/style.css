@@ -17,7 +17,7 @@ body.rivelle-character-panels #rm_characters_block.rcp-list-mode {
 }
 
 body.rivelle-character-panels:is(.rcp-character-list-active, .rcp-character-editor-active, .rcp-group-active) :is(#CharListButtonAndHotSwaps, #rm_PinAndTabs),
-.rcp-list-mode :is(#rm_button_bar, .rm_tag_controls),
+.rcp-list-mode .rm_tag_controls[hidden],
 #rm_ch_create_block.rcp-editor-mode :is(#tags_div, :has(> #tags_textarea), #import_tags) {
     display: none !important;
 }
@@ -70,8 +70,10 @@ body.rivelle-character-panels:is(.rcp-character-list-active, .rcp-character-edit
 }
 
 #rcp-pin-slot > * { margin: 0 !important; }
+#rm_button_panel_pin:focus-visible + label { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px; }
 #rcp-search-slot { flex: 1; min-width: 0; }
-#rcp-search-slot #form_character_search_form { display: block !important; margin: 0; flex: 1; min-width: 0; }
+#rcp-search-slot #form_character_search_form { margin: 0; flex: 1; min-width: 0; }
+#rcp-search-slot #rm_button_search { cursor: text; }
 #rcp-search-slot input { width: 100%; }
 #rcp-sort-slot { flex: none; max-width: 42%; }
 #rcp-sort-slot select { width: 100%; margin: 0; }
@@ -145,7 +147,7 @@ body.rivelle-character-panels:is(.rcp-character-list-active, .rcp-character-edit
 #rcp-avatar-shapes button[data-shape="circle"] span { border-radius: 50%; }
 #rcp-avatar-shapes button[data-shape="rectangle"] span { width: 11px; height: 15px; }
 #rcp-bulk-tools { display: flex; align-items: center; gap: 6px; }
-#rcp-bulk-tools:not(:has(> :not([hidden], [style*="display: none"]))) { display: none; }
+#rcp-bulk-tools[hidden] { display: none; }
 
 .rcp-list-mode #rm_print_characters_pagination {
     flex: none;
@@ -349,7 +351,8 @@ body.rivelle-character-panels #rm_ch_create_block.rcp-editor-mode #form_create {
     margin: 0 0 10px;
 }
 
-/* Hero kept from v0.3: full-resolution character file + clean circular avatar. */
+/* One fixed header above the scrolling form. */
+#right-nav-panel > #avatar-and-name-block { display: contents; }
 #rcp-character-hero {
     position: relative;
     width: 100%;
@@ -391,7 +394,9 @@ body.rivelle-character-panels #rm_ch_create_block.rcp-editor-mode #form_create {
     justify-content: flex-start;
 }
 
-#rcp-avatar-proxy {
+.rcp-avatar-picker {
+    position: relative;
+    display: block;
     appearance: none;
     width: 64px;
     height: 64px;
@@ -405,7 +410,7 @@ body.rivelle-character-panels #rm_ch_create_block.rcp-editor-mode #form_create {
     cursor: pointer;
 }
 
-#rcp-avatar-proxy img {
+.rcp-avatar-picker img {
     display: block;
     width: 100%;
     height: 100%;
@@ -446,24 +451,6 @@ body.rivelle-character-panels #rm_ch_create_block.rcp-editor-mode #form_create {
 }
 
 #rcp-name-slot .extension_token_counter {
-    display: none !important;
-}
-
-
-/*
- * The panel-level lock belongs to the global Character Manager. While editing
- * one character, hide that native global row entirely; it returns in list mode.
- * The native name/info strip is also redundant because name + eye + usage are
- * now placed explicitly in our editor header.
- */
-body.rivelle-character-panels.rcp-character-editor-active #CharListButtonAndHotSwaps,
-body.rivelle-character-panels.rcp-character-editor-active #rm_PinAndTabs {
-    display: none !important;
-}
-
-/* The back-arrow beside Actions replaces the redundant native list button
-   beside the Character Management lock. */
-body.rivelle-character-panels #rm_button_characters.rcp-native-manager-hidden {
     display: none !important;
 }
 
@@ -566,8 +553,6 @@ body.rivelle-character-panels #rm_button_characters.rcp-native-manager-hidden {
 #rcp-more-actions > button { padding-inline-start: 35px; color: inherit; font: inherit; }
 #rcp-more-actions > button:disabled { opacity: .55; cursor: default; }
 
-#rm_ch_create_block.rcp-editor-mode label[for="char-management-dropdown"],
-#rcp-actions-panel .rcp-native-advanced-hidden,
 body.rcp-creating-character #rcp-actions-panel :is(#delete_button, #dupe_button, .chat_lorebook_button, #export_button, #rcp-more-disclosure) {
     display: none !important;
 }
@@ -577,16 +562,8 @@ body.rcp-creating-character #rcp-actions-panel :is(#delete_button, #dupe_button,
 #rcp-usage-summary #result_info_text { position: static; margin: 0; }
 #rcp-usage-summary .rcp-show-stats { width: auto; padding: 4px 8px; white-space: nowrap; }
 
-/* Token text + stats moved to Usage. Keep warning/eye in ST's native row. */
 body.rivelle-character-panels #result_info {
     min-width: 0;
-}
-
-.rcp-divider {
-    width: calc(100% - 12px);
-    height: 1px;
-    margin: 0 6px;
-    background: var(--rcp-line);
 }
 
 /* Editor sections */
@@ -624,10 +601,6 @@ body.rivelle-character-panels #result_info {
     opacity: 1;
     border-color: var(--rcp-line-strong);
     background: color-mix(in srgb, var(--SmartThemeBodyColor, #ddd) 10%, transparent);
-}
-
-.rcp-divider-bottom {
-    margin-bottom: 9px;
 }
 
 /* ONE pane at a time. Description pane owns First Message too. */
@@ -736,16 +709,20 @@ body.rivelle-character-panels #first_message_div {
     font-size: inherit !important;
 }
 
-/* Original avatar/name shell now contains only hidden native upload internals. */
-body.rivelle-character-panels #rm_ch_create_block .rcp-original-header-shell {
-    position: absolute !important;
-    width: 1px !important;
-    height: 1px !important;
-    overflow: hidden !important;
-    opacity: 0 !important;
-    pointer-events: none !important;
-    clip-path: inset(50%) !important;
+/* The real file and submit controls remain focusable in the fixed header. */
+#rcp-create-submit-slot #create_button_label { position: relative; }
+#rcp-create-submit-slot #create_button,
+.rcp-avatar-picker input {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
 }
+.rcp-avatar-picker:focus-within,
+#create_button_label:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
 
 body.rivelle-character-panels #rm_ch_create_block .title_restorable,
 body.rivelle-character-panels #rm_ch_create_block .standoutHeader,
@@ -764,7 +741,6 @@ body.rivelle-character-panels #rm_ch_create_block .extension_token_counter {
 }
 
 @media (max-width: 700px) {
-    .rcp-group-panel { right: 0; max-width: calc(100vw - 30px); }
     body.rivelle-character-panels #rm_print_characters_block { grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); }
     #rcp-character-hero { height: 172px; }
     #rcp-section-nav { padding-inline: 7px; gap: 6px; }
@@ -773,12 +749,6 @@ body.rivelle-character-panels #rm_ch_create_block .extension_token_counter {
 
 
 /* ====================== INLINE ADVANCED DEFINITIONS ====================== */
-/* The original #advanced_div remains in the DOM for compatibility, but its
-   function is now represented by the inline Advanced Definitions drawer. */
-body.rivelle-character-panels #advanced_div.rcp-native-advanced-hidden {
-    display: none !important;
-}
-
 #rcp-advanced-inline {
     width: 100%;
     min-width: 0;
@@ -786,7 +756,9 @@ body.rivelle-character-panels #advanced_div.rcp-native-advanced-hidden {
     padding-top: 2px;
 }
 
+.rcp-advanced-header::-webkit-details-marker { display: none; }
 .rcp-advanced-header {
+    list-style: none;
     width: 100%;
     min-height: 38px;
     box-sizing: border-box;
@@ -844,7 +816,7 @@ body.rivelle-character-panels #advanced_div.rcp-native-advanced-hidden {
     transform: rotate(180deg);
 }
 
-#rcp-advanced-inline.rcp-collapsed #rcp-advanced-toggle i {
+#rcp-advanced-inline:not([open]) #rcp-advanced-toggle i {
     transform: rotate(0deg);
 }
 
@@ -858,12 +830,6 @@ body.rivelle-character-panels #advanced_div.rcp-native-advanced-hidden {
     padding: 8px 2px 2px;
 }
 
-#rcp-advanced-inline.rcp-collapsed #rcp-advanced-body {
-    display: none;
-}
-
-/* These are the real children that normally live in #character_popup. Make
-   them behave as an inline, narrow-panel editor instead of a full-screen popup. */
 #rcp-advanced-body > * {
     width: 100%;
     max-width: 100%;
@@ -914,8 +880,6 @@ body.rivelle-character-panels #advanced_div.rcp-native-advanced-hidden {
 }
 
 
-/* v0.4.3: moved Advanced Definition maximize buttons stay interactive even
-   though they no longer live inside #character_popup. */
 #rcp-advanced-body .editor_maximize {
     cursor: pointer !important;
     pointer-events: auto !important;

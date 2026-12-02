@@ -1,53 +1,20 @@
 import { button, element, icon } from '../user-settings/components.js';
 
 const sections = [
-    ['reply', 'Reply & Context', 'Token limits, streaming, and prompt cost', 'align-left', [
-        '#openai_max_context', '#openai_max_tokens', '#stream_toggle', '#n_openai', '#oai_max_context_unlocked',
-        '#openrouter_middleout', '#openrouter_max_prompt_cost', '#electronhub_max_prompt_cost', '#chutes_max_prompt_cost',
-    ]],
-    ['sampling', 'Sampling', 'Temperature, token filters, penalties, and seed', 'sliders', [
-        '#temp_openai', '#top_p_openai', '#top_k_openai', '#min_p_openai', '#top_a_openai',
-        '#freq_pen_openai', '#pres_pen_openai', '#repetition_penalty_openai', '#seed_openai',
-    ]],
-    ['reasoning', 'Reasoning', 'Model reasoning, effort, and verbosity', 'brain', [
-        '#openai_show_thoughts', '#openai_reasoning_effort', '#tool_reasoning_mode', '#openai_verbosity',
-    ]],
-    ['tools', 'Tools & Media', 'Web search, function calls, and attachments', 'puzzle-piece', [
-        '#openai_enable_web_search', '#openai_function_calling', '#openai_media_inlining', '#openai_request_images',
-    ]],
-    ['format', 'Prompts & Formatting', 'Character names, prefills, and utility prompts', 'file-lines', [
-        '#character_names_display', '#continue_postfix_display', '#continue_prefill', '#squash_system_messages',
-        '#use_sysprompt', '#claude_assistant_prefill', '#main_prompt_quick_edit_textarea', '#impersonation_prompt_textarea',
-    ]],
-    ['advanced', 'Advanced', 'Logit bias and panel layout', 'gear', []],
+    ['reply', 'Reply & Context', 'Token limits, streaming, and prompt cost', 'align-left'],
+    ['sampling', 'Sampling', 'Temperature, token filters, penalties, and seed', 'sliders'],
+    ['reasoning', 'Reasoning', 'Model reasoning, effort, and verbosity', 'brain'],
+    ['tools', 'Tools & Media', 'Web search, function calls, and attachments', 'puzzle-piece'],
+    ['format', 'Prompts & Formatting', 'Character names, prefills, and utility prompts', 'file-lines'],
+    ['advanced', 'Advanced', 'Logit bias and panel layout', 'gear'],
 ];
 
 let workspace;
 
-function findRows(root) {
-    const ranges = root.querySelector('#range_block_openai');
-    const settings = root.querySelector('#openai_settings');
-    const options = settings?.querySelector('#character_names_display')?.closest('.inline-drawer')?.parentElement;
-    const rows = [
-        ...Array.from(ranges?.children ?? []),
-        ...Array.from(options?.children ?? []),
-        ...Array.from(settings?.children ?? []).filter(node => node !== options),
-        ...Array.from(root.children).filter(node => node !== ranges && node !== settings),
-    ];
-    const selectors = sections.filter(([, , , , ids]) => ids.length)
-        .map(([id, , , , ids]) => [id, ids.join(',')]);
-    return {
-        rows: rows.map(node => {
-            const match = selectors.find(([, selector]) => node.matches(selector) || node.querySelector(selector));
-            return { node, section: node.tagName === 'HR' ? null : (match?.[0] ?? 'advanced') };
-        }),
-        buckets: [ranges, settings, options].filter(Boolean),
-    };
-}
-
 /** Group native controls without moving them out of their provider containers. */
 function createWorkspace(root) {
-    const { rows, buckets } = findRows(root);
+    const rows = Array.from(root.querySelectorAll('[data-parameter-group]'), node => ({ node, section: node.dataset.parameterGroup }));
+    const buckets = Array.from(root.querySelectorAll('[data-parameter-bucket]'));
     const overview = element('div', 'chlo-parameter-overview');
     overview.setAttribute('role', 'group');
     overview.setAttribute('aria-label', 'Parameter groups');

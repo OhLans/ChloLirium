@@ -1,14 +1,12 @@
 import { morphdom } from '../../lib.js';
 
-// Keep ingestion independent of rendering. At most one paint is running and
-// only the latest pending snapshot matters: it already contains every chunk.
-const UPDATE_INTERVAL = 32;
-
+// Paint once per display frame, always from the latest complete snapshot.
+// A costly render leaves an equally long turn for input, layout and other work.
 export class ChatStreamRenderQueue {
     #pending = null;
-    #timer = null;
+    #scheduled = null;
     #active = null;
-    #lastPaint = -Infinity;
+    #nextPaint = 0;
     #closed = false;
 
     constructor(paint, onError) {
@@ -23,23 +21,33 @@ export class ChatStreamRenderQueue {
     }
 
     #schedule() {
-        if (this.#timer !== null || this.#active || !this.#pending || this.#closed) return;
-        this.#timer = setTimeout(() => {
-            this.#timer = null;
+        if (this.#scheduled || this.#active || !this.#pending || this.#closed) return;
+        const run = () => {
+            this.#scheduled = null;
+            if (performance.now() < this.#nextPaint) return this.#schedule();
             const snapshot = this.#pending;
             this.#pending = null;
-            this.#lastPaint = performance.now();
+            const start = performance.now();
             this.#active = Promise.resolve().then(() => this.paint(snapshot)).catch(this.onError).finally(() => {
+                const end = performance.now();
+                this.#nextPaint = end + Math.min(32, end - start);
                 this.#active = null;
                 this.#schedule();
             });
-        }, Math.max(0, UPDATE_INTERVAL - (performance.now() - this.#lastPaint)));
+        };
+        if (document.hidden) {
+            const id = setTimeout(run, 100);
+            this.#scheduled = () => clearTimeout(id);
+        } else {
+            const id = requestAnimationFrame(run);
+            this.#scheduled = () => cancelAnimationFrame(id);
+        }
     }
 
     async close() {
         this.#closed = true;
-        clearTimeout(this.#timer);
-        this.#timer = null;
+        this.#scheduled?.();
+        this.#scheduled = null;
         this.#pending = null;
         await this.#active;
     }

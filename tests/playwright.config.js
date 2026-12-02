@@ -6,6 +6,7 @@ export default defineConfig({
     testMatch: '*.e2e.js',
     use: {
         baseURL,
+        launchOptions: { executablePath: process.env.CHROMIUM_PATH || undefined },
         video: 'only-on-failure',
         screenshot: 'only-on-failure',
     },
