@@ -199,7 +199,11 @@ body.rivelle-character-panels #rm_print_characters_block > .rcp-character-card :
     --rcp-grid-tile-min: 136px;
     --rcp-grid-portrait-width: 184px;
 }
-#right-nav-panel[data-card-shape="square"] { --rcp-card-radius: 6px; }
+#right-nav-panel[data-card-shape="square"] {
+    --rcp-card-radius: 6px;
+    --rcp-grid-tile-min: 136px;
+    --rcp-grid-portrait-width: 184px;
+}
 body.rivelle-character-panels #right-nav-panel :is(.rcp-character-card, .group_member) > .avatar {
     width: 42px;
     min-width: 0;
@@ -258,6 +262,64 @@ body.charListGrid.rivelle-character-panels #rm_print_characters_block > .rcp-cha
 body.charListGrid.rivelle-character-panels .rcp-character-card .character_name_block {
     align-items: center;
     justify-content: center;
+}
+
+/* Square covers place the caption on a themed strip inside the artwork. */
+body.charListGrid.rivelle-character-panels #right-nav-panel[data-card-shape="square"] #rm_print_characters_block > .rcp-character-card {
+    position: relative;
+    justify-self: center;
+    width: min(var(--rcp-grid-portrait-width), 100%);
+    aspect-ratio: 1;
+    padding: 0;
+    overflow: hidden;
+    border-color: var(--settings-line);
+    background: var(--settings-surface);
+
+    &:is(:hover, :focus-visible) {
+        border-color: var(--settings-accent);
+    }
+
+    > :is(.avatar, .missing-avatar) {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100% !important;
+        border-radius: 0 !important;
+        place-content: center;
+    }
+
+    > .missing-avatar { display: grid; }
+
+    > .avatar img {
+        border: 0 !important;
+        border-radius: 0 !important;
+    }
+
+    > :is(.character_select_container, .group_select_container) {
+        position: absolute;
+        inset: auto 0 0;
+        padding: 7px 10px;
+        border-block-start: 1px solid var(--settings-line);
+        background: var(--SmartThemeBlurTintColor);
+        backdrop-filter: blur(8px);
+        text-align: start;
+    }
+
+    .character_name_block {
+        flex-direction: row;
+        align-items: baseline;
+    }
+
+    .ch_name {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        max-width: none;
+        text-align: start;
+        text-wrap: wrap;
+        font-size: .9em;
+        font-weight: 600;
+    }
 }
 
 /* ============================ CHARACTER EDITOR ============================ */

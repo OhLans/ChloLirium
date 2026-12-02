@@ -35,11 +35,49 @@ function restoreNode(node) {
 
 const avatarShapes = ['circle', 'rectangle', 'square'];
 const avatarShapeKey = 'CharacterDrawer_AvatarShape';
+const portraitSources = new WeakMap();
 
 function applyCardShape(shape) {
     const next = avatarShapes.includes(shape) ? shape : 'circle';
-    $('#right-nav-panel').dataset.cardShape = next;
+    const panel = $('#right-nav-panel');
+    if (panel.dataset.cardShape !== next) {
+        panel.dataset.cardShape = next;
+        syncPortraitSources($('#rm_print_characters_block')?.children || []);
+    }
     $$('#rcp-avatar-shapes button').forEach(button => setAttribute(button, 'aria-pressed', String(button.dataset.shape === next)));
+}
+
+function needsOriginalPortrait() {
+    const shape = $('#right-nav-panel')?.dataset.cardShape;
+    return shape === 'rectangle' || (shape === 'square' && document.body.classList.contains('charListGrid'));
+}
+
+function trackPortrait(img) {
+    const thumbnail = img.getAttribute('src');
+    if (!thumbnail?.startsWith('/thumbnail?')) return null;
+    const params = new URLSearchParams(thumbnail.slice('/thumbnail?'.length));
+    const filename = params.get('file');
+    if (params.get('type') !== 'avatar' || !filename) return null;
+
+    const sources = { thumbnail, original: `/characters/${encodeURIComponent(filename)}`, failed: false };
+    portraitSources.set(img, sources);
+    img.loading = 'lazy';
+    img.addEventListener('error', () => {
+        if (img.getAttribute('src') !== sources.original) return;
+        sources.failed = true;
+        img.src = sources.thumbnail;
+    });
+    return sources;
+}
+
+function syncPortraitSources(cards, useOriginal = needsOriginalPortrait()) {
+    for (const card of cards) {
+        if (!card.matches?.('.rcp-character-card')) continue;
+        for (const img of $$(':scope > .avatar img', card)) {
+            const sources = portraitSources.get(img) ?? (useOriginal ? trackPortrait(img) : null);
+            if (sources) setAttribute(img, 'src', useOriginal && !sources.failed ? sources.original : sources.thumbnail);
+        }
+    }
 }
 
 function closeOverflowOnEscape(event, disclosure) {
@@ -105,6 +143,7 @@ function decorateCharacterCards(cards) {
         if (!card.classList.contains('rcp-character-card')) card.classList.add('rcp-character-card');
         suppressNativeCharacterTooltip(card);
     }
+    syncPortraitSources(cards);
 }
 
 function isCharacterListVisible(block = $('#rm_characters_block')) {
@@ -767,6 +806,13 @@ function setupTargetedObservers() {
             decorateCharacterCards([...mutation.addedNodes].filter(node => node.parentNode === list));
         }
     });
+    let grid = document.body.classList.contains('charListGrid');
+    observeState('grid-layout', document.body, ['class'], () => {
+        const next = document.body.classList.contains('charListGrid');
+        if (next === grid) return;
+        grid = next;
+        syncPortraitSources(list?.children || []);
+    });
     observeDisplay('list-display', $('#rm_characters_block'));
     observeDisplay('group-display', $('#rm_group_chats_block'));
     observeDisplay('editor-display', $('#rm_ch_create_block'));
@@ -806,6 +852,7 @@ export function cleanup() {
     document.removeEventListener('pointerdown', onOutsideOverflow);
     syncExternalFormAssociation($('#create_button_label'), $('#form_create'), false);
     syncExternalFormAssociation($('#name_div'), $('#form_create'), false);
+    syncPortraitSources($('#rm_print_characters_block')?.children || [], false);
     delete $('#right-nav-panel')?.dataset.cardShape;
     document.body.classList.remove('rivelle-character-panels', 'rcp-character-editor-active', 'rcp-character-list-active', 'rcp-creating-character', 'rcp-group-active');
     [...moved.keys()].forEach(restoreNode);
