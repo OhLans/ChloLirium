@@ -115,6 +115,59 @@ function onOutsideOverflow(event) {
     }
 }
 
+function onCharacterActionsEscape(event) {
+    if (event.key !== 'Escape' || event.isComposing || $('dialog[open]')) return;
+    const menu = $('#rcp-detail-menu[open]');
+    if (!menu?.getClientRects().length) return;
+    const more = $('#rcp-more-disclosure[open]', menu);
+    // Chat loading can move focus to the composer while the menu is still open.
+    closeOverflowOnEscape(event, more?.contains(document.activeElement) ? more : menu);
+}
+
+function bindCharacterActions(menu) {
+    const primary = $('#rcp-primary-actions', menu);
+    const more = $('#rcp-more-disclosure', menu);
+    const options = $('#rcp-more-actions', more);
+    const close = () => {
+        const restoreFocus = menu.contains(document.activeElement);
+        menu.open = false;
+        if (restoreFocus) menu.querySelector('summary').focus({ preventScroll: true });
+    };
+
+    menu.addEventListener('toggle', () => {
+        if (menu.open) return;
+        more.open = false;
+        const formats = $('#export_format_popup', menu);
+        if (formats && getComputedStyle(formats).display !== 'none') $('#export_button', menu)?.click();
+    });
+    primary.addEventListener('click', event => {
+        const action = event.target.closest('.rcp-detail-action');
+        // The native export format picker needs its anchor to stay visible.
+        if (action && action.id !== 'export_button') close();
+    });
+
+    more.addEventListener('toggle', () => {
+        if (!more.open) return;
+        const select = $('#char-management-dropdown');
+        const rows = [];
+        for (const option of select?.options || []) {
+            if (!option.id || option.hidden || getComputedStyle(option).display === 'none') continue;
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = option.label.trim();
+            button.disabled = option.matches(':disabled');
+            button.addEventListener('click', () => {
+                if (!select.contains(option) || option.matches(':disabled')) return;
+                close();
+                select.selectedIndex = option.index;
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+            rows.push(button);
+        }
+        options.replaceChildren(...rows);
+    });
+}
+
 /* =========================================================
    CHARACTER LIST
    ========================================================= */
@@ -311,7 +364,17 @@ function ensureEditorShell(editor) {
             <div id="rcp-create-submit-slot"></div>
             <details id="rcp-detail-menu">
                 <summary class="chlo-settings-button rcp-icon-button" aria-label="Character actions" data-i18n="[aria-label]Character actions"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></summary>
-                <div id="rcp-actions-panel"></div>
+                <div id="rcp-actions-panel">
+                    <div id="rcp-primary-actions"></div>
+                    <details id="rcp-more-disclosure">
+                        <summary>
+                            <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
+                            <span data-i18n="More actions">More actions</span>
+                            <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+                        </summary>
+                        <div id="rcp-more-actions"></div>
+                    </details>
+                </div>
             </details>
         </div>
 
@@ -336,8 +399,7 @@ function ensureEditorShell(editor) {
     (form || editor).prepend(shell);
 
     $('#rcp-avatar-proxy', shell).addEventListener('click', () => $('#add_avatar_button')?.click());
-    const menu = $('#rcp-detail-menu', shell);
-    menu.addEventListener('keydown', event => closeOverflowOnEscape(event, menu));
+    bindCharacterActions($('#rcp-detail-menu', shell));
     $$('.rcp-section-tab', shell).forEach(tab => {
         tab.addEventListener('click', () => activateEditorPane(tab.dataset.rcpPane));
     });
@@ -621,7 +683,7 @@ function mountExactEditorControls(editor) {
     const shell = $('#rcp-character-shell', editor);
     if (!shell) return;
 
-    const actions = $('#rcp-actions-panel');
+    const actions = $('#rcp-primary-actions');
     const back = $('#rm_button_back');
     rememberAndMove(back, $('#rcp-back-slot'));
     nativeActionButton(back, t`Back to characters`);
@@ -635,15 +697,22 @@ function mountExactEditorControls(editor) {
     syncExternalFormAssociation(submit, $('#form_create'), true);
     syncCreateButtonVisibility();
 
-    rememberAndMove($('#avatar_controls'), actions);
+    const nativeActions = $('.form_create_bottom_buttons_block');
+    rememberAndMove(nativeActions, actions);
+    rememberAndMove($('#export_format_popup'), $('#rcp-detail-menu'));
+    syncExternalFormAssociation(nativeActions, $('#form_create'), true);
     for (const [selector, label] of [
         ['#world_button', t`Character lorebook`],
-        ['#avatar_controls .chat_lorebook_button', t`Chat lorebook`],
+        ['.form_create_bottom_buttons_block .chat_lorebook_button', t`Chat lorebook`],
         ['#char_connections_button', t`Connected personas`],
         ['#export_button', t`Export character`],
         ['#dupe_button', t`Duplicate character`],
         ['#delete_button', t`Delete character`],
-    ]) nativeActionButton($(selector), label);
+    ]) {
+        const control = $(selector);
+        control?.classList.add('rcp-detail-action');
+        nativeActionButton(control, label);
+    }
 
     // Usage owns ST's live token counter and the real stats control.
     const resultText = $('#result_info_text');
@@ -666,13 +735,11 @@ function mountExactEditorControls(editor) {
         statsButton.addEventListener('keydown', onNativeActionKey);
     }
 
-    // Move the REAL native eye button to the right of Back / Actions / Usage.
-    // SillyTavern's own click handler still toggles #avatar-and-name-block.
-    // We mirror that state to our banner/avatar so the native behavior remains
-    // meaningful after the visual header was moved.
+    // Keep SillyTavern's banner toggle and mirror its state in the new header.
     const eyeButton = $('#hideCharPanelAvatarButton');
     if (eyeButton) {
         rememberAndMove(eyeButton, actions);
+        eyeButton.classList.add('rcp-detail-action');
         nativeActionButton(eyeButton, t`Toggle character banner`);
 
         if (!eyeButton.dataset.rcpHeroMirrorBound) {
@@ -840,6 +907,7 @@ export function init() {
     decorateCharacterCards($('#rm_print_characters_block')?.children || []);
     document.addEventListener('input', onNameInput);
     document.addEventListener('pointerdown', onOutsideOverflow);
+    document.addEventListener('keydown', onCharacterActionsEscape, true);
     refreshVisiblePanels();
 }
 
@@ -850,8 +918,10 @@ export function cleanup() {
     scheduleEditorChrome.cancel();
     document.removeEventListener('input', onNameInput);
     document.removeEventListener('pointerdown', onOutsideOverflow);
+    document.removeEventListener('keydown', onCharacterActionsEscape, true);
     syncExternalFormAssociation($('#create_button_label'), $('#form_create'), false);
     syncExternalFormAssociation($('#name_div'), $('#form_create'), false);
+    syncExternalFormAssociation($('.form_create_bottom_buttons_block'), $('#form_create'), false);
     syncPortraitSources($('#rm_print_characters_block')?.children || [], false);
     delete $('#right-nav-panel')?.dataset.cardShape;
     document.body.classList.remove('rivelle-character-panels', 'rcp-character-editor-active', 'rcp-character-list-active', 'rcp-creating-character', 'rcp-group-active');
