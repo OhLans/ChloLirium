@@ -1255,10 +1255,10 @@ test('Compact Backgrounds gallery fits mobile and shows the active chat override
     await alternate.hover();
     await alternate.getByRole('button', { name: 'Background actions' }).click();
     await alternate.getByRole('button', { name: 'Lock', exact: true }).click();
+    await drawer.getByRole('tab', { name: 'Chat', exact: true }).click();
     await expect(alternate.getByText('In use', { exact: true })).toBeVisible();
     await expect(global.getByText('In use', { exact: true })).toBeHidden();
-    await drawer.getByRole('tab', { name: 'Chat', exact: true }).click();
-    await drawer.getByRole('button', { name: 'Use global' }).click();
+    await drawer.getByRole('button', { name: 'Use global background' }).click();
     await drawer.getByRole('tab', { name: 'Global', exact: true }).click();
     await expect(global.getByText('In use', { exact: true })).toBeVisible();
     await expect(alternate.getByText('In use', { exact: true })).toBeHidden();
@@ -1269,7 +1269,7 @@ test('Compact Backgrounds gallery fits mobile and shows the active chat override
     await expect(uploaded).toHaveCount(1);
     await uploaded.locator('.bg-tile-select').click();
     await expect(uploaded.getByText('In use', { exact: true })).toBeVisible();
-    await expect(drawer.getByRole('button', { name: 'Use global' })).toBeVisible();
+    await expect(drawer.getByRole('button', { name: 'Use global background' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
@@ -1373,6 +1373,98 @@ async function expectToolbarProfilePosition(page) {
     return profiles;
 }
 
+test('Character and chat backgrounds override the global wallpaper and supply their own History covers', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const currentChat = await page.evaluate(async () => {
+        const ctx = SillyTavern.getContext();
+        const form = new FormData();
+        form.set('ch_name', 'Wallpaper QA');
+        form.set('first_mes', 'The garden is quiet.');
+        const response = await fetch('/api/characters/create', { method: 'POST', headers: ctx.getRequestHeaders({ omitContentType: true }), body: form });
+        if (!response.ok) throw new Error(`Could not create wallpaper test character: ${response.status}`);
+        await ctx.getCharacters();
+        await ctx.selectCharacterById(ctx.characters.findIndex(c => c.name === 'Wallpaper QA'));
+        const { saveChat } = await import('/script.js');
+        await saveChat();
+        await saveChat({ chatName: 'Inherited chapter' });
+        return SillyTavern.getContext().chatId;
+    });
+
+    const global = 'landscape mountain lake';
+    const character = 'bedroom clean';
+    const chat = 'bedroom tatami';
+    const nav = page.locator('#rn-left-rail [data-rn-key="backgrounds"]');
+    const drawer = page.getByRole('region', { name: 'Backgrounds' });
+    const wallpaper = name => drawer.getByRole('button', { name, exact: true });
+    const selectScope = name => drawer.getByRole('tab', { name, exact: true }).click();
+    const closeBackgrounds = () => drawer.getByRole('button', { name: 'Close Backgrounds' }).click();
+    const expectBackground = name => expect(page.locator('#bg1')).toHaveCSS('background-image', new RegExp(`/backgrounds/${encodeURIComponent(name)}\\.jpg`));
+    const savedSettings = () => page.waitForResponse(response => response.url().endsWith('/api/settings/save') && response.ok());
+    const savedChat = () => page.waitForResponse(response => response.url().endsWith('/api/chats/save') && response.ok());
+
+    await nav.click();
+    await wallpaper(global).click();
+    await expectBackground(global);
+    await selectScope('Character');
+    await expect(drawer.getByText('Choose a background for Wallpaper QA.')).toBeVisible();
+    const characterSaved = savedSettings();
+    await wallpaper(character).click();
+    await characterSaved;
+    await expectBackground(character);
+    await selectScope('Chat');
+    await expect(drawer.getByText('Using the character background.', { exact: false })).toBeVisible();
+    const chatSaved = savedChat();
+    await wallpaper(chat).click();
+    await chatSaved;
+    await expectBackground(chat);
+    await selectScope('Global');
+    await wallpaper('landscape beach night').click();
+    await expectBackground(chat);
+    const globalSaved = savedSettings();
+    await wallpaper(global).click();
+    await globalSaved;
+    await closeBackgrounds();
+
+    await page.reload();
+    await page.waitForFunction(() => !document.getElementById('preloader'));
+    await page.evaluate(async () => {
+        const ctx = SillyTavern.getContext();
+        await ctx.selectCharacterById(ctx.characters.findIndex(c => c.name === 'Wallpaper QA'));
+    });
+    await expectBackground(chat);
+    const toolbar = page.locator('#extensionTopBar');
+    await toolbar.getByRole('button', { name: 'View chat files' }).click();
+    const history = page.getByRole('complementary', { name: 'Chat History' });
+    const cover = title => history.getByRole('article').filter({ hasText: title }).locator('.chlo-history-cover');
+    await expect(cover(currentChat)).toHaveClass(/loaded/);
+    await expect(cover(currentChat)).toHaveAttribute('src', `/thumbnail?type=bg&file=${encodeURIComponent(chat)}.jpg`);
+    await expect(cover('Inherited chapter')).toHaveClass(/loaded/);
+    await expect(cover('Inherited chapter')).toHaveAttribute('src', `/thumbnail?type=bg&file=${encodeURIComponent(character)}.jpg`);
+    await history.getByRole('button', { name: /^Inherited chapter/ }).click();
+    await expectBackground(character);
+
+    await nav.click();
+    await selectScope('Character');
+    const clearedCharacter = savedSettings();
+    await drawer.getByRole('button', { name: 'Use global background' }).click();
+    await clearedCharacter;
+    await expectBackground(global);
+    await closeBackgrounds();
+    await toolbar.getByRole('combobox', { name: 'Switch chat' }).selectOption(currentChat);
+    await expectBackground(chat);
+    await nav.click();
+    await selectScope('Character');
+    const restoredCharacter = savedSettings();
+    await wallpaper(character).click();
+    await restoredCharacter;
+    await expectBackground(chat);
+    await selectScope('Chat');
+    const clearedChat = savedChat();
+    await drawer.getByRole('button', { name: 'Use character background' }).click();
+    await clearedChat;
+    await expectBackground(character);
+});
+
 test('View Chat Files opens the themed history drawer with saved chat backgrounds and file actions', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1000 });
     await page.route('**/api/settings/save', route => route.fulfill({ status: 200 }));
@@ -1395,6 +1487,10 @@ test('View Chat Files opens the themed history drawer with saved chat background
     });
 
     const chat = page.locator('#sheld');
+    await page.locator('#rn-left-rail [data-rn-key="backgrounds"]').click();
+    const backgrounds = page.getByRole('region', { name: 'Backgrounds' });
+    await backgrounds.getByRole('button', { name: 'landscape mountain lake', exact: true }).click();
+    await backgrounds.getByRole('button', { name: 'Close Backgrounds' }).click();
     const before = await chat.boundingBox();
     await launcher.click();
     const history = page.getByRole('complementary', { name: 'Chat History' });
@@ -1411,7 +1507,8 @@ test('View Chat Files opens the themed history drawer with saved chat background
     await expect(active.getByRole('button', { name: /^History QA Archivist/ })).toHaveAttribute('aria-current', 'true');
     await expect(active.locator('.chlo-history-cover')).toHaveClass(/loaded/);
     await expect(active.locator('.chlo-history-cover')).toHaveAttribute('src', '/thumbnail?type=bg&file=bedroom%20tatami.jpg');
-    await expect(other.locator('.chlo-history-cover')).toBeHidden();
+    await expect(other.locator('.chlo-history-cover')).toHaveClass(/loaded/);
+    await expect(other.locator('.chlo-history-cover')).toHaveAttribute('src', '/thumbnail?type=bg&file=landscape%20mountain%20lake.jpg');
 
     const search = history.getByRole('searchbox', { name: 'Search chats' });
     await search.fill('Earlier');

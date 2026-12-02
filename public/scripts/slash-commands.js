@@ -79,7 +79,7 @@ import { decodeTextTokens, getAvailableTokenizers, getFriendlyTokenizerName, get
 import { debounce, delay, equalsIgnoreCaseAndAccents, findChar, getCharIndex, isFalseBoolean, isTrueBoolean, onlyUnique, regexFromString, showFontAwesomePicker, stringToRange, trimToEndSentence, trimToStartSentence, waitUntilCondition } from './utils.js';
 import { evalBoolean, parseBooleanOperands, registerVariableCommands, resolveVariable } from './variables.js';
 import { registerActionLoaderSlashCommands } from './action-loader-slashcommands.js';
-import { background_settings } from './backgrounds.js';
+import { background_settings, selectBackgroundForCommand } from './backgrounds.js';
 import { SlashCommandClosure } from './slash-commands/SlashCommandClosure.js';
 import { SlashCommandClosureResult } from './slash-commands/SlashCommandClosureResult.js';
 import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from './slash-commands/SlashCommandArgument.js';
@@ -6158,7 +6158,7 @@ $(document).on('click', '[data-displayHelp]', function (e) {
     helpCommandCallback(null, page);
 });
 
-function setBackgroundCallback(_, bg) {
+async function setBackgroundCallback(_, bg) {
     if (!bg) {
         // allow reporting of the background name if called without args
         // for use in ST Scripts via pipe
@@ -6180,7 +6180,7 @@ function setBackgroundCallback(_, bg) {
     const bgElement = result[0].item.element;
 
     if (bgElement instanceof HTMLElement) {
-        bgElement.click();
+        await selectBackgroundForCommand(bgElement);
     }
 
     return '';

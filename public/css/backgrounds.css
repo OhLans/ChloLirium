@@ -70,7 +70,7 @@
 .bg-folder-heading,
 .bg_folder_breadcrumb,
 #bg-selection-actions,
-#bg-chat-default {
+.bg-scope-status {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -92,7 +92,7 @@
     grid-auto-columns: minmax(0, 1fr);
     gap: 3px;
     min-width: 0;
-    width: min(100%, 210px);
+    width: min(100%, 234px);
     margin: 0;
     padding: 3px;
     border: 1px solid var(--settings-line);
@@ -373,6 +373,7 @@
 
 #Backgrounds .bg_example:not(.locked-background) .jg-unlock,
 #Backgrounds .bg_example.locked-background .jg-lock,
+#Backgrounds :is(#bg_character_tab, #bg_chat_tab) :is(.jg-lock, .jg-unlock, .jg-set-cover),
 #Backgrounds .bg_example:not([custom="true"]) .jg-copy,
 #Backgrounds .bg_example[custom="true"] :is(.jg-edit, .jg-folder, .jg-set-cover),
 #Backgrounds:not(.in-folder-view) .jg-set-cover,
@@ -396,7 +397,7 @@
 
 #bg-folder-browser,
 #bg-selection-actions,
-#Backgrounds.bg-folders-open :is(#bg_menu_content, #bg-global-empty, #bg_selection_mode_button) {
+#Backgrounds.bg-folders-open :is(#bg_global_tab #bg_library, #bg_selection_mode_button) {
     display: none;
 }
 
@@ -409,7 +410,7 @@
 .bg_current_folder_name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 #bg-selection-actions,
-#bg-chat-default {
+.bg-scope-status {
     flex-wrap: wrap;
     justify-content: space-between;
     margin-block-end: 10px;
@@ -419,6 +420,10 @@
     background: var(--settings-surface);
     font-size: .88em;
 }
+
+#bg_global_tab > .bg-scope-status { margin-block-start: 0; }
+#bg-chat-uploads h4 { margin: 0 0 8px; }
+#bg-chat-uploads h4:last-child { margin-block-start: 12px; }
 
 .bg-empty {
     margin: 12px 0;
