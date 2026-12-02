@@ -86,8 +86,8 @@
     width: 410px;
     padding: 8px 12px;
     border-color: var(--chlo-menu-line);
-    background: var(--chlo-menu-tint);
-    background: var(--chlo-menu-surface);
+    background: var(--chlo-panel-tint);
+    backdrop-filter: var(--chlo-panel-filter);
     text-align: start;
 }
 

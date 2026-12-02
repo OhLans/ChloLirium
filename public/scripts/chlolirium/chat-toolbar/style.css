@@ -5,14 +5,14 @@
 }
 
 :is(#extensionSideBar, #extensionConnectionProfiles) {
-    --chlo-chat-panel-tint: var(--SmartThemeBlurTintColor, #252323);
     box-sizing: border-box;
     position: fixed;
     display: none;
     flex-direction: column;
     margin: 0;
     color: var(--SmartThemeBodyColor);
-    background: var(--chlo-chat-panel-tint);
+    background: var(--chlo-panel-tint);
+    backdrop-filter: var(--chlo-panel-filter);
 }
 
 #extensionSideBar {
@@ -22,8 +22,6 @@
     z-index: 2999;
     overflow: hidden;
     border-inline-end: 1px solid var(--chlo-glass-seam, var(--SmartThemeBorderColor));
-    background: rgb(from var(--chlo-chat-panel-tint) r g b / .88);
-    backdrop-filter: blur(var(--SmartThemeBlurStrength));
 }
 
 #extensionSideBar.visible,
@@ -213,7 +211,6 @@ body.movingUI #extensionTopBar {
     gap: 8px;
     border: 1px solid var(--SmartThemeBorderColor);
     border-radius: 10px;
-    background: rgb(from var(--chlo-chat-panel-tint) r g b / 1);
     box-shadow: 0 8px 24px #0005;
 }
 
@@ -443,11 +440,11 @@ body:not(.waifuMode):has(#chlo-toolbar-native-slot:not([hidden])) #sheld {
     padding: 4px 0;
     border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
     box-shadow: 0 10px 24px #0005;
-    --toolbar-surface: var(--SmartThemeBlurTintColor, #282425);
-    background-color: var(--toolbar-surface);
+    background-color: var(--chlo-panel-tint);
+    backdrop-filter: var(--chlo-panel-filter);
     --chlo-toolbar-shade: linear-gradient(110deg,
-        rgb(from var(--toolbar-surface) r g b / .88),
-        rgb(from var(--toolbar-surface) r g b / .56));
+        var(--chlo-panel-tint),
+        color-mix(in srgb, var(--chlo-panel-tint) 64%, transparent));
     background-size: cover;
     background-position: center;
 }

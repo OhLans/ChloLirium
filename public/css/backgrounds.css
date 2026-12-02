@@ -36,14 +36,7 @@
 }
 
 #Backgrounds.bg-drawer-layout {
-    --bg-tool-menu-surface: #252121;
     flex-direction: column;
-}
-
-@supports (color: rgb(from #252121 r g b / 1)) {
-    #Backgrounds.bg-drawer-layout {
-        --bg-tool-menu-surface: rgb(from var(--SmartThemeBlurTintColor, #252121) r g b / 1);
-    }
 }
 
 #Backgrounds.bg-drawer-layout [hidden] { display: none !important; }
@@ -178,7 +171,8 @@
     overscroll-behavior: contain;
     border: 1px solid var(--settings-line);
     border-radius: 9px;
-    background: var(--bg-tool-menu-surface);
+    background: var(--chlo-panel-tint);
+    backdrop-filter: var(--chlo-panel-filter);
     box-shadow: 0 8px 24px rgb(0 0 0 / .22);
 }
 

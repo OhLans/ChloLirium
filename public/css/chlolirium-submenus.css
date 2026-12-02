@@ -1,14 +1,8 @@
 :root {
-    --chlo-menu-tint: var(--SmartThemeBlurTintColor, #252323);
-    --chlo-menu-surface: var(--chlo-menu-tint);
     --chlo-menu-line: color-mix(in srgb, var(--SmartThemeBodyColor) 21%, transparent);
     --chlo-menu-accent: var(--customThemeColor, var(--SmartThemeQuoteColor, #bba2a2));
-    --chlo-menu-selected: color-mix(in srgb, var(--chlo-menu-accent) 24%, var(--chlo-menu-surface));
-    --chlo-menu-hover: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, var(--chlo-menu-surface));
-}
-
-@supports (color: rgb(from #252323 r g b / 1)) {
-    :root { --chlo-menu-surface: rgb(from var(--chlo-menu-tint) r g b / 1); }
+    --chlo-menu-selected: color-mix(in srgb, var(--chlo-menu-accent) 24%, transparent);
+    --chlo-menu-hover: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
 }
 
 /* Preserve the native controls and give browser-owned menus a theme-aware
@@ -20,8 +14,7 @@ input[list] {
 
 select :is(option, optgroup) {
     color: var(--SmartThemeBodyColor);
-    background-color: var(--chlo-menu-tint);
-    background-color: var(--chlo-menu-surface);
+    background-color: var(--chlo-panel-tint);
 }
 
 select option:checked {
@@ -55,7 +48,8 @@ select :is(option, optgroup):disabled {
         padding: 4px;
         border: 1px solid var(--chlo-menu-line);
         border-radius: 8px;
-        background: var(--chlo-menu-surface);
+        background: var(--chlo-panel-tint);
+        backdrop-filter: var(--chlo-panel-filter);
         color: var(--SmartThemeBodyColor);
         box-shadow: 0 8px 22px var(--black50a);
         font: inherit;
@@ -70,6 +64,10 @@ select :is(option, optgroup):disabled {
         background-color: transparent;
         white-space: normal;
         overflow-wrap: anywhere;
+    }
+
+    select:not([multiple]):is(:not([size]), [size="1"]) optgroup {
+        background-color: transparent;
     }
 
     select:not([multiple]):is(:not([size]), [size="1"]) option:checked {
@@ -89,8 +87,8 @@ select :is(option, optgroup):disabled {
 
 .select2-container .select2-dropdown,
 body .ui-autocomplete.ui-menu {
-    background: var(--chlo-menu-tint);
-    background: var(--chlo-menu-surface);
+    background: var(--chlo-panel-tint);
+    backdrop-filter: var(--chlo-panel-filter);
     color: var(--SmartThemeBodyColor);
     border-color: var(--chlo-menu-line) !important;
     border-radius: 8px;
@@ -126,5 +124,5 @@ body .ui-autocomplete.ui-menu .ui-state-active {
 
 .select2-dropdown .select2-results .select2-results__option--group,
 .select2-dropdown .select2-results__option::before {
-    background-color: var(--chlo-menu-surface);
+    background-color: transparent;
 }

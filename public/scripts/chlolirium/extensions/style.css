@@ -27,8 +27,6 @@
 }
 
 #rm_extensions_block.chlo-extensions {
-    --extension-solid: #282424;
-    --extension-solid: color-mix(in srgb, var(--SmartThemeBlurTintColor, #282424) 62%, #242020);
     flex-flow: row nowrap;
     overflow: hidden;
 }
@@ -54,7 +52,6 @@
 }
 
 #chlo-extensions-inspector {
-    background-color: var(--extension-solid);
     transition: transform var(--animation-duration, 180ms) ease-out, opacity var(--animation-duration, 180ms) ease-out;
 
     @starting-style {

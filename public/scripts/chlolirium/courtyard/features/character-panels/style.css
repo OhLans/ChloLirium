@@ -168,10 +168,7 @@ body.rivelle-character-panels #CharListButtonAndHotSwaps > .flex-container:first
     box-sizing: border-box;
     border: 1px solid var(--rcp-line);
     border-radius: 12px;
-    background-color: #1b1a1a !important;
-    background-color: rgb(from var(--SmartThemeBlurTintColor, #1b1a1a) r g b / 1) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
+    background-color: transparent;
 }
 
 #rcp-list-utility-tray[hidden] {
