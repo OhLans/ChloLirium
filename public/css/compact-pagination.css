@@ -1,0 +1,53 @@
+.paginationjs.chlo-compact-pagination {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding-block: 8px;
+    border-block-start: 1px solid var(--settings-line, var(--SmartThemeBorderColor));
+    font: inherit;
+}
+
+.chlo-compact-pagination .paginationjs-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: 1;
+    gap: 8px;
+    min-width: 0;
+    margin: 0;
+    height: auto;
+    color: inherit;
+    font: inherit;
+}
+
+.chlo-page-count, .chlo-page-controls {
+    font-size: .85em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.chlo-page-count { opacity: .8; }
+.chlo-page-controls { display: flex; align-items: center; gap: 8px; }
+.chlo-compact-pagination:not(:has(.chlo-page-controls)) .paginationjs-size-changer { display: none; }
+
+.chlo-page-arrow {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border: 1px solid var(--settings-line, var(--SmartThemeBorderColor));
+    border-radius: 6px;
+    background: var(--settings-surface, transparent);
+    color: inherit;
+    cursor: pointer;
+}
+
+.chlo-page-arrow:disabled { opacity: .4; cursor: default; }
+.chlo-page-arrow:hover:not(:disabled) { background: var(--settings-hover, var(--SmartThemeBorderColor)); }
+.chlo-compact-pagination .paginationjs-size-changer select {
+    margin: 0;
+    border-radius: 6px;
+    color: inherit;
+    background: var(--settings-surface, transparent);
+}
