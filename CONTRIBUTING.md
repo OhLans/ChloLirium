@@ -1,4 +1,4 @@
-# How to contribute to SillyTavern
+# How to contribute to ChloLirium
 
 ## Setting up the dev environment
 
@@ -15,7 +15,7 @@
 5. Create a git branch (recommended), review the [git book](https://git-scm.com/book/en/v2/Getting-Started-About-Version-Control) if you haven't.
 6. Make your changes and test them locally.
 7. Commit the changes and push the branch to the remote repo.
-8. Go to GitHub, and open a pull request, targeting the appropriate upstream branch.
+8. Go to GitHub and open a pull request targeting `main`.
 
 ## Contribution guidelines
 
@@ -29,13 +29,7 @@ Our standards are pretty low, but make sure the code is not too ugly:
 
 ### Use the correct target branch
 
-Create pull requests for the `staging` branch, 99% of contributions should go there. That way people could test your code before the next stable release.
-
-You can still send a pull request for `release` in the following scenarios:
-
-- Updating README.
-- Updating GitHub Actions.
-- Hotfixing a critical bug.
+Target `main` for every change. It is the branch shown on GitHub and the one installed copies update from. Test before merging; users can update as soon as the change lands.
 
 Project maintainers will test and can change your code before merging. To keep our workflow smooth, please ensure the following:
 
@@ -49,7 +43,7 @@ To make sure that your contribution remains testable and reviewable, try not to 
 We can also consider creating a separate feature branch for more substantial changes, but please discuss it with the maintainers first. For example:
 
 - Leave the main larger PR as a draft so it can be used to discuss the implementation.
-- Split each group of functions or features into a ~200 line PR so it can be properly reviewed and merged to staging or a feature branch.
+- Split each group of functions or features into a ~200 line PR so it can be reviewed and tested separately.
 - If there are large codependent changes that cannot be split, start with the most utilized dependencies and stub dependent functions.
 - Each will be reviewed and tested one by one, merging into the feature branch as they're ready.
 - Do not create all branches in advance, as subsequent changes made in previous commits as a result of test/review may create a lot of merge conflicts.

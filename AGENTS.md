@@ -2,6 +2,8 @@
 
 This repository is part of the SillyTavern Extensions project. Read [the ownership map](docs/architecture.md) before choosing a location for a change. These rules apply to every contributor and coding agent.
 
+`main` is the default branch and the only update channel. Publish tested changes there. A push to `main` is immediately available to installed copies; there is no promotion step or required release tag.
+
 1. Find the existing owner first. Add a drawer view and its scoped styles to its feature. Put a shared visual rule in the existing design stylesheet. Put file access in server storage, and HTTP behavior in endpoints. A neutral contract shared between runtimes belongs in `public/shared/`. Do not start a parallel UI, theme, services or helpers tree.
 2. A migrated feature owns one view. Give the app shell a stable host, mount the feature once, and bind keyboard and pointer actions to the same domain operation. Do not copy hidden legacy controls or relocate a second set of controls on each open. Use the user's theme values and reduced motion settings.
 3. Preserve saved data, macro/slash names, public events, module URLs and supported extension behavior. Check dynamic consumers (settings keys, selectors, templates, slash registration, imports, file formats), not just direct imports. Remove obsolete internals after a behavior check. A necessary compatibility alias delegates to the sole implementation and is listed in the map.

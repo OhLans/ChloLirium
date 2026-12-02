@@ -8,4 +8,4 @@ before implementing or submitting it, and link the prior issue when the guide re
 
 ## Checklist:
 
-- [ ] I have read the [Contribution guidelines](https://github.com/SillyTavern/SillyTavern/blob/release/CONTRIBUTING.md).
+- [ ] I have read the [Contribution guidelines](https://github.com/OhLans/ChloLirium/blob/main/CONTRIBUTING.md).

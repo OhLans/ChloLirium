@@ -291,9 +291,9 @@ async function preSetupTasks() {
         const date = new Date(version.commitDate);
         const localDate = date.toLocaleString('en-US', { timeZoneName: 'short' });
         console.log(`Running '${version.gitBranch}' (${version.gitRevision}) - ${localDate}`);
-        if (!version.isLatest && ['staging', 'release'].includes(version.gitBranch)) {
-            console.log('INFO: Currently not on the latest commit.');
-            console.log('      Run \'git pull\' to update. If you have any merge conflicts, run \'git reset --hard\' and \'git pull\' to reset your branch.');
+        if (!version.isLatest && version.gitBranch === 'main') {
+            console.log('INFO: Your checkout differs from the tracked branch.');
+            console.log('      Use UpdateAndStart.bat or run \'git pull --no-rebase --ff-only origin main\' to update.');
         }
     }
     console.log();

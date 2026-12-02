@@ -8,7 +8,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Where are you running SillyTavern?
+      description: Where are you running ChloLirium?
       options:
         - 🪟 Windows
         - 🐧 Linux
@@ -33,7 +33,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: What version of SillyTavern are you running?
+      description: What version of ChloLirium are you running?
       placeholder: (check User Settings to see the version)
     validations:
       required: true
@@ -46,7 +46,7 @@ body:
       placeholder: |
         - Node.js version (if applicable): [run `node --version` in cmd]
         - Generation API [e.g. KoboldAI, OpenAI]
-        - Branch [staging, release]
+        - Commit (from the startup message or `git rev-parse --short HEAD`)
         - Model [e.g. Pygmalion 6b, LLaMa 13b]
     validations:
       required: false

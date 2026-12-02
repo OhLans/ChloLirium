@@ -35,21 +35,11 @@ labels:
           🛑 This issue has been marked as 'out of scope', as this can't or won't be implemented.
           If you have any questions about this, feel free to reach out.
 
-  - name: ✅ Done (staging)
-    labeled:
-      issue:
-        body: >
-          ✅ It looks like all or part of this issue has now been implemented as part of the `staging` branch.
-          If you currently are on the `release` branch, you can switch to `staging` to test this right away.
-
-          Note that `staging` is considered less stable than the official releases. To switch, follow existing instructions,
-          or simply enter the following command: `git switch staging`
-
   - name: ✅ Done
     labeled:
       issue:
         body: >
-          ✅ It looks like all or part of this issue has now been implemented as part of the latest release.
+          ✅ It looks like all or part of this issue has now been implemented on `main`. It is available through the normal updater.
 
   - name: ‼️ High Priority
     labeled:
