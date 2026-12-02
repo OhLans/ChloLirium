@@ -7513,17 +7513,17 @@ async function read_avatar_load(input) {
 
         // Bust cache for the avatar thumbnail and character image
         const thumbnailUrl = getThumbnailUrl('avatar', avatarKey);
+        const portraitUrl = `/characters/${encodeURIComponent(avatarKey)}`;
         await fetch(thumbnailUrl, { method: 'GET', cache: 'reload' });
-        await fetch(`/characters/${avatarKey}`, { method: 'GET', cache: 'reload' });
+        await fetch(portraitUrl, { method: 'GET', cache: 'reload' });
 
-        // Refresh all visible avatar images that use this thumbnail URL
-        // This handles messages, character list, and any other place using the thumbnail
-        const avatarImages = document.querySelectorAll(`img[src^="${thumbnailUrl}"]`);
+        // Refresh thumbnails and any large character portraits showing the original.
+        const avatarImages = document.querySelectorAll(`img[src^="${thumbnailUrl}"], img[src="${portraitUrl}"]`);
         for (const img of avatarImages) {
             if (img instanceof HTMLImageElement) {
-                const originalSrc = img.src;
-                img.src = '';
-                img.src = originalSrc;
+                const originalSrc = img.getAttribute('src');
+                img.removeAttribute('src');
+                img.setAttribute('src', originalSrc);
             }
         }
         console.debug(`Refreshed ${avatarImages.length} avatar images for ${avatarKey}`);
