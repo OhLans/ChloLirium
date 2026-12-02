@@ -392,7 +392,16 @@ test('API Connections docks beside chat and keeps profiles and provider controls
 test('model menus share the current theme and the connection status sits beside Test Message', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.route('**/api/settings/save', route => route.fulfill({ status: 200 }));
-    await page.evaluate(() => document.documentElement.style.setProperty('--SmartThemeBlurTintColor', 'rgba(48, 37, 45, 0.4)'));
+    const tint = 'rgba(48, 37, 45, 0.4)';
+    const uiBackground = page.locator('#blur-tint-color-picker');
+    const setTint = rgba => uiBackground.evaluate((node, color) => node.dispatchEvent(new CustomEvent('change', { detail: { rgba: color } })), rgba);
+    await setTint(tint);
+    await page.evaluate(() => {
+        document.body.classList.remove('no-blur');
+        document.documentElement.style.setProperty('--blurStrength', '7');
+    });
+    await expect(page.locator('#options')).toHaveCSS('background-color', tint);
+    await expect(page.locator('#extensionsMenu')).toHaveCSS('background-color', tint);
     await page.locator('[data-rn-key="api"]').click();
     const drawer = page.getByRole('region', { name: 'API Connections' });
     const source = drawer.getByLabel('Chat Completion Source');
@@ -400,8 +409,8 @@ test('model menus share the current theme and the connection status sits beside 
     const menu = page.locator('.select2-container--open > .select2-dropdown');
     await drawer.locator('#model_openrouter_select + .select2-container .select2-selection').click();
     await expect(menu).toBeVisible();
-    await expect(menu).toHaveCSS('background-color', 'color(srgb 0.188235 0.145098 0.176471)');
-    const surface = await menu.evaluate(node => getComputedStyle(node).backgroundColor);
+    await expect(menu).toHaveCSS('background-color', tint);
+    await expect(menu).toHaveCSS('backdrop-filter', 'blur(7px)');
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
     await expect(drawer).toBeVisible();
@@ -424,7 +433,10 @@ test('model menus share the current theme and the connection status sits beside 
     expect(Math.abs(valid.y + valid.height / 2 - action.y - action.height / 2)).toBeLessThan(3);
     expect(section.y - (action.y + action.height)).toBeLessThan(25);
     await drawer.locator('#model_custom_select + .select2-container .select2-selection').click();
-    await expect(menu).toHaveCSS('background-color', surface);
+    await expect(menu).toHaveCSS('background-color', tint);
+    const updatedTint = 'rgba(68, 51, 82, 0.22)';
+    await setTint(updatedTint);
+    await expect(menu).toHaveCSS('background-color', updatedTint);
     await menu.locator('.select2-search__field').fill('Bramble');
     await menu.getByRole('option', { name: 'Bramble QA' }).click();
     await expect(drawer.locator('#custom_model_id')).toHaveValue('bramble-qa');
@@ -432,7 +444,12 @@ test('model menus share the current theme and the connection status sits beside 
     // Regular settings and the chat switcher still use their original selects.
     await source.click();
     await expect.poll(() => source.evaluate(node => node.matches(':open'))).toBe(true);
-    expect(await source.evaluate(node => getComputedStyle(node, '::picker(select)').backgroundColor)).toBe(surface);
+    const pickerStyle = property => source.evaluate((node, propertyName) => getComputedStyle(node, '::picker(select)').getPropertyValue(propertyName), property);
+    expect(await pickerStyle('background-color')).toBe(updatedTint);
+    expect(await pickerStyle('backdrop-filter')).toBe('blur(7px)');
+    await page.evaluate(() => document.body.classList.add('no-blur'));
+    expect(await pickerStyle('backdrop-filter')).toBe('none');
+    expect(await pickerStyle('background-color')).toBe(updatedTint);
     await page.keyboard.press('Escape');
     await expect.poll(() => source.evaluate(node => node.matches(':open'))).toBe(false);
     await expect(drawer).toBeVisible();
@@ -1343,6 +1360,8 @@ async function openToolbarPlacement(page) {
 async function expectToolbarProfilePosition(page) {
     const profiles = page.getByRole('region', { name: 'Connection profiles' });
     await expect(profiles.getByRole('combobox', { name: 'Switch connection profile' })).toBeVisible();
+    const tint = await page.locator('#options').evaluate(node => getComputedStyle(node).backgroundColor);
+    await expect(profiles).toHaveCSS('background-color', tint);
     await expect.poll(() => profiles.evaluate(panel => {
         const bounds = panel.getBoundingClientRect();
         const plug = document.getElementById('extensionTopBarToggleConnectionProfiles').getBoundingClientRect();

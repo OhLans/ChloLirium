@@ -1,14 +1,7 @@
 #WorldInfo.chlo-lorebooks {
     flex-flow: row nowrap;
     --lore-books-width: var(--chlo-settings-width);
-    --lore-solid-surface: #282424;
     --lore-editor-width: min(510px, calc(100dvw - var(--chlo-settings-inset) - var(--lore-books-width) - 300px));
-}
-
-@supports (color: rgb(from #282424 r g b / 1)) {
-    #WorldInfo.chlo-lorebooks {
-        --lore-solid-surface: rgb(from var(--SmartThemeBlurTintColor, #282424) r g b / 1);
-    }
 }
 
 #WorldInfo.chlo-lorebooks.openDrawer {
@@ -211,7 +204,8 @@
     padding: 12px;
     border: 1px solid var(--settings-line);
     border-radius: 9px;
-    background: var(--lore-solid-surface);
+    background: var(--chlo-panel-tint);
+    backdrop-filter: var(--chlo-panel-filter);
     box-shadow: 0 8px 24px rgb(0 0 0 / .22);
 }
 
@@ -332,7 +326,6 @@
 
 #chlo-lore-editor {
     border-inline-start: 1px solid var(--settings-line);
-    background: var(--lore-solid-surface);
 }
 
 .chlo-lore-editor-heading {
@@ -393,7 +386,7 @@
 }
 
 #chlo-lore-editor-activation .chlo-lore-card {
-    background: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, var(--lore-solid-surface));
+    background: var(--settings-surface);
 }
 
 .chlo-lore-rule-group {

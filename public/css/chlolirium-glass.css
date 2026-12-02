@@ -1,5 +1,12 @@
 :root {
     --chlo-glass-seam: color-mix(in srgb, var(--SmartThemeBodyColor, #ddd) 3%, transparent);
+    --chlo-panel-tint: var(--SmartThemeBlurTintColor);
+    --chlo-panel-filter: blur(var(--SmartThemeBlurStrength));
+}
+
+body.no-blur {
+    /* Native select pickers are pseudo-elements, so the global * rule misses them. */
+    --chlo-panel-filter: none;
 }
 
 @media (prefers-reduced-transparency: reduce) {
