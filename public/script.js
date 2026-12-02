@@ -72,6 +72,10 @@ import {
     getGroupBlock,
     getGroupCharacterCardsLazy,
     getGroupDepthPrompts,
+    getActiveSceneReply,
+    getSceneCharacterIds,
+    getSceneReplyAvatar,
+    group_activation_strategy,
 } from './scripts/group-chats.js';
 
 import {
@@ -3417,32 +3421,33 @@ export function createLazyFields(resolvers) {
  * @param {number} [options.chid] Optional character index
  * @returns {CharacterCardFields} Character card fields with lazy evaluation
  */
-export function getCharacterCardFieldsLazy({ chid = undefined } = {}) {
+export function getCharacterCardFieldsLazy({ chid = undefined, sceneReply = chid === undefined ? getActiveSceneReply() : null } = {}) {
     const currentChid = chid ?? this_chid;
     const character = characters[currentChid];
 
     // For group chats, we need to check if group cards should be used
     const useGroupCards = selected_group && character;
-    const groupCardsLazy = useGroupCards ? getGroupCharacterCardsLazy(selected_group, Number(currentChid)) : null;
+    const groupCardsLazy = useGroupCards ? getGroupCharacterCardsLazy(selected_group, Number(currentChid), sceneReply?.characterIds) : null;
 
     /** @type {Record<string, () => string|string[]>} */
     const resolvers = {
         persona: () => baseChatReplace(power_user.persona_description?.trim()),
         system: () => {
             if (!character) return '';
-            const systemPrompt = chat_metadata.system_prompt || character.data?.system_prompt || '';
+            const systemPrompt = chat_metadata.system_prompt || (sceneReply ? '' : character.data?.system_prompt) || '';
             return power_user.prefer_character_prompt ? baseChatReplace(systemPrompt.trim()) : '';
         },
         jailbreak: () => {
-            if (!character) return '';
+            if (!character || sceneReply) return '';
             return power_user.prefer_character_jailbreak ? baseChatReplace(character.data?.post_history_instructions?.trim()) : '';
         },
         version: () => character?.data?.character_version ?? '',
         charDepthPrompt: () => {
-            if (!character) return '';
+            if (!character || sceneReply) return '';
             return baseChatReplace(character.data?.extensions?.depth_prompt?.prompt?.trim());
         },
         creatorNotes: () => {
+            if (sceneReply) return sceneReply.characterIds.map(id => baseChatReplace(characters[id]?.data?.creator_notes?.trim(), null, characters[id]?.name)).filter(Boolean).join('\n\n');
             if (!character) return '';
             return baseChatReplace(character.data?.creator_notes?.trim());
         },
@@ -3489,10 +3494,11 @@ export function getCharacterCardFieldsLazy({ chid = undefined } = {}) {
  * Returns the character card fields for the current character.
  * @param {Object} [options={}]
  * @param {number} [options.chid] Optional character index
+ * @param {ReturnType<typeof getActiveSceneReply>} [options.sceneReply] Cast context for a scene reply
  * @returns {CharacterCardFields} Character card fields
  */
-export function getCharacterCardFields({ chid = undefined } = {}) {
-    const lazy = getCharacterCardFieldsLazy({ chid });
+export function getCharacterCardFields(options = {}) {
+    const lazy = getCharacterCardFieldsLazy(options);
 
     // Resolve all lazy fields into a plain object
     return {
@@ -4318,6 +4324,7 @@ function removeLastMessage() {
  * @returns {Promise<any>} Returns a promise that resolves when the text is done generating.
  */
 export async function Generate(type, { automatic_trigger, force_name2, quiet_prompt, quietToLoud, skipWIAN, force_chid, signal, quietImage, quietName, jsonSchema = null, depth = 0 } = {}, dryRun = false) {
+    let sceneReply = ['quiet', 'impersonate'].includes(type) ? null : getActiveSceneReply();
     const loreCapture = beginLoreCapture(type, dryRun);
     console.log('Generate entered');
     setGenerationProgress(0);
@@ -4386,6 +4393,11 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
 
         const characterIndexMap = new Map(characters.map((char, index) => [char.avatar, index]));
         const group = groups.find((x) => x.id === selected_group);
+        if (group && main_api === 'openai' && !['quiet', 'impersonate'].includes(type)
+            && (['continue', 'swipe'].includes(type) ? chat.at(-1)?.extra?.scene_reply === true
+                : Number(group.activation_strategy) === group_activation_strategy.SCENE)) {
+            sceneReply = { group, characterIds: getSceneCharacterIds(group) };
+        }
 
         const enabledMembers = group.members.reduce((acc, member) => {
             if (!group.disabled_members.includes(member) && !acc.includes(member)) {
@@ -4498,11 +4510,11 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         jailbreak,
         charDepthPrompt,
         creatorNotes,
-    } = getCharacterCardFields();
+    } = getCharacterCardFields({ sceneReply });
 
     // Depth prompt (character-specific A/N)
     removeDepthPrompts();
-    const groupDepthPrompts = getGroupDepthPrompts(selected_group, Number(this_chid));
+    const groupDepthPrompts = getGroupDepthPrompts(selected_group, Number(this_chid), sceneReply?.characterIds);
 
     if (selected_group && Array.isArray(groupDepthPrompts) && groupDepthPrompts.length > 0) {
         groupDepthPrompts.forEach((value, index) => {
@@ -4658,10 +4670,11 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         personaDescription: persona,
         characterDescription: description,
         characterPersonality: personality,
-        characterDepthPrompt: charDepthPrompt,
+        characterDepthPrompt: sceneReply ? groupDepthPrompts.map(prompt => prompt.text).join('\n\n') : charDepthPrompt,
         scenario: scenario,
         creatorNotes: creatorNotes,
         trigger: GENERATION_TYPE_TRIGGERS.includes(type) ? type : 'normal',
+        sceneCharacterIds: sceneReply?.characterIds,
     };
     const { worldInfoString, worldInfoBefore, worldInfoAfter, worldInfoExamples, worldInfoDepth, outletEntries, activatedEntries } = await getWorldInfoPrompt(chatForWI, this_max_context, dryRun, globalScanData);
     recordLoreScan(loreCapture, activatedEntries);
@@ -5331,6 +5344,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 jailbreakPromptOverride: jailbreak,
                 messages: oaiMessages,
                 messageExamples: oaiMessageExamples,
+                sceneCast: sceneReply?.characterIds.map(id => characters[id]?.name).filter(Boolean),
             }, dryRun);
             generate_data = { prompt: prompt };
 
@@ -6578,11 +6592,12 @@ export function cleanUpMessage({ getMessage, isImpersonate, isContinue, displayI
     }
 
     // clean-up group message from excessive generations
-    if (selected_group) {
+    const isSceneReply = !isImpersonate && getActiveSceneReply();
+    if (selected_group && !isSceneReply) {
         getMessage = cleanGroupMessage(getMessage);
     }
 
-    if (!power_user.allow_name2_display) {
+    if (!isSceneReply && !power_user.allow_name2_display) {
         const name2Escaped = escapeRegex(name2);
         getMessage = getMessage.replace(new RegExp(`(^|\n)${name2Escaped}:\\s*`, 'g'), '$1');
     }
@@ -6595,7 +6610,7 @@ export function cleanUpMessage({ getMessage, isImpersonate, isContinue, displayI
         getMessage = fixMarkdown(getMessage, false);
     }
 
-    if (trimNames) {
+    if (trimNames && !isSceneReply) {
         // If this is an impersonation, trim "{{user}}:" from the beginning
         // If this isn't an impersonation, trim "{{char}}:" from the beginning.
         // Only applied when the corresponding "power_user.allow_nameX_display" is false.
@@ -6798,12 +6813,16 @@ export async function saveReply({ type, getMessage, fromStreaming = false, title
 
         if (selected_group) {
             console.debug('entering chat update for groups');
-            let avatarImg = 'img/ai4.png';
-            if (characters[this_chid].avatar != 'none') {
-                avatarImg = getThumbnailUrl('avatar', characters[this_chid].avatar);
+            const sceneReply = getActiveSceneReply();
+            if (sceneReply) {
+                newMessage.name = sceneReply.group.name;
+                newMessage.force_avatar = getSceneReplyAvatar(sceneReply.group);
+                newMessage.extra.scene_reply = true;
+            } else {
+                const avatar = characters[this_chid].avatar;
+                newMessage.force_avatar = avatar !== 'none' ? getThumbnailUrl('avatar', avatar) : 'img/ai4.png';
+                newMessage.original_avatar = avatar;
             }
-            newMessage.force_avatar = avatarImg;
-            newMessage.original_avatar = characters[this_chid].avatar;
             newMessage.extra.gen_id = group_generation_id;
         }
 
