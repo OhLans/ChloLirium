@@ -10,22 +10,23 @@ loader enable flags or entries in extension management.
 extensions are enabled in the server configuration. Startup explicitly calls
 each feature's initializer once. The core page owns the composer buttons and
 native setting locations. Persona's view mounts from `public/scripts/chlolirium/personas/`
-before settings, locale and extension bindings; `public/design/chlolirium-interface.css` owns shared
-styles. Theme styles remain switchable with the appearance setting.
+before settings, locale and extension bindings. `public/design/chlolirium-interface.css`
+loads the shared interface styles and each feature's local styles. See the
+[ownership map](../../docs/architecture.md).
 
 The native Quick Replies drawer, editor and command engine share `public/scripts/chlolirium/quick-replies/`. Saved sets remain in each profile’s `QuickReplies/` folder.
 
 ## Settings and controls
 
-- **User Settings → Moonlit Echoes Theme** holds all 59 appearance controls,
-  named presets, custom CSS, theme enable switch and original-image preference.
-  The existing sidebar shortcut and popout remain available. A Customize
-  Moonlit appearance shortcut beside UI Theme opens the same controls.
-- **User Settings → Navigation portraits** holds character/persona visibility
-  and character-switcher favorite/count preferences.
-- **Parameters → Panel layout** holds the existing switch for separating the
-  collection, parameters and prompts into pages. Changing API and presets uses
-  native events, with no polling timer.
+- ChloLirium's appearance is always active. Under **User Settings → Interface**,
+  use **Theme & Colors** to choose, save or export a UI theme. A saved UI theme
+  includes both standard and extended appearance values. Older Moonlit themes
+  keep their appearance values; the retired `enabled` switch is dropped.
+- **Layout & Background → Navigation & portraits** holds the portrait visibility
+  and character-switcher preferences. **Advanced Appearance → CSS & Snippets**
+  holds custom CSS, override CSS and the snippets manager.
+- **Parameters → Advanced → Panel layout** holds the switch for separating
+  Presets, Parameters and Prompts into tabs. Both layouts use the same fields.
 - The persona selector and emoji button belong to the chat composer. The emoji
   picker opens beside the chat when it fits, or above the composer otherwise.
   It shows recent emoji immediately and stays open while typing and selecting
@@ -39,26 +40,30 @@ The native Quick Replies drawer, editor and command engine share `public/scripts
 
 ## Native preset panel and generation settings
 
-With the tab layout enabled, AI Configuration stays in the native SillyTavern
-drawer. Its position, width and height follow the native layout, and opening
-it does not resize or hide the chat. The title, pin and close button sit above
-the tabs. Library, Parameters and Prompts each use a single column and the
-same drawer scroll area. Theme colors, API profiles and all native parameter
-nodes are retained.
-The opening page is a searchable vertical preset list with cover cards.
-Clicking a card activates the preset through the native select; Edit opens its blocks.
-The active preset stays visible in the list. Cover, edit, delete and drag actions do not
-select the card. Drag or use Up/Down on a handle to reorder the library without changing
-the native select indices or the order of blocks inside a preset.
-Parameters is another page in the workspace. Loading a preset applies
-the generation settings it actually contains. Prompt-only presets leave those
-settings current; missing fields never require manual reconfiguration.
+With tabs enabled, **AI Response Configuration** opens to a searchable list of
+preset cards. Clicking a card applies it; **Edit** applies it if needed and opens
+its prompt blocks. Changing a cover or moving a card leaves the current selection
+alone. Drag or use Up/Down on a handle to reorder the library without changing the
+sending order inside a preset.
 
-Import, Export and Delete are on the collection page, with the active preset
-named beneath them. Save, Rename and Save as are below the open preset's name
-on the Prompts page. The duplicate native toolbar is replaced while this layout
-is active. These are the actual native control nodes, moved with their IDs and
-handlers intact; disabling the layout restores their original positions.
+**Preset tools** holds Import and Export, and each card has its own Delete button.
+**Prompt tools** on the Prompts tab holds Save, Rename and Save as. The same toolbar
+actions return to their classic positions when tabs are off. Parameter and prompt
+fields stay in their own views in both layouts.
+
+Selecting a Chat Completion preset applies its prompts and any generation settings
+it supplies, such as temperature, context length, maximum reply length, streaming or
+reasoning options. Omitted generation fields keep their current values, so a
+prompt-only preset leaves those settings alone. The same rule applies to cards,
+imports, the classic selector, `/preset` and character bindings. The active
+connection profile still controls the provider, model, endpoint and credentials.
+
+**Save** and **Save as** write the current prompts and generation settings. The
+[preset serializer](../../public/scripts/chlolirium/presets/model.js) uses file keys
+such as `temperature` for live settings such as `temp_openai`, and preserves explicit
+`0` and `false` values. Export uses the stored preset, so it includes the generation
+values already saved there. Saving a previously prompt-only preset can therefore
+give it generation settings that apply the next time it is selected.
 
 The Prompts tab shows the block list. Selecting a block opens the real native
 edit/inspect form in the same column. Save block keeps it open and Close editor
@@ -155,31 +160,6 @@ and ST marker map at commit
 [`3ca135a`](https://github.com/prolix-oc/Lumiverse/tree/3ca135a20a31f4ba18c8e96b24724cd73ad7c8eb/frontend/src/lib/loom).
 This fork uses its own small conversion adapter, not LumiVerse's runtime.
 
-Native chat-completion preset selection applies supplied context, response
-length, sampler, streaming, reasoning/tool and prompt settings through ST's
-existing field map and input handlers. This covers imports, cards, the native
-selector, `/preset` and character bindings. Fields omitted by a preset remain
-current. `presets/model.js` normalizes live aliases such as `temp_openai` back
-to `temperature` when saving, including Save as, rename and cover changes;
-stored presets already using canonical keys are preserved too. Save/export
-therefore retain generation settings, including zero and false values.
-API, model, endpoint and credentials stay with the active connection profile.
-Existing prompt-only presets remain valid; previously discarded parameter
-values require the original file to be reimported. Text-completion behavior
-is unchanged.
-
-Saving a prompt preset writes prompt fields only. Existing legacy files remain
-in place and their embedded generation values are ignored when selecting them;
-they are replaced with prompt-only data when explicitly saved. Native legacy
-prompt migrations may still rewrite the migrated preset as before. Export a
-copy before saving if the original combined parameter values are needed in
-another frontend. The obsolete bind-preset-to-connection switch is hidden;
-the setting key and node remain for older integrations.
-
-The original tab manager places the live parameter controls in their page.
-Native theme colors remain live. Advanced message formatting remains prompt
-content and uses its existing native controls.
-
 Historical storage keys are retained for compatibility; their names do not
 imply extension loading:
 
@@ -194,20 +174,18 @@ imply extension loading:
 
 ## Updating an existing installation
 
-Run `UpdateAndStart.bat` on this fork's `staging` branch and hard-refresh the
-browser. Chats, characters, personas, lorebooks, API profiles, theme files and
-standalone extension folders are not relocated or deleted.
+`main` is the only update branch. On Windows, run `UpdateAndStart.bat` from the
+existing ChloLirium folder. If the copy still tracks an old branch, follow the
+[one-time switch instructions](../../docs/updating.txt). The update keeps your
+chats, characters, personas, lorebooks, API profiles, themes and installed add-ons
+in the existing profile.
 
-`legacy-extensions.js` excludes known standalone copies and stale `chlo-*`
-bundles before scripts, styles or update checks can run. This prevents duplicate
-implementations; original standalone files remain available as backups. The
-six obsolete bundle manifests and tracked extension files are removed by Git.
-
-Unchecked standalone-extension boxes do not disable native features. Migration
-removes only obsolete `chlo-*` disabled flags and the previous bundle migration
-marker. It preserves original third-party checkbox choices and feature-level
-preferences, including a deliberately disabled Moonlit theme or completion
-tabs. Old standalone folders may be removed after verifying the native UI.
+The [integrated features registry](../../public/shared/compat/integrated-extensions.js)
+excludes known standalone copies and obsolete bundles from extension loading.
+Installed copies remain on disk. Migration clears retired bundle switches and the
+old migration marker while keeping third-party checkbox choices and preferences such
+as the completion tab layout. Native features start independently of the extension
+loader.
 
 The former `em-emoji-picker` positioning/color snippet no longer applies and
 can be removed from custom CSS.
