@@ -8,4 +8,4 @@ RP frontend.
 - See [stabilization results](docs/stabilization.md) for what was measured, verified and left open.
 - Built-in integrations and their sources are documented in the [feature inventory](src/chlolirium/BUILTIN-FEATURES.md).
 
-Based on [SillyTavern](https://github.com/SillyTavern/SillyTavern). Distributed under [AGPL-3.0](LICENSE). Upstream and third-party credits are retained.
+Distributed under [AGPL-3.0](LICENSE). See [upstream and third-party credits](.github/upstream.md#license-and-credits).
