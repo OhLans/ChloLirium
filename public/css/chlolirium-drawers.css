@@ -12,6 +12,7 @@ body {
 
 :is(
     #left-nav-panel.fillLeft,
+    #PersonaManagement.rpp-enabled,
     #chlo-regex-drawer.fillLeft,
     #user-settings-block.chlo-user-settings,
     #rm_api_block.chlo-connection-drawer,
@@ -30,6 +31,7 @@ body {
 
 :is(
     #left-nav-panel.fillLeft,
+    #PersonaManagement.rpp-enabled,
     #chlo-regex-drawer.fillLeft,
     #user-settings-block.chlo-user-settings,
     #rm_api_block.chlo-connection-drawer,
@@ -118,6 +120,7 @@ html:has(body:not(.movingUI) #right-nav-panel.fillRight) {
 @media (min-width: 1001px) {
     body:not(.movingUI):has(:is(
         #left-nav-panel.fillLeft,
+        #PersonaManagement.rpp-enabled,
         #chlo-regex-drawer.fillLeft,
         #user-settings-block.chlo-user-settings,
         #rm_api_block.chlo-connection-drawer,
@@ -138,6 +141,7 @@ html:has(body:not(.movingUI) #right-nav-panel.fillRight) {
 @media (max-width: 1000px) {
     html:has(:is(
         #left-nav-panel.fillLeft,
+        #PersonaManagement.rpp-enabled,
         #chlo-regex-drawer.fillLeft,
         #user-settings-block.chlo-user-settings,
         #rm_api_block.chlo-connection-drawer,

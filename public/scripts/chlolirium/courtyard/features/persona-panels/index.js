@@ -1,4 +1,5 @@
-import { getContext, createFrameTask, createObserverRegistry, onSillyTavernEvents, setAttribute, setHidden, toggleClass } from '../../core/runtime.js';
+import { createFrameTask, createObserverRegistry, onSillyTavernEvents, setAttribute, setHidden } from '../../core/runtime.js';
+import { t } from '../../../../i18n.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const observers = createObserverRegistry();
@@ -6,22 +7,21 @@ const subscriptions = [];
 const moved = new Map();
 const attributes = new Map();
 const cardAttributes = new WeakMap();
-const avatarTitles = new WeakMap();
-const bannerImages = new WeakMap();
 const addedClasses = new Map();
 const generated = new Set();
 const listeners = [];
-const scheduleHero = createFrameTask(syncHero);
+const scheduleProfile = createFrameTask(syncProfile);
 let panel = null;
 let nativePersonas = null;
 let personaImport = null;
 let selectedId = '';
-let view = 'portrait';
-let loadedPreference = false;
-let reloadImage = false;
+let revealedId = '';
 let pendingImageReload = '';
+let reloadImage = false;
 
 const iconPaths = {
+    close: '<path d="m6 6 12 12M18 6 6 18"/>',
+    search: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>',
     create: '<path d="M12 4v16M4 12h16"/>',
     backup: '<path d="M12 16V3m-4 4 4-4 4 4M4 14v6h16v-6"/>',
     restore: '<path d="M12 3v13m-4-4 4 4 4-4M4 14v6h16v-6"/>',
@@ -87,375 +87,367 @@ function move(node, target) {
     if (node.parentNode !== target) target.append(node);
 }
 
-function dropdown(id, label) {
-    const details = make('details', 'rpp-dropdown');
-    details.id = id;
-    const summary = make('summary', '', label);
-    const content = make('div', 'rpp-dropdown-content');
-    content.id = `${id}-content`;
-    summary.setAttribute('aria-controls', content.id);
-    details.append(summary, content);
-    // Native details toggles only from its own summary. No outside-click listener.
-    return { details, content };
-}
 
-function settingsDropdown(menu, settings) {
-    // Keep each native details/summary toggle intact, but place its content
-    // across the settings row. This avoids browser-specific details wrappers
-    // squeezing open menus into one third of the panel.
-    menu.content.hidden = true;
-    menu.content.setAttribute('role', 'group');
-    menu.content.setAttribute('aria-label', $('summary', menu.details).textContent);
-    settings.append(menu.details, menu.content);
-    listen(menu.details, 'toggle', () => setHidden(menu.content, !menu.details.open));
-}
-
-function gridButton() {
-    const button = make('button', 'menu_button rpp-view-toggle');
+function iconButton(id, glyph, label) {
+    const button = make('button', 'chlo-settings-button rpp-icon-button');
+    button.id = id;
     button.type = 'button';
-    button.id = 'rpp-current-view-toggle';
-    button.setAttribute('aria-controls', 'rpp-current-hero');
-    button.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
-    listen(button, 'click', () => {
-        view = view === 'portrait' ? 'banner' : 'portrait';
-        const ctx = getContext();
-        if (ctx?.extensionSettings) {
-            const settings = ctx.extensionSettings.moonlitCourtyardSuit ??= {};
-            settings.personaHeaderView = view;
-            loadedPreference = true;
-            ctx.saveSettingsDebounced?.();
-        }
-        applyView();
-    });
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.append(icon(glyph));
     return button;
 }
 
-function applyView() {
-    if (!panel) return;
-    const ctx = getContext();
-    if (!loadedPreference && ctx?.extensionSettings) {
-        view = ctx.extensionSettings.moonlitCourtyardSuit?.personaHeaderView === 'banner' ? 'banner' : 'portrait';
-        loadedPreference = true;
-    }
-    toggleClass(panel, 'rpp-banner-header', view === 'banner');
-    const button = $('#rpp-current-view-toggle', panel);
-    const label = view === 'banner' ? 'Switch to portrait layout' : 'Switch to banner layout';
-    setAttribute(button, 'title', label);
-    setAttribute(button, 'aria-label', label);
-    setAttribute(button, 'aria-pressed', String(view === 'banner'));
+function decorateAction(node, glyph, label, compact = false) {
+    if (!node) return;
+    mark(node, compact ? 'rpp-new-persona' : 'rpp-action');
+    attribute(node, 'role', 'button');
+    attribute(node, 'tabindex', '0');
+    attribute(node, 'aria-label', label);
+    node.append(icon(glyph));
+    if (!compact) node.append(make('span', 'rpp-action-label', label));
 }
 
-function syncListToggle() {
-    const list = $('#user_avatar_block', panel);
-    const toggle = $('#persona_grid_toggle', panel);
-    if (!list || !toggle) return;
-    const circles = list.classList.contains('gridView');
-    const title = circles ? 'Switch to persona banners' : 'Switch to circular grid';
-    attribute(toggle, 'title', title);
-    attribute(toggle, 'aria-label', title);
-    attribute(toggle, 'aria-pressed', String(circles));
-    if (!circles) for (const card of list.children) syncBannerImage(card);
-}
-
-function syncBannerImage(card, reload = false) {
-    const avatar = $('.avatar', card);
-    const url = personaImageUrl(card.dataset.avatarId);
-    if (!card.matches('.avatar-container') || !avatar || !url) return;
-    let img = bannerImages.get(card);
-    if (!img) {
-        // Keep native thumbnails untouched for the circular grid. These images
-        // are weakly held so native pagination can discard them with each card.
-        img = document.createElement('img');
-        img.className = 'rpp-banner-image';
-        img.alt = '';
-        img.setAttribute('aria-hidden', 'true');
-        img.loading = 'lazy';
-        img.decoding = 'async';
-        img.draggable = false;
-        img.addEventListener('error', () => { img.hidden = true; });
-        avatar.append(img);
-        bannerImages.set(card, img);
-    }
-    if (reload || img.getAttribute('src') !== url) {
-        img.hidden = false;
-        img.src = url;
-    }
+function disclosure(id, label, className = 'rpp-fold') {
+    const details = make('details', className);
+    details.id = id;
+    const summary = make('summary', '', label);
+    const content = make('div', 'rpp-disclosure-content');
+    content.id = `${id}-content`;
+    summary.setAttribute('aria-controls', content.id);
+    details.append(summary, content);
+    return { details, summary, content };
 }
 
 function decorateCard(card) {
-    // Native pagination may render a page and immediately navigate to another.
-    // Its earlier added-node records then refer to cards already removed.
     if (!card.matches('.avatar-container') || card.parentElement?.id !== 'user_avatar_block') return;
-    const name = $('.ch_name', card)?.textContent?.trim() || card.dataset.avatarId || 'Persona';
+    const name = $('.ch_name', card)?.textContent?.trim() || t`Unnamed persona`;
     if (!cardAttributes.has(card)) {
-        cardAttributes.set(card, new Map(['title', 'aria-label', 'role', 'tabindex'].map(key => [key, card.getAttribute(key)])));
+        const avatar = $('.avatar', card);
+        cardAttributes.set(card, {
+            attrs: new Map(['title', 'aria-label', 'aria-pressed', 'role', 'tabindex'].map(key => [key, card.getAttribute(key)])),
+            avatar,
+            avatarTitle: avatar?.getAttribute('title'),
+        });
     }
-    // Weak references allow native pagination to discard old cards normally.
     setAttribute(card, 'title', name);
     setAttribute(card, 'aria-label', name);
     setAttribute(card, 'role', 'button');
     setAttribute(card, 'tabindex', '0');
-    const avatar = $('.avatar', card);
-    if (avatar) {
-        if (!avatarTitles.has(avatar)) avatarTitles.set(avatar, avatar.getAttribute('title'));
-        setAttribute(avatar, 'title', name);
-    }
-    if (!card.parentElement.classList.contains('gridView')) syncBannerImage(card);
+    setAttribute($('.avatar', card), 'title', name);
 }
 
 function syncMoreOptions() {
     const select = $('#persona-management-dropdown', panel);
     if (!select) return;
-    // Expose any actions added by other extensions, even after our startup.
-    const hasExtra = [...select.options].some(option => !option.disabled && option.value !== 'default' && option.id !== 'persona_lorebook_link');
+    const hasExtra = [...select.options].some(option => !option.disabled && !option.hidden && option.value !== 'default' && option.id !== 'persona_lorebook_link');
     const label = select.closest('label');
     if (label) {
         rememberAttribute(label, 'hidden');
-        if (hasExtra) label.removeAttribute('hidden');
-        else setAttribute(label, 'hidden', '');
+        setHidden(label, !hasExtra);
     }
-    $('#rpp-link-lorebook', panel).hidden = !$('#persona_lorebook_link', select);
+    setHidden($('#rpp-link-lorebook', panel), !$('#persona_lorebook_link', select));
 }
 
-function syncHero() {
+function syncProfile() {
     if (!panel) return;
-    const card = nativePersonas ? null : $('#user_avatar_block .avatar-container.selected', panel);
-    const id = nativePersonas ? nativePersonas.user_avatar : selectedId || card?.dataset.avatarId || '';
-    const name = $('#your_name', panel)?.textContent?.trim() || getContext()?.name1 || 'Current persona';
+    const list = $('#user_avatar_block', panel);
+    const cards = [...list.querySelectorAll(':scope > .avatar-container')];
+    const id = nativePersonas?.user_avatar || selectedId || cards.find(card => card.classList.contains('selected'))?.dataset.avatarId || '';
+    const active = cards.find(card => card.dataset.avatarId === id);
+    for (const card of cards) setAttribute(card, 'aria-pressed', String(card === active));
+    setHidden($('#rpp-switcher-empty', panel), cards.length > 0);
+
+    // Keep the on-screen identity visible without scrolling the editor or chat.
+    if (active && revealedId !== id && panel.classList.contains('openDrawer')) {
+        const item = active.getBoundingClientRect();
+        const strip = list.getBoundingClientRect();
+        if (item.left < strip.left) list.scrollLeft += item.left - strip.left;
+        else if (item.right > strip.right) list.scrollLeft += item.right - strip.right;
+        revealedId = id;
+    }
+
+    const portrait = $('.rpp-banner-image', panel);
     const url = personaImageUrl(id);
-    for (const img of panel.querySelectorAll('.rpp-persona-image')) {
-        setAttribute(img, 'alt', name);
-        if (url && (reloadImage || img.getAttribute('src') !== url)) {
-            setHidden(img, false);
-            img.src = url;
-        } else if (!url) {
-            if (img.hasAttribute('src')) img.removeAttribute('src');
-            setHidden(img, true);
-        }
+    if (url && (reloadImage || portrait.getAttribute('src') !== url)) {
+        if (reloadImage) portrait.removeAttribute('src');
+        portrait.src = url;
+        setHidden(portrait, false);
+    } else if (!url) {
+        portrait.removeAttribute('src');
+        setHidden(portrait, true);
     }
     reloadImage = false;
 }
 
-function build() {
-    const currentPanel = $('#PersonaManagement');
-    const current = $('.persona_management_current_persona', currentPanel || document);
-    const list = $('#user_avatar_block', currentPanel || document);
-    if (!currentPanel || !current || !list || panel) return;
-    panel = currentPanel;
-    mark(panel, 'rpp-enabled');
+function buildHeader(shell) {
+    const header = make('header', 'chlo-settings-header rpp-header');
+    const heading = make('h3', '', t`Persona Management`);
+    heading.id = 'rpp-heading';
+    const help = $('#PersonaManagement h3 a');
+    if (help) {
+        attribute(help, 'aria-label', t`Persona Management help`);
+        move(help, header);
+    }
+    header.prepend(heading);
+    const close = iconButton('rpp-close', 'close', t`Close Persona Management`);
+    listen(close, 'click', () => {
+        const trigger = $('#persona-management-button > .drawer-toggle');
+        trigger?.click();
+        trigger?.focus({ preventScroll: true });
+    });
+    header.append(close);
+    shell.append(header);
+}
 
-    const left = $('.persona_management_left_column', panel);
-    const nativeHeading = $('#persona-management-block', panel)?.previousElementSibling;
-    const nativeTools = $('#persona_search_bar', panel)?.parentElement;
-    const tools = make('div', 'rpp-list-tools');
-    tools.id = 'rpp-list-tools';
-    left.prepend(tools);
-    if (nativeHeading) {
-        mark(nativeHeading, 'rpp-manager-heading');
-        move(nativeHeading, left);
-        left.prepend(nativeHeading);
-    }
-    const actions = dropdown('rpp-actions', 'Actions');
-    tools.append(actions.details);
-    const actionButtons = make('div', 'rpp-manager-actions');
-    actions.content.append(actionButtons);
-    for (const [selector, glyph, label] of [
-        ['#create_dummy_persona', 'create', 'Create persona'],
-        ['#personas_backup', 'backup', 'Backup personas'],
-        ['#personas_restore', 'restore', 'Restore personas'],
-        ['.user_stats_button', 'stats', 'Usage stats'],
-    ]) {
-        const button = $(selector, panel);
-        if (!button) continue;
-        move(button, actionButtons);
-        mark(button, 'rpp-icon-action');
-        attribute(button, 'role', 'button');
-        attribute(button, 'tabindex', '0');
-        attribute(button, 'aria-label', label);
-        button.append(icon(glyph));
-    }
-    const listToggle = $('#persona_grid_toggle', panel);
-    if (listToggle) {
-        move(listToggle, nativeHeading || tools);
-        mark(listToggle, 'rpp-view-toggle');
-        attribute(listToggle, 'role', 'button');
-        attribute(listToggle, 'tabindex', '0');
-        attribute(listToggle, 'aria-controls', 'user_avatar_block');
-    }
-    if (nativeTools) {
-        mark(nativeTools, 'rpp-search-tools');
-        move(nativeTools, actions.content);
-        const pagination = make('div', 'rpp-pagination');
-        actions.content.append(pagination);
-        move($('#persona_pagination_container', panel), pagination);
-    }
+function buildSwitcher(scroll, list) {
+    const section = make('section', 'rpp-picker');
+    const row = make('div', 'rpp-switcher');
+    const strip = make('div', 'rpp-strip');
+    const empty = make('span', 'rpp-switcher-empty', t`No personas found`);
+    empty.id = 'rpp-switcher-empty';
+    attribute(list, 'role', 'group');
+    attribute(list, 'aria-label', t`Switch persona`);
+    move(list, strip);
+    strip.append(empty);
+    row.append(strip);
 
-    const heading = $('.standoutHeader', current);
-    const headingRow = make('div', 'rpp-current-heading');
-    current.prepend(headingRow);
-    move(heading, headingRow);
-    headingRow.append(gridButton());
-    const hero = make('div', 'rpp-current-hero');
-    hero.id = 'rpp-current-hero';
-    headingRow.after(hero);
-    const media = make('div', 'rpp-current-media');
-    for (const className of ['rpp-current-image', 'rpp-current-avatar']) {
-        const img = make('img', `rpp-persona-image ${className}`);
-        img.decoding = 'async';
-        img.draggable = false;
-        listen(img, 'error', () => { img.hidden = true; });
-        media.append(img);
-    }
-    move($('#persona_controls', panel), hero);
-    hero.append(media);
+    const tools = make('div', 'rpp-picker-tools');
+    tools.id = 'rpp-picker-tools';
+    tools.hidden = true;
+    const field = make('label', 'chlo-settings-search-row rpp-search');
+    field.append(icon('search'));
+    const search = $('#persona_search_bar', panel);
+    attribute(search, 'placeholder', t`Find a persona…`);
+    attribute(search, 'aria-label', t`Find a persona`);
+    move(search, field);
+    const sort = $('#persona_sort_order', panel);
+    attribute(sort, 'aria-label', t`Sort personas`);
+    tools.append(field);
+    move(sort, tools);
 
-    const description = $('#persona_description', panel);
-    const descriptionHeading = description?.previousElementSibling;
-    const descriptionSlot = make('div', 'rpp-description');
-    const actionBlock = $('.persona_controls_buttons_block', panel);
-    actionBlock?.before(descriptionSlot);
-    move(descriptionHeading, descriptionSlot);
-    move(description, descriptionSlot);
-
-    const labels = [
-        ['persona_rename_button', 'Rename Persona', 'rename'],
-        ['persona_set_image_button', 'Change Persona Image', 'image'],
-        ['persona_lore_button', 'Persona Lore', 'lore'],
-        ['rpp-link-lorebook', 'Link to persona lorebook', 'link'],
-        ['sync_name_button', 'Set persona to all messages', 'sync'],
-        ['persona_duplicate_button', 'Duplicate persona', 'duplicate'],
-        ['persona_delete_button', 'Delete persona', 'delete'],
-    ];
-    const link = make('button', 'menu_button');
-    link.id = 'rpp-link-lorebook';
-    link.type = 'button';
-    link.title = 'Link to persona lorebook';
-    actionBlock?.append(link);
-    for (const [id, text, glyph] of labels) {
-        const button = $(`#${id}`, panel);
-        if (!button) continue;
-        if (button !== link) move(button, actionBlock);
-        actionBlock?.append(button);
-        mark(button, 'rpp-text-action');
-        attribute(button, 'role', 'button');
-        attribute(button, 'tabindex', '0');
-        attribute(button, 'aria-label', text);
-        button.append(icon(glyph));
-        button.append(make('span', 'rpp-action-label', text));
-    }
-    listen(link, 'click', () => {
-        const select = $('#persona-management-dropdown', panel);
-        const index = [...(select?.options || [])].findIndex(option => option.id === 'persona_lorebook_link');
-        if (index < 0) return;
-        select.selectedIndex = index;
-        select.dispatchEvent(new Event('change', { bubbles: true }));
+    const find = iconButton('rpp-find', 'search', t`Find personas`);
+    find.setAttribute('aria-controls', tools.id);
+    find.setAttribute('aria-expanded', 'false');
+    row.append(find);
+    listen(find, 'click', () => {
+        const open = tools.hidden;
+        setHidden(tools, !open);
+        setAttribute(find, 'aria-expanded', String(open));
+        if (open) search.focus();
+        else if (search.value) {
+            search.value = '';
+            search.dispatchEvent(new Event('input', { bubbles: true }));
+        }
     });
 
-    const position = $('.persona_management_description_position_container', panel);
-    const positionHeading = position?.previousElementSibling;
-    const connectionsHeading = position?.nextElementSibling;
-    const settings = make('div', 'rpp-settings');
-    positionHeading?.before(settings);
-    const connections = dropdown('rpp-connections', 'Connections');
-    settingsDropdown(connections, settings);
-    // Use the original Position select as the middle control. Its small label
-    // and token counter sit below the controls; depth/role remain underneath.
-    mark(position, 'rpp-position');
-    move(position, settings);
-    if (positionHeading) {
-        mark(positionHeading, 'rpp-position-meta');
-        move(positionHeading, position);
-        $('#persona_depth_position_settings', position)?.before(positionHeading);
+    const create = $('#create_dummy_persona', panel);
+    move(create, row);
+    decorateAction(create, 'create', t`New persona`, true);
+    const pagination = make('div', 'rpp-pagination');
+    move($('#persona_pagination_container', panel), pagination);
+    section.append(row, tools, pagination);
+    scroll.append(section);
+}
+
+function buildActions(caption) {
+    const actions = disclosure('rpp-actions', t`Actions`, 'rpp-actions-menu');
+    const nativeActions = $('.persona_controls_buttons_block', caption);
+    move(nativeActions, actions.content);
+
+    const link = make('button');
+    link.id = 'rpp-link-lorebook';
+    link.type = 'button';
+    nativeActions.append(link);
+    const dropdown = $('#persona-management-dropdown', caption);
+    listen(link, 'click', () => {
+        const option = $('#persona_lorebook_link', dropdown);
+        if (!option) return;
+        dropdown.selectedIndex = option.index;
+        dropdown.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    for (const [id, glyph, label] of [
+        ['persona_rename_button', 'rename', t`Rename persona`],
+        ['persona_set_image_button', 'image', t`Change persona image`],
+        ['persona_lore_button', 'lore', t`Persona lorebook`],
+        ['rpp-link-lorebook', 'link', t`Link to persona lorebook`],
+        ['sync_name_button', 'sync', t`Apply persona to chat messages`],
+        ['persona_duplicate_button', 'duplicate', t`Duplicate persona`],
+        ['persona_delete_button', 'delete', t`Delete persona`],
+    ]) {
+        const button = $(`#${id}`, nativeActions);
+        if (button !== link) move(button, nativeActions);
+        nativeActions.append(button);
+        decorateAction(button, glyph, label);
     }
-    if (connectionsHeading?.matches('h4')) attribute(connectionsHeading, 'hidden', '');
+    move(dropdown.closest('label'), actions.content);
+
+    const management = make('div', 'rpp-library-actions');
+    const upload = make('button');
+    upload.type = 'button';
+    decorateAction(upload, 'image', t`Create persona from image`);
+    listen(upload, 'click', () => {
+        $('#avatar_upload_overwrite', panel).value = '';
+        $('#avatar_upload_file', panel).click();
+    });
+    management.append(upload);
+    for (const [selector, glyph, label] of [
+        ['#personas_backup', 'backup', t`Backup personas`],
+        ['#personas_restore', 'restore', t`Restore personas`],
+        ['.user_stats_button', 'stats', t`Usage stats`],
+    ]) {
+        const button = $(selector, panel);
+        move(button, management);
+        decorateAction(button, glyph, label);
+    }
+    actions.content.append(management);
+    caption.append(actions.details);
+
+    const close = (restoreFocus = false) => {
+        actions.details.open = false;
+        if (restoreFocus) actions.summary.focus({ preventScroll: true });
+    };
+    listen(actions.content, 'click', event => {
+        if (event.target.closest('.rpp-action:not(.disabled)')) close(actions.content.contains(document.activeElement));
+    });
+    listen(document, 'pointerdown', event => {
+        if (actions.details.open && !actions.details.contains(event.target)) close();
+    });
+    listen(panel, 'keydown', event => {
+        if (event.key !== 'Escape' || !actions.details.open) return;
+        event.preventDefault();
+        event.stopPropagation();
+        close(true);
+    });
+    observers.observe('more', dropdown, { childList: true, subtree: true, attributes: true }, syncMoreOptions);
+    return actions.details;
+}
+
+function buildProfile(scroll) {
+    const banner = make('section', 'rpp-banner');
+    const portrait = make('img', 'rpp-banner-image');
+    portrait.alt = '';
+    portrait.decoding = 'async';
+    portrait.draggable = false;
+    listen(portrait, 'error', () => setHidden(portrait, true));
+    banner.append(portrait);
+    const caption = $('#persona_controls', panel);
+    mark(caption, 'rpp-banner-caption');
+    move(caption, banner);
+    const identity = make('div', 'rpp-banner-identity');
+    move($('#your_name', caption), identity);
+    identity.append(make('span', 'rpp-current-chip', t`Current`));
+    caption.prepend(identity);
+    const actions = buildActions(caption);
+    scroll.append(banner);
+
+    const description = $('#persona_description', panel);
+    const descriptionHeading = description.previousElementSibling;
+    const placement = $('.persona_management_description_position_container', panel);
+    const placementHeading = placement.previousElementSibling;
+    const descriptionBlock = make('section', 'rpp-description');
+    const descriptionLabel = $('span', descriptionHeading);
+    if (!descriptionLabel.id) attribute(descriptionLabel, 'id', 'rpp-description-label');
+    attribute(description, 'aria-labelledby', descriptionLabel.id);
+    move(descriptionHeading, descriptionBlock);
+    move($('.extension_token_counter', placementHeading), descriptionHeading);
+    move(description, descriptionBlock);
+    scroll.append(descriptionBlock);
+
+    const connections = disclosure('rpp-connections', t`Connections`);
     for (const id of ['persona_connections_buttons', 'persona_connections_info_block', 'persona_connections_list']) {
         move($(`#${id}`, panel), connections.content);
     }
-    const global = $('.persona_management_global_settings', panel);
-    if (global) {
-        const globalHeading = $('h4', global);
-        if (globalHeading) attribute(globalHeading, 'hidden', '');
-        const globalSettings = dropdown('rpp-global-settings', 'Global Settings');
-        settingsDropdown(globalSettings, settings);
-        move(global, globalSettings.content);
-    }
+    const position = disclosure('rpp-prompt-placement', t`Prompt placement`);
+    attribute($('#persona_description_position', placement), 'aria-label', t`Persona description position`);
+    move(placement, position.content);
+    const globalSettings = disclosure('rpp-global-settings', t`Global settings`);
+    const globals = $('.persona_management_global_settings', panel);
+    attribute($('h4', globals), 'hidden', '');
+    move(globals, globalSettings.content);
+    scroll.append(connections.details, position.details, globalSettings.details);
+    return actions;
+}
+
+function build() {
+    const currentPanel = $('#PersonaManagement');
+    const list = $('#user_avatar_block', currentPanel || document);
+    if (!currentPanel || !list || panel) return;
+    panel = currentPanel;
+    mark(panel, 'rpp-enabled');
+    attribute(panel, 'role', 'region');
+    attribute(panel, 'aria-labelledby', 'rpp-heading');
+
+    const shell = make('div', 'rpp-shell');
+    buildHeader(shell);
+    const scroll = make('div', 'rpp-scroll');
+    buildSwitcher(scroll, list);
+    const actions = buildProfile(scroll);
+    shell.append(scroll);
+    panel.prepend(shell);
+    syncMoreOptions();
 
     listen(panel, 'keydown', event => {
         if (!['Enter', ' '].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-        const target = event.target.closest('.rpp-text-action, .rpp-icon-action, #rpp-current-view-toggle, #persona_grid_toggle, #user_avatar_block .avatar-container');
-        if (!target || event.target !== target) return;
-        // ST's global keyboard handler also clicks .menu_button elements.
-        // Own this one activation to avoid that click plus the button default.
+        const target = event.target.closest('.rpp-action, .rpp-new-persona, #user_avatar_block .avatar-container');
+        if (!target || event.target !== target || target.matches('button')) return;
+        // The global handler clicks menu_button nodes too, so activate only once.
         event.preventDefault();
         event.stopPropagation();
-        if (!event.repeat && !target.disabled && !target.classList.contains('disabled')) target.click();
+        if (!event.repeat && !target.classList.contains('disabled')) target.click();
     });
     const upload = $('#avatar_upload_file', panel);
-    if (upload) listen(upload, 'change', () => {
-        pendingImageReload = upload.files?.length ? $('#avatar_upload_overwrite', panel)?.value || '' : '';
+    listen(upload, 'change', () => {
+        pendingImageReload = upload.files?.length ? $('#avatar_upload_overwrite', panel).value : '';
     });
-    const uploadForm = $('#form_upload_avatar', panel);
-    if (uploadForm) listen(uploadForm, 'reset', () => {
-        // Native upload/crop finishes by resetting this form. Waiting for that
-        // event avoids consuming the refresh while its async crop is still open.
+    listen($('#form_upload_avatar', panel), 'reset', () => {
         if (!pendingImageReload) return;
-        for (const card of list.children) {
-            if (card.dataset.avatarId === pendingImageReload && bannerImages.has(card)) syncBannerImage(card, true);
-        }
-        pendingImageReload = '';
         reloadImage = true;
-        scheduleHero();
+        pendingImageReload = '';
+        scheduleProfile();
     });
 
     for (const card of list.children) decorateCard(card);
     observers.observe('list', list, { childList: true }, records => {
-        const added = new Set();
         for (const record of records) for (const node of record.addedNodes) {
-            if (node.nodeType === 1 && node.parentNode === list) added.add(node);
+            if (node.nodeType === 1 && node.parentNode === list) decorateCard(node);
         }
-        added.forEach(decorateCard);
-        scheduleHero();
+        revealedId = '';
+        scheduleProfile();
     });
-    observers.observe('grid', list, { attributes: true, attributeFilter: ['class'] }, syncListToggle);
     observers.observe('drawer', panel, { attributes: true, attributeFilter: ['class'] }, () => {
-        if (panel.classList.contains('openDrawer')) scheduleHero();
+        if (panel.classList.contains('openDrawer')) {
+            revealedId = '';
+            scheduleProfile();
+        } else {
+            actions.open = false;
+        }
     });
-    observers.observe('name', $('#your_name', panel), { childList: true, characterData: true, subtree: true }, scheduleHero);
-    observers.observe('more', $('#persona-management-dropdown', panel), { childList: true, subtree: true }, syncMoreOptions);
-    syncListToggle();
-    syncMoreOptions();
-    applyView();
-    syncHero();
+    syncProfile();
 }
 
 export function refresh() {
     build();
-    applyView();
-    scheduleHero();
+    scheduleProfile();
 }
 
 export function init() {
     subscriptions.push(onSillyTavernEvents(['PERSONA_CHANGED'], id => {
         if (typeof id === 'string') selectedId = id;
-        scheduleHero();
+        scheduleProfile();
     }));
-    subscriptions.push(onSillyTavernEvents(['PERSONA_UPDATED', 'CHAT_CHANGED'], scheduleHero));
+    subscriptions.push(onSillyTavernEvents(['PERSONA_UPDATED', 'CHAT_CHANGED'], scheduleProfile));
     subscriptions.push(onSillyTavernEvents(['PERSONA_CREATED', 'PERSONA_RENAMED', 'PERSONA_DELETED'], () => {
-        scheduleHero();
-        // Only visible cards need labels, and no layout/style reads are used.
         panel?.querySelectorAll('#user_avatar_block > .avatar-container').forEach(decorateCard);
+        scheduleProfile();
     }));
     refresh();
-    // Read the native live binding, so filtering/paging the selected card out
-    // cannot replace the current-persona portrait. This module is already
-    // loaded by SillyTavern; importing it does not initialize another copy.
     personaImport ??= import('../../../../personas.js');
     personaImport.then(module => {
         nativePersonas = module;
-        if (panel) scheduleHero();
+        if (panel) scheduleProfile();
     }).catch(() => {
-        // Older/custom hosts can still use the selected card and native events.
-        if (panel) scheduleHero();
+        if (panel) scheduleProfile();
     });
 }
 
@@ -463,22 +455,21 @@ export function cleanup() {
     observers.disconnect();
     subscriptions.splice(0).forEach(unsubscribe => unsubscribe());
     listeners.splice(0).forEach(remove => remove());
-    scheduleHero.cancel();
+    scheduleProfile.cancel();
     for (const [node, placeholder] of [...moved].reverse()) {
         if (placeholder.parentNode) placeholder.replaceWith(node);
     }
     moved.clear();
     for (const card of panel?.querySelectorAll('#user_avatar_block > .avatar-container') || []) {
-        for (const [name, value] of cardAttributes.get(card) || []) {
+        const original = cardAttributes.get(card);
+        if (!original) continue;
+        for (const [name, value] of original.attrs) {
             if (value === null) card.removeAttribute(name);
             else card.setAttribute(name, value);
         }
-        const avatar = $('.avatar', card);
-        bannerImages.get(card)?.remove();
-        if (avatar && avatarTitles.has(avatar)) {
-            const title = avatarTitles.get(avatar);
-            if (title === null) avatar.removeAttribute('title');
-            else avatar.setAttribute('title', title);
+        if (original.avatar) {
+            if (original.avatarTitle === null) original.avatar.removeAttribute('title');
+            else original.avatar.setAttribute('title', original.avatarTitle);
         }
     }
     for (const [node, original] of attributes) for (const [name, value] of original) {
@@ -488,8 +479,8 @@ export function cleanup() {
     attributes.clear();
     addedClasses.forEach((names, node) => names.forEach(name => node.classList.remove(name)));
     addedClasses.clear();
-    panel?.classList.remove('rpp-banner-header');
     generated.forEach(node => node.remove());
     generated.clear();
     panel = null;
+    revealedId = '';
 }

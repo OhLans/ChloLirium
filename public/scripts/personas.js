@@ -25,7 +25,6 @@ import {
 import { power_user } from './power-user.js';
 import { getTokenCountAsync } from './tokenizers.js';
 import {
-    PAGINATION_TEMPLATE,
     clearInfoBlock,
     debounce,
     delay,
@@ -39,7 +38,6 @@ import {
     onlyUnique,
     parseJsonFile,
     setInfoBlock,
-    localizePagination,
     renderPaginationDropdown,
     paginationDropdownChangeHandler,
     addLongPressEvent,
@@ -67,6 +65,7 @@ import { SlashCommandEnumValue, enumTypes } from './slash-commands/SlashCommandE
 import { SlashCommandParser } from './slash-commands/SlashCommandParser.js';
 import { isFirefox } from './browser-fixes.js';
 import { slashCommandReturnHelper } from './slash-commands/SlashCommandReturnHelper.js';
+import { compactPagination } from './chlolirium/compact-pagination.js';
 
 /**
  * @typedef {object} PersonaConnection A connection between a character and a character or group entity
@@ -305,23 +304,17 @@ export async function getUserAvatars(doRender = true, openPageAt = '') {
             dataSource: entities,
             pageSize: perPage,
             sizeChangerOptions,
-            pageRange: 1,
-            pageNumber: savePersonasPage || 1,
-            position: 'top',
-            showPageNumbers: false,
+            pageNumber: Math.min(savePersonasPage || 1, Math.max(Math.ceil(entities.length / perPage), 1)),
+            position: 'bottom',
+            ...compactPagination(t`persona`, t`personas`),
             showSizeChanger: true,
             formatSizeChanger: renderPaginationDropdown(perPage, sizeChangerOptions),
-            prevText: '<',
-            nextText: '>',
-            formatNavigator: PAGINATION_TEMPLATE,
-            showNavigator: true,
             callback: function (data) {
                 $(listId).empty();
                 for (const item of data) {
                     $(listId).append(getUserAvatarBlock(item));
                 }
                 updatePersonaUIStates();
-                localizePagination($('#persona_pagination_container'));
             },
             afterSizeSelectorChange: function (e, size) {
                 accountStorage.setItem(storageKey, e.target.value);
