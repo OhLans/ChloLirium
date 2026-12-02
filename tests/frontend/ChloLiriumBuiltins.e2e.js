@@ -1217,6 +1217,81 @@ test('Quick Persona switches the native persona and updates both portrait contro
     await expect(page.locator('#quickPersonaImg')).toHaveAttribute('src', /qa-second\.png/);
 });
 
+test('Persona Management uses one docked banner drawer and preserves native edits', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 900 });
+    const first = await page.evaluate(async () => {
+        const { getUserAvatars, initPersona, setUserAvatar } = await import('/scripts/personas.js');
+        const avatars = await getUserAvatars(false);
+        const first = avatars.find(id => id !== 'qa-second.png');
+        await initPersona(first, 'Lee Drasa', 'Architect and book collector.', '', { silent: true });
+        await initPersona('qa-second.png', 'Lans', 'Enjoys photography.', '', { silent: true });
+        await getUserAvatars();
+        await setUserAvatar('qa-second.png');
+        await setUserAvatar(first);
+        return first;
+    });
+
+    await page.locator('#persona-management-button > .drawer-toggle').click();
+    const drawer = page.getByRole('region', { name: 'Persona Management', exact: true });
+    const switcher = drawer.getByRole('group', { name: 'Switch persona' });
+    const lee = switcher.getByRole('button', { name: 'Lee Drasa' });
+    const lans = switcher.getByRole('button', { name: 'Lans' });
+    const description = drawer.getByRole('textbox', { name: 'Persona Description' });
+    await expect(lee).toHaveAttribute('aria-pressed', 'true');
+    await expect(drawer.locator('.rpp-banner-image')).toHaveAttribute('src', new RegExp(encodeURIComponent(first) + '$'));
+    await expect(description).toHaveValue('Architect and book collector.');
+    await expect(description).toBeInViewport();
+    await expect(drawer.locator('.rpp-banner')).toHaveCount(1);
+
+    const [panelBox, railBox, chatBox] = await Promise.all([
+        drawer.boundingBox(), page.locator('#rn-left-rail').boundingBox(), page.locator('#sheld').boundingBox(),
+    ]);
+    expect(Math.abs(panelBox.x - railBox.width)).toBeLessThan(2);
+    expect(chatBox.x).toBeGreaterThanOrEqual(panelBox.x + panelBox.width - 2);
+
+    await description.fill('Architect. Collects illustrated maps.');
+    await drawer.locator('#rpp-prompt-placement > summary').click();
+    await drawer.getByLabel('Persona description position').selectOption('4');
+    await drawer.getByLabel('Depth:').fill('6');
+    await drawer.locator('#rpp-prompt-placement > summary').click();
+
+    await drawer.locator('#rpp-actions > summary').click();
+    await expect(drawer.getByRole('button', { name: 'Change persona image' })).toBeVisible();
+    await expect(drawer.getByRole('button', { name: 'Backup personas' })).toBeVisible();
+    await drawer.locator('#rpp-actions > summary').press('Escape');
+    await expect(drawer.getByRole('button', { name: 'Change persona image' })).toBeHidden();
+
+    await drawer.getByRole('button', { name: 'Find personas' }).click();
+    await drawer.getByRole('searchbox', { name: 'Find a persona' }).fill('Lans');
+    await expect(lee).toHaveCount(0);
+    await expect(description).toHaveValue('Architect. Collects illustrated maps.');
+    await lans.click();
+    await expect(lans).toHaveAttribute('aria-pressed', 'true');
+    await expect(drawer.locator('.rpp-banner-image')).toHaveAttribute('src', /qa-second\.png$/);
+    await expect(description).toHaveValue('Enjoys photography.');
+    await drawer.getByRole('button', { name: 'Find personas' }).click();
+    await lee.click();
+    await expect(description).toHaveValue('Architect. Collects illustrated maps.');
+    await drawer.locator('#rpp-prompt-placement > summary').click();
+    await expect(drawer.getByLabel('Depth:')).toHaveValue('6');
+    await drawer.locator('#rpp-connections > summary').click();
+    await expect(drawer.locator('#lock_persona_default')).toBeVisible();
+    await drawer.locator('#rpp-global-settings > summary').click();
+    await expect(drawer.getByLabel('Auto-lock a chosen persona to the chat')).toBeVisible();
+    await drawer.getByRole('button', { name: 'New persona' }).click();
+    const createDialog = page.locator('dialog[open]');
+    await expect(createDialog.getByText('Enter a name for this persona:', { exact: true })).toBeVisible();
+    await createDialog.locator('.popup-button-cancel').click();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(drawer).toBeVisible();
+    const mobileBox = await drawer.boundingBox();
+    expect(mobileBox.x).toBeCloseTo(0, 0);
+    expect(mobileBox.width).toBeCloseTo(390, 0);
+    await drawer.getByRole('button', { name: 'Close Persona Management' }).click();
+    await expect(drawer).toBeHidden();
+});
+
 test('native character and persona drawers, Courtyard layouts and character switching remain usable', async ({ page }) => {
     await page.locator('#rightNavHolder > .drawer-toggle').click();
     await expect(page.locator('#right-nav-panel')).toHaveClass(/openDrawer/);
@@ -1224,10 +1299,8 @@ test('native character and persona drawers, Courtyard layouts and character swit
     await expect(page.locator('#right-nav-panel')).toHaveClass(/closedDrawer/);
     await page.locator('#persona-management-button > .drawer-toggle').click();
     await expect(page.locator('#PersonaManagement')).toHaveClass(/openDrawer/);
-    await page.locator('#rpp-current-view-toggle').click();
-    await expect(page.locator('#PersonaManagement')).toHaveClass(/rpp-banner-header/);
-    await page.locator('#rpp-current-view-toggle').click();
-    await expect(page.locator('#PersonaManagement')).not.toHaveClass(/rpp-banner-header/);
+    await expect(page.locator('#PersonaManagement .rpp-banner')).toBeVisible();
+    await expect(page.locator('#PersonaManagement #persona_grid_toggle')).toBeHidden();
     await page.locator('#persona-management-button > .drawer-toggle').click();
     await page.evaluate(async () => {
         const ctx = SillyTavern.getContext();
