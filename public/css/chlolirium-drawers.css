@@ -83,6 +83,38 @@ body {
     }
 }
 
+/* Keep the docked character drawer at its open height while it slides out. */
+#right-nav-panel.fillRight:not(.movingUI *) {
+    height: 100%;
+    transition-property: transform, display;
+    transition-duration: var(--animation-duration, 180ms);
+    transition-timing-function: ease-in-out;
+    transition-behavior: allow-discrete;
+    transform: translateX(100%);
+
+    &.openDrawer {
+        transform: none;
+        animation: none;
+
+        @starting-style {
+            transform: translateX(100%);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        transition: none;
+    }
+
+    body.reduced-motion & {
+        transition: none;
+    }
+}
+
+/* Keep the offscreen part of the slide out of the page's scrollable area. */
+html:has(body:not(.movingUI) #right-nav-panel.fillRight) {
+    overflow-x: clip;
+}
+
 @media (min-width: 1001px) {
     body:not(.movingUI):has(:is(
         #left-nav-panel.fillLeft,
