@@ -130,7 +130,6 @@ function populateGeneral(pages) {
     });
 
     const imports = group(pages['general-imports'], 'Character cards');
-    selectRow(imports, 'tag_import_setting', 'Import card tags');
     switches(imports, 'never_resize_avatars');
     renamedSwitches(group(pages['general-imports'], 'Lorebooks'), {
         world_import_dialog: 'Ask before importing a card’s lorebook',

@@ -20,11 +20,26 @@ body {
     #Backgrounds.bg-drawer-layout,
     #rm_extensions_block.chlo-extensions,
     #chlo-quick-replies-drawer.fillLeft,
-    #select_chat_popup.chlo-chat-history
+    #select_chat_popup.chlo-chat-history,
+    #right-nav-panel
 ) {
     --settings-accent: var(--customThemeColor, var(--SmartThemeQuoteColor, #bb9b9b));
     --settings-line: color-mix(in srgb, var(--SmartThemeBodyColor) 19%, transparent);
     --settings-surface: color-mix(in srgb, var(--SmartThemeBodyColor) 6%, transparent);
+}
+
+:is(
+    #left-nav-panel.fillLeft,
+    #chlo-regex-drawer.fillLeft,
+    #user-settings-block.chlo-user-settings,
+    #rm_api_block.chlo-connection-drawer,
+    #AdvancedFormatting.chlo-formatting-drawer,
+    #WorldInfo.chlo-lorebooks,
+    #Backgrounds.bg-drawer-layout,
+    #rm_extensions_block.chlo-extensions,
+    #chlo-quick-replies-drawer.fillLeft,
+    #select_chat_popup.chlo-chat-history
+) {
     box-sizing: border-box;
     position: fixed;
     inset: var(--topBarBlockSize) auto auto var(--chlo-settings-inset);

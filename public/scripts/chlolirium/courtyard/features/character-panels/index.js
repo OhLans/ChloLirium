@@ -1,5 +1,8 @@
 import { getContext, createFrameTask, createObserverRegistry, onSillyTavernEvents, setText, setAttribute, setHidden, toggleClass } from '../../core/runtime.js';
 
+import { accountStorage } from '../../../../util/AccountStorage.js';
+import { applyLocale, t } from '../../../../i18n.js';
+
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
@@ -30,55 +33,48 @@ function restoreNode(node) {
     moved.delete(node);
 }
 
-function getListGroupPanel(groupOrId) {
-    const id = typeof groupOrId === 'string' ? groupOrId : groupOrId?.id;
-    if (!id) return null;
-    return document.querySelector(`.rcp-group-panel[data-rcp-owner="${id}"]`);
+const avatarShapes = ['circle', 'rectangle', 'square'];
+const avatarShapeKey = 'CharacterDrawer_AvatarShape';
+
+function applyCardShape(shape) {
+    const next = avatarShapes.includes(shape) ? shape : 'circle';
+    $('#right-nav-panel').dataset.cardShape = next;
+    $$('#rcp-avatar-shapes button').forEach(button => setAttribute(button, 'aria-pressed', String(button.dataset.shape === next)));
 }
 
-function getListUtilityTray() {
-    return $('#rcp-list-utility-tray');
+function closeOverflowOnEscape(event, disclosure) {
+    if (event.key !== 'Escape' || !disclosure.open) return;
+    event.preventDefault();
+    event.stopPropagation();
+    disclosure.open = false;
+    disclosure.querySelector('summary').focus();
 }
 
-function syncListUtilityTray() {
-    const tray = getListUtilityTray();
-    if (!tray) return;
-
-    const anyOpen = $$('.rcp-group').some(group => group.classList.contains('open'));
-    setHidden(tray, !anyOpen);
-    setAttribute(tray, 'aria-hidden', String(!anyOpen));
+function nativeActionButton(node, text) {
+    if (!node || node.querySelector('.rcp-control-label')) return;
+    const label = document.createElement('span');
+    label.className = 'rcp-control-label';
+    label.textContent = text;
+    node.append(label);
+    if (!node.matches('button, label')) {
+        node.setAttribute('role', 'button');
+        node.tabIndex = 0;
+        node.addEventListener('keydown', onNativeActionKey);
+    }
 }
 
-function makeGroup(id, title, iconClass) {
-    const wrap = document.createElement('div');
-    wrap.className = 'rcp-group';
-    wrap.id = id;
-    wrap.innerHTML = `
-        <button class="rcp-group-toggle" type="button" title="${title}" aria-expanded="false">
-            <i class="${iconClass}" aria-hidden="true"></i>
-            <span>${title}</span>
-        </button>
-        <div class="rcp-group-panel" data-rcp-owner="${id}" role="group" aria-label="${title}"></div>
-    `;
+function onNativeActionKey(event) {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (event.target !== event.currentTarget) return;
+    event.preventDefault();
+    event.currentTarget.click();
+}
 
-    const toggle = $('.rcp-group-toggle', wrap);
-    const panel = $('.rcp-group-panel', wrap);
-
-    toggle.addEventListener('click', (event) => {
-        event.stopPropagation();
-
-        // Persistent Rivelle submenu: this button is the sole owner of this
-        // group's open/closed state. Clicking elsewhere (including another
-        // group) must not collapse it.
-        const opening = !wrap.classList.contains('open');
-        wrap.classList.toggle('open', opening);
-        toggle.setAttribute('aria-expanded', String(opening));
-        panel?.classList.toggle('rcp-panel-open', opening);
-        syncListUtilityTray();
-    });
-
-    panel?.addEventListener('click', event => event.stopPropagation());
-    return wrap;
+function onOutsideOverflow(event) {
+    for (const id of ['rcp-create-menu', 'rcp-detail-menu']) {
+        const menu = document.getElementById(id);
+        if (menu?.open && !menu.contains(event.target)) menu.open = false;
+    }
 }
 
 /* =========================================================
@@ -124,117 +120,88 @@ function isCharacterEditorVisible(editor = $('#rm_ch_create_block')) {
 function syncCharacterListChrome(block = $('#rm_characters_block')) {
     const active = isCharacterListVisible(block);
     toggleClass(document.body, 'rcp-character-list-active', active);
-
-    const shell = $('#rcp-list-toolbar');
-    if (shell) {
-        setHidden(shell, !active);
-        setAttribute(shell, 'aria-hidden', String(!active));
-    }
-
-    // The all-characters view deliberately has no character/name header.
-    // If an older build injected its temporary fallback label, clear it.
-    const nativeTitle = $('#rm_button_selected_ch h2');
-    if (active && nativeTitle?.dataset?.rcpFallbackTitle === 'true') {
-        nativeTitle.textContent = '';
-        delete nativeTitle.dataset.rcpFallbackTitle;
-    }
+    if (!active && $('#rcp-create-menu')) $('#rcp-create-menu').open = false;
 }
 
 function ensureCharacterListShell() {
     const block = $('#rm_characters_block');
     const fixedTop = $('#charListFixedTop');
     const list = $('#rm_print_characters_block');
-    const nativeTop = $('#CharListButtonAndHotSwaps');
     if (!block || !fixedTop || !list) return;
 
     toggleClass(block, 'rcp-list-mode', true);
 
     let shell = $('#rcp-list-toolbar');
     if (!shell) {
-        shell = document.createElement('div');
+        shell = document.createElement('header');
         shell.id = 'rcp-list-toolbar';
-        shell.innerHTML = `
+        shell.innerHTML = applyLocale(`
+            <div class="rcp-list-heading">
+                <h3 data-i18n="Characters">Characters</h3>
+                <div id="rcp-pin-slot"></div>
+                <button id="rcp-list-close" type="button" class="chlo-settings-button rcp-icon-button" aria-label="Close characters" data-i18n="[aria-label]Close characters"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            </div>
             <div id="rcp-list-mainline">
-                <div id="rcp-search-slot"></div>
+                <div id="rcp-search-slot" class="chlo-settings-search-row"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></div>
                 <div id="rcp-sort-slot"></div>
             </div>
-            <div id="rcp-list-groups"></div>
-        `;
-
-        const groups = $('#rcp-list-groups', shell);
-        groups.append(
-            makeGroup('rcp-actions-group', 'Actions', 'fa-solid fa-plus'),
-            makeGroup('rcp-filters-group', 'Filters', 'fa-solid fa-filter'),
-            makeGroup('rcp-view-group', 'View', 'fa-solid fa-sliders'),
-        );
-    }
-
-    // The right-panel header already has the persistent panel lock at its
-    // left edge. Put the complete character-list toolbar directly beside it
-    // instead of wasting another full row below the character name.
-    // Rivelle Navigator hides the native HotSwapWrapper visually while keeping
-    // it alive for SillyTavern, so this slot remains clean and stable.
-    if (nativeTop && shell.parentNode !== nativeTop) {
-        const hotSwap = $('#HotSwapWrapper', nativeTop);
-        nativeTop.insertBefore(shell, hotSwap || null);
-    } else if (!nativeTop && shell.parentNode !== fixedTop) {
+            <div id="rcp-list-tools">
+                <details id="rcp-create-menu">
+                    <summary class="chlo-settings-button"><i class="fa-solid fa-plus" aria-hidden="true"></i><span data-i18n="Create">Create</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+                    <div id="rcp-create-actions"></div>
+                </details>
+                <div id="rcp-card-view" role="group" aria-label="Card layout" data-i18n="[aria-label]Card layout"></div>
+                <div id="rcp-avatar-controls">
+                    <span data-i18n="Avatar shape">Avatar shape</span>
+                    <div id="rcp-avatar-shapes" role="group" aria-label="Avatar shape" data-i18n="[aria-label]Avatar shape">
+                        <button type="button" data-shape="circle" aria-label="Circle" title="Circle" data-i18n="[aria-label]Circle;[title]Circle"><span aria-hidden="true"></span></button>
+                        <button type="button" data-shape="rectangle" aria-label="Rectangle" title="Rectangle" data-i18n="[aria-label]Rectangle;[title]Rectangle"><span aria-hidden="true"></span></button>
+                        <button type="button" data-shape="square" aria-label="Square" title="Square" data-i18n="[aria-label]Square;[title]Square"><span aria-hidden="true"></span></button>
+                    </div>
+                </div>
+            </div>
+            <div id="rcp-bulk-tools"></div>
+        `);
         fixedTop.prepend(shell);
+        const create = $('#rcp-create-menu', shell);
+        create.addEventListener('keydown', event => closeOverflowOnEscape(event, create));
+        $('#rcp-create-actions', shell).addEventListener('click', () => { create.open = false; });
+        $('#rcp-list-close', shell).addEventListener('click', () => $('#rightNavHolder > .drawer-toggle')?.click());
+        $('#rcp-avatar-shapes', shell).addEventListener('click', event => {
+            const shape = event.target.closest('button')?.dataset.shape;
+            if (!avatarShapes.includes(shape)) return;
+            accountStorage.setItem(avatarShapeKey, shape);
+            applyCardShape(shape);
+        });
     }
 
-    toggleClass(fixedTop, 'rcp-toolbar-relocated', true);
-
-    const searchForm = $('#form_character_search_form');
-    const sort = $('#character_sort_order');
-    const searchToggle = $('#rm_button_search');
-    if (searchForm) rememberAndMove(searchForm, $('#rcp-search-slot'));
-    if (sort) rememberAndMove(sort, $('#rcp-sort-slot'));
-    if (searchToggle) rememberAndMove(searchToggle, $('#rcp-search-slot'));
-
-    // The three grouped menus share one inline expansion tray directly above
-    // the cards. This keeps them out of the way of character portraits while
-    // preserving SillyTavern's expected DOM ancestry for filters/actions/view.
-    let tray = $('#rcp-list-utility-tray');
-    if (!tray) {
-        tray = document.createElement('div');
-        tray.id = 'rcp-list-utility-tray';
-        tray.hidden = true;
-        tray.setAttribute('aria-hidden', 'true');
-        block.insertBefore(tray, list);
-    } else if (tray.parentNode !== block) {
-        block.insertBefore(tray, list);
+    rememberAndMove($('#rm_button_panel_pin_div'), $('#rcp-pin-slot', shell));
+    rememberAndMove($('#form_character_search_form'), $('#rcp-search-slot', shell));
+    rememberAndMove($('#character_sort_order'), $('#rcp-sort-slot', shell));
+    const input = $('#character_search_bar');
+    setAttribute(input, 'placeholder', t`Find a character…`);
+    setAttribute(input, 'aria-label', t`Find a character`);
+    for (const [selector, label] of [
+        ['#rm_button_create', t`New character`],
+        ['#rm_button_group_chats', t`New group chat`],
+        ['#character_import_button', t`Import character`],
+        ['#external_import_button', t`Import from a link`],
+        ['#bulkEditButton', t`Bulk edit`],
+    ]) {
+        const node = $(selector);
+        rememberAndMove(node, $('#rcp-create-actions', shell));
+        nativeActionButton(node, label);
     }
-
-    for (const id of ['rcp-actions-group', 'rcp-filters-group', 'rcp-view-group']) {
-        const group = $(`#${id}`);
-        const panel = getListGroupPanel(id);
-        if (group && panel && panel.parentNode !== tray) {
-            tray.appendChild(panel);
-            panel.classList.remove('rcp-detached-panel');
-            panel.style.removeProperty('top');
-            panel.style.removeProperty('right');
-        }
-        panel?.classList.toggle('rcp-panel-open', !!group?.classList.contains('open'));
-    }
-    syncListUtilityTray();
-
-    const actionsPanel = getListGroupPanel('rcp-actions-group');
-    [
-        $('#rm_button_create'),
-        $('#character_import_button'),
-        $('#external_import_button'),
-        $('#rm_button_group_chats'),
-        $('#rm_buttons_container'),
-    ].filter(Boolean).forEach(node => rememberAndMove(node, actionsPanel));
-
-    const filterPanel = getListGroupPanel('rcp-filters-group');
-    const tagControls = $('#rm_characters_block .rm_tag_controls');
-    if (tagControls) rememberAndMove(tagControls, filterPanel);
-
-    const viewPanel = getListGroupPanel('rcp-view-group');
+    rememberAndMove($('#rm_buttons_container'), $('#rcp-create-actions', shell));
+    rememberAndMove($('#charListGridToggle'), $('#rcp-card-view', shell));
+    $$('#rm_print_characters_pagination > .bulkEditOptionElement').forEach(node => rememberAndMove(node, $('#rcp-bulk-tools', shell)));
     const pagination = $('#rm_print_characters_pagination');
-    if (pagination) rememberAndMove(pagination, viewPanel);
+    if (list.nextElementSibling !== pagination) {
+        rememberAndMove(pagination, block);
+        block.append(pagination);
+    }
 
-
+    applyCardShape(accountStorage.getItem(avatarShapeKey));
     syncCharacterListChrome(block);
 }
 
@@ -286,94 +253,54 @@ function ensureEditorShell(editor) {
     shell = document.createElement('section');
     shell.id = 'rcp-character-shell';
     shell.dataset.rcpPane = 'description';
-    shell.innerHTML = `
+    shell.innerHTML = applyLocale(`
         <section id="rcp-character-hero">
             <div class="rcp-hero-image"></div>
             <div class="rcp-hero-gradient"></div>
             <div class="rcp-hero-bottom">
-                <button id="rcp-avatar-proxy" type="button" title="Change character avatar">
-                    <img alt="Character avatar">
+                <button id="rcp-avatar-proxy" type="button" aria-label="Change character avatar" data-i18n="[aria-label]Change character avatar">
+                    <img alt="">
                 </button>
             </div>
         </section>
 
         <div id="rcp-character-name-row">
+            <div id="rcp-back-slot"></div>
             <span id="rcp-character-name"></span>
             <div id="rcp-name-slot" hidden></div>
+            <div id="rcp-favorite-slot"></div>
+            <div id="rcp-create-submit-slot"></div>
+            <details id="rcp-detail-menu">
+                <summary class="chlo-settings-button rcp-icon-button" aria-label="Character actions" data-i18n="[aria-label]Character actions"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></summary>
+                <div id="rcp-actions-panel"></div>
+            </details>
         </div>
 
-        <section id="rcp-actions-zone">
-            <div id="rcp-primary-controls">
-                <div id="rcp-back-slot"></div>
-                <button id="rcp-actions-toggle" type="button" aria-expanded="false">
-                    <span>Actions</span>
-                    <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
-                </button>
-                <button id="rcp-usage-toggle" type="button" aria-expanded="false">
-                    <span>Usage</span>
-                    <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
-                </button>
-                <div id="rcp-eye-slot"></div>
-            </div>
-            <div id="rcp-actions-panel"></div>
-            <div id="rcp-usage-panel">
-                <div id="rcp-usage-token-slot"></div>
-                <div id="rcp-usage-stats-slot"></div>
-            </div>
-        </section>
-
-        <div class="rcp-divider" aria-hidden="true"></div>
-
-        <nav id="rcp-section-nav" aria-label="Character editor sections">
-            <button class="rcp-section-tab active" type="button" data-rcp-pane="description">Description</button>
-            <button class="rcp-section-tab rcp-notes-tab" type="button" data-rcp-pane="creator-notes">Creator Notes</button>
-            <button class="rcp-section-tab" type="button" data-rcp-pane="tags">Tags</button>
+        <nav id="rcp-section-nav" aria-label="Character editor sections" data-i18n="[aria-label]Character editor sections">
+            <button class="rcp-section-tab active" type="button" data-rcp-pane="description" aria-pressed="true" data-i18n="Description">Description</button>
+            <button class="rcp-section-tab rcp-notes-tab" type="button" data-rcp-pane="creator-notes" aria-pressed="false" data-i18n="Creator Notes">Creator Notes</button>
         </nav>
-
-        <div class="rcp-divider rcp-divider-bottom" aria-hidden="true"></div>
 
         <section id="rcp-content-panes">
             <div class="rcp-content-pane active" data-rcp-pane="description"></div>
             <div class="rcp-content-pane" data-rcp-pane="creator-notes"></div>
-            <div class="rcp-content-pane" data-rcp-pane="tags"></div>
         </section>
-    `;
+        <details id="rcp-usage" class="chlo-group-fold">
+            <summary><span data-i18n="Usage">Usage</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+            <div id="rcp-usage-summary">
+                <div id="rcp-usage-token-slot"></div>
+                <div id="rcp-usage-stats-slot"></div>
+            </div>
+        </details>
+    `);
     const form = $('#form_create', editor);
     (form || editor).prepend(shell);
 
-    $('#rcp-avatar-proxy', shell)?.addEventListener('click', () => {
-        $('#add_avatar_button')?.click();
-    });
-
-    const actionsToggle = $('#rcp-actions-toggle', shell);
-    const usageToggle = $('#rcp-usage-toggle', shell);
-
-    actionsToggle?.addEventListener('click', (event) => {
-        event.stopPropagation();
-        const opening = !shell.classList.contains('rcp-actions-open');
-
-        // Persistent drawer: only the Actions button toggles Actions.
-        shell.classList.toggle('rcp-actions-open', opening);
-        actionsToggle.setAttribute('aria-expanded', String(opening));
-    });
-
-    usageToggle?.addEventListener('click', (event) => {
-        event.stopPropagation();
-        const opening = !shell.classList.contains('rcp-usage-open');
-
-        // Persistent drawer: only the Usage button toggles Usage.
-        shell.classList.toggle('rcp-usage-open', opening);
-        usageToggle.setAttribute('aria-expanded', String(opening));
-    });
-
-
+    $('#rcp-avatar-proxy', shell).addEventListener('click', () => $('#add_avatar_button')?.click());
+    const menu = $('#rcp-detail-menu', shell);
+    menu.addEventListener('keydown', event => closeOverflowOnEscape(event, menu));
     $$('.rcp-section-tab', shell).forEach(tab => {
-        tab.addEventListener('click', () => {
-            // Switching to Tags should only reveal the native tags panel.
-            // Do not focus the search input here: focusing it makes
-            // SillyTavern immediately open its tag suggestion dropdown.
-            activateEditorPane(tab.dataset.rcpPane);
-        });
+        tab.addEventListener('click', () => activateEditorPane(tab.dataset.rcpPane));
     });
 
     return shell;
@@ -386,6 +313,7 @@ function activateEditorPane(key) {
 
     $$('#rcp-section-nav .rcp-section-tab', shell).forEach(tab => {
         tab.classList.toggle('active', tab.dataset.rcpPane === key);
+        setAttribute(tab, 'aria-pressed', String(tab.dataset.rcpPane === key));
     });
     $$('#rcp-content-panes .rcp-content-pane', shell).forEach(pane => {
         pane.classList.toggle('active', pane.dataset.rcpPane === key);
@@ -595,6 +523,7 @@ function syncEditorChrome(editor = $('#rm_ch_create_block'), shell = $('#rcp-cha
     const nameRow = $('#rcp-character-name-row');
     const name = $('#rcp-character-name');
     setText(name, currentCharacterName());
+    if (!active && $('#rcp-detail-menu')) $('#rcp-detail-menu').open = false;
     if (nameRow) {
         setHidden(nameRow, !active);
         setAttribute(nameRow, 'aria-hidden', String(!active));
@@ -653,25 +582,29 @@ function mountExactEditorControls(editor) {
     const shell = $('#rcp-character-shell', editor);
     if (!shell) return;
 
-    // Move the native "back to full character manager" arrow beside our
-    // Actions button. It remains the real ST control and keeps its behavior.
-    const backButton = $('#rm_button_back');
-    if (backButton) rememberAndMove(backButton, $('#rcp-back-slot', shell));
+    const actions = $('#rcp-actions-panel');
+    const back = $('#rm_button_back');
+    rememberAndMove(back, $('#rcp-back-slot'));
+    nativeActionButton(back, t`Back to characters`);
+    const favorite = $('#favorite_button');
+    rememberAndMove(favorite, $('#rcp-favorite-slot'));
+    nativeActionButton(favorite, t`Favorite`);
 
-    // Hide the redundant native Character Manager button that normally sits
-    // beside the panel lock. We keep the node alive for upstream compatibility.
-    const managerButton = $('#rm_button_characters');
-    if (managerButton) {
-        managerButton.classList.add('rcp-native-manager-hidden');
-        managerButton.setAttribute('aria-hidden', 'true');
-        managerButton.setAttribute('tabindex', '-1');
-    }
-
-    // Every remaining native global character action goes under one centered
-    // Actions button. "More..." stays native and gets its own row via CSS.
-    const avatarControls = $('#avatar_controls');
-    if (avatarControls) rememberAndMove(avatarControls, $('#rcp-actions-panel', shell));
+    const submit = $('#create_button_label');
+    rememberAndMove(submit, $('#rcp-create-submit-slot'));
+    nativeActionButton(submit, t`Create`);
+    syncExternalFormAssociation(submit, $('#form_create'), true);
     syncCreateButtonVisibility();
+
+    rememberAndMove($('#avatar_controls'), actions);
+    for (const [selector, label] of [
+        ['#world_button', t`Character lorebook`],
+        ['#avatar_controls .chat_lorebook_button', t`Chat lorebook`],
+        ['#char_connections_button', t`Connected personas`],
+        ['#export_button', t`Export character`],
+        ['#dupe_button', t`Duplicate character`],
+        ['#delete_button', t`Delete character`],
+    ]) nativeActionButton($(selector), label);
 
     // Usage owns ST's live token counter and the real stats control.
     const resultText = $('#result_info_text');
@@ -687,8 +620,11 @@ function mountExactEditorControls(editor) {
         statsButton.classList.remove('fa-solid', 'fa-ranking-star');
         statsButton.classList.add('rcp-show-stats');
         statsButton.removeAttribute('data-i18n');
-        statsButton.title = 'Show Stats';
-        setText(statsButton, 'Show Stats');
+        statsButton.title = t`Show Stats`;
+        setText(statsButton, t`Show Stats`);
+        statsButton.setAttribute('role', 'button');
+        statsButton.tabIndex = 0;
+        statsButton.addEventListener('keydown', onNativeActionKey);
     }
 
     // Move the REAL native eye button to the right of Back / Actions / Usage.
@@ -697,7 +633,8 @@ function mountExactEditorControls(editor) {
     // meaningful after the visual header was moved.
     const eyeButton = $('#hideCharPanelAvatarButton');
     if (eyeButton) {
-        rememberAndMove(eyeButton, $('#rcp-eye-slot', shell));
+        rememberAndMove(eyeButton, actions);
+        nativeActionButton(eyeButton, t`Toggle character banner`);
 
         if (!eyeButton.dataset.rcpHeroMirrorBound) {
             eyeButton.dataset.rcpHeroMirrorBound = 'true';
@@ -743,10 +680,6 @@ function mountExactEditorControls(editor) {
     // Advanced Definitions now lives at the bottom of the Description pane.
     ensureAdvancedDefinitionsInline(editor, descriptionPane);
 
-    // Tags and Creator's Notes each get their own navigation button/pane.
-    const tags = $('#tags_div');
-    if (tags) rememberAndMove(tags, $('.rcp-content-pane[data-rcp-pane="tags"]', shell));
-
     const creatorNotes = $('#spoiler_free_desc');
     if (creatorNotes) rememberAndMove(creatorNotes, $('.rcp-content-pane[data-rcp-pane="creator-notes"]', shell));
 }
@@ -785,6 +718,8 @@ function ensureCharacterEditorShell() {
 function refreshVisiblePanels() {
     const listBlock = $('#rm_characters_block');
     const editor = $('#rm_ch_create_block');
+    const group = $('#rm_group_chats_block');
+    toggleClass(document.body, 'rcp-group-active', group && getComputedStyle(group).display !== 'none');
 
     // Only touch the panel that is actually visible. The old implementation
     // rebuilt BOTH shells after virtually every mutation anywhere in <body>.
@@ -833,6 +768,7 @@ function setupTargetedObservers() {
         }
     });
     observeDisplay('list-display', $('#rm_characters_block'));
+    observeDisplay('group-display', $('#rm_group_chats_block'));
     observeDisplay('editor-display', $('#rm_ch_create_block'));
     observeDisplay('avatar-display', $('#avatar-and-name-block'));
     observeState('avatar-preview', $('#avatar_load_preview'), ['src'], scheduleEditorChrome);
@@ -857,6 +793,8 @@ export function init() {
     setupTargetedObservers();
     decorateCharacterCards($('#rm_print_characters_block')?.children || []);
     document.addEventListener('input', onNameInput);
+    document.addEventListener('pointerdown', onOutsideOverflow);
+    refreshVisiblePanels();
 }
 
 export function cleanup() {
@@ -865,10 +803,13 @@ export function cleanup() {
     scheduleRefresh.cancel();
     scheduleEditorChrome.cancel();
     document.removeEventListener('input', onNameInput);
-    document.body.classList.remove('rivelle-character-panels', 'rcp-character-editor-active', 'rcp-character-list-active', 'rcp-creating-character');
+    document.removeEventListener('pointerdown', onOutsideOverflow);
+    syncExternalFormAssociation($('#create_button_label'), $('#form_create'), false);
+    syncExternalFormAssociation($('#name_div'), $('#form_create'), false);
+    delete $('#right-nav-panel')?.dataset.cardShape;
+    document.body.classList.remove('rivelle-character-panels', 'rcp-character-editor-active', 'rcp-character-list-active', 'rcp-creating-character', 'rcp-group-active');
     [...moved.keys()].forEach(restoreNode);
     $('#rcp-list-toolbar')?.remove();
-    $('#rcp-list-utility-tray')?.remove();
     $('#rcp-character-hero')?.remove();
     $('#rcp-character-name-row')?.remove();
     $('#rcp-character-shell')?.remove();

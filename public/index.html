@@ -36,6 +36,7 @@
     <link rel="stylesheet" type="text/css" href="style.css">
     <link rel="stylesheet" type="text/css" href="css/st-tailwind.css">
     <link rel="stylesheet" type="text/css" href="css/rm-groups.css">
+    <link rel="stylesheet" href="css/compact-pagination.css">
     <link rel="stylesheet" type="text/css" href="css/group-avatars.css">
     <link rel="stylesheet" type="text/css" href="css/toggle-dependent.css">
     <link rel="stylesheet" type="text/css" href="css/world-info.css">
@@ -5247,7 +5248,7 @@
                                     <option data-i18n="Created by" value="creator">Created by</option>
                                 </select>
                             </div>
-                            <div class="flex-container alignitemscenter" title="Defines on importing cards which action should be chosen for importing its listed tags. 'Ask' will always display the dialog." data-i18n="[title]Defines on importing cards which action should be chosen for importing its listed tags. 'Ask' will always display the dialog.">
+                            <div hidden class="flex-container alignitemscenter" title="Defines on importing cards which action should be chosen for importing its listed tags. 'Ask' will always display the dialog." data-i18n="[title]Defines on importing cards which action should be chosen for importing its listed tags. 'Ask' will always display the dialog.">
                                 <label for="tag_import_setting"><small data-i18n="Import Card Tags">Import Card Tags</small></label>
                                 <select id="tag_import_setting" class="widthNatural flex1 margin0">
                                     <option data-i18n="Ask" value="1">Ask</option>
@@ -6238,7 +6239,7 @@
                                                     <option id="replace_update" data-i18n="Replace / Update">
                                                         Replace / Update
                                                     </option>
-                                                    <option id="import_tags" data-i18n="Import Tags">
+                                                    <option id="import_tags" hidden disabled data-i18n="Import Tags">
                                                         Import Tags
                                                     </option>
                                                     <option id="set_as_assistant" data-i18n="Set / Unset as Welcome Page Assistant">
@@ -6339,156 +6340,120 @@
                             <!-- now back to normal divs for display purposes-->
                         </form>
                     </div>
-                    <div name="Group Chat Edit Panel" id="rm_group_chats_block" class="right_menu flex-container flexNoGap">
-                        <div class="inline-drawer wide100p flexFlowColumn">
-                            <div id="groupControlsToggle" class="inline-drawer-toggle inline-drawer-header">
-                                <span>
-                                    <span data-i18n="Group Controls">Group Controls</span>
-                                    <a href="https://docs.sillytavern.app/usage/core-concepts/groupchats/" class="notes-link" target="_blank">
-                                        <span class="fa-solid fa-circle-question note-link-span"></span>
-                                    </a>
-                                </span>
-                                <div class="fa-solid fa-circle-chevron-down inline-drawer-icon down"></div>
-                            </div>
-                            <div class="inline-drawer-content">
-                                <div id="group-metadata-controls" class="marginTopBot5">
-                                    <div class="flex-container wide100p">
-                                        <input id="rm_group_chat_name" class="text_pole flex1" type="text" name="chat_name" data-i18n="[placeholder]Chat Name (Optional)" placeholder="Chat Name (Optional)" />
-                                        <div class="chat_lorebook_button menu_button fa-solid fa-passport" title="Chat Lore&#10;&#10;Click to load&#10;Shift/Alt-click or long-press to open 'Link to Chat Lorebook' popup" data-i18n="[title]chat_lorebook_button_title"></div>
-                                    </div>
-                                    <label class="flex1 height100p" for="group-chat-lorebook-dropdown">
-                                        <select id="group-chat-lorebook-dropdown" class="text_pole">
-                                            <option value="default" disabled selected data-i18n="More...">More...</option>
-                                            <option id="group_chat_lorebook_link" data-i18n="Link to Chat Lorebook">Link to Chat Lorebook</option>
+                    <div name="Group Chat Edit Panel" id="rm_group_chats_block" class="right_menu flex-container flexNoGap chlo-group-panel">
+                        <header class="chlo-group-heading">
+                            <button id="rm_button_back_from_group" class="chlo-settings-button" type="button" aria-label="Back to characters" data-i18n="[aria-label]Back to characters"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></button>
+                            <h3 id="chlo-group-title" data-i18n="Create group chat">Create group chat</h3>
+                        </header>
+                        <div class="chlo-group-scroll">
+                            <label class="chlo-group-field" for="rm_group_chat_name">
+                                <span data-i18n="Group name">Group name</span>
+                                <input id="rm_group_chat_name" class="text_pole" type="text" name="chat_name" data-i18n="[placeholder]Optional" placeholder="Optional" autocomplete="off">
+                            </label>
+                            <section id="currentGroupMembers" class="chlo-group-section" aria-labelledby="chlo-members-title">
+                                <div class="chlo-group-section-heading">
+                                    <h4 id="chlo-members-title" data-i18n="Members">Members</h4>
+                                    <button type="button" id="groupCurrentMemberPopoutButton" class="chlo-settings-button" aria-label="Pop out members" title="Pop out members" data-i18n="[aria-label]Pop out members;[title]Pop out members"><i class="fa-solid fa-window-restore" aria-hidden="true"></i></button>
+                                </div>
+                                <div id="rm_group_members" class="rm_group_members" group_empty_text="Add characters below to start your group." data-i18n="[group_empty_text]Add characters below to start your group."></div>
+                                <div id="rm_group_members_pagination" class="rm_group_members_pagination group_pagination"></div>
+                            </section>
+                            <section id="unaddedCharList" class="chlo-group-section" aria-labelledby="chlo-add-members-title">
+                                <h4 id="chlo-add-members-title" data-i18n="Add members">Add members</h4>
+                                <label class="chlo-settings-search-row">
+                                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                                    <input id="rm_group_filter" class="text_pole margin0" type="search" aria-label="Find a character" data-i18n="[aria-label]Find a character;[placeholder]Find a character…" placeholder="Find a character…" autocomplete="off">
+                                </label>
+                                <div id="rm_group_add_members" no_characters_text="No characters available." data-i18n="[no_characters_text]No characters available."></div>
+                                <div id="rm_group_add_members_pagination" class="group_pagination"></div>
+                            </section>
+                            <details id="chlo-group-reply-settings" class="chlo-group-fold">
+                                <summary><i class="fa-regular fa-comment" aria-hidden="true"></i><span data-i18n="Reply settings">Reply settings</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+                                <div id="rm_group_buttons">
+                                    <div class="flex1 flexGap5">
+                                        <label for="rm_group_activation_strategy" class="flexnowrap width100p whitespacenowrap">
+                                            <span data-i18n="Group reply strategy">Group reply strategy</span>
+                                        </label>
+                                        <select id="rm_group_activation_strategy">
+                                            <option value="2" data-i18n="Manual">Manual</option>
+                                            <option value="0" data-i18n="Natural order">Natural order</option>
+                                            <option value="1" data-i18n="List order">List order</option>
+                                            <option value="3" data-i18n="Pooled order">Pooled order</option>
+                                            <option value="4" data-i18n="Scene reply">Scene reply</option>
                                         </select>
+                                        <small id="rm_group_scene_reply_hint" class="opacity70p" style="display:none" data-i18n="One continuous reply for the unmuted cast. Requires Chat Completion.">One continuous reply for the unmuted cast. Requires Chat Completion.</small>
+                                    </div>
+                                    <div class="flex1 flexGap5">
+                                        <label for="rm_group_generation_mode" class="flexnowrap width100p whitespacenowrap">
+                                            <span data-i18n="Group generation handling mode">Group generation handling mode</span>
+                                        </label>
+                                        <select id="rm_group_generation_mode">
+                                            <option value="0" data-i18n="Swap character cards">Swap character cards</option>
+                                            <option value="1" data-i18n="Join character cards (exclude muted)">Join character cards (exclude muted)</option>
+                                            <option value="2" data-i18n="Join character cards (include muted)">Join character cards (include muted)</option>
+                                        </select>
+                                    </div>
+                                    <div class="flex1 flexGap5" title="Inserted before each part of the joined fields." data-i18n="[title]Inserted before each part of the joined fields.">
+                                        <label for="rm_group_generation_mode_join_prefix" class="flexnowrap width100p whitespacenowrap">
+                                            <span data-i18n="Join Prefix">Join Prefix</span>
+                                            <div class="fa-solid fa-circle-info opacity50p" data-i18n="[title]When 'Join character cards' is selected, all respective fields of the characters are being joined together.This means that in the story string for example all character descriptions will be joined to one big text.If you want those fields to be separated, you can define a prefix or suffix here.This value supports normal macros and will also replace {{char}} with the relevant char's name and &lt;FIELDNAME&gt; with the name of the part (e.g.: description, personality, scenario, etc.)" title="When 'Join character cards' is selected, all respective fields of the characters are being joined together.&#13;This means that in the story string for example all character descriptions will be joined to one big text.&#13;If you want those fields to be separated, you can define a prefix or suffix here.&#13;&#13;This value supports normal macros and will also replace {{char}} with the relevant char's name and &lt;FIELDNAME&gt; with the name of the part (e.g.: description, personality, scenario, etc.)">
+                                            </div>
+                                        </label>
+                                        <textarea id="rm_group_generation_mode_join_prefix" class="text_pole wide100p textarea_compact autoSetHeight" placeholder="&mdash;" rows="1"></textarea>
+                                    </div>
+                                    <div class="flex1 flexGap5" title="Inserted after each part of the joined fields." data-i18n="[title]Inserted after each part of the joined fields.">
+                                        <label for="rm_group_generation_mode_join_suffix" class="flexnowrap width100p whitespacenowrap">
+                                            <span data-i18n="Join Suffix">Join Suffix</span>
+                                            <div class="fa-solid fa-circle-info opacity50p" data-i18n="[title]When 'Join character cards' is selected, all respective fields of the characters are being joined together.This means that in the story string for example all character descriptions will be joined to one big text.If you want those fields to be separated, you can define a prefix or suffix here.This value supports normal macros and will also replace {{char}} with the relevant char's name and &lt;FIELDNAME&gt; with the name of the part (e.g.: description, personality, scenario, etc.)" title="When 'Join character cards' is selected, all respective fields of the characters are being joined together.&#13;This means that in the story string for example all character descriptions will be joined to one big text.&#13;If you want those fields to be separated, you can define a prefix or suffix here.&#13;&#13;This value supports normal macros and will also replace {{char}} with the relevant char's name and &lt;FIELDNAME&gt; with the name of the part (e.g.: description, personality, scenario, etc.)">
+                                            </div>
+                                        </label>
+                                        <textarea id="rm_group_generation_mode_join_suffix" class="text_pole wide100p textarea_compact autoSetHeight" placeholder="&mdash;" rows="1"></textarea>
+                                    </div>
+                                        <label class="checkbox_label whitespacenowrap">
+                                            <input id="rm_group_allow_self_responses" type="checkbox" />
+                                            <span data-i18n="Allow self responses">Allow self responses</span>
+                                        </label>
+                                        <label id="rm_group_automode_label" class="checkbox_label whitespacenowrap">
+                                            <input id="rm_group_automode" type="checkbox" />
+                                            <span data-i18n="Auto Mode">Auto Mode</span>
+                                            <input id="rm_group_automode_delay" class="text_pole textarea_compact widthUnset" type="number" min="1" max="999" step="1" value="5" title="Auto Mode delay" data-i18n="[title]Auto Mode delay" />
+                                        </label>
+                                        <label id="rm_group_hidemutedsprites_label" class="checkbox_label whitespacenowrap">
+                                            <input id="rm_group_hidemutedsprites" type="checkbox" />
+                                            <span data-i18n="Hide Muted Member Sprites">Hide Muted Member Sprites</span>
+                                        </label>
+
+                                </div>
+                            </details>
+                            <details class="chlo-group-fold" id="chlo-group-options">
+                                <summary><i class="fa-solid fa-gear" aria-hidden="true"></i><span data-i18n="Group options">Group options</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+                                <div id="group-metadata-controls">
+                                    <label class="add_avatar avatar" for="group_avatar_button" title="Change group avatar" data-i18n="[title]Change group avatar">
+                                        <span id="group_avatar_preview"></span>
+                                        <input hidden type="file" id="group_avatar_button" name="avatar" accept="image/*">
                                     </label>
-                                    <div id="group_tags_div" class="wide100p">
-                                        <div class="tag_controls">
-                                            <input id="groupTagInput" class="text_pole textarea_compact tag_input flex1 margin0" data-i18n="[placeholder]Search / Create Tags" placeholder="Search / Create tags" />
-                                            <div class="tags_view menu_button fa-solid fa-tags margin0" title="View all tags" data-i18n="[title]View all tags"></div>
-                                        </div>
-                                        <div id="groupTagList" class="tags paddingTopBot5"></div>
+                                    <button type="button" class="chat_lorebook_button chlo-settings-button" title="Chat lorebook" data-i18n="Chat lorebook;[title]Chat lorebook">Chat lorebook</button>
+                                    <select id="group-chat-lorebook-dropdown" class="displayNone" aria-hidden="true" tabindex="-1">
+                                        <option value="default" disabled selected>More...</option>
+                                        <option id="group_chat_lorebook_link" data-i18n="Link to Chat Lorebook">Link to Chat Lorebook</option>
+                                    </select>
+                                    <div id="rm_group_scenario" class="heightFitContent margin0 menu_button fa-solid fa-fw fa-scroll" title="Set group chat character settings overrides" data-i18n="[title]Set group chat character settings overrides"></div>
+                                    <div id="group_favorite_button" class="heightFitContent margin0 menu_button fa-solid fa-fw fa-star" title="Add to Favorites" data-i18n="[title]Add to Favorites"></div>
+                                    <input id="rm_group_fav" type="hidden" />
+                                    <div id="group_open_media_overrides" class="heightFitContent margin0 menu_button menu_button_icon open_media_overrides" title="Click to allow/forbid the use of external media for this group." data-i18n="[title]Click to allow/forbid the use of external media for this group.">
+                                        <i id="group_media_allowed_icon" class="fa-solid fa-fw fa-link"></i>
+                                        <i id="group_media_forbidden_icon" class="fa-solid fa-fw fa-link-slash"></i>
                                     </div>
-                                    <div id="rm_group_top_bar" class="flex-container alignitemscenter spaceBetween width100p fontsize80p">
-                                        <div>
-                                            <label class="add_avatar avatar flex-container justifyCenter" for="group_avatar_button" title="Click to select a new avatar for this group" data-i18n="[title]Click to select a new avatar for this group">
-                                                <div id="group_avatar_preview">
-                                                    <div class="avatar">
-                                                        <img src="img/ai4.png" alt="avatar">
-                                                    </div>
-                                                </div>
-                                                <input hidden type="file" id="group_avatar_button" name="avatar" accept="image/png, image/jpeg, image/jpg, image/gif, image/bmp">
-                                            </label>
-                                        </div>
-                                        <div name="GroupStragegyAndOrder" id="rm_group_buttons" class="flex-container paddingLeftRight5 flex2">
-                                            <div class="flex1 flexGap5">
-                                                <label for="rm_group_activation_strategy" class="flexnowrap width100p whitespacenowrap">
-                                                    <span data-i18n="Group reply strategy">Group reply strategy</span>
-                                                </label>
-                                                <select id="rm_group_activation_strategy">
-                                                    <option value="2" data-i18n="Manual">Manual</option>
-                                                    <option value="0" data-i18n="Natural order">Natural order</option>
-                                                    <option value="1" data-i18n="List order">List order</option>
-                                                    <option value="3" data-i18n="Pooled order">Pooled order</option>
-                                                    <option value="4" data-i18n="Scene reply">Scene reply</option>
-                                                </select>
-                                                <small id="rm_group_scene_reply_hint" class="opacity70p" style="display:none" data-i18n="One continuous reply for the unmuted cast. Requires Chat Completion.">One continuous reply for the unmuted cast. Requires Chat Completion.</small>
-                                            </div>
-                                            <div class="flex1 flexGap5">
-                                                <label for="rm_group_generation_mode" class="flexnowrap width100p whitespacenowrap">
-                                                    <span data-i18n="Group generation handling mode">Group generation handling mode</span>
-                                                </label>
-                                                <select id="rm_group_generation_mode">
-                                                    <option value="0" data-i18n="Swap character cards">Swap character cards</option>
-                                                    <option value="1" data-i18n="Join character cards (exclude muted)">Join character cards (exclude muted)</option>
-                                                    <option value="2" data-i18n="Join character cards (include muted)">Join character cards (include muted)</option>
-                                                </select>
-                                            </div>
-                                            <div class="flex1 flexGap5" title="Inserted before each part of the joined fields." data-i18n="[title]Inserted before each part of the joined fields.">
-                                                <label for="rm_group_generation_mode_join_prefix" class="flexnowrap width100p whitespacenowrap">
-                                                    <span data-i18n="Join Prefix">Join Prefix</span>
-                                                    <div class="fa-solid fa-circle-info opacity50p" data-i18n="[title]When 'Join character cards' is selected, all respective fields of the characters are being joined together.This means that in the story string for example all character descriptions will be joined to one big text.If you want those fields to be separated, you can define a prefix or suffix here.This value supports normal macros and will also replace {{char}} with the relevant char's name and &lt;FIELDNAME&gt; with the name of the part (e.g.: description, personality, scenario, etc.)" title="When 'Join character cards' is selected, all respective fields of the characters are being joined together.&#13;This means that in the story string for example all character descriptions will be joined to one big text.&#13;If you want those fields to be separated, you can define a prefix or suffix here.&#13;&#13;This value supports normal macros and will also replace {{char}} with the relevant char's name and &lt;FIELDNAME&gt; with the name of the part (e.g.: description, personality, scenario, etc.)">
-                                                    </div>
-                                                </label>
-                                                <textarea id="rm_group_generation_mode_join_prefix" class="text_pole wide100p textarea_compact autoSetHeight" placeholder="&mdash;" rows="1"></textarea>
-                                            </div>
-                                            <div class="flex1 flexGap5" title="Inserted after each part of the joined fields." data-i18n="[title]Inserted after each part of the joined fields.">
-                                                <label for="rm_group_generation_mode_join_suffix" class="flexnowrap width100p whitespacenowrap">
-                                                    <span data-i18n="Join Suffix">Join Suffix</span>
-                                                    <div class="fa-solid fa-circle-info opacity50p" data-i18n="[title]When 'Join character cards' is selected, all respective fields of the characters are being joined together.This means that in the story string for example all character descriptions will be joined to one big text.If you want those fields to be separated, you can define a prefix or suffix here.This value supports normal macros and will also replace {{char}} with the relevant char's name and &lt;FIELDNAME&gt; with the name of the part (e.g.: description, personality, scenario, etc.)" title="When 'Join character cards' is selected, all respective fields of the characters are being joined together.&#13;This means that in the story string for example all character descriptions will be joined to one big text.&#13;If you want those fields to be separated, you can define a prefix or suffix here.&#13;&#13;This value supports normal macros and will also replace {{char}} with the relevant char's name and &lt;FIELDNAME&gt; with the name of the part (e.g.: description, personality, scenario, etc.)">
-                                                    </div>
-                                                </label>
-                                                <textarea id="rm_group_generation_mode_join_suffix" class="text_pole wide100p textarea_compact autoSetHeight" placeholder="&mdash;" rows="1"></textarea>
-                                            </div>
-                                        </div>
-                                        <div id="GroupFavDelOkBack" class="flex-container flexGap5 spaceEvenly flex1">
-                                            <div id="rm_button_back_from_group" class="heightFitContent margin0 menu_button fa-solid fa-fw fa-left-long"></div>
-                                            <div id="rm_group_scenario" class="heightFitContent margin0 menu_button fa-solid fa-fw fa-scroll" title="Set group chat character settings overrides" data-i18n="[title]Set group chat character settings overrides"></div>
-                                            <div id="group_favorite_button" class="heightFitContent margin0 menu_button fa-solid fa-fw fa-star" title="Add to Favorites" data-i18n="[title]Add to Favorites"></div>
-                                            <input id="rm_group_fav" type="hidden" />
-                                            <div id="group_open_media_overrides" class="heightFitContent margin0 menu_button menu_button_icon open_media_overrides" title="Click to allow/forbid the use of external media for this group." data-i18n="[title]Click to allow/forbid the use of external media for this group.">
-                                                <i id="group_media_allowed_icon" class="fa-solid fa-fw fa-link"></i>
-                                                <i id="group_media_forbidden_icon" class="fa-solid fa-fw fa-link-slash"></i>
-                                            </div>
-                                            <div id="rm_group_submit" class="heightFitContent margin0 menu_button fa-solid fa-fw fa-check" title="Create" data-i18n="[title]Create"></div>
-                                            <div id="rm_group_restore_avatar" class="heightFitContent margin0 menu_button fa-solid fa-fw fa-images" title="Restore collage avatar" data-i18n="[title]Restore collage avatar"></div>
-                                            <div id="rm_group_delete" class="heightFitContent margin0 menu_button fa-solid fa-fw fa-trash-can" title="Delete" data-i18n="[title]Delete"></div>
-                                            <div class="flex1">
-                                                <label class="checkbox_label whitespacenowrap">
-                                                    <input id="rm_group_allow_self_responses" type="checkbox" />
-                                                    <span data-i18n="Allow self responses">Allow self responses</span>
-                                                </label>
-                                                <label id="rm_group_automode_label" class="checkbox_label whitespacenowrap">
-                                                    <input id="rm_group_automode" type="checkbox" />
-                                                    <span data-i18n="Auto Mode">Auto Mode</span>
-                                                    <input id="rm_group_automode_delay" class="text_pole textarea_compact widthUnset" type="number" min="1" max="999" step="1" value="5" title="Auto Mode delay" data-i18n="[title]Auto Mode delay" />
-                                                </label>
-                                                <label id="rm_group_hidemutedsprites_label" class="checkbox_label whitespacenowrap">
-                                                    <input id="rm_group_hidemutedsprites" type="checkbox" />
-                                                    <span data-i18n="Hide Muted Member Sprites">Hide Muted Member Sprites</span>
-                                                </label>
-                                            </div>
-                                        </div>
-                                    </div>
+                                    <div id="rm_group_restore_avatar" class="heightFitContent margin0 menu_button fa-solid fa-fw fa-images" title="Restore collage avatar" data-i18n="[title]Restore collage avatar"></div>
+                                    <div id="rm_group_delete" class="heightFitContent margin0 menu_button fa-solid fa-fw fa-trash-can" title="Delete" data-i18n="[title]Delete"></div>
                                 </div>
-                            </div>
+                            </details>
+                            <div id="groupTagList" hidden></div>
                         </div>
-                        <div class="inline-drawer wide100p flexFlowColumn">
-                            <div id="groupCurrentMemberListToggle" class="inline-drawer-toggle inline-drawer-header">
-                                <span data-i18n="Current Members">Current Members </span><i id="groupCurrentMemberPopoutButton" class="fa-solid fa-window-restore menu_button"></i>
-                                <div class="fa-solid fa-circle-chevron-down inline-drawer-icon down"></div>
-                            </div>
-                            <div class="inline-drawer-content">
-                                <div id="currentGroupMembers" name="Current Group Members" class="flex-container flexFlowColumn overflowYAuto flex1">
-                                    <div id="rm_group_members_header">
-                                        <input id="rm_group_members_filter" class="text_pole margin0" type="search" data-i18n="[placeholder]Search..." placeholder="Search..." />
-                                    </div>
-                                    <div class="rm_tag_controls">
-                                        <div class="tags rm_tag_filter"></div>
-                                    </div>
-                                    <div id="rm_group_members_pagination" class="rm_group_members_pagination group_pagination"></div>
-                                    <div id="rm_group_members" class="rm_group_members overflowYAuto flex-container" group_empty_text="Group is empty." data-i18n="[group_empty_text]Group is empty."></div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="inline-drawer wide100p flexFlowColumn">
-                            <div id="groupAddMemberListToggle" class="inline-drawer-toggle inline-drawer-header">
-                                <span data-i18n="Add Members">Add Members</span>
-                                <div class="fa-solid fa-circle-chevron-down inline-drawer-icon down"></div>
-                            </div>
-                            <div class="inline-drawer-content">
-                                <div id="unaddedCharList" name="Unadded Char List" class="flex-container flexFlowColumn overflowYAuto flex1">
-                                    <div id="rm_group_add_members_header">
-                                        <input id="rm_group_filter" class="text_pole margin0" type="search" data-i18n="[placeholder]Search..." placeholder="Search..." />
-                                    </div>
-                                    <div class="rm_tag_controls">
-                                        <div class="tags rm_tag_filter"></div>
-                                    </div>
-                                    <div id="rm_group_add_members_pagination" class="group_pagination"></div>
-                                    <div id="rm_group_add_members" class="overflowYAuto flex-container" no_characters_text="No characters available" data-i18n="[no_characters_text]No characters available"></div>
-                                </div>
-                            </div>
-                        </div>
+                        <footer class="chlo-group-footer">
+                            <button type="button" id="chlo-group-cancel" class="chlo-settings-button" data-i18n="Cancel">Cancel</button>
+                            <button type="button" id="rm_group_submit" class="chlo-settings-button" data-i18n="Create group" disabled>Create group</button>
+                        </footer>
                     </div>
                     <div id="rm_character_import" class="right_menu" style="display: none;">
                         <form id="form_import" action="javascript:void(null);" method="post" enctype="multipart/form-data">
@@ -7723,8 +7688,8 @@
                         <div title="Move down" data-action="down" class="right_menu_button fa-solid fa-chevron-down" data-i18n="[title]Move down"></div>
                     </div>
                     <div title="View character card" data-action="view" class="right_menu_button fa-solid fa-xl fa-image-portrait" data-i18n="[title]View character card"></div>
-                    <div title="Remove from group" data-action="remove" class="right_menu_button fa-solid fa-xl fa-xmark" data-i18n="[title]Remove from group"></div>
-                    <div title="Add to group" data-action="add" class="right_menu_button fa-solid fa-xl fa-plus" data-i18n="[title]Add to group"></div>
+                    <button type="button" class="right_menu_button chlo-settings-button" data-action="remove" aria-label="Remove from group" title="Remove from group" data-i18n="[aria-label]Remove from group;[title]Remove from group"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                    <button type="button" class="right_menu_button chlo-settings-button" data-action="add" aria-label="Add to group" data-i18n="[aria-label]Add to group"><span data-i18n="Add">Add</span></button>
                 </div>
             </div>
         </div>

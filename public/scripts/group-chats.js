@@ -9,11 +9,9 @@ import {
     createThumbnail,
     extractAllWords,
     saveBase64AsFile,
-    PAGINATION_TEMPLATE,
     getBase64Async,
     resetScrollHeight,
     initScrollHeight,
-    localizePagination,
     renderPaginationDropdown,
     paginationDropdownChangeHandler,
     waitUntilCondition,
@@ -81,7 +79,8 @@ import {
     chatElement,
     ensureMessageMediaIsArray,
 } from '../script.js';
-import { printTagList, createTagMapFromList, applyTagsOnCharacterSelect, tag_map, applyTagsOnGroupSelect, printTagFilters, tag_filter_type } from './tags.js';
+import { applyTagsOnCharacterSelect, tag_map } from './tags.js';
+import { compactPagination } from './chlolirium/compact-pagination.js';
 import { FILTER_TYPES, FilterHelper } from './filters.js';
 import { isExternalMediaAllowed } from './chats.js';
 import { POPUP_TYPE, Popup, callGenericPopup } from './popup.js';
@@ -172,9 +171,10 @@ export const group_generation_mode = {
 
 export const DEFAULT_AUTO_MODE_DELAY = 5;
 
-export const groupCandidatesFilter = new FilterHelper(debounce(printGroupCandidates, debounce_timeout.quick));
-export const groupMembersFilter = new FilterHelper(debounce(printGroupMembers, debounce_timeout.quick));
+export const groupCandidatesFilter = new FilterHelper(debounce(() => printGroupCandidates(true), debounce_timeout.quick));
+export const groupMembersFilter = new FilterHelper(debounce(() => printGroupMembers(true), debounce_timeout.quick));
 let autoModeWorker = null;
+const groupListTagOverrides = { [FILTER_TYPES.TAG]: { selected: [], excluded: [] } };
 const saveGroupDebounced = debounce(async (group, reload) => await _save(group, reload), debounce_timeout.relaxed);
 /** @type {Map<string, number>} */
 let groupChatQueueOrder = new Map();
@@ -872,9 +872,6 @@ export function getGroupBlock(group) {
     template.find('.group_select_counter').text(count + ' ' + (count != 1 ? t`characters` : t`character`));
     template.find('.group_select_block_list').text(namesList.join(', '));
 
-    // Display inline tags
-    const tagsElement = template.find('.tags');
-    printTagList(tagsElement, { forEntityOrKey: group.id, tagOptions: { isCharacterList: true } });
 
     const avatar = getGroupAvatar(group);
     if (avatar) {
@@ -1492,10 +1489,11 @@ async function modifyGroupMember(groupId, groupMember, isDelete) {
     if (isDelete) {
         const index = membersArray.findIndex((x) => x === id);
         if (index !== -1) {
-            membersArray.splice(membersArray.indexOf(id), 1);
+            membersArray.splice(index, 1);
         }
-    } else {
-        membersArray.unshift(id);
+    } else if (!membersArray.includes(id)) {
+        if (thisGroup) membersArray.unshift(id);
+        else membersArray.push(id);
     }
 
     if (openGroupId) {
@@ -1506,10 +1504,6 @@ async function modifyGroupMember(groupId, groupMember, isDelete) {
 
     printGroupCandidates();
     printGroupMembers();
-
-    // Refresh the tag filters for both lists to reflect any new tags
-    printTagFilters(tag_filter_type.group_candidates_list);
-    printTagFilters(tag_filter_type.group_members_list);
 
     const groupHasMembers = getGroupCharacters({ doFilter: false, onlyMembers: true }).length > 0;
     $('#rm_group_submit').prop('disabled', !groupHasMembers);
@@ -1595,6 +1589,7 @@ async function onGroupNameInput() {
         let _thisGroup = groups.find((x) => x.id == openGroupId);
         _thisGroup.name = $(this).val();
         $('#rm_button_selected_ch').children('h2').text(_thisGroup.name);
+        $('#chlo-group-title').text(_thisGroup.name || t`Group chat`);
         await editGroup(openGroupId, false);
     }
 }
@@ -1624,7 +1619,7 @@ function getGroupCharacters({ doFilter = false, onlyMembers = false } = {}) {
     function applyFilterAndSort(results, filter, filterSelector) {
         let filtered = results;
         if (doFilter) {
-            filtered = filter.applyFilters(filtered);
+            filtered = filter.applyFilters(filtered, { tempOverrides: groupListTagOverrides });
         }
         const useFilterOrder = doFilter && !!$(filterSelector).val();
         sortEntitiesList(filtered, useFilterOrder, filter);
@@ -1648,15 +1643,10 @@ function getGroupCharacters({ doFilter = false, onlyMembers = false } = {}) {
         // Apply manual member sort before filter and sort
         let filtered = results;
         if (doFilter) {
-            filtered = groupMembersFilter.applyFilters(filtered);
+            filtered = groupMembersFilter.applyFilters(filtered, { tempOverrides: groupListTagOverrides });
         }
         filtered.sort(sortMembersFn);
 
-        // Apply conditional filter-based sort and cleanup
-        const useFilterOrder = doFilter && !!$('#rm_group_members_filter').val();
-        if (useFilterOrder) {
-            sortEntitiesList(filtered, useFilterOrder, groupMembersFilter);
-        }
         groupMembersFilter.clearFuzzySearchCaches();
         return filtered;
     }
@@ -1680,65 +1670,52 @@ function getGroupCharacters({ doFilter = false, onlyMembers = false } = {}) {
     return handleMembers(results, thisGroup);
 }
 
-function printGroupCandidates() {
-    const storageKey = 'GroupCandidates_PerPage';
-    const pageSize = Number(accountStorage.getItem(storageKey)) || 5;
-    const sizeChangerOptions = [5, 10, 25, 50, 100, 200, 500, 1000];
-    $('#rm_group_add_members_pagination').pagination({
-        dataSource: getGroupCharacters({ doFilter: true, onlyMembers: false }),
-        pageRange: 1,
-        position: 'top',
-        showPageNumbers: false,
-        prevText: '<',
-        nextText: '>',
-        formatNavigator: PAGINATION_TEMPLATE,
-        formatSizeChanger: renderPaginationDropdown(pageSize, sizeChangerOptions),
-        showNavigator: true,
-        showSizeChanger: true,
+/**
+ * Updates a roster or candidate page using its own controls and list.
+ * @param {JQuery<HTMLElement>} pager Pagination container
+ * @param {JQuery<HTMLElement>} list Character rows container
+ * @param {CharacterEntity[]} items Filtered characters
+ * @param {object} options Page settings
+ * @param {string} options.storageKey Stored page size key
+ * @param {string} options.singular Singular count label
+ * @param {string} options.plural Plural count label
+ * @param {boolean} options.resetPage Whether to return to the first page
+ * @param {boolean} [options.showAll] Show the whole draft roster
+ */
+function printGroupList(pager, list, items, { storageKey, singular, plural, resetPage, showAll = false }) {
+    const pageSize = showAll ? Math.max(items.length, 1) : Number(accountStorage.getItem(storageKey)) || 5;
+    const currentPage = !resetPage && pager.data('pagination') ? pager.pagination('getCurrentPageNum') : 1;
+    pager.pagination({
+        ...compactPagination(singular, plural),
+        dataSource: items,
+        pageNumber: Math.min(currentPage, Math.max(Math.ceil(items.length / pageSize), 1)),
+        position: 'bottom',
+        showSizeChanger: !showAll,
+        formatSizeChanger: renderPaginationDropdown(pageSize, [5, 10, 25, 50, 100, 200, 500, 1000]),
         pageSize,
         afterSizeSelectorChange: function (e, size) {
             accountStorage.setItem(storageKey, e.target.value);
             paginationDropdownChangeHandler(e, size);
         },
         callback: function (data) {
-            $('#rm_group_add_members').empty();
-            for (const i of data) {
-                $('#rm_group_add_members').append(getGroupCharacterBlock(i.item));
-            }
-            localizePagination($('#rm_group_add_members_pagination'));
+            list.empty();
+            for (const { item } of data) list.append(getGroupCharacterBlock(item));
         },
     });
 }
 
-function printGroupMembers() {
-    const storageKey = 'GroupMembers_PerPage';
+function printGroupCandidates(resetPage = false) {
+    printGroupList($('#rm_group_add_members_pagination'), $('#rm_group_add_members'), getGroupCharacters({ doFilter: true, onlyMembers: false }), {
+        storageKey: 'GroupCandidates_PerPage', singular: t`available character`, plural: t`available characters`, resetPage,
+    });
+}
+
+function printGroupMembers(resetPage = false) {
+    const members = getGroupCharacters({ doFilter: true, onlyMembers: true });
     $('.rm_group_members_pagination').each(function () {
-        let that = this;
-        const pageSize = Number(accountStorage.getItem(storageKey)) || 5;
-        const sizeChangerOptions = [5, 10, 25, 50, 100, 200, 500, 1000];
-        $(this).pagination({
-            dataSource: getGroupCharacters({ doFilter: true, onlyMembers: true }),
-            pageRange: 1,
-            position: 'top',
-            showPageNumbers: false,
-            prevText: '<',
-            nextText: '>',
-            formatNavigator: PAGINATION_TEMPLATE,
-            showNavigator: true,
-            showSizeChanger: true,
-            formatSizeChanger: renderPaginationDropdown(pageSize, sizeChangerOptions),
-            pageSize,
-            afterSizeSelectorChange: function (e, size) {
-                accountStorage.setItem(storageKey, e.target.value);
-                paginationDropdownChangeHandler(e, size);
-            },
-            callback: function (data) {
-                $('.rm_group_members').empty();
-                for (const i of data) {
-                    $('.rm_group_members').append(getGroupCharacterBlock(i.item));
-                }
-                localizePagination($(that));
-            },
+        const pager = $(this);
+        printGroupList(pager, pager.siblings('.rm_group_members'), members, {
+            storageKey: 'GroupMembers_PerPage', singular: t`member`, plural: t`members`, resetPage, showAll: !openGroupId,
         });
     });
 }
@@ -1753,7 +1730,7 @@ function getGroupCharacterBlock(character) {
     const template = $('#group_member_template .group_member').clone();
     const isFav = !!character.fav || character.fav == 'true';
     template.data('id', character.avatar);
-    template.find('.avatar img').attr({ 'src': avatar, 'title': character.avatar });
+    template.find('.avatar img').attr({ src: avatar, alt: '' });
     template.find('.ch_name').text(character.name);
     template.attr('data-chid', characters.indexOf(character));
     template.find('.ch_fav').val(String(isFav));
@@ -1775,10 +1752,6 @@ function getGroupCharacterBlock(character) {
     }
 
     template.toggleClass('disabled', isGroupMemberDisabled(character.avatar));
-
-    // Display inline tags
-    const tagsElement = template.find('.tags');
-    printTagList(tagsElement, { forEntityOrKey: characters.indexOf(character), tagOptions: { isCharacterList: true } });
 
     if (!openGroupId) {
         template.find('[data-action="speak"]').hide();
@@ -1880,8 +1853,15 @@ function select_group_chats(groupId, skipAnimation) {
     setMenuType(group ? 'group_edit' : 'group_create');
     $('#group_avatar_preview').empty().append(getGroupAvatar(group));
     $('#rm_group_restore_avatar').toggle(!!group && isValidImageUrl(group.avatar_url));
-    $('#rm_group_filter').val('').trigger('input');
-    $('#rm_group_members_filter').val('').trigger('input');
+    $('#rm_group_filter').val('');
+    groupCandidatesFilter.setFilterData(FILTER_TYPES.SEARCH, '', true);
+    groupMembersFilter.setFilterData(FILTER_TYPES.SEARCH, '', true);
+    $('#rm_group_chats_block').toggleClass('chlo-group-draft', !group);
+    $('#chlo-group-title').text(group ? group.name : t`Create group chat`);
+    $('#chlo-group-cancel').parent().toggle(!group);
+    $('#chlo-group-reply-settings, #chlo-group-options').prop('open', false);
+    $('#groupCurrentMemberPopoutButton').toggle(!!group);
+
     $('#rm_group_activation_strategy').val(replyStrategy);
     $(`#rm_group_activation_strategy option[value="${replyStrategy}"]`).prop('selected', true);
     $('#rm_group_generation_mode').val(generationMode);
@@ -1892,12 +1872,8 @@ function select_group_chats(groupId, skipAnimation) {
         selectRightMenuWithAnimation('rm_group_chats_block');
     }
 
-    // render tags
-    applyTagsOnGroupSelect(groupId);
-
-    // render characters list
-    printGroupCandidates();
-    printGroupMembers();
+    printGroupCandidates(true);
+    printGroupMembers(true);
 
     const groupHasMembers = !!$('#rm_group_members').children().length;
     $('#rm_group_submit').prop('disabled', !groupHasMembers);
@@ -1921,9 +1897,6 @@ function select_group_chats(groupId, skipAnimation) {
         $('#group_media_forbidden_icon').toggle(!isMediaAllowed);
     } else {
         $('#rm_group_submit').show();
-        if ($('#groupAddMemberListToggle .inline-drawer-content').css('display') !== 'block') {
-            $('#groupAddMemberListToggle').trigger('click');
-        }
         $('#rm_group_delete').hide();
         $('#rm_group_scenario').hide();
         $('#group-metadata-controls .chat_lorebook_button').addClass('disabled').prop('disabled', true);
@@ -2149,12 +2122,10 @@ function filterGroupMembers() {
     groupCandidatesFilter.setFilterData(FILTER_TYPES.SEARCH, searchValue);
 }
 
-function filterGroupMemberList() {
-    const searchValue = String($(this).val()).toLowerCase();
-    groupMembersFilter.setFilterData(FILTER_TYPES.SEARCH, searchValue);
-}
+let creatingGroup = false;
 
 async function createGroup() {
+    if (creatingGroup || !newGroupMembers.length) return;
     let name = $('#rm_group_chat_name').val().toString();
     let allowSelfResponses = !!$('#rm_group_allow_self_responses').prop('checked');
     let activationStrategy = Number($('#rm_group_activation_strategy').find(':selected').val()) ?? group_activation_strategy.NATURAL;
@@ -2185,20 +2156,31 @@ async function createGroup() {
         chat_id: chatName,
         chats: chats,
         auto_mode_delay: autoModeDelay,
+        generation_mode_join_prefix: String($('#rm_group_generation_mode_join_prefix').val() ?? ''),
+        generation_mode_join_suffix: String($('#rm_group_generation_mode_join_suffix').val() ?? ''),
     };
 
-    const createGroupResponse = await fetch('/api/groups/create', {
-        method: 'POST',
-        headers: getRequestHeaders(),
-        body: JSON.stringify(groupCreateModel),
-    });
-
-    if (createGroupResponse.ok) {
+    const controls = $('#rm_group_submit, #chlo-group-cancel, #rm_button_back_from_group');
+    creatingGroup = true;
+    controls.prop('disabled', true);
+    try {
+        const response = await fetch('/api/groups/create', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+            body: JSON.stringify(groupCreateModel),
+        });
+        if (!response.ok) throw new Error(`Group creation failed (${response.status})`);
+        const data = await response.json();
         newGroupMembers = [];
-        const data = await createGroupResponse.json();
-        createTagMapFromList('#groupTagList', data.id);
         await getCharacters();
         select_rm_info('group_create', data.id);
+    } catch (error) {
+        console.error(error);
+        toastr.error(t`Could not create the group chat.`);
+    } finally {
+        creatingGroup = false;
+        controls.prop('disabled', false);
+        $('#rm_group_submit').prop('disabled', !newGroupMembers.length);
     }
 }
 
@@ -2485,7 +2467,9 @@ function doCurMemberListPopout() {
     //repurposes the zoomed avatar template to server as a floating group member list
     if ($('#groupMemberListPopout').length === 0) {
         console.debug('did not see popout yet, creating');
-        const memberListClone = $(this).parent().parent().find('.inline-drawer-content').html();
+        const roster = $('#currentGroupMembers').clone().removeAttr('id aria-labelledby');
+        roster.find('.chlo-group-section-heading').remove();
+        roster.find('[id]').removeAttr('id');
         const template = $('#zoomed_avatar_template').html();
         const controlBarHtml = `<div class="panelControlBar flex-container">
         <div id="groupMemberListPopoutheader" class="fa-solid fa-grip drag-grabber hoverglow"></div>
@@ -2498,7 +2482,7 @@ function doCurMemberListPopout() {
             .addClass('draggable')
             .empty()
             .append(controlBarHtml)
-            .append(memberListClone);
+            .append(roster);
 
         // Remove pagination from popout
         newElement.find('.group_pagination').empty();
@@ -2511,7 +2495,6 @@ function doCurMemberListPopout() {
             $('#groupMemberListPopout').fadeOut(animation_duration, () => { $('#groupMemberListPopout').remove(); });
         });
 
-        // Re-add pagination not working in popout
         printGroupMembers();
     } else {
         console.debug('saw existing popout, removing');
@@ -2531,8 +2514,8 @@ jQuery(() => {
         openGroupById(groupId);
     });
     $('#rm_group_filter').on('input', filterGroupMembers);
-    $('#rm_group_members_filter').on('input', filterGroupMemberList);
     $('#rm_group_submit').on('click', createGroup);
+    $('#chlo-group-cancel').on('click', () => $('#rm_button_back_from_group').trigger('click'));
     $('#rm_group_scenario').on('click', setCharacterSettingsOverrides);
     $('#rm_group_automode').on('input', function () {
         const value = $(this).prop('checked');

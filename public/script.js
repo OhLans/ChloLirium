@@ -157,7 +157,6 @@ import {
     download,
     isDataURL,
     getCharaFilename,
-    PAGINATION_TEMPLATE,
     waitUntilCondition,
     escapeRegex,
     resetScrollHeight,
@@ -173,7 +172,6 @@ import {
     saveBase64AsFile,
     uuidv4,
     equalsIgnoreCaseAndAccents,
-    localizePagination,
     renderPaginationDropdown,
     paginationDropdownChangeHandler,
     importFromExternalUrl,
@@ -189,6 +187,7 @@ import { debounce_timeout, GENERATION_TYPE_TRIGGERS, IGNORE_SYMBOL, inject_ids, 
 
 import { cancelDebouncedMetadataSave, doDailyExtensionUpdatesCheck, extension_settings, initExtensions, loadExtensionSettings, runGenerationInterceptors } from './scripts/extensions.js';
 import { initChloLirium } from './scripts/chlolirium/index.js';
+import { compactPagination } from './scripts/chlolirium/compact-pagination.js';
 import { displayPastChats, initChatHistory, isChatHistoryOpen, setChatHistoryOpen } from './scripts/chlolirium/chat-history/index.js';
 import { beginLoreCapture, recordLoreScan, registerLoreActivityCommand } from './scripts/chlolirium/lorebooks/activity.js';
 import { registerSwipeCleanupCommands } from './scripts/chlolirium/keep-swipes.js';
@@ -201,21 +200,14 @@ import {
     tags,
     filterByTagState,
     isBogusFolder,
-    isBogusFolderOpen,
     chooseBogusFolder,
-    getTagBlock,
     loadTagsSettings,
-    printTagFilters,
     getTagKeyForEntity,
-    printTagList,
     createTagMapFromList,
     renameTagKey,
     importTags,
-    tag_filter_type,
     compareTagsForSort,
     initTags,
-    applyTagsOnCharacterSelect,
-    applyTagsOnGroupSelect,
     tag_import_setting,
     applyCharacterTagsToMessageDivs,
 } from './scripts/tags.js';
@@ -913,34 +905,6 @@ export async function selectCharacterById(id, { switchMenu = true } = {}) {
     }
 }
 
-function getBackBlock() {
-    const template = $('#bogus_folder_back_template .bogus_folder_select').clone();
-    return template;
-}
-
-async function getEmptyBlock() {
-    const icons = ['fa-dragon', 'fa-otter', 'fa-kiwi-bird', 'fa-crow', 'fa-frog'];
-    const texts = [t`Here be dragons`, t`Otterly empty`, t`Kiwibunga`, t`Pump-a-Rum`, t`Croak it`];
-    const roll = new Date().getMinutes() % icons.length;
-    const params = {
-        text: texts[roll],
-        icon: icons[roll],
-    };
-    const emptyBlock = await renderTemplateAsync('emptyBlock', params);
-    return $(emptyBlock);
-}
-
-/**
- * @param {number} hidden Number of hidden characters
- */
-async function getHiddenBlock(hidden) {
-    const params = {
-        text: (hidden > 1 ? t`${hidden} characters hidden.` : t`${hidden} character hidden.`),
-    };
-    const hiddenBlock = await renderTemplateAsync('hiddenBlock', params);
-    return $(hiddenBlock);
-}
-
 function getCharacterBlock(item, id) {
     let this_avatar = default_avatar;
     if (item.avatar != 'none') {
@@ -979,10 +943,6 @@ function getCharacterBlock(item, id) {
         template.find('.character_version').hide();
     }
 
-    // Display inline tags
-    const tagsElement = template.find('.tags');
-    printTagList(tagsElement, { forEntityOrKey: id, tagOptions: { isCharacterList: true } });
-
     // Add to the list
     return template;
 }
@@ -991,7 +951,6 @@ function getCharacterBlock(item, id) {
  * Prints the global character list, optionally doing a full refresh of the list
  * Use this function whenever the reprinting of the character list is the primary focus, otherwise using `printCharactersDebounced` is preferred for a cleaner, non-blocking experience.
  *
- * The printing will also always reprint all filter options of the global list, to keep them up to date.
  *
  * @param {boolean} fullRefresh - If true, the list is fully refreshed and the navigation is being reset
  */
@@ -1010,64 +969,32 @@ export async function printCharacters(fullRefresh = false) {
     // Before printing the personas, we check if we should enable/disable search sorting
     verifyCharactersSearchSortRule();
 
-    // We are actually always reprinting filters, as it "doesn't hurt", and this way they are always up to date
-    printTagFilters(tag_filter_type.character);
-    printTagFilters(tag_filter_type.group_members_list);
-    printTagFilters(tag_filter_type.group_candidates_list);
-
-    // We are also always reprinting the lists on character/group edit window, as these ones doesn't get updated otherwise
-    applyTagsOnCharacterSelect();
-    applyTagsOnGroupSelect();
-
-    const entities = getEntitiesList({ doFilter: true });
+    const entities = getEntitiesList({ doFilter: true, includeTags: false });
 
     const pageSize = Number(accountStorage.getItem(storageKey)) || per_page_default;
     const sizeChangerOptions = [10, 25, 50, 100, 250, 500, 1000];
+    const hasGroups = entities.some(entity => entity.type === 'group');
+    const hasCharacters = entities.some(entity => entity.type === 'character');
+    const counts = hasGroups
+        ? (hasCharacters ? [t`result`, t`results`] : [t`group`, t`groups`])
+        : [t`character`, t`characters`];
     $('#rm_print_characters_pagination').pagination({
+        ...compactPagination(counts[0], counts[1]),
         dataSource: entities,
         pageSize,
         pageRange: 1,
-        pageNumber: saveCharactersPage || 1,
+        pageNumber: Math.min(saveCharactersPage || 1, Math.max(Math.ceil(entities.length / pageSize), 1)),
         position: 'top',
-        showPageNumbers: false,
         showSizeChanger: true,
-        prevText: '<',
-        nextText: '>',
-        formatNavigator: PAGINATION_TEMPLATE,
         formatSizeChanger: renderPaginationDropdown(pageSize, sizeChangerOptions),
-        showNavigator: true,
-        callback: async function (/** @type {Entity[]} */ data) {
+        callback: function (/** @type {Entity[]} */ data) {
             $(listId).empty();
-            if (power_user.bogus_folders && isBogusFolderOpen()) {
-                $(listId).append(getBackBlock());
-            }
             if (!data.length) {
-                const emptyBlock = await getEmptyBlock();
-                $(listId).append(emptyBlock);
+                $(listId).append($('<p class="rcp-empty" role="status">').text(t`No characters or groups found.`));
             }
-            let displayCount = 0;
             for (const i of data) {
-                switch (i.type) {
-                    case 'character':
-                        $(listId).append(getCharacterBlock(i.item, i.id));
-                        displayCount++;
-                        break;
-                    case 'group':
-                        $(listId).append(getGroupBlock(i.item));
-                        displayCount++;
-                        break;
-                    case 'tag':
-                        $(listId).append(getTagBlock(i.item, i.entities, i.hidden, i.isUseless));
-                        break;
-                }
+                $(listId).append(i.type === 'group' ? getGroupBlock(i.item) : getCharacterBlock(i.item, i.id));
             }
-
-            const hidden = (characters.length + groups.length) - displayCount;
-            if (hidden > 0 && entitiesFilter.hasAnyFilter()) {
-                const hiddenBlock = await getHiddenBlock(hidden);
-                $(listId).append(hiddenBlock);
-            }
-            localizePagination($('#rm_print_characters_pagination'));
 
             eventSource.emit(event_types.CHARACTER_PAGE_LOADED);
         },
@@ -1156,14 +1083,30 @@ export function tagToEntity(tag) {
  * @param {object} param0 - Optional parameters
  * @param {boolean} [param0.doFilter] - Whether this entity list should already be filtered based on the global filters
  * @param {boolean} [param0.doSort] - Whether the entity list should be sorted when returned
+ * @param {boolean} [param0.includeTags] - Whether tag filters and tag folders should be included
  * @returns {Entity[]} All entities
  */
-export function getEntitiesList({ doFilter = false, doSort = true } = {}) {
+export function getEntitiesList({ doFilter = false, doSort = true, includeTags = true } = {}) {
     let entities = [
         ...characters.map((item, index) => characterToEntity(item, index)),
         ...groups.map(item => groupToEntity(item)),
-        ...(power_user.bogus_folders ? tags.filter(isBogusFolder).sort(compareTagsForSort).map(item => tagToEntity(item)) : []),
+        ...(includeTags && power_user.bogus_folders ? tags.filter(isBogusFolder).sort(compareTagsForSort).map(item => tagToEntity(item)) : []),
     ];
+
+    if (!includeTags) {
+        if (doFilter) {
+            entities = entitiesFilter.applyFilters(entities, {
+                tempOverrides: {
+                    [FILTER_TYPES.TAG]: { selected: [], excluded: [] },
+                    [FILTER_TYPES.FOLDER]: FILTER_STATES.UNDEFINED,
+                },
+                clearFuzzySearchCaches: false,
+            });
+        }
+        if (doSort) sortEntitiesList(entities, false);
+        entitiesFilter.clearFuzzySearchCaches();
+        return entities;
+    }
 
     // We need to do multiple filter runs in a specific order, otherwise different settings might override each other
     // and screw up tags and search filter, sub lists or similar.
@@ -8548,7 +8491,7 @@ export function select_rm_info(type, charId, previousCharId = null) {
         if (type === 'char_import' || type === 'char_create' || type === 'char_import_no_toast') {
             // Find the page at which the character is located
             const avatarFileName = charId;
-            const charData = getEntitiesList({ doFilter: true });
+            const charData = getEntitiesList({ doFilter: true, includeTags: false });
             const charIndex = charData.findIndex((x) => x?.item?.avatar?.startsWith(avatarFileName));
 
             if (charIndex === -1) {
@@ -8559,11 +8502,11 @@ export function select_rm_info(type, charId, previousCharId = null) {
             try {
                 const perPage = Number(accountStorage.getItem('Characters_PerPage')) || per_page_default;
                 const page = Math.floor(charIndex / perPage) + 1;
-                const selector = `#rm_print_characters_block [title*="${avatarFileName}"]`;
+                const selector = `#rm_print_characters_block #CharID${charData[charIndex].id}`;
                 $('#rm_print_characters_pagination').pagination('go', page);
 
                 waitUntilCondition(() => document.querySelector(selector) !== null).then(() => {
-                    const element = $(selector).parent();
+                    const element = $(selector);
 
                     if (element.length === 0) {
                         console.log(`Could not find element for character ${charId}`);
@@ -8581,7 +8524,7 @@ export function select_rm_info(type, charId, previousCharId = null) {
 
         if (type === 'group_create') {
             // Find the page at which the character is located
-            const charData = getEntitiesList({ doFilter: true });
+            const charData = getEntitiesList({ doFilter: true, includeTags: false });
             const charIndex = charData.findIndex((x) => String(x?.item?.id) === String(charId));
 
             if (charIndex === -1) {
@@ -8592,7 +8535,7 @@ export function select_rm_info(type, charId, previousCharId = null) {
             const perPage = Number(accountStorage.getItem('Characters_PerPage')) || per_page_default;
             const page = Math.floor(charIndex / perPage) + 1;
             $('#rm_print_characters_pagination').pagination('go', page);
-            const selector = `#rm_print_characters_block [grid="${charId}"]`;
+            const selector = `#rm_print_characters_block [data-grid="${CSS.escape(String(charId))}"]`;
             try {
                 waitUntilCondition(() => document.querySelector(selector) !== null).then(() => {
                     const element = $(selector);
@@ -10389,22 +10332,8 @@ export async function processDroppedFiles(files, data = new Map()) {
     }
 
     if (avatarFileNames.length > 0) {
-        await importCharactersTags(avatarFileNames);
+        await getCharacters();
         selectImportedChar(avatarFileNames[avatarFileNames.length - 1]);
-    }
-}
-
-/**
- * Imports tags for the given characters
- * @param {string[]} avatarFileNames character avatar filenames whose tags are to import
- */
-async function importCharactersTags(avatarFileNames) {
-    await getCharacters();
-    for (let i = 0; i < avatarFileNames.length; i++) {
-        if (power_user.tag_import_setting !== tag_import_setting.NONE) {
-            const importedCharacter = characters.find(character => character.avatar === avatarFileNames[i]);
-            await importTags(importedCharacter);
-        }
     }
 }
 
@@ -10428,7 +10357,7 @@ function selectImportedChar(charId) {
  * @param {Boolean} [options.importTags=false] Whether to import tags
  * @returns {Promise<string>}
  */
-async function importCharacter(file, { preserveFileName = '', importTags = false } = {}) {
+async function importCharacter(file, { preserveFileName = '', importTags: shouldImportTags = false } = {}) {
     if (is_group_generating || is_send_press) {
         toastr.error(t`Cannot import characters while generating. Stop the request and try again.`, t`Import aborted`);
         throw new Error('Cannot import character while generating');
@@ -10482,8 +10411,10 @@ async function importCharacter(file, { preserveFileName = '', importTags = false
             } else {
                 toastr.success(t`Character Created: ${String(data.file_name).replace('.png', '')}`);
             }
-            if (importTags) {
-                await importCharactersTags([avatarFileName]);
+            if (shouldImportTags) {
+                await getCharacters();
+                const imported = characters.find(character => character.avatar === avatarFileName);
+                if (imported && power_user.tag_import_setting !== tag_import_setting.NONE) await importTags(imported);
                 selectImportedChar(data.file_name);
             }
             return avatarFileName;
@@ -11908,7 +11839,7 @@ jQuery(async function () {
         }
 
         if (avatarFileNames.length > 0) {
-            await importCharactersTags(avatarFileNames);
+            await getCharacters();
             selectImportedChar(avatarFileNames[avatarFileNames.length - 1]);
         }
 

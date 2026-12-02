@@ -481,6 +481,94 @@ test('legacy settings load in Chat Completion and Advanced Formatting only shows
     await expect(drawer).toBeHidden();
 });
 
+test('Character drawer uses local avatar shapes, quiet pagination, and a single group builder', async ({ page }) => {
+    await page.evaluate(async () => {
+        const ctx = SillyTavern.getContext();
+        const { accountStorage } = await import('/scripts/util/AccountStorage.js');
+        accountStorage.setItem('Characters_PerPage', 10);
+        for (let index = 1; index <= 12; index++) {
+            const form = new FormData();
+            form.set('ch_name', `Drawer QA ${String(index).padStart(2, '0')}`);
+            form.set('description', 'Keeps a collection of painted maps.');
+            form.set('tags', 'drawer-tag');
+            const response = await fetch('/api/characters/create', { method: 'POST', headers: ctx.getRequestHeaders({ omitContentType: true }), body: form });
+            if (!response.ok) throw new Error(`Character creation returned ${response.status}`);
+        }
+        await ctx.getCharacters();
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.locator('#rightNavHolder > .drawer-toggle').click();
+    const drawer = page.locator('#right-nav-panel');
+    await expect(drawer.getByRole('heading', { name: 'Characters' })).toBeVisible();
+    await drawer.getByRole('searchbox', { name: 'Find a character' }).fill('Drawer QA');
+    const list = drawer.locator('#rm_print_characters_block');
+    const pager = drawer.locator('#rm_print_characters_pagination');
+    await expect(pager.getByRole('status')).toHaveText('1–10 of 12');
+    await pager.getByRole('button', { name: 'Next page' }).click();
+    await expect(pager.getByRole('status')).toHaveText('11–12 of 12');
+    await expect(list.locator('.character_select')).toHaveCount(2);
+    await pager.getByRole('button', { name: 'Previous page' }).click();
+
+    const shape = drawer.getByRole('group', { name: 'Avatar shape' });
+    const avatar = list.locator('.character_select .avatar').first();
+    const avatarStyle = await page.locator('body').getAttribute('class');
+    await shape.getByRole('button', { name: 'Rectangle' }).click();
+    const portrait = await avatar.boundingBox();
+    expect(portrait.height).toBeGreaterThan(portrait.width);
+    await shape.getByRole('button', { name: 'Square' }).click();
+    await expect(shape.getByRole('button', { name: 'Square' })).toHaveAttribute('aria-pressed', 'true');
+    const square = await avatar.boundingBox();
+    expect(Math.abs(square.width - square.height)).toBeLessThan(1);
+    await expect(page.locator('body')).toHaveAttribute('class', avatarStyle);
+    await expect(list.getByText('drawer-tag')).toHaveCount(0);
+
+    await list.getByText('Drawer QA 01', { exact: true }).click();
+    await expect(drawer.locator('#rcp-character-name')).toHaveText('Drawer QA 01');
+    await expect(drawer.getByRole('button', { name: 'Creator Notes' })).toBeVisible();
+    await expect(drawer.getByRole('button', { name: 'Tags', exact: true })).toHaveCount(0);
+    await drawer.locator('#rcp-detail-menu > summary').click();
+    await expect(drawer.getByRole('button', { name: 'Duplicate character' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(drawer.locator('#rcp-detail-menu')).not.toHaveAttribute('open', '');
+    await drawer.getByRole('button', { name: 'Back to characters' }).click();
+
+    await drawer.locator('#rcp-create-menu > summary').click();
+    await drawer.getByRole('button', { name: 'New group chat' }).click();
+    const group = drawer.locator('#rm_group_chats_block');
+    await expect(group.getByRole('heading', { name: 'Create group chat' })).toBeVisible();
+    const submit = group.getByRole('button', { name: 'Create group', exact: true });
+    await expect(submit).toBeDisabled();
+    await group.getByLabel('Group name').fill('Map Room');
+    await group.getByRole('searchbox', { name: 'Find a character' }).fill('Drawer QA 01');
+    await expect(group.locator('#rm_group_add_members_pagination .chlo-page-count')).toHaveText('1 available character');
+    await group.getByRole('button', { name: 'Add to group' }).click();
+    const members = group.locator('#rm_group_members');
+    await expect(members.getByText('Drawer QA 01')).toBeVisible();
+    await members.getByRole('button', { name: 'Remove from group' }).click();
+    await expect(submit).toBeDisabled();
+
+    for (const name of ['Drawer QA 01', 'Drawer QA 02']) {
+        await group.getByRole('searchbox', { name: 'Find a character' }).fill(name);
+        await group.locator('#rm_group_add_members .group_member').filter({ hasText: name }).getByRole('button', { name: 'Add to group' }).click();
+    }
+    await group.locator('#chlo-group-reply-settings > summary').click();
+    await group.locator('#rm_group_activation_strategy').selectOption({ label: 'Scene reply' });
+    const created = page.waitForResponse(response => response.url().endsWith('/api/groups/create') && response.ok());
+    await submit.click();
+    expect((await created).request().postDataJSON()).toMatchObject({
+        name: 'Map Room', members: ['Drawer QA 01.png', 'Drawer QA 02.png'], activation_strategy: 4,
+    });
+
+    await expect(drawer.getByRole('heading', { name: 'Characters' })).toBeVisible();
+    await drawer.locator('#rcp-create-menu > summary').click();
+    await drawer.getByRole('button', { name: 'New character', exact: true }).click();
+    await drawer.getByPlaceholder('Name this character').fill('Drawer QA 13');
+    const cardCreated = page.waitForResponse(response => response.url().endsWith('/api/characters/create') && response.ok());
+    await drawer.locator('#create_button_label').click();
+    expect((await cardCreated).request().postData()).toContain('Drawer QA 13');
+});
+
 test('Scene reply generates one cast-wide message and preserves it through Continue and swipes', async ({ page }) => {
     const groupId = await page.evaluate(async () => {
         const ctx = SillyTavern.getContext();
@@ -512,6 +600,7 @@ test('Scene reply generates one cast-wide message and preserves it through Conti
     });
 
     await page.locator('#rightNavHolder > .drawer-toggle').click();
+    await page.locator('#chlo-group-reply-settings > summary').click();
     const strategy = page.locator('#rm_group_activation_strategy');
     await expect(strategy.locator('option[value="4"]')).toHaveText('Scene reply');
     const groupSaved = page.waitForResponse(response => response.url().endsWith('/api/groups/edit') && response.ok());
@@ -707,7 +796,7 @@ test('settings overviews route to working controls and search returns to its res
     await back.click();
     await drawer.getByRole('button', { name: /^General/ }).click();
     await drawer.getByRole('button', { name: /^Imports/ }).click();
-    await expect(drawer.getByLabel('Import card tags')).toBeVisible();
+    await expect(drawer.getByLabel('Import Card Tags')).toBeHidden();
     await expect(drawer.getByLabel('Ask before importing a card’s lorebook')).toBeVisible();
     await back.click();
     await back.click();
@@ -1172,6 +1261,7 @@ test('Lorebooks uses a docked library, compact entries, and a split editor with 
     const entries = drawer.getByRole('tabpanel', { name: 'Entries' });
     const harbor = entries.getByRole('button', { name: /Harbor district/ });
     await expect(harbor).toBeVisible();
+    await expect(entries.locator('#world_info_pagination .chlo-page-count')).toHaveText('2 entries');
     await expect(entries.getByRole('button', { name: /Bell tower.*Disabled/ })).toBeVisible();
     await expect(entries.locator('input[name="order"]')).toHaveCount(0);
     await harbor.click();
