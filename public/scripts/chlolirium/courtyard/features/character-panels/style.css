@@ -97,8 +97,7 @@ body.rivelle-character-panels:is(.rcp-character-list-active, .rcp-character-edit
 }
 
 #rcp-create-actions { inset-inline-start: 0; }
-#rcp-create-actions > .menu_button,
-#rcp-actions-panel .menu_button {
+#rcp-create-actions > .menu_button {
     width: 100%;
     display: flex;
     justify-content: flex-start;
@@ -113,8 +112,7 @@ body.rivelle-character-panels:is(.rcp-character-list-active, .rcp-character-edit
     filter: none;
 }
 
-#rcp-create-actions > .menu_button:hover,
-#rcp-actions-panel .menu_button:hover {
+#rcp-create-actions > .menu_button:hover {
     background: var(--settings-hover, var(--rcp-line));
 }
 
@@ -494,17 +492,85 @@ body.rivelle-character-panels #rm_button_characters.rcp-native-manager-hidden {
     gap: 5px;
     padding-inline: 8px;
 }
-#rcp-actions-panel { inset-inline-end: 0; max-height: min(55vh, 360px); overflow: auto; }
-#rcp-actions-panel #avatar_controls, #rcp-actions-panel .form_create_bottom_buttons_block {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
+#rcp-actions-panel {
+    inset-inline-end: 0;
+    width: min(244px, calc(100dvw - 28px));
+    min-width: 0;
+    max-height: min(58dvh, 420px);
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+#rcp-primary-actions,
+#rcp-primary-actions .form_create_bottom_buttons_block {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     width: 100%;
     gap: 0;
+    margin: 0;
+    padding: 0;
 }
-#rcp-actions-panel #char-management-dropdown { margin: 4px 0 0; width: 100%; }
+
+#rcp-actions-panel .rcp-detail-action,
+#rcp-more-disclosure > summary,
+#rcp-more-actions > button {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    min-height: 34px;
+    margin: 0;
+    padding: 6px 9px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent !important;
+    box-shadow: none !important;
+    filter: none;
+    cursor: pointer;
+    text-align: start;
+    white-space: normal;
+    transition: background-color .15s ease;
+}
+
+#rcp-actions-panel .rcp-detail-action:not(.disabled):hover,
+#rcp-more-disclosure > summary:hover,
+#rcp-more-actions > button:not(:disabled):hover {
+    background: var(--settings-hover, var(--rcp-line)) !important;
+}
+
+#rcp-actions-panel :is(.rcp-detail-action, summary, button):focus-visible {
+    outline: 1px solid var(--settings-accent, currentColor);
+    outline-offset: -1px;
+}
+
+#rcp-actions-panel .rcp-detail-action::before,
+#rcp-more-disclosure > summary > i:first-child {
+    flex: 0 0 18px;
+    margin: 0;
+    text-align: center;
+}
+
+#rcp-more-disclosure {
+    margin-block-start: 4px;
+    padding-block-start: 4px;
+    border-block-start: 1px solid var(--settings-line);
+    font-size: .86rem;
+}
+#rcp-more-disclosure > summary { list-style: none; }
+#rcp-more-disclosure > summary::-webkit-details-marker { display: none; }
+#rcp-more-disclosure > summary > span { flex: 1; }
+#rcp-more-disclosure > summary > .fa-chevron-down { font-size: .72em; opacity: .7; }
+#rcp-more-disclosure[open] > summary > .fa-chevron-down { rotate: 180deg; }
+#rcp-more-actions > button { padding-inline-start: 35px; color: inherit; font: inherit; }
+#rcp-more-actions > button:disabled { opacity: .55; cursor: default; }
+
+#rm_ch_create_block.rcp-editor-mode label[for="char-management-dropdown"],
 #rcp-actions-panel .rcp-native-advanced-hidden,
-body.rcp-creating-character #rcp-actions-panel :is(#delete_button, #dupe_button, .chat_lorebook_button, #export_button) { display: none !important; }
+body.rcp-creating-character #rcp-actions-panel :is(#delete_button, #dupe_button, .chat_lorebook_button, #export_button, #rcp-more-disclosure) {
+    display: none !important;
+}
 
 #rcp-usage { margin: 0 8px 10px; }
 #rcp-usage-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px 8px; }
