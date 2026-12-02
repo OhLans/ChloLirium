@@ -1,5 +1,5 @@
 @echo off
-setlocal
+setlocal EnableExtensions DisableDelayedExpansion
 pushd "%~dp0" || exit /b 1
 git --version >nul 2>&1
 if errorlevel 1 (
@@ -10,11 +10,13 @@ if not exist .git (
     echo This folder is not a Git checkout. See Update-Instructions.txt for ZIP installs.
     goto failed
 )
-git symbolic-ref --quiet HEAD | findstr /x /l /c:"refs/heads/main" >nul
-if errorlevel 1 (
-    echo Only main receives ChloLirium updates. See Update-Instructions.txt to switch this copy once.
-    goto failed
-)
+rem Read the ref as a line; Git for Windows can emit LF without CR.
+for /f "delims=" %%R in ('git symbolic-ref --quiet HEAD') do if "%%R"=="refs/heads/main" goto update
+echo This updater needs the main branch. Check the branch in "%CD%" with "git status -sb".
+echo See Update-Instructions.txt to switch this copy once.
+goto failed
+
+:update
 rem Parse the handoff before Git can replace this batch file.
 (
     git pull --no-rebase --ff-only origin main

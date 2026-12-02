@@ -23,6 +23,14 @@ From then on, use the normal updater. It stops before starting the server if
 Git cannot fast-forward; it does not switch to a different project or rebase
 your local commits.
 
+If an older Windows updater still asks you to switch, run git branch --show-current
+in the folder containing UpdateAndStart.bat. If it prints main, run this once:
+
+    git pull --no-rebase --ff-only origin main
+
+After the pull succeeds, use UpdateAndStart.bat normally. Start.bat can always
+launch the installed version without checking for updates.
+
 Switching an old ZIP installation
 
 If you insist on installing via a zip, here is the tedious process for doing the update:

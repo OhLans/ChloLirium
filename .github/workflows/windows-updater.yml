@@ -1,0 +1,54 @@
+name: Windows updater
+
+on:
+  push:
+    branches: [main]
+    paths: ['UpdateAndStart.bat', '.github/workflows/windows-updater.yml']
+  pull_request:
+    paths: ['UpdateAndStart.bat', '.github/workflows/windows-updater.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  update-and-start:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+      - name: Run the batch file against a local Git remote
+        shell: bash
+        run: |
+          set -euo pipefail
+          launcher="$PWD/UpdateAndStart.bat"
+          cd "$(mktemp -d)"
+          git init -q -b main upstream
+          cp "$launcher" upstream/
+          printf '@echo off\r\n>launched.txt echo launched\r\nexit /b 0\r\n' >upstream/Start.bat
+          printf 'default\n' >upstream/icons.css
+          git -C upstream config user.name Fixture
+          git -C upstream config user.email fixture@example.invalid
+          git -C upstream add .
+          git -C upstream commit -qm initial
+          git clone -q upstream 'installed copy'
+          # Pull an update that replaces the running batch file itself.
+          printf '\nrem Fixture update\n' >>upstream/UpdateAndStart.bat
+          git -C upstream commit -qam update
+          cd 'installed copy'
+          printf 'my local edit\n' >icons.css
+          run_updater() { MSYS2_ARG_CONV_EXCL='*' cmd.exe /d /c UpdateAndStart.bat </dev/null; }
+          original=$(git rev-parse HEAD)
+          git switch -qc other
+          for state in other detached; do
+            if [[ "$state" == detached ]]; then git switch -q --detach; fi
+            if run_updater; then echo "Unexpected success on $state"; exit 1; fi
+            test ! -e launched.txt
+            test "$(git rev-parse HEAD)" = "$original"
+          done
+          git switch -q main
+          run_updater
+          test -f launched.txt
+          grep -Fxq 'my local edit' icons.css
+          test "$(git rev-parse HEAD)" = "$(git -C ../upstream rev-parse HEAD)"
