@@ -1,4 +1,5 @@
 import { characters, getCurrentChatDetails, getRequestHeaders, getThumbnailUrl, this_chid } from '../../../script.js';
+import { getEffectiveBackground } from '../../backgrounds.js';
 import { addChatBackupsBrowser, closeChatBackupsBrowser } from '../../chat-backups.js';
 import { debounce_timeout } from '../../constants.js';
 import { selected_group } from '../../group-chats.js';
@@ -91,7 +92,7 @@ function makeChatCard(chat, session) {
     card.querySelector('.chat_messages_num').textContent = `${chat.message_count} 💬`;
     card.querySelector('.chat_file_size').textContent = chat.file_size;
 
-    const src = historyCover(chat.background);
+    const src = historyCover(getEffectiveBackground(chat.background, session.avatar));
     if (src) {
         const cover = card.querySelector('.chlo-history-cover');
         cover.addEventListener('load', () => cover.classList.add('loaded'), { once: true });

@@ -64,6 +64,7 @@ const METADATA_CACHE = new Map();
 const BG_SOURCES = {
     GLOBAL: 0,
     CHAT: 1,
+    CHARACTER: 2,
 };
 
 /**
@@ -86,6 +87,7 @@ const BG_SORT_OPTIONS = {
 const BG_TABS = Object.freeze({
     [BG_SOURCES.GLOBAL]: 'bg_global_tab',
     [BG_SOURCES.CHAT]: 'bg_chat_tab',
+    [BG_SOURCES.CHARACTER]: 'bg_character_tab',
 });
 
 /**
@@ -107,7 +109,44 @@ export let background_settings = {
     fitting: 'classic',
     animation: false,
     sortOrder: BG_SORT_OPTIONS.AZ,
+    characterBackgrounds: Object.create(null),
 };
+
+function currentBackgroundCharacter() {
+    return selected_group ? undefined : characters[this_chid]?.avatar;
+}
+
+function getCharacterBackground(avatar) {
+    if (!avatar) return '';
+    const file = background_settings.characterBackgrounds[avatar];
+    return file ? generateUrlParameter(file, false) : '';
+}
+
+/**
+ * Resolves the background for a chat, without using the currently open chat's override.
+ * @param {string|undefined} chatBackground Saved chat-specific CSS URL
+ * @param {string|null|undefined} avatar Character avatar key; empty for group chats
+ * @returns {string} Background CSS URL
+ */
+export function getEffectiveBackground(chatBackground, avatar) {
+    return chatBackground || getCharacterBackground(avatar) || background_settings.url;
+}
+
+function applyEffectiveBackground() {
+    $('#bg1').css('background-image', getEffectiveBackground(chat_metadata[BG_METADATA_KEY], currentBackgroundCharacter()));
+}
+
+function setCharacterBackground(avatar, file) {
+    if (!avatar) return;
+    if (file) {
+        background_settings.characterBackgrounds[avatar] = file;
+    } else {
+        delete background_settings.characterBackgrounds[avatar];
+    }
+    saveSettingsDebounced();
+    applyEffectiveBackground();
+    highlightSelectedBackground();
+}
 
 /**
  * Sorts an array of background filenames based on the current sort order.
@@ -208,6 +247,8 @@ export function loadBackgroundSettings(settings) {
     }
     background_settings.sortOrder = backgroundSettings.sortOrder;
     background_settings.animation = backgroundSettings.animation;
+    const assignments = Object.entries(backgroundSettings.characterBackgrounds ?? {}).filter(([, file]) => typeof file === 'string' && file);
+    background_settings.characterBackgrounds = Object.assign(Object.create(null), Object.fromEntries(assignments));
 
     setBackground(backgroundSettings.name, backgroundSettings.url);
     setFittingClass(backgroundSettings.fitting);
@@ -222,24 +263,17 @@ export function loadBackgroundSettings(settings) {
  * @param {{url: string, path:string}} backgroundInfo
  */
 async function forceSetBackground(backgroundInfo) {
-    saveBackgroundMetadata(backgroundInfo.url);
-    $('#bg1').css('background-image', backgroundInfo.url);
-
     const list = chat_metadata[LIST_METADATA_KEY] || [];
     const bg = backgroundInfo.path;
     list.push(bg);
     chat_metadata[LIST_METADATA_KEY] = list;
-    saveMetadataDebounced();
+    await setChatBackground(backgroundInfo.url);
     renderChatBackgrounds();
     highlightNewBackground(bg);
-    highlightSelectedBackground();
 }
 
-async function onChatChanged() {
-    const lockedUrl = chat_metadata[BG_METADATA_KEY];
-
-    $('#bg1').css('background-image', lockedUrl || background_settings.url);
-
+function onChatChanged() {
+    applyEffectiveBackground();
     renderChatBackgrounds();
     highlightSelectedBackground();
 }
@@ -284,49 +318,26 @@ function onLockBackgroundClick(event = null) {
         return;
     }
 
-    // Take the global background's URL and save it to the chat's metadata.
-    const urlToLock = event ? $(event.target).closest('.bg_example').data('url') : background_settings.url;
-    saveBackgroundMetadata(urlToLock);
-    $('#bg1').css('background-image', urlToLock);
+    const urlToLock = event ? getUrlParameter(event.target) : getEffectiveBackground(chat_metadata[BG_METADATA_KEY], currentBackgroundCharacter());
+    return setChatBackground(urlToLock);
+}
 
-    // Update UI states to reflect the new lock.
+function setChatBackground(url) {
+    if (url) {
+        chat_metadata[BG_METADATA_KEY] = url;
+    } else {
+        delete chat_metadata[BG_METADATA_KEY];
+    }
+    applyEffectiveBackground();
     highlightSelectedBackground();
-}
-
-/**
- * Unlocks the background for the current chat
- * @param {Event|null} _event
- */
-function onUnlockBackgroundClick(_event = null) {
-    // Delete the lock from the chat's metadata.
-    removeBackgroundMetadata();
-
-    // Revert the view to the current global background.
-    $('#bg1').css('background-image', background_settings.url);
-
-    // Update UI states to reflect the removal of the lock.
-    highlightSelectedBackground();
-}
-
-function isChatBackgroundLocked() {
-    return chat_metadata[BG_METADATA_KEY];
-}
-
-function saveBackgroundMetadata(file) {
-    chat_metadata[BG_METADATA_KEY] = file;
-    saveMetadataDebounced();
-}
-
-function removeBackgroundMetadata() {
-    delete chat_metadata[BG_METADATA_KEY];
-    saveMetadataDebounced();
+    return saveMetadata();
 }
 
 /**
  * Handles the click event for selecting a background.
  * @param {JQuery.Event} e Event
  */
-function onSelectBackgroundClick(e) {
+function onSelectBackgroundClick() {
     const bgFile = $(this).attr('bgfile');
     const isCustom = $(this).attr('custom') === 'true';
     if (isBackgroundSelectionMode && !isCustom) {
@@ -334,19 +345,31 @@ function onSelectBackgroundClick(e) {
         return;
     }
 
-    const backgroundCssUrl = getUrlParameter(this);
-    const bypassGlobalLock = !isCustom && e.shiftKey;
-
-    if ((isChatBackgroundLocked() || isCustom) && !bypassGlobalLock) {
-        // If a background is locked, update the locked background directly
-        saveBackgroundMetadata(backgroundCssUrl);
-        $('#bg1').css('background-image', backgroundCssUrl);
-    } else {
-        // Otherwise, update the global background setting
-        setBackground(bgFile, backgroundCssUrl);
+    const scope = isCustom ? BG_SOURCES.CHAT : getActiveBackgroundTab();
+    switch (scope) {
+        case BG_SOURCES.CHAT:
+            if (getCurrentChatId()) void setChatBackground(getUrlParameter(this));
+            break;
+        case BG_SOURCES.CHARACTER:
+            setCharacterBackground(currentBackgroundCharacter(), bgFile);
+            break;
+        default:
+            setBackground(bgFile, getUrlParameter(this));
+            highlightSelectedBackground();
     }
+}
 
-    // Update UI highlights to reflect the changes.
+/**
+ * Selects a background independently of the visible gallery tab.
+ * @param {HTMLElement} tile Background thumbnail
+ * @returns {Promise<void>|void} Save operation when setting a chat override
+ */
+export function selectBackgroundForCommand(tile) {
+    const url = getUrlParameter(tile);
+    if (getCurrentChatId() && (chat_metadata[BG_METADATA_KEY] || getCharacterBackground(currentBackgroundCharacter()) || tile.getAttribute('custom') === 'true')) {
+        return setChatBackground(url);
+    }
+    setBackground(tile.getAttribute('bgfile'), url);
     highlightSelectedBackground();
 }
 
@@ -476,8 +499,15 @@ async function onRenameBackgroundClick(e) {
     });
 
     if (response.ok) {
+        const { oldBg, newBg } = bgNames;
+        const oldUrl = generateUrlParameter(oldBg, false);
+        const newUrl = generateUrlParameter(newBg, false);
+        updateCharacterBackgroundFiles(oldBg, newBg);
+        if (background_settings.name === oldBg) setBackground(newBg, newUrl);
+        if (chat_metadata[BG_METADATA_KEY] === oldUrl) await setChatBackground(newUrl);
+        applyEffectiveBackground();
         await getBackgrounds();
-        highlightNewBackground(bgNames.newBg);
+        highlightNewBackground(newBg);
     } else {
         toastr.warning('Failed to rename background');
     }
@@ -508,42 +538,25 @@ async function onDeleteBackgroundClick(e) {
     const bg = bgToDelete.attr('bgfile');
 
     if (confirm) {
-        // If it's not custom, it's a built-in background. Delete it from the server
         if (!isCustom) {
-            await delBackground(bg);
-            // Remove from cache to prevent reappearing on sort change
-            const cacheIndex = cachedSystemBackgrounds.findIndex(s => s.filename === bg);
-            if (cacheIndex !== -1) {
-                cachedSystemBackgrounds.splice(cacheIndex, 1);
+            if (!await delBackground(bg)) {
+                toastr.warning(t`Failed to delete background`);
+                return;
+            }
+            updateCharacterBackgroundFiles(bg);
+            cachedSystemBackgrounds = cachedSystemBackgrounds.filter(image => image.filename !== bg);
+            if (bg === background_settings.name) {
+                const next = cachedSystemBackgrounds.find(image => image.filename === '__transparent.png') ?? cachedSystemBackgrounds[0];
+                setBackground(next?.filename ?? '__transparent.png', next ? generateUrlParameter(next.filename, false) : 'none');
             }
         } else {
             const list = chat_metadata[LIST_METADATA_KEY] || [];
-            const index = list.indexOf(bg);
-            list.splice(index, 1);
-        }
-
-        if (bg === background_settings.name || url === chat_metadata[BG_METADATA_KEY]) {
-            const siblingSelector = '.bg_example';
-            const nextBg = bgToDelete.next(siblingSelector);
-            const prevBg = bgToDelete.prev(siblingSelector);
-
-            if (nextBg.length > 0) {
-                nextBg.trigger('click');
-            } else if (prevBg.length > 0) {
-                prevBg.trigger('click');
-            } else {
-                const anyOtherBg = $('.bg_example').not(bgToDelete).first();
-                if (anyOtherBg.length > 0) {
-                    anyOtherBg.trigger('click');
-                }
-            }
+            chat_metadata[LIST_METADATA_KEY] = list.filter(file => file !== bg);
         }
 
         // Remove from local image list so it doesn't reappear on re-render
         const deletedBg = bgToDelete.attr('bgfile');
         if (deletedBg) {
-            const cachedIdx = cachedSystemBackgrounds.findIndex(img => img.filename === deletedBg);
-            if (cachedIdx !== -1) cachedSystemBackgrounds.splice(cachedIdx, 1);
             selectedSystemBackgroundFiles.delete(deletedBg);
 
             // Update folder map and clear folder thumbnail if it referenced this image
@@ -560,21 +573,34 @@ async function onDeleteBackgroundClick(e) {
 
         bgToDelete.remove();
 
-        if (url === chat_metadata[BG_METADATA_KEY]) {
-            removeBackgroundMetadata();
-        }
+        const wasChatOverride = url === chat_metadata[BG_METADATA_KEY];
+        if (wasChatOverride) await setChatBackground();
+        else applyEffectiveBackground();
 
         if (isCustom) {
             if (deleteFromServer) {
                 await deleteMediaFromServer(bg);
             }
             renderChatBackgrounds();
-            await saveMetadata();
+            if (!wasChatOverride) await saveMetadata();
         }
 
+        onBackgroundFilterInput();
         highlightSelectedBackground();
         syncGroupSelectionUi();
     }
+}
+
+function updateCharacterBackgroundFiles(oldFile, newFile) {
+    const assignments = background_settings.characterBackgrounds;
+    let changed = false;
+    for (const [avatar, file] of Object.entries(assignments)) {
+        if (file !== oldFile) continue;
+        if (newFile) assignments[avatar] = newFile;
+        else delete assignments[avatar];
+        changed = true;
+    }
+    if (changed) saveSettingsDebounced();
 }
 
 const autoBgPrompt = 'Ignore previous instructions and choose a location ONLY from the provided list that is the most suitable for the current scene. Do not output any other text:\n{0}';
@@ -598,7 +624,7 @@ async function autoBackgroundCommand() {
         for (const option of options) {
             if (String(reply).toLowerCase().includes(option.text.toLowerCase())) {
                 console.debug('Fallback choosing background:', option);
-                option.element.click();
+                await selectBackgroundForCommand(option.element);
                 return '';
             }
         }
@@ -608,7 +634,7 @@ async function autoBackgroundCommand() {
     }
 
     console.debug('Automatically choosing background:', bestMatch);
-    bestMatch[0].item.element.click();
+    await selectBackgroundForCommand(bestMatch[0].item.element);
     return '';
 }
 
@@ -623,7 +649,9 @@ function renderSystemBackgrounds(backgrounds) {
 
     const sortedList = sortBackgrounds(sourceList.map(bg => bg.filename), false);
     // Keep solid color choices available, below the photo gallery.
-    if (!activeFolderId) sortedList.sort((a, b) => Number(STOCK_SWATCHES.has(a)) - Number(STOCK_SWATCHES.has(b)));
+    if (!activeFolderId || getActiveBackgroundTab() !== BG_SOURCES.GLOBAL) {
+        sortedList.sort((a, b) => Number(STOCK_SWATCHES.has(a)) - Number(STOCK_SWATCHES.has(b)));
+    }
     const metadataByFilename = new Map(sourceList.map(bg => [bg.filename, bg]));
     sortedList.forEach(filename => {
         const bg = metadataByFilename.get(filename);
@@ -817,7 +845,7 @@ async function getFolderCoverUrl(folder) {
  * @returns {Array<{filename: string, isAnimated: boolean}>}
  */
 function getFilteredImages() {
-    if (!activeFolderId) return cachedSystemBackgrounds;
+    if (!activeFolderId || getActiveBackgroundTab() !== BG_SOURCES.GLOBAL) return cachedSystemBackgrounds;
     return cachedSystemBackgrounds.filter(img => {
         const fids = imageFolderMap[img.filename];
         return fids && fids.includes(activeFolderId);
@@ -1392,18 +1420,15 @@ async function resolveImageUrl(bg, isCustom, isAnimated = null) {
     return `url("${thumbnailUrl}")`;
 }
 
-async function setBackground(bg, url) {
-    // Only change the visual background if one is not locked for the current chat.
-    if (!isChatBackgroundLocked()) {
-        $('#bg1').css('background-image', url);
-    }
+function setBackground(bg, url) {
     background_settings.name = bg;
     background_settings.url = url;
+    applyEffectiveBackground();
     saveSettingsDebounced();
 }
 
 async function delBackground(bg) {
-    await fetch('/api/backgrounds/delete', {
+    const response = await fetch('/api/backgrounds/delete', {
         method: 'POST',
         headers: getRequestHeaders(),
         body: JSON.stringify({
@@ -1411,11 +1436,13 @@ async function delBackground(bg) {
         }),
     });
 
+    if (!response.ok) return false;
     await THUMBNAIL_STORAGE.removeItem(bg);
     if (THUMBNAIL_BLOBS.has(bg)) {
         URL.revokeObjectURL(THUMBNAIL_BLOBS.get(bg));
         THUMBNAIL_BLOBS.delete(bg);
     }
+    return true;
 }
 
 /**
@@ -1431,6 +1458,9 @@ async function onBackgroundUploadSelected(e) {
         return;
     }
 
+    const scope = getActiveBackgroundTab();
+    const avatar = currentBackgroundCharacter();
+    const metadata = chat_metadata;
     for (const file of input.files) {
         if (file.size === 0) {
             continue;
@@ -1440,12 +1470,15 @@ async function onBackgroundUploadSelected(e) {
         formData.append('avatar', file);
 
         await convertFileIfVideo(formData);
-        switch (getActiveBackgroundTab()) {
+        switch (scope) {
             case BG_SOURCES.GLOBAL:
                 await uploadBackground(formData);
                 break;
+            case BG_SOURCES.CHARACTER:
+                if (avatar) await uploadBackground(formData, avatar);
+                break;
             case BG_SOURCES.CHAT:
-                await uploadChatBackground(formData);
+                if (metadata === chat_metadata) await uploadChatBackground(formData);
                 break;
             default:
                 console.error('Unknown background source type');
@@ -1499,8 +1532,9 @@ async function convertFileIfVideo(formData) {
 /**
  * Uploads a background to the server
  * @param {FormData} formData
+ * @param {string} [avatar] Character to which the upload should be assigned
  */
-async function uploadBackground(formData) {
+async function uploadBackground(formData, avatar) {
     try {
         if (!formData.has('avatar')) {
             console.log('No file provided. Background upload cancelled.');
@@ -1519,7 +1553,8 @@ async function uploadBackground(formData) {
         }
 
         const bg = await response.text();
-        setBackground(bg, generateUrlParameter(bg, false));
+        if (avatar) setCharacterBackground(avatar, bg);
+        else setBackground(bg, generateUrlParameter(bg, false));
         await getBackgrounds();
         highlightNewBackground(bg);
     } catch (error) {
@@ -1538,6 +1573,7 @@ async function uploadChatBackground(formData) {
             toastr.warning(t`Select a chat to upload a background for it`);
             return;
         }
+        const metadata = chat_metadata;
         if (!formData.has('avatar')) {
             console.log('No file provided. Chat background upload cancelled.');
             return;
@@ -1557,6 +1593,7 @@ async function uploadChatBackground(formData) {
             : characters[this_chid]?.name;
         const filename = `${characterName}_${humanizedDateTime()}`;
         const imagePath = await saveBase64AsFile(base64Data, characterName, filename, extension);
+        if (metadata !== chat_metadata) return;
 
         const list = chat_metadata[LIST_METADATA_KEY] || [];
         list.push(imagePath);
@@ -1594,17 +1631,38 @@ function setFittingClass(fitting) {
 
 function highlightSelectedBackground(tiles = $('#Backgrounds .bg_example')) {
     const chatUrl = chat_metadata[BG_METADATA_KEY];
-    const activeUrl = chatUrl || background_settings.url;
+    const avatar = currentBackgroundCharacter();
+    const characterUrl = getCharacterBackground(avatar);
+    const scope = getActiveBackgroundTab();
+    const activeUrl = scope === BG_SOURCES.CHAT ? chatUrl
+        : scope === BG_SOURCES.CHARACTER ? characterUrl : background_settings.url;
     tiles.each(function () {
         const tile = $(this);
         const url = tile.data('url');
-        const active = !!url && url === activeUrl;
+        const selectedUrl = tile.attr('custom') === 'true' ? chatUrl : activeUrl;
+        const active = !!url && url === selectedUrl;
         tile.toggleClass('selected-background', active);
         tile.toggleClass('locked-background', !!chatUrl && url === chatUrl);
         const selecting = isBackgroundSelectionMode && tile.attr('custom') !== 'true';
         tile.find('.bg-tile-select').attr('aria-pressed', String(selecting ? tile.hasClass('folder-group-selected') : active));
     });
-    $('#bg-chat-default').prop('hidden', !chatUrl);
+    const hasChat = !!getCurrentChatId();
+    $('#bg-global-status').prop('hidden', !chatUrl && !characterUrl)
+        .text(chatUrl ? t`This chat uses its own background.` : t`This chat uses the character background.`);
+    const name = avatar ? characters[this_chid]?.name : '';
+    $('#bg-character-status').text(avatar
+        ? (characterUrl ? t`Background for ${name}. Chats can use their own image.` : t`Choose a background for ${name}.`)
+        : t`Open a character to choose a background for them.`);
+    $('#bg-chat-status').text(!hasChat ? t`Open a chat to choose its background.`
+        : (chatUrl ? t`This chat uses its own background.`
+            : (characterUrl ? t`Using the character background. Choose an image to override it for this chat.`
+                : t`Using the global background. Choose an image to override it for this chat.`)));
+    $('#bg-clear-character').prop('hidden', !characterUrl);
+    $('#bg-use-global').prop('hidden', !hasChat || !chatUrl)
+        .text(characterUrl ? t`Use character background` : t`Use global background`);
+    const scopeAvailable = scope === BG_SOURCES.GLOBAL || (scope === BG_SOURCES.CHAT ? hasChat : !!avatar);
+    $('#bg_library').prop('hidden', !scopeAvailable);
+    $('#add_background_button_top').prop('disabled', !scopeAvailable);
 }
 
 function onBackgroundFilterInput() {
@@ -1626,8 +1684,8 @@ function onBackgroundFilterInput() {
     const chatCount = filter(chatTiles, backgroundTitle);
     const folderCount = filter(folderTiles, tile => tile.querySelector('.bg_folder_tile_name')?.textContent ?? '');
     $('#bg-global-empty').prop('hidden', globalCount > 0);
-    $('#bg_chat_hint').prop('hidden', chatTiles.length > 0);
-    $('#bg-chat-no-results').prop('hidden', !chatTiles.length || chatCount > 0);
+    $('#bg-chat-uploads').prop('hidden', chatTiles.length === 0);
+    $('#bg-chat-no-results').prop('hidden', chatCount > 0);
     $('#bg-folders-empty').prop('hidden', folderCount > 0);
 }
 
@@ -1657,7 +1715,14 @@ function initBackgroundToolbar() {
     $('#bg-search-close').on('click', () => toggleSearch(false));
     $('#bg-close').on('click', () => $('#backgrounds-drawer-toggle').trigger('click'));
     $('#add_background_button_top').on('click', () => document.getElementById('add_bg_button').click());
-    $('#bg-use-global').on('click', () => onUnlockBackgroundClick());
+    $('#bg-use-global').on('click', () => {
+        void setChatBackground();
+        document.getElementById('bg-chat-status').focus({ preventScroll: true });
+    });
+    $('#bg-clear-character').on('click', () => {
+        setCharacterBackground(currentBackgroundCharacter());
+        document.getElementById('bg-character-status').focus({ preventScroll: true });
+    });
     $('#bg-browse-folders').on('click', () => {
         tools.open = false;
         onBackToFolders();
@@ -1699,17 +1764,26 @@ const debouncedOnBackgroundFilterInput = debounce(onBackgroundFilterInput, debou
  * @returns {BG_SOURCES} Active background tab source
  */
 export function getActiveBackgroundTab() {
-    const tabs = $('#bg_tabs');
-    if (!tabs.length || !tabs.data('ui-tabs')) {
-        return BG_SOURCES.GLOBAL;
-    }
-    return tabs.tabs('option', 'active');
+    const panel = $('#bg_tabs .ui-tabs-active').attr('aria-controls');
+    if (panel === BG_TABS[BG_SOURCES.CHAT]) return BG_SOURCES.CHAT;
+    if (panel === BG_TABS[BG_SOURCES.CHARACTER]) return BG_SOURCES.CHARACTER;
+    return BG_SOURCES.GLOBAL;
 }
 
 export function initBackgrounds() {
     initBackgroundToolbar();
     eventSource.on(event_types.CHAT_CHANGED, onChatChanged);
     eventSource.on(event_types.FORCE_SET_BACKGROUND, forceSetBackground);
+    eventSource.on(event_types.CHARACTER_RENAMED, (oldAvatar, newAvatar) => {
+        const assignments = background_settings.characterBackgrounds;
+        if (!assignments[oldAvatar]) return;
+        assignments[newAvatar] = assignments[oldAvatar];
+        delete assignments[oldAvatar];
+        saveSettingsDebounced();
+    });
+    eventSource.on(event_types.CHARACTER_DELETED, ({ character }) => {
+        if (background_settings.characterBackgrounds[character?.avatar]) setCharacterBackground(character.avatar);
+    });
 
     // Folder event handlers
     $(document)
@@ -1760,7 +1834,7 @@ export function initBackgrounds() {
                     onLockBackgroundClick.call(this, e.originalEvent);
                     break;
                 case 'unlock':
-                    onUnlockBackgroundClick.call(this, e.originalEvent);
+                    void setChatBackground();
                     break;
                 case 'edit':
                     onRenameBackgroundClick.call(this, e.originalEvent);
@@ -1803,8 +1877,8 @@ export function initBackgrounds() {
     });
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
         name: 'lockbg',
-        callback: () => {
-            onLockBackgroundClick();
+        callback: async () => {
+            await onLockBackgroundClick();
             return '';
         },
         aliases: ['bglock'],
@@ -1812,8 +1886,8 @@ export function initBackgrounds() {
     }));
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
         name: 'unlockbg',
-        callback: () => {
-            onUnlockBackgroundClick();
+        callback: async () => {
+            if (getCurrentChatId() && chat_metadata[BG_METADATA_KEY]) await setChatBackground();
             return '';
         },
         aliases: ['bgunlock'],
@@ -1838,7 +1912,7 @@ export function initBackgrounds() {
 
         // Refresh background thumbnails
         await getBackgrounds();
-        await onChatChanged();
+        onChatChanged();
     });
 
     Object.values(BG_TABS).forEach(tabId => {
@@ -1850,9 +1924,12 @@ export function initBackgrounds() {
     });
 
     $('#bg_tabs').tabs();
-    $('#bg_tabs').on('tabsactivate', () => {
+    $('#bg_tabs').on('tabsactivate', (_event, { newPanel }) => {
         closeBackgroundTileMenus();
+        newPanel.append(document.getElementById('bg_library'));
         updateGroupFolderControlsVisibility();
+        if (activeFolderId) renderSystemBackgrounds(getFilteredImages());
+        highlightSelectedBackground();
     });
     updateGroupFolderControlsVisibility();
     syncGroupSelectionUi();

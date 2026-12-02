@@ -5699,6 +5699,7 @@
                     <div class="bg-toolbar">
                         <ul class="bg_tabs_list" aria-label="Background scope">
                             <li class="bg_tab_button"><a href="#bg_global_tab" data-i18n="Global">Global</a></li>
+                            <li class="bg_tab_button"><a href="#bg_character_tab" data-i18n="Character">Character</a></li>
                             <li class="bg_tab_button"><a href="#bg_chat_tab" data-i18n="Chat">Chat</a></li>
                         </ul>
                         <div class="bg-tools">
@@ -5758,6 +5759,7 @@
                         </button>
                     </div>
                     <div id="bg_global_tab" class="bg_tab_panel">
+                        <p id="bg-global-status" class="bg-scope-status" hidden></p>
                         <section id="bg-folder-browser" aria-labelledby="bg-folders-title">
                             <div class="bg-folder-heading">
                                 <button type="button" id="bg-all-backgrounds" class="chlo-settings-button bg-tool" aria-label="Back to all backgrounds" title="Back to all backgrounds" data-i18n="[title]Back to all backgrounds;[aria-label]Back to all backgrounds">
@@ -5781,19 +5783,28 @@
                             <button type="button" id="bg_folder_remove_selected_button" class="chlo-settings-button" style="display:none;" data-i18n="Remove from Folder">Remove from Folder</button>
                             <button type="button" id="bg-selection-done" class="chlo-settings-button" data-i18n="Done">Done</button>
                         </div>
-                        <div id="bg_menu_content" class="bg_list"></div>
-                        <p id="bg-global-empty" class="bg-empty" data-i18n="No backgrounds match this view.">No backgrounds match this view.</p>
+                        <div id="bg_library">
+                            <div id="bg_menu_content" class="bg_list"></div>
+                            <p id="bg-global-empty" class="bg-empty" data-i18n="No backgrounds match this view.">No backgrounds match this view.</p>
+                        </div>
+                    </div>
+                    <div id="bg_character_tab" class="bg_tab_panel">
+                        <div class="bg-scope-status">
+                            <span id="bg-character-status" tabindex="-1"></span>
+                            <button type="button" id="bg-clear-character" class="chlo-settings-button" data-i18n="Use global background" hidden>Use global background</button>
+                        </div>
                     </div>
                     <div id="bg_chat_tab" class="bg_tab_panel">
-                        <div id="bg-chat-default" hidden>
-                            <span data-i18n="This chat has its own background.">This chat has its own background.</span>
-                            <button type="button" id="bg-use-global" class="chlo-settings-button" data-i18n="Use global">Use global</button>
+                        <div class="bg-scope-status">
+                            <span id="bg-chat-status" tabindex="-1"></span>
+                            <button type="button" id="bg-use-global" class="chlo-settings-button" hidden></button>
                         </div>
-                        <div id="bg_custom_content" class="bg_list"></div>
-                        <div id="bg_chat_hint" class="bg-empty">
-                            <span data-i18n="No backgrounds saved for this chat yet.">No backgrounds saved for this chat yet.</span>
+                        <div id="bg-chat-uploads" hidden>
+                            <h4 data-i18n="Chat uploads">Chat uploads</h4>
+                            <div id="bg_custom_content" class="bg_list"></div>
+                            <p id="bg-chat-no-results" class="bg-empty" data-i18n="No backgrounds match this view.">No backgrounds match this view.</p>
+                            <h4 data-i18n="Background library">Background library</h4>
                         </div>
-                        <p id="bg-chat-no-results" class="bg-empty" data-i18n="No backgrounds match this view.">No backgrounds match this view.</p>
                     </div>
                 </div>
                 <form id="form_bg_upload" hidden>
