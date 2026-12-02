@@ -24,6 +24,7 @@ import { t } from './i18n.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { initLorebookDrawer, refreshLorebookLibrary, showLorebookEntriesTab, updateLorebookEntryList, createLorebookRow, mountLorebookEntry, dismissLorebookEntry } from './chlolirium/lorebooks/drawer.js';
 import { getOrCreatePersonaDescriptor, setPersonaDescription, user_avatar } from './personas.js';
+import { getActiveSceneReply } from './group-chats.js';
 
 export const world_info_insertion_strategy = {
     evenly: 0,
@@ -115,6 +116,7 @@ const KNOWN_DECORATORS = ['@@activate', '@@dont_activate'];
  * @property {string} scenario Character defined scenario
  * @property {string} creatorNotes Character creator notes
  * @property {string} trigger The type that triggered the scan, e.g. 'normal', 'continue', etc.
+ * @property {number[]} [sceneCharacterIds] The active cast for a scene reply
  */
 
 /**
@@ -4560,22 +4562,17 @@ export async function createNewWorldInfo(worldName, { interactive = false } = {}
     return true;
 }
 
-async function getCharacterLore() {
-    const character = characters[this_chid];
-    const name = character?.name;
+async function getCharacterLore(characterIds = [this_chid]) {
     /** @type {Set<string>} */
-    let worldsToSearch = new Set();
+    const worldsToSearch = new Set();
 
-    const baseWorldName = character?.data?.extensions?.world;
-    if (baseWorldName) {
-        worldsToSearch.add(baseWorldName);
-    }
+    for (const id of characterIds) {
+        const baseWorldName = characters[id]?.data?.extensions?.world;
+        if (baseWorldName) worldsToSearch.add(baseWorldName);
 
-    // TODO: Maybe make the utility function not use the window context?
-    const fileName = getCharaFilename(this_chid);
-    const extraCharLore = world_info.charLore?.find((e) => e.name === fileName);
-    if (extraCharLore) {
-        worldsToSearch = new Set([...worldsToSearch, ...extraCharLore.extraBooks]);
+        const fileName = getCharaFilename(id);
+        const extraCharLore = world_info.charLore?.find((e) => e.name === fileName);
+        for (const book of extraCharLore?.extraBooks ?? []) worldsToSearch.add(book);
     }
 
     if (!worldsToSearch.size) {
@@ -4585,17 +4582,17 @@ async function getCharacterLore() {
     let entries = [];
     for (const worldName of worldsToSearch) {
         if (selected_world_info.includes(worldName)) {
-            console.debug(`[WI] Character ${name}'s world ${worldName} is already activated in global world info! Skipping...`);
+            console.debug(`[WI] Character world ${worldName} is already activated in global world info! Skipping...`);
             continue;
         }
 
         if (chat_metadata[METADATA_KEY] === worldName) {
-            console.debug(`[WI] Character ${name}'s world ${worldName} is already activated in chat lore! Skipping...`);
+            console.debug(`[WI] Character world ${worldName} is already activated in chat lore! Skipping...`);
             continue;
         }
 
         if (power_user.persona_description_lorebook === worldName) {
-            console.debug(`[WI] Character ${name}'s world ${worldName} is already activated in persona lore! Skipping...`);
+            console.debug(`[WI] Character world ${worldName} is already activated in persona lore! Skipping...`);
             continue;
         }
 
@@ -4604,11 +4601,11 @@ async function getCharacterLore() {
         entries = entries.concat(newEntries);
 
         if (!newEntries.length) {
-            console.debug(`[WI] Character ${name}'s world ${worldName} could not be found or is empty`);
+            console.debug(`[WI] Character world ${worldName} could not be found or is empty`);
         }
     }
 
-    console.debug(`[WI] Character ${name}'s lore has ${entries.length} world info entries`, [...worldsToSearch]);
+    console.debug(`[WI] Character lore has ${entries.length} world info entries`, [...worldsToSearch]);
     return entries;
 }
 
@@ -4675,7 +4672,7 @@ async function getPersonaLore() {
     return entries;
 }
 
-export async function getSortedEntries() {
+export async function getSortedEntries(characterIds = getActiveSceneReply()?.characterIds) {
     try {
         const [
             globalLore,
@@ -4684,7 +4681,7 @@ export async function getSortedEntries() {
             personaLore,
         ] = await Promise.all([
             getGlobalLore(),
-            getCharacterLore(),
+            getCharacterLore(characterIds),
             getChatLore(),
             getPersonaLore(),
         ]);
@@ -4829,7 +4826,11 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
     }
 
     console.debug(`[WI] Context size: ${maxContext}; WI budget: ${budget} (max% = ${world_info_budget}%, cap = ${world_info_budget_cap})`);
-    const sortedEntries = await getSortedEntries();
+    const sceneCast = globalScanData.sceneCharacterIds?.map(id => ({
+        filename: getCharaFilename(id),
+        tags: context.tagMap[characters[id]?.avatar] ?? [],
+    }));
+    const sortedEntries = await getSortedEntries(globalScanData.sceneCharacterIds ?? [this_chid]);
     const timedEffects = new WorldInfoTimedEffects(chat, sortedEntries, isDryRun);
 
     timedEffects.checkTimedEffects();
@@ -4901,7 +4902,24 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
             }
 
             // Check if this entry applies to the character or if it's excluded
-            if (entry.characterFilter && entry.characterFilter?.names?.length > 0) {
+            if (sceneCast && entry.characterFilter) {
+                const { isExclude } = entry.characterFilter;
+                const names = Array.isArray(entry.characterFilter.names) ? entry.characterFilter.names : [];
+                const tags = Array.isArray(entry.characterFilter.tags) ? entry.characterFilter.tags : [];
+                if (names.length || tags.length) {
+                    // A shared scene can use lore intended for any active cast member.
+                    // An explicit exclusion stays in force if that member is present.
+                    const filtered = isExclude
+                        ? sceneCast.some(member => names.includes(member.filename) || tags.some(tag => member.tags.includes(tag)))
+                        : !sceneCast.some(member => (!names.length || names.includes(member.filename)) && (!tags.length || tags.some(tag => member.tags.includes(tag))));
+                    if (filtered) {
+                        log('filtered out by scene cast');
+                        continue;
+                    }
+                }
+            }
+
+            if (!sceneCast && entry.characterFilter?.names?.length > 0) {
                 const nameIncluded = entry.characterFilter.names.includes(getCharaFilename());
                 const filtered = entry.characterFilter.isExclude ? nameIncluded : !nameIncluded;
 
@@ -4911,7 +4929,7 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
                 }
             }
 
-            if (entry.characterFilter && entry.characterFilter?.tags?.length > 0) {
+            if (!sceneCast && entry.characterFilter?.tags?.length > 0) {
                 const tagKey = getTagKeyForEntity(this_chid);
 
                 if (tagKey) {

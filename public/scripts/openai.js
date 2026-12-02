@@ -33,7 +33,7 @@ import {
     system_message_types,
     this_chid,
 } from '../script.js';
-import { getGroupNames, selected_group } from './group-chats.js';
+import { getActiveSceneReply, getGroupNames, selected_group } from './group-chats.js';
 
 import {
     chatCompletionDefaultPrompts,
@@ -585,6 +585,7 @@ function setOpenAIMessages(chat) {
     for (let i = chat.length - 1; i >= 0; i--) {
         let role = chat[j].is_user ? 'user' : 'assistant';
         let content = chat[j].mes;
+        const isSceneReply = chat[j].extra?.scene_reply === true && !chat[j].is_user;
 
         // If this symbol flag is set, completely ignore the message.
         // This can be used to hide messages without affecting the number of messages in the chat.
@@ -599,7 +600,7 @@ function setOpenAIMessages(chat) {
         }
 
         // for groups or sendas command - prepend a character's name
-        switch (oai_settings.names_behavior) {
+        switch (isSceneReply ? character_names_behavior.NONE : oai_settings.names_behavior) {
             case character_names_behavior.NONE:
                 break;
             case character_names_behavior.DEFAULT:
@@ -621,7 +622,7 @@ function setOpenAIMessages(chat) {
         // remove caret return (waste of tokens)
         content = content.replace(/\r/gm, '');
 
-        const name = chat[j].name;
+        const name = isSceneReply ? '' : chat[j].name;
         const media = chat[j]?.extra?.media;
         const mediaDisplay = getMediaDisplay(chat[j]);
         const mediaIndex = getMediaIndex(chat[j]);
@@ -888,8 +889,9 @@ async function populationInjectionPrompts(prompts, messages) {
  * @param {ChatCompletion} chatCompletion - An instance of ChatCompletion class that will be populated with the prompts.
  * @param type
  * @param cyclePrompt
+ * @param {boolean} [sceneReply] Whether the scene instruction replaces the single-speaker nudge
  */
-async function populateChatHistory(messages, prompts, chatCompletion, type = null, cyclePrompt = null) {
+async function populateChatHistory(messages, prompts, chatCompletion, type = null, cyclePrompt = null, sceneReply = false) {
     if (!prompts.has('chatHistory')) {
         return;
     }
@@ -904,7 +906,7 @@ async function populateChatHistory(messages, prompts, chatCompletion, type = nul
     // Reserve budget for group nudge
     let groupNudgeMessage = null;
     const noGroupNudgeTypes = ['impersonate'];
-    if (selected_group && prompts.has('groupNudge') && !noGroupNudgeTypes.includes(type)) {
+    if (selected_group && !sceneReply && prompts.has('groupNudge') && !noGroupNudgeTypes.includes(type)) {
         groupNudgeMessage = await Message.fromPromptAsync(prompts.get('groupNudge'));
         chatCompletion.reserveBudget(groupNudgeMessage);
     }
@@ -1189,7 +1191,7 @@ export function getPromptRole(role) {
  * @param {object[]} options.messageExamples - Array containing all message examples.
  * @returns {Promise<void>}
  */
-async function populateChatCompletion(prompts, chatCompletion, { bias, quietPrompt, quietImage, type, cyclePrompt, messages, messageExamples }) {
+async function populateChatCompletion(prompts, chatCompletion, { bias, quietPrompt, quietImage, type, cyclePrompt, messages, messageExamples, sceneCast }) {
     // Helper function for preparing a prompt, that already exists within the prompt collection, for completion
     const addToChatCompletion = async (source, target = null) => {
         // We need the prompts array to determine a position for the source.
@@ -1227,6 +1229,16 @@ async function populateChatCompletion(prompts, chatCompletion, { bias, quietProm
     // Collection of control prompts that will always be positioned last
     chatCompletion.setOverriddenPrompts(prompts.overriddenPrompts);
     const controlPrompts = new MessageCollection('controlPrompts');
+    if (sceneCast?.length) {
+        const action = type === 'continue' ? 'Continue the same scene from where it stopped' : 'Write the next part of the scene';
+        const instruction = [
+            `${action} as one continuous prose reply, using the established tense, perspective, and style.`,
+            `Available cast: ${sceneCast.join(', ')}. Write narration and the dialogue or actions of the cast members who have a reason to take part. Others can stay silent. There is no speaking order or required turn for each character.`,
+            'Keep each voice, motivation, and knowledge distinct. Make clear who speaks or acts. Move the scene forward without restating the previous reply.',
+            `Leave ${name1}, the user's character, under the user's control. Do not invent their dialogue, actions, decisions, or thoughts. Leave natural room for the user to respond.`,
+        ].join('\n');
+        controlPrompts.add(await Message.createAsync('system', instruction, 'sceneReply'));
+    }
 
     const impersonateMessage = await Message.fromPromptAsync(prompts.get('impersonate')) ?? null;
     if (type === 'impersonate') controlPrompts.add(impersonateMessage);
@@ -1343,9 +1355,9 @@ async function populateChatCompletion(prompts, chatCompletion, { bias, quietProm
     // Decide whether dialogue examples should always be added
     if (power_user.pin_examples) {
         await populateDialogueExamples(prompts, chatCompletion, messageExamples);
-        await populateChatHistory(messages, prompts, chatCompletion, type, cyclePrompt);
+        await populateChatHistory(messages, prompts, chatCompletion, type, cyclePrompt, Boolean(sceneCast?.length));
     } else {
-        await populateChatHistory(messages, prompts, chatCompletion, type, cyclePrompt);
+        await populateChatHistory(messages, prompts, chatCompletion, type, cyclePrompt, Boolean(sceneCast?.length));
         await populateDialogueExamples(prompts, chatCompletion, messageExamples);
     }
 
@@ -1369,14 +1381,15 @@ async function populateChatCompletion(prompts, chatCompletion, { bias, quietProm
  * @param {string} options.systemPromptOverride - Character card override of the main prompt
  * @param {string} options.jailbreakPromptOverride - Character card override of the PHI
  * @param {string} options.type - The type of generation that triggered the prompt
+ * @param {boolean} [options.sceneReply] Whether the normal group nudge should be omitted
  * @returns {Promise<Object>} prompts - The prepared and merged system and user-defined prompts.
  */
-async function preparePromptsForChatCompletion({ scenario, charPersonality, name2, worldInfoBefore, worldInfoAfter, charDescription, quietPrompt, bias, extensionPrompts, systemPromptOverride, jailbreakPromptOverride, type }) {
+async function preparePromptsForChatCompletion({ scenario, charPersonality, name2, worldInfoBefore, worldInfoAfter, charDescription, quietPrompt, bias, extensionPrompts, systemPromptOverride, jailbreakPromptOverride, type, sceneReply }) {
     const scenarioText = scenario && oai_settings.scenario_format ? substituteParams(oai_settings.scenario_format) : (scenario || '');
     const charPersonalityText = charPersonality && oai_settings.personality_format ? substituteParams(oai_settings.personality_format) : (charPersonality || '');
-    const groupNudge = oai_settings.chlo_preset?.loom_compat === 1
+    const groupNudge = sceneReply ? '' : (oai_settings.chlo_preset?.loom_compat === 1
         ? createChatLoomResolver()(oai_settings.group_nudge_prompt)
-        : substituteParams(oai_settings.group_nudge_prompt);
+        : substituteParams(oai_settings.group_nudge_prompt));
     const impersonationPrompt = oai_settings.impersonation_prompt ? substituteParams(oai_settings.impersonation_prompt) : '';
 
     // Create entries for system prompts
@@ -1545,6 +1558,7 @@ async function preparePromptsForChatCompletion({ scenario, charPersonality, name
  * @param {object} content.extensionPrompts - An array of additional prompts.
  * @param {object[]} content.messages - An array of messages to be used as chat history.
  * @param {string[]} content.messageExamples - An array of messages to be used as dialogue examples.
+ * @param {string[]} [content.sceneCast] Names of the cast for a scene reply
  * @param dryRun - Whether this is a live call or not.
  * @returns {Promise<(any[]|boolean)[]>} An array where the first element is the prepared chat and the second element is a boolean flag.
  */
@@ -1565,6 +1579,7 @@ export async function prepareOpenAIMessages({
     jailbreakPromptOverride,
     messages,
     messageExamples,
+    sceneCast,
 }, dryRun) {
     // Without a character selected, there is no way to accurately calculate tokens
     if (!promptManager.activeCharacter && dryRun) return [null, false];
@@ -1590,10 +1605,11 @@ export async function prepareOpenAIMessages({
             systemPromptOverride,
             jailbreakPromptOverride,
             type,
+            sceneReply: Boolean(sceneCast?.length),
         });
 
         // Fill the chat completion with as much context as the budget allows
-        await populateChatCompletion(prompts, chatCompletion, { bias, quietPrompt, quietImage, type, cyclePrompt, messages, messageExamples });
+        await populateChatCompletion(prompts, chatCompletion, { bias, quietPrompt, quietImage, type, cyclePrompt, messages, messageExamples, sceneCast });
     } catch (error) {
         if (error instanceof TokenBudgetExceededError) {
             toastr.error(t`Mandatory prompts exceed the context size.`);
@@ -2794,7 +2810,7 @@ export async function createGenerationParameters(settings, model, type, messages
     const stream = settings.stream_openai && type !== 'quiet' && !isO1 && !isWorkersAIJsonMode;
 
     const noMultiSwipeTypes = ['quiet', 'impersonate', 'continue'];
-    const canMultiSwipe = settings.n > 1 && !noMultiSwipeTypes.includes(type) && multiswipeSources.includes(settings.chat_completion_source);
+    const canMultiSwipe = settings.n > 1 && !getActiveSceneReply() && !noMultiSwipeTypes.includes(type) && multiswipeSources.includes(settings.chat_completion_source);
 
     let logit_bias = {};
     if (settings.bias_preset_selected

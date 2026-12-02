@@ -481,6 +481,118 @@ test('legacy settings load in Chat Completion and Advanced Formatting only shows
     await expect(drawer).toBeHidden();
 });
 
+test('Scene reply generates one cast-wide message and preserves it through Continue and swipes', async ({ page }) => {
+    const groupId = await page.evaluate(async () => {
+        const ctx = SillyTavern.getContext();
+        const { openGroupById } = await import('/scripts/group-chats.js');
+        const { getCharaFilename } = await import('/scripts/utils.js');
+        const { world_info } = await import('/scripts/world-info.js');
+        const names = ['Scene QA Amy', 'Scene QA Cas', 'Scene QA Muted'];
+        for (const [index, name] of names.entries()) {
+            const form = new FormData();
+            form.set('ch_name', name);
+            form.set('description', ['Amy keeps the station ledger.', 'Cas repairs the station clocks.', 'The muted keeper guards a silver key.'][index]);
+            const response = await fetch('/api/characters/create', { method: 'POST', headers: ctx.getRequestHeaders({ omitContentType: true }), body: form });
+            if (!response.ok) throw new Error(`Could not create scene character: ${response.status}`);
+        }
+        await ctx.getCharacters();
+        const ids = names.map(name => ctx.characters.findIndex(character => character.name === name));
+        const members = ids.map(id => ctx.characters[id].avatar);
+        const response = await fetch('/api/groups/create', {
+            method: 'POST',
+            headers: ctx.getRequestHeaders(),
+            body: JSON.stringify({ name: 'Station at Dusk', members, disabled_members: [members[2]], activation_strategy: 1 }),
+        });
+        if (!response.ok) throw new Error(`Could not create scene group: ${response.status}`);
+        const { id } = await response.json();
+        await ctx.getCharacters();
+        await openGroupById(id);
+        world_info.charLore = [{ name: getCharaFilename(ids[1]), extraBooks: ['QA Ledger'] }];
+        return id;
+    });
+
+    await page.locator('#rightNavHolder > .drawer-toggle').click();
+    const strategy = page.locator('#rm_group_activation_strategy');
+    await expect(strategy.locator('option[value="4"]')).toHaveText('Scene reply');
+    const groupSaved = page.waitForResponse(response => response.url().endsWith('/api/groups/edit') && response.ok());
+    await strategy.selectOption({ label: 'Scene reply' });
+    const saved = await groupSaved;
+    expect(saved.request().postDataJSON()).toMatchObject({ id: groupId, activation_strategy: 4 });
+
+    const reply = 'Scene QA Amy: The clock just stopped.\n\nScene QA Cas: I’ll fetch my tools.';
+    const extension = 'Scene QA Cas: The gears are still warm.';
+    const alternative = 'Scene QA Cas: The station has lost power.\n\nScene QA Amy: Let’s check the signal box.';
+    const requests = [];
+    await page.route('**/api/backends/chat-completions/generate', async route => {
+        const payload = route.request().postDataJSON();
+        requests.push(payload);
+        const content = payload.type === 'continue' ? '\n\n' + extension
+            : payload.type === 'swipe' ? alternative : reply;
+        if (payload.stream) {
+            await route.fulfill({
+                contentType: 'text/event-stream',
+                body: `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content } }] })}\n\ndata: [DONE]\n\n`,
+            });
+        } else {
+            await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content } }] } });
+        }
+    });
+
+    const turn = async type => page.evaluate(async type => {
+        const script = await import('/script.js');
+        const { oai_settings } = await import('/scripts/openai.js');
+        const { power_user } = await import('/scripts/power-user.js');
+        oai_settings.stream_openai = type === 'normal';
+        oai_settings.chat_completion_source = 'openrouter';
+        power_user.play_message_sound = false;
+        script.setOnlineStatus('Connected');
+        if (type === 'normal') document.getElementById('send_textarea').value = 'Is that a blue hinge by the station clock?';
+        if (type === 'swipe') {
+            const { SWIPE_DIRECTION, SWIPE_SOURCE } = await import('/scripts/constants.js');
+            await script.swipe(null, SWIPE_DIRECTION.RIGHT, { source: SWIPE_SOURCE.SLASH_COMMAND, forceDuration: 0 });
+        } else if (type === 'regenerate') {
+            const { regenerateGroup } = await import('/scripts/group-chats.js');
+            await regenerateGroup();
+        } else {
+            await script.Generate(type);
+        }
+        const { chat } = script;
+        const result = chat.at(-1);
+        return { count: chat.filter(message => !message.is_user && !message.is_system).length, name: result.name, avatar: result.original_avatar, isScene: result.extra?.scene_reply, text: result.mes, swipes: result.swipes };
+    }, type);
+
+    const first = await turn('normal');
+    expect(requests).toHaveLength(1);
+    expect(first).toMatchObject({ name: 'Station at Dusk', isScene: true, text: reply });
+    expect(first.avatar).toBeUndefined();
+    const prompt = requests[0].messages.map(message => message.content).join('\n');
+    expect(prompt).toContain('[Scene QA Amy — Description]');
+    expect(prompt).toContain('[Scene QA Cas — Description]');
+    expect(prompt).toContain('The blue hinge locks at dusk.');
+    expect(prompt).toContain('one continuous prose reply');
+    expect(prompt).toContain('Do not invent their dialogue, actions, decisions, or thoughts.');
+    expect(prompt).not.toContain('The muted keeper guards a silver key.');
+    expect(prompt).not.toContain('Write the next reply only as');
+
+    const groupSwitched = page.waitForResponse(response => response.url().endsWith('/api/groups/edit') && response.ok());
+    await strategy.selectOption({ label: 'List order' });
+    await groupSwitched;
+
+    const next = await turn('continue');
+    expect(requests).toHaveLength(2);
+    expect(next).toMatchObject({ count: first.count, name: first.name, isScene: true, text: reply + '\n\n' + extension });
+    expect(requests[1].messages.map(message => message.content).join('\n')).toContain('Continue the same scene from where it stopped');
+    expect(requests[1].messages.map(message => message.content).join('\n')).not.toContain('Station at Dusk: Scene QA Amy:');
+
+    const swiped = await turn('swipe');
+    expect(requests).toHaveLength(3);
+    expect(swiped).toMatchObject({ count: first.count, name: first.name, isScene: true, text: alternative, swipes: [reply + '\n\n' + extension, alternative] });
+
+    const regenerated = await turn('regenerate');
+    expect(requests).toHaveLength(4);
+    expect(regenerated).toMatchObject({ count: first.count, name: first.name, isScene: true, text: reply });
+});
+
 test('streaming preserves existing markup, final text and the reading position', async ({ page }) => {
     const paragraphs = Array.from({ length: 55 }, (_, i) => `Paragraph ${i + 1}: The archivist closes a ledger and walks toward the next shelf.`);
     paragraphs[0] = 'The archivist **opens** the ledger.';

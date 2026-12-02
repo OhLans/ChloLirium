@@ -54,6 +54,7 @@ import {
     getRequestHeaders,
     setMenuType,
     menu_type,
+    main_api,
     select_selected_character,
     cancelTtsPlay,
     displayPastChats,
@@ -124,7 +125,44 @@ export const group_activation_strategy = {
     LIST: 1,
     MANUAL: 2,
     POOLED: 3,
+    SCENE: 4,
 };
+
+/** @type {{group: Group, characterIds: number[]}|null} */
+let activeSceneReply = null;
+
+export function getActiveSceneReply() {
+    return activeSceneReply?.group.id === selected_group ? activeSceneReply : null;
+}
+
+/**
+ * Resolves the cast of a scene from the group's current, unmuted members.
+ * @param {Group} group Group to resolve
+ * @returns {number[]} Character indices
+ */
+export function getSceneCharacterIds(group) {
+    return activateListOrder(group.members.filter(member => !group.disabled_members?.includes(member)));
+}
+
+export function getSceneReplyAvatar(group) {
+    return isValidImageUrl(group.avatar_url) ? group.avatar_url : system_avatar;
+}
+
+function isSceneStrategy(group) {
+    return Number(group?.activation_strategy) === group_activation_strategy.SCENE;
+}
+
+function sceneReplyAvailable(group, characterIds) {
+    if (main_api !== 'openai') {
+        toastr.warning(t`Scene reply requires a Chat Completion connection.`);
+        return false;
+    }
+    if (!group || !characterIds.length) {
+        toastr.warning(t`Unmute at least one group member to write a scene reply.`);
+        return false;
+    }
+    return true;
+}
 
 export const group_generation_mode = {
     SWAP: 0,
@@ -165,6 +203,11 @@ async function _save(group, reload = true) {
 
 // Group chats
 async function regenerateGroup() {
+    const group = groups.find(x => x.id === selected_group);
+    const sceneReply = chat.at(-1)?.extra?.scene_reply === true || isSceneStrategy(group);
+    if (sceneReply && (online_status === 'no_connection' || !sceneReplyAvailable(group, group ? getSceneCharacterIds(group) : []))) {
+        return;
+    }
     let generationId = getLastMessageGenerationId();
 
     while (chat.length > 0) {
@@ -184,7 +227,7 @@ async function regenerateGroup() {
 
     const abortController = new AbortController();
     setExternalAbortController(abortController);
-    return generateGroupWrapper(false, 'normal', { signal: abortController.signal });
+    return generateGroupWrapper(false, 'normal', { signal: abortController.signal, sceneReply });
 }
 
 /**
@@ -422,9 +465,10 @@ export function findGroupMemberId(arg, full = false) {
  * Gets depth prompts for group members.
  * @param {string} groupId Group ID
  * @param {number} characterId Current Character ID
+ * @param {number[]} [sceneCharacterIds] Use these members for a scene reply
  * @returns {{depth: number, text: string, role: string}[]} Array of depth prompts
  */
-export function getGroupDepthPrompts(groupId, characterId) {
+export function getGroupDepthPrompts(groupId, characterId, sceneCharacterIds) {
     if (!groupId) {
         return [];
     }
@@ -436,7 +480,7 @@ export function getGroupDepthPrompts(groupId, characterId) {
         return [];
     }
 
-    if (group.generation_mode === group_generation_mode.SWAP) {
+    if (!sceneCharacterIds && group.generation_mode === group_generation_mode.SWAP) {
         return [];
     }
 
@@ -451,7 +495,7 @@ export function getGroupDepthPrompts(groupId, characterId) {
             continue;
         }
 
-        if (group.disabled_members.includes(member) && characterId !== index) {
+        if (sceneCharacterIds ? !sceneCharacterIds.includes(index) : group.disabled_members.includes(member) && characterId !== index) {
             console.debug(`Skipping disabled group member: ${member}`);
             continue;
         }
@@ -461,7 +505,8 @@ export function getGroupDepthPrompts(groupId, characterId) {
         const depthPromptRole = character.data?.extensions?.depth_prompt?.role ?? depth_prompt_role_default;
 
         if (depthPromptText) {
-            depthPrompts.push({ text: depthPromptText, depth: depthPromptDepth, role: depthPromptRole });
+            const text = sceneCharacterIds ? `[${character.name}]\n${depthPromptText}` : depthPromptText;
+            depthPrompts.push({ text, depth: depthPromptDepth, role: depthPromptRole });
         }
     }
 
@@ -492,13 +537,14 @@ export function getGroupCharacterCards(groupId, characterId) {
  * Each field is only processed when first accessed.
  * @param {string} groupId Group ID
  * @param {number} characterId Current Character ID
+ * @param {number[]} [sceneCharacterIds] Use these members and label their fields for a scene reply
  * @returns {{description: string, personality: string, scenario: string, mesExamples: string}} Group character cards with lazy getters
  */
-export function getGroupCharacterCardsLazy(groupId, characterId) {
+export function getGroupCharacterCardsLazy(groupId, characterId, sceneCharacterIds) {
     const group = groups.find(x => x.id === groupId);
 
     // If no group cards should be generated, return null so caller knows to fall back
-    if (!group || !group?.generation_mode || !Array.isArray(group.members) || !group.members.length) {
+    if (!group || (!sceneCharacterIds && !group.generation_mode) || !Array.isArray(group.members) || !group.members.length) {
         return null;
     }
 
@@ -531,6 +577,10 @@ export function getGroupCharacterCardsLazy(groupId, characterId) {
         if (typeof preprocess === 'function') {
             value = preprocess(value);
         }
+        if (sceneCharacterIds) {
+            const text = customTransform(value, fieldName, characterName, true);
+            return fieldName === 'Example Messages' ? text : `[${characterName} — ${fieldName}]\n${text}\n`;
+        }
         const prefix = customTransform(group.generation_mode_join_prefix, fieldName, characterName, false);
         const suffix = customTransform(group.generation_mode_join_suffix, fieldName, characterName, false);
         value = customTransform(value, fieldName, characterName, true);
@@ -550,7 +600,7 @@ export function getGroupCharacterCardsLazy(groupId, characterId) {
             const index = characters.findIndex(x => x.avatar === member);
             const character = characters[index];
             if (index === -1 || !character) continue;
-            if (group.disabled_members.includes(member) && characterId !== index && group.generation_mode !== group_generation_mode.APPEND_DISABLED) {
+            if (sceneCharacterIds ? !sceneCharacterIds.includes(index) : group.disabled_members.includes(member) && characterId !== index && group.generation_mode !== group_generation_mode.APPEND_DISABLED) {
                 continue;
             }
             values.push(replaceAndPrepareForJoin(getter(character), character.name, fieldName, preprocess));
@@ -959,12 +1009,6 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
         return Promise.resolve();
     }
 
-    // Auto-navigate back to group menu
-    if (menu_type !== 'group_edit') {
-        select_group_chats(selected_group, false);
-        await delay(1);
-    }
-
     /** @type {any} Caution: JS war crimes ahead */
     let textResult = '';
     const group = groups.find((x) => x.id === selected_group);
@@ -974,19 +1018,33 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
         return Promise.resolve();
     }
 
+    const lastMessage = chat.at(-1);
+    const useScene = typeof params?.force_chid !== 'number' && !['quiet', 'impersonate'].includes(type)
+        && (['swipe', 'continue'].includes(type) ? lastMessage?.extra?.scene_reply === true : params.sceneReply === true || isSceneStrategy(group));
+    const sceneCharacterIds = useScene ? getSceneCharacterIds(group) : [];
+    if (useScene && !sceneReplyAvailable(group, sceneCharacterIds)) {
+        setSendButtonState(false);
+        activateSendButtons();
+        showSwipeButtons();
+        return;
+    }
+
+    is_group_generating = true;
     try {
+        if (menu_type !== 'group_edit') {
+            select_group_chats(selected_group, false);
+            await delay(1);
+        }
         await unshallowGroupMembers(selected_group);
 
         throwIfAborted();
         hideSwipeButtons();
-        is_group_generating = true;
         setCharacterName('');
         setCharacterId(undefined);
         const userInput = String($('#send_textarea').val());
 
         // id of this specific batch for regeneration purposes
         group_generation_id = Date.now();
-        const lastMessage = chat[chat.length - 1];
         let activationText = '';
         let isUserInput = false;
 
@@ -1005,6 +1063,11 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
 
         if (params && typeof params.force_chid == 'number') {
             activatedMembers = [params.force_chid];
+        } else if (useScene) {
+            // The first cast member supplies the character context some extensions
+            // need. The prompt and saved message represent the entire scene.
+            activeSceneReply = { group, characterIds: sceneCharacterIds };
+            activatedMembers = sceneCharacterIds.slice(0, 1);
         } else if (type === 'quiet') {
             activatedMembers = activateSwipe(group.members, { allowSystem: true }).slice(0, 1);
 
@@ -1041,7 +1104,7 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
         }
         groupChatQueueOrder = new Map();
 
-        if (power_user.show_group_chat_queue) {
+        if (power_user.show_group_chat_queue && !useScene) {
             for (let i = 0; i < activatedMembers.length; ++i) {
                 groupChatQueueOrder.set(characters[activatedMembers[i]].avatar, i + 1);
             }
@@ -1052,7 +1115,7 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
             throwIfAborted();
             deactivateSendButtons();
             setCharacterId(chId);
-            setCharacterName(characters[chId].name);
+            setCharacterName(useScene ? group.name : characters[chId].name);
             if (power_user.show_group_chat_queue) {
                 printGroupMembers();
             }
@@ -1063,7 +1126,7 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
             textResult = await Generate(generateType, { automatic_trigger: byAutoMode, ...(params || {}) });
             let messageChunk = textResult?.messageChunk;
 
-            if (messageChunk) {
+            if (messageChunk && !useScene) {
                 while (shouldAutoContinue(messageChunk, type === 'impersonate')) {
                     textResult = await Generate('continue', { automatic_trigger: byAutoMode, ...(params || {}) });
                     messageChunk = textResult?.messageChunk;
@@ -1075,6 +1138,7 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
             }
         }
     } finally {
+        activeSceneReply = null;
         is_group_generating = false;
         setSendButtonState(false);
         setCharacterId(undefined);
@@ -1489,11 +1553,13 @@ async function reorderGroupMember(groupId, groupMember, direction) {
 }
 
 async function onGroupActivationStrategyInput(e) {
-    if (openGroupId) {
-        let _thisGroup = groups.find((x) => x.id == openGroupId);
-        _thisGroup.activation_strategy = Number(e.target.value);
+    const strategy = Number(e.target.value);
+    const group = groups.find(x => x.id === openGroupId);
+    if (group) {
+        group.activation_strategy = strategy;
         await editGroup(openGroupId, false, false);
     }
+    toggleHiddenControls(group);
 }
 
 async function onGroupGenerationModeInput(e) {
@@ -1784,7 +1850,11 @@ async function onHideMutedSpritesClick(value) {
  * @param {number|null} generationMode Generation mode, or null to use the group's current generation mode
  */
 function toggleHiddenControls(group, generationMode = null) {
-    const isJoin = [group_generation_mode.APPEND, group_generation_mode.APPEND_DISABLED].includes(generationMode ?? group?.generation_mode);
+    const isScene = Number($('#rm_group_activation_strategy').val()) === group_activation_strategy.SCENE;
+    const isJoin = !isScene && [group_generation_mode.APPEND, group_generation_mode.APPEND_DISABLED].includes(generationMode ?? group?.generation_mode);
+    $('#rm_group_scene_reply_hint').toggle(isScene);
+    $('#rm_group_generation_mode').parent().toggle(!isScene);
+    $('#rm_group_allow_self_responses').closest('label').toggle(!isScene);
     $('#rm_group_generation_mode_join_prefix').parent().toggle(isJoin);
     $('#rm_group_generation_mode_join_suffix').parent().toggle(isJoin);
 
