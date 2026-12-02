@@ -15,7 +15,7 @@ module.exports = {
     overrides: [
         {
             // Server-side files (plus this configuration file)
-            files: ['src/**/*.js', './*.js', 'plugins/**/*.js'],
+            files: ['src/**/*.js', './*.js', 'tools/**/*.js', 'plugins/**/*.js'],
             env: {
                 node: true,
             },
@@ -78,7 +78,6 @@ module.exports = {
         'docker/**',
         'plugins/**',
         '**/*.min.js',
-        'public/scripts/extensions/quick-reply/lib/**',
         'public/scripts/extensions/tts/lib/**',
     ],
     rules: {

@@ -53,6 +53,7 @@ import cacheBuster from './middleware/cacheBuster.js';
 import corsProxyMiddleware from './middleware/corsProxy.js';
 import hostWhitelistMiddleware from './middleware/hostWhitelist.js';
 import userCssMiddleware from './middleware/userCss.js';
+import frontendAssetAliases from './middleware/frontend-assets.js';
 import {
     getVersion,
     color,
@@ -240,6 +241,7 @@ const webpackMiddleware = getWebpackServeMiddleware();
 app.use(webpackMiddleware);
 app.use(userCssMiddleware);
 app.use(express.static(path.join(serverDirectory, 'public'), {}));
+app.use(frontendAssetAliases);
 
 // Public API
 app.use('/api/users', usersPublicRouter);

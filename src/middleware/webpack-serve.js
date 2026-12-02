@@ -1,6 +1,6 @@
 import path from 'node:path';
 import webpack from 'webpack';
-import getPublicLibConfig from '../../webpack.config.js';
+import getPublicLibConfig from '../webpack.config.js';
 
 export default function getWebpackServeMiddleware() {
     /**

@@ -125,10 +125,12 @@
         "start:deno": "deno run --allow-run --allow-net --allow-read --allow-write --allow-sys --allow-env server.js",
         "start:bun": "bun server.js",
         "start:no-csrf": "node server.js --disableCsrf",
-        "lint": "eslint \"src/**/*.js\" \"public/**/*.js\" ./*.js",
-        "lint:fix": "eslint \"src/**/*.js\" \"public/**/*.js\" ./*.js --fix",
-        "plugins:update": "node plugins update",
-        "plugins:install": "node plugins install"
+        "lint": "eslint \"src/**/*.js\" \"public/**/*.js\" \"tools/**/*.js\" ./*.js",
+        "lint:fix": "eslint \"src/**/*.js\" \"public/**/*.js\" \"tools/**/*.js\" ./*.js --fix",
+        "plugins:update": "node tools/plugins.js update",
+        "plugins:install": "node tools/plugins.js install",
+        "account:recover": "node tools/recover.js",
+        "extensions:folder": "node tools/open-extensions.js"
     },
     "bin": {
         "sillytavern": "./src/server-global.js"
@@ -138,6 +140,7 @@
         "no-var": "off"
     },
     "main": "server.js",
+    "types": "./src/types/runtime.d.ts",
     "devDependencies": {
         "@chevrotain/types": "^11.2.0",
         "@types/archiver": "^6.0.3",

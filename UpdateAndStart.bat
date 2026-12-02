@@ -7,13 +7,13 @@ if errorlevel 1 (
     goto failed
 )
 if not exist .git (
-    echo This folder is not a Git checkout. See Update-Instructions.txt for ZIP installs.
+    echo This folder is not a Git checkout. See docs/updating.txt for ZIP installs.
     goto failed
 )
 rem Read the ref as a line; Git for Windows can emit LF without CR.
 for /f "delims=" %%R in ('git symbolic-ref --quiet HEAD') do if "%%R"=="refs/heads/main" goto update
 echo This updater needs the main branch. Check the branch in "%CD%" with "git status -sb".
-echo See Update-Instructions.txt to switch this copy once.
+echo See docs/updating.txt to switch this copy once.
 goto failed
 
 :update

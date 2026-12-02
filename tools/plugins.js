@@ -1,26 +1,25 @@
 // Plugin manager script.
 // Usage:
-// 1. node plugins.js update
-// 2. node plugins.js install <plugin-git-url>
+// 1. npm run plugins:update
+// 2. npm run plugins:install -- <plugin-git-url>
 // More operations coming soon.
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import { fileURLToPath } from 'node:url';
+import { serverDirectory } from '../src/server-directory.js';
 
 import { default as git, CheckRepoActions } from 'simple-git';
-import { createGitClient } from './src/git/client.js';
-import { color } from './src/util.js';
+import { createGitClient } from '../src/git/client.js';
+import { color } from '../src/util.js';
 
-const __dirname = import.meta.dirname ?? path.dirname(fileURLToPath(import.meta.url));
-process.chdir(__dirname);
+process.chdir(serverDirectory);
 const pluginsPath = './plugins';
 const gitBackend = process.env.SILLYTAVERN_GIT_BACKEND || 'auto';
 
 const command = process.argv[2];
 
 if (!command) {
-    console.log('Usage: node plugins.js <command>');
+    console.log('Usage: npm run plugins:update or npm run plugins:install -- <plugin-git-url>');
     console.log('Commands:');
     console.log('  update - Update all installed plugins');
     console.log('  install <plugin-git-url> - Install plugin from a Git URL');

@@ -1,8 +1,8 @@
 import { EventEmitter } from 'node:events';
 import { CsrfSyncedToken } from 'csrf-sync';
-import { UserDirectoryList, User } from './src/users.js';
-import { CommandLineArguments } from './src/command-line.js';
-import { EVENT_NAMES } from './src/server-events.js';
+import { UserDirectoryList, User } from '../users.js';
+import { CommandLineArguments } from '../command-line.js';
+import { EVENT_NAMES } from '../server-events.js';
 
 /**
  * Event payload for SERVER_STARTED event.

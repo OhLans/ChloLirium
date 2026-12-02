@@ -1,6 +1,6 @@
 import { Popup } from '../../../../popup.js';
 import { getSortableDelay } from '../../../../utils.js';
-import { log, warn } from '../../index.js';
+import { log, warn } from '../../engine.js';
 import { QuickReply } from '../QuickReply.js';
 import { QuickReplySet } from '../QuickReplySet.js';
 import { QuickReplySettings } from '../QuickReplySettings.js';
@@ -51,7 +51,7 @@ export class SettingsUi {
     }
     async render() {
         if (!this.dom) {
-            const response = await fetch('/scripts/extensions/quick-reply/html/settings.html', { cache: 'no-store' });
+            const response = await fetch('/scripts/chlolirium/quick-replies/html/settings.html', { cache: 'no-store' });
             if (response.ok) {
                 this.template = document.createRange().createContextualFragment(await response.text()).querySelector('#qr--settings');
                 // @ts-ignore

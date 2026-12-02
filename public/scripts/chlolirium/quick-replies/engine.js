@@ -1,6 +1,6 @@
 import { chat, chat_metadata, eventSource, event_types, this_chid, characters } from '../../../script.js';
 import { extension_settings } from '../../extensions.js';
-import { initQuickReplyWorkspace } from '../../chlolirium/quick-replies/index.js';
+import { initQuickReplyWorkspace } from './index.js';
 import { QuickReplyApi } from './api/QuickReplyApi.js';
 import { AutoExecuteHandler } from './src/AutoExecuteHandler.js';
 import { QuickReply } from './src/QuickReply.js';

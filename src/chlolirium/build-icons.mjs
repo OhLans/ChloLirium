@@ -49,7 +49,7 @@ css += await readFile(new URL('icons.css', source), 'utf8');
 const catalog = [...groups].sort(([a], [b]) => a.localeCompare(b))
     .map(([name, aliases]) => ({ name, aliases }));
 for (const [relative, content] of [
-    ['public/css/chlolirium-icons.css', css],
+    ['public/design/chlolirium-icons.css', css],
     ['public/icons/lucide/catalog.json', JSON.stringify(catalog, null, 4) + '\n'],
 ]) {
     const target = new URL(relative, root);

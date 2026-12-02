@@ -10,8 +10,10 @@ loader enable flags or entries in extension management.
 extensions are enabled in the server configuration. Startup explicitly calls
 each feature's initializer once. The core page owns the composer buttons and
 native setting locations. Persona's view mounts from `public/scripts/chlolirium/personas/`
-before settings, locale and extension bindings; `public/css/chlolirium-interface.css` owns shared
+before settings, locale and extension bindings; `public/design/chlolirium-interface.css` owns shared
 styles. Theme styles remain switchable with the appearance setting.
+
+The native Quick Replies drawer, editor and command engine share `public/scripts/chlolirium/quick-replies/`. Saved sets remain in each profile’s `QuickReplies/` folder.
 
 ## Settings and controls
 

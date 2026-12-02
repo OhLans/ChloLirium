@@ -169,3 +169,30 @@ test('phone edits one page at a time and keeps the existing Quick Reply buttons'
     await expect(composer).toHaveValue('Keep the next reply brief. ');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(documentWidth);
 });
+
+test('installed add-ons see the live native Quick Reply store through their original module URLs', async ({ page }) => {
+    await openApp(page, 1280, 900);
+    const result = await page.evaluate(async () => {
+        const old = '/scripts/extensions/quick-reply';
+        const current = '/scripts/chlolirium/quick-replies';
+        const [legacy, native, oldSets, newSets] = await Promise.all([
+            import(old + '/index.js'), import(current + '/engine.js'),
+            import(old + '/src/QuickReplySet.js'), import(current + '/src/QuickReplySet.js'),
+        ]);
+        const pairs = [
+            [old + '/html/qrEditor.html', current + '/html/qrEditor.html'],
+            [old + '/style.css', current + '/editor.css'],
+            ['/css/mobile-styles.css', '/design/mobile-styles.css'],
+        ];
+        const equalAssets = await Promise.all(pairs.map(async paths => {
+            const [a, b] = await Promise.all(paths.map(url => fetch(url)));
+            return a.ok && b.ok && (await a.text()) === (await b.text());
+        }));
+        return {
+            sameApi: Boolean(native.quickReplyApi) && legacy.quickReplyApi === native.quickReplyApi,
+            sameSets: oldSets.QuickReplySet === newSets.QuickReplySet && oldSets.QuickReplySet.list.some(set => set.name === 'Chat Styles'),
+            equalAssets,
+        };
+    });
+    expect(result).toEqual({ sameApi: true, sameSets: true, equalAssets: [true, true, true] });
+});

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 
 const providerHtml = fs.readFileSync(new URL('../public/scripts/chlolirium/connections/providers.html', import.meta.url), 'utf8');
 const openaiJs = fs.readFileSync(new URL('../public/scripts/openai.js', import.meta.url), 'utf8');
-const styleCss = fs.readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
+const styleCss = fs.readFileSync(new URL('../public/design/base.css', import.meta.url), 'utf8');
 const inputTags = providerHtml.match(/<input\b[^>]*>/gi) ?? [];
 
 function getInputById(id) {

@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import isDocker from 'is-docker';
 import webpack from 'webpack';
-import { serverDirectory } from './src/server-directory.js';
-import { getVersion, color } from './src/util.js';
+import { serverDirectory } from './server-directory.js';
+import { getVersion, color } from './util.js';
 
 /**
  * Generate a cache version string based on the application version, Git revision, and Webpack version.

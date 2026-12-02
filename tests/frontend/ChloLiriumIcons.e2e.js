@@ -46,7 +46,7 @@ test.beforeEach(async ({ page }) => {
         <link rel="stylesheet" href="${url}/css/fontawesome.min.css">
         <link rel="stylesheet" href="${url}/css/solid.min.css">
         <link rel="stylesheet" href="${url}/css/brands.min.css">
-        <link rel="stylesheet" href="${url}/css/chlolirium-icons.css">
+        <link rel="stylesheet" href="${url}/design/chlolirium-icons.css">
         <style>body { color: rgb(220, 200, 180); } .sample { font-size:20px; margin:3px; }</style>
     </head><body></body></html>`);
     await page.evaluate(() => document.fonts.ready);

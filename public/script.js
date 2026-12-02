@@ -202,7 +202,7 @@ import { displayPastChats, initChatHistory, isChatHistoryOpen, setChatHistoryOpe
 import { beginLoreCapture, recordLoreScan, registerLoreActivityCommand } from './scripts/chlolirium/lorebooks/activity.js';
 import { registerSwipeCleanupCommands } from './scripts/chlolirium/keep-swipes.js';
 import { registerChloScriptCommands } from './scripts/chlolirium/stscript/index.js';
-import { init as initCoreQuickReplies } from './scripts/extensions/quick-reply/index.js';
+import { init as initCoreQuickReplies } from './scripts/chlolirium/quick-replies/engine.js';
 import { COMMENT_NAME_DEFAULT, CONNECT_API_MAP, executeSlashCommandsOnChatInput, initDefaultSlashCommands, initSlashCommandAutoComplete, isExecutingCommandsFromChatInput, pauseScriptExecution, stopScriptExecution, UNIQUE_APIS } from './scripts/slash-commands.js';
 import { initMacroAutoComplete } from './scripts/autocomplete/MacroAutoComplete.js';
 import {

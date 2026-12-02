@@ -3,9 +3,9 @@ name: Windows updater
 on:
   push:
     branches: [main]
-    paths: ['UpdateAndStart.bat', '.github/workflows/windows-updater.yml']
+    paths: ['UpdateAndStart.bat', 'Open Extensions.cmd', 'tools/open-extensions.js', '.github/workflows/windows-updater.yml']
   pull_request:
-    paths: ['UpdateAndStart.bat', '.github/workflows/windows-updater.yml']
+    paths: ['UpdateAndStart.bat', 'Open Extensions.cmd', 'tools/open-extensions.js', '.github/workflows/windows-updater.yml']
 
 permissions:
   contents: read
@@ -52,3 +52,26 @@ jobs:
           test -f launched.txt
           grep -Fxq 'my local edit' icons.css
           test "$(git rev-parse HEAD)" = "$(git -C ../upstream rev-parse HEAD)"
+
+  open-extensions:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - name: Locate an existing profile from outside the install folder
+        shell: pwsh
+        run: |
+          $launcher = Join-Path $PWD 'Open Extensions.cmd'
+          $work = Join-Path $env:RUNNER_TEMP 'extensions fixture'
+          $expected = Join-Path $work 'data root/default-user/extensions'
+          New-Item -ItemType Directory -Force $expected | Out-Null
+          $config = Join-Path $work 'config.yaml'
+          Set-Content $config 'enableUserAccounts: false'
+          Set-Location $env:RUNNER_TEMP
+          $actual = & $launcher --configPath $config --dataRoot (Join-Path $work 'data root') --print
+          if ($LASTEXITCODE -ne 0 -or $actual -ne (Resolve-Path $expected).Path) {
+            throw "Could not locate profile folder: $actual"
+          }

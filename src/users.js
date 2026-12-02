@@ -169,7 +169,7 @@ export async function verifySecuritySettings() {
         console.warn(color.blue('A friendly reminder that the following users are not password protected:'));
         unprotectedUsers.map(x => `${color.yellow(x.handle)} ${color.red(x.admin ? '(admin)' : '')}`).forEach(x => console.warn(x));
         console.log();
-        console.warn(`Consider setting a password in the admin panel or by using the ${color.blue('recover.js')} script.`);
+        console.warn(`Consider setting a password in the admin panel or by using the ${color.blue('npm run account:recover -- <account>')} script.`);
         console.log();
 
         if (unprotectedAdminUsers.length > 0) {
@@ -238,12 +238,13 @@ export async function migrateUserData() {
     }
 
     const TIMEOUT = 10;
+    const legacyBackupRoot = 'backups';
 
     console.log();
     console.log(color.magenta('Preparing to migrate user data...'));
     console.log(`All public data will be moved to the ${globalThis.DATA_ROOT} directory.`);
     console.log('This process may take a while depending on the amount of data to move.');
-    console.log(`Backups will be placed in the ${PUBLIC_DIRECTORIES.backups} directory.`);
+    console.log(`Backups will be placed in the ${legacyBackupRoot} directory.`);
     console.log(`The process will start in ${TIMEOUT} seconds. Press Ctrl+C to cancel.`);
 
     for (let i = TIMEOUT; i > 0; i--) {
@@ -379,7 +380,7 @@ export async function migrateUserData() {
     ];
 
     const currentDate = new Date().toISOString().split('T')[0];
-    const backupDirectory = path.join(process.cwd(), PUBLIC_DIRECTORIES.backups, '_migration', currentDate);
+    const backupDirectory = path.join(process.cwd(), legacyBackupRoot, '_migration', currentDate);
 
     if (!fs.existsSync(backupDirectory)) {
         fs.mkdirSync(backupDirectory, { recursive: true });

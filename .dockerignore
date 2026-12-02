@@ -22,7 +22,7 @@
 # --- The Folders ---
 /backups
 /cache
-/colab
+/tools/colab
 /data
 /dist
 /node_modules
@@ -36,7 +36,7 @@
 # --- Documentation ---
 readme*
 *.md
-Update-Instructions.txt
+docs/updating.txt
 
 # --- OS & System Junk ---
 **/.DS_Store

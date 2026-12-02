@@ -1,7 +1,7 @@
 import libs from './lib';
 import getContext from './scripts/st-context';
 import { power_user, getThemeObject } from './scripts/power-user';
-import { QuickReplyApi } from './scripts/extensions/quick-reply/api/QuickReplyApi';
+import { QuickReplyApi } from './scripts/chlolirium/quick-replies/api/QuickReplyApi';
 import { oai_settings } from './scripts/openai';
 import { textgenerationwebui_settings } from './scripts/textgen-settings';
 import { FileAttachment } from './scripts/chats';

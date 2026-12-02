@@ -7,13 +7,11 @@
     - "src/**"
     - "default/config.yaml"
     - "server.js"
-    - "plugins.js"
-    - "recover.js"
-    - "webpack.config.js"
+    - "tools/**"
     - "Start.bat"
     - "start.sh"
     - "UpdateAndStart.bat"
-    - "UpdateForkAndStart.bat"
+    - "Open Extensions.cmd"
 
 ⚙️ config.yaml:
 - changed-files:
@@ -27,7 +25,7 @@
     - "docker/**"
     - ".dockerignore"
     - "Dockerfile"
-    - "webpack.config.js"
+    - "src/webpack.config.js"
 
 🌐 Language:
 - changed-files:
