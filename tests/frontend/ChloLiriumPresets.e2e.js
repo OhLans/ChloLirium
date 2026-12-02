@@ -119,6 +119,7 @@ const dragHandle = async (page, handle, point) => {
 test('configuration keeps the native drawer width and a single vertical library', async ({ page }) => {
     await expect(page.locator('#openai-tab-content-presets')).toHaveClass(/active/);
     const drawer = page.locator('#left-nav-panel');
+    await expect(drawer).not.toContainText(/!--|-->/, { useInnerText: true });
     for (const width of [1440, 1920]) {
         await page.setViewportSize({ width, height: 1080 });
         const geometry = await drawer.evaluate(node => {

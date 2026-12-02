@@ -20,7 +20,7 @@ git symbolic-ref --quiet HEAD > nul 2>&1
 if errorlevel 1 (
     echo Git is not currently on a branch. The update and server start have stopped.
     echo Run "git status" in this folder to check for an unfinished operation.
-    echo ChloLirium updates are on the staging branch.
+    echo ChloLirium updates are available on the release and staging branches.
     goto end
 )
 call git pull --rebase --autostash

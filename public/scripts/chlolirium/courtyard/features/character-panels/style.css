@@ -61,7 +61,8 @@ body.rivelle-character-panels:is(.rcp-character-list-active, .rcp-character-edit
     border-radius: 7px;
 }
 
-#rcp-back-slot .rcp-control-label, #rcp-favorite-slot .rcp-control-label {
+#rcp-back-slot .rcp-control-label, #rcp-favorite-slot .rcp-control-label,
+#rcp-pin-slot #rm_button_panel_pin {
     position: absolute;
     overflow: hidden;
     width: 1px;
@@ -69,7 +70,19 @@ body.rivelle-character-panels:is(.rcp-character-list-active, .rcp-character-edit
     clip-path: inset(50%);
 }
 
-#rcp-pin-slot > * { margin: 0 !important; }
+#rcp-pin-slot { display: contents; }
+#rcp-pin-slot > #rm_button_panel_pin_div { position: relative; margin: 0; padding: 0; }
+#rcp-pin-slot #rm_button_panel_pin + label {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 32px;
+    height: 32px;
+    margin: 0;
+    padding: 0;
+    cursor: pointer;
+}
+#rcp-pin-slot label .right_menu_button { padding: 0; }
 #rm_button_panel_pin:focus-visible + label { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px; }
 #rcp-search-slot { flex: 1; min-width: 0; }
 #rcp-search-slot #form_character_search_form { margin: 0; flex: 1; min-width: 0; }

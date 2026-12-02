@@ -503,7 +503,13 @@ test('Character drawer uses local avatar shapes, quiet pagination, and a single 
     await expect(drawer.getByRole('heading', { name: 'Characters' })).toBeVisible();
     const pin = drawer.locator('#rm_button_panel_pin');
     const wasPinned = await pin.isChecked();
-    await drawer.locator('label[for="rm_button_panel_pin"]').click();
+    const pinLabel = drawer.locator('label[for="rm_button_panel_pin"]');
+    const lockBox = await pinLabel.boundingBox();
+    const closeBox = await drawer.getByRole('button', { name: 'Close characters' }).boundingBox();
+    expect(lockBox.height).toBe(closeBox.height);
+    expect(Math.abs((lockBox.y + lockBox.height / 2) - (closeBox.y + closeBox.height / 2))).toBeLessThan(2);
+    await expect(pinLabel.locator('span:visible')).toHaveCount(1);
+    await pinLabel.click();
     await expect.poll(() => pin.isChecked()).toBe(!wasPinned);
     await expect.poll(() => drawer.evaluate(node => node.classList.contains('pinnedOpen'))).toBe(!wasPinned);
     await pin.focus();
