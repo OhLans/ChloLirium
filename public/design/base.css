@@ -199,8 +199,8 @@ body {
 
         ::-webkit-scrollbar-thumb {
             --chlo-scrollbar-color: color-mix(in srgb, var(--chlo-scrollbar-tint) var(--chlo-scrollbar-visibility, 100%), transparent);
-            /* Leave a 1px inset on either side of the 8px native thumb. */
-            border: 1px solid transparent;
+            /* Keep the painted face 4px wide inside the 8px native thumb. */
+            border: 2px solid transparent;
             border-radius: 999px;
             background: var(--chlo-scrollbar-tint) padding-box;
             background: var(--chlo-scrollbar-color) padding-box;
@@ -208,23 +208,14 @@ body {
 
             @supports (color: oklch(from white l c h / alpha)) {
                 --chlo-scrollbar-fill: oklch(from var(--chlo-scrollbar-color) l c h / calc(alpha * var(--chlo-scrollbar-emphasis, 1)));
-                --chlo-scrollbar-glint: oklch(from var(--chlo-scrollbar-fill) 0.98 calc(c * 0.2) h / min(0.96, alpha * 1.85));
-                --chlo-scrollbar-rim: oklch(from var(--chlo-scrollbar-fill) calc(0.82 + l * 0.14) calc(c * 0.4) h / min(0.88, alpha * 1.65));
-                --chlo-scrollbar-center: oklch(from var(--chlo-scrollbar-fill) calc(l * 0.46) calc(c * 0.65) h / calc(alpha * 0.65));
-                --chlo-scrollbar-reflection: oklch(from var(--chlo-scrollbar-fill) calc(0.55 + l * 0.32) calc(c * 0.75) h / calc(alpha * 0.95));
-                --chlo-scrollbar-shadow: oklch(from var(--chlo-scrollbar-fill) calc(l * 0.24) calc(c * 0.45) h / calc(alpha * 1.25));
-                /* The translucent center separates the bright rim from its reflection. */
-                background:
-                    radial-gradient(var(--chlo-scrollbar-tip, ellipse 95% 10px at 22% 2px), var(--chlo-scrollbar-glint), transparent) padding-box,
-                    radial-gradient(var(--chlo-scrollbar-end, ellipse 80% 5px at 75% calc(100% - 1px)), var(--chlo-scrollbar-reflection), transparent) padding-box,
-                    linear-gradient(
-                        var(--chlo-scrollbar-direction, to right),
-                        var(--chlo-scrollbar-shadow),
-                        var(--chlo-scrollbar-rim) 23%,
-                        var(--chlo-scrollbar-center) 43% 59%,
-                        var(--chlo-scrollbar-reflection) 77%,
-                        var(--chlo-scrollbar-shadow)
-                    ) padding-box;
+                --chlo-scrollbar-highlight: oklch(from var(--chlo-scrollbar-fill) max(l, 0.92) calc(c * 0.55) h / min(1, alpha * 1.35));
+                --chlo-scrollbar-shade: oklch(from var(--chlo-scrollbar-fill) calc(l * 0.84) calc(c * 0.85) h / calc(alpha * 0.74));
+                background: linear-gradient(
+                    var(--chlo-scrollbar-direction, to right),
+                    var(--chlo-scrollbar-highlight) 10%,
+                    var(--chlo-scrollbar-fill) 39%,
+                    var(--chlo-scrollbar-shade)
+                ) padding-box;
             }
         }
 
@@ -234,17 +225,15 @@ body {
 
         ::-webkit-scrollbar-thumb:horizontal {
             --chlo-scrollbar-direction: to bottom;
-            --chlo-scrollbar-tip: ellipse 10px 95% at 2px 22%;
-            --chlo-scrollbar-end: ellipse 5px 80% at calc(100% - 1px) 75%;
             min-width: 40px;
         }
 
         ::-webkit-scrollbar-thumb:hover {
-            --chlo-scrollbar-emphasis: 1.4;
+            --chlo-scrollbar-emphasis: 1.25;
         }
 
         ::-webkit-scrollbar-thumb:active {
-            --chlo-scrollbar-emphasis: 1.65;
+            --chlo-scrollbar-emphasis: 1.45;
             cursor: grabbing;
         }
 
