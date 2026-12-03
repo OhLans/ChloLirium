@@ -11,6 +11,28 @@ export const chatSizeControls = {
     inputGap: { min: 0, max: 36, fallback: 16, suffix: 'px' },
 };
 
+export const messageControlRanges = {
+    opacity: { min: 0, max: 100, fallback: 93, suffix: '%' },
+    fadeIn: { min: 0, max: 1500, step: 25, fallback: 150, suffix: ' ms' },
+    fadeOut: { min: 0, max: 1500, step: 25, fallback: 250, suffix: ' ms' },
+};
+
+export const messageFadeCurves = ['ease', 'linear', 'ease-in', 'ease-out', 'ease-in-out'];
+
+function normalizeMessageControls(saved) {
+    const color = typeof saved?.color === 'string' && /^#[\da-f]{6}$/i.test(saved.color) ? saved.color.toLowerCase() : null;
+    const controls = {
+        color,
+        revealOnHover: saved?.revealOnHover === true,
+        fadeCurve: messageFadeCurves.includes(saved?.fadeCurve) ? saved.fadeCurve : 'ease',
+    };
+    for (const [key, { min, max, step = 1, fallback }] of Object.entries(messageControlRanges)) {
+        const value = saved?.[key];
+        controls[key] = Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value / step) * step)) : fallback;
+    }
+    return controls;
+}
+
 /** Preserve the legacy choice for the style it was saved with. Document has
  * no message avatars; in that case preserve the choice for Echo instead. */
 export function normalizeChatAppearance(value, style, legacyHide) {
@@ -26,6 +48,7 @@ export function normalizeChatAppearance(value, style, legacyHide) {
     if (!saved && legacyHide === true) hideAvatars[style === 2 ? 3 : (chatStyleClasses[style] ? style : 0)] = true;
 
     const appearance = { surface, hideAvatars, position: saved?.position === 'right' ? 'right' : 'center' };
+    appearance.messageControls = normalizeMessageControls(saved?.messageControls);
     for (const [key, { min, max, fallback }] of Object.entries(chatSizeControls)) {
         const number = saved?.[key];
         appearance[key] = Number.isFinite(number) ? Math.min(max, Math.max(min, Math.round(number))) : fallback;
@@ -50,6 +73,7 @@ export function applyChatAppearance(settings) {
     document.body.classList.toggle('hideChatAvatars', hide);
     document.body.dataset.chatSurface = chatSurfaceForStyle(appearance, style);
     document.body.dataset.chatPosition = appearance.position;
+    document.getElementById('chat')?.classList.toggle('chlo-message-controls-on-hover', appearance.messageControls.revealOnHover);
     const checkbox = document.getElementById('hideChatAvatarsEnabled');
     if (checkbox instanceof HTMLInputElement) {
         checkbox.checked = hide;
@@ -57,6 +81,7 @@ export function applyChatAppearance(settings) {
     }
 
     const shell = document.getElementById('sheld');
+    const controls = appearance.messageControls;
     const properties = {
         '--chlo-chat-height-scale': appearance.height / 100,
         '--chlo-composer-width': `${appearance.inputWidth}%`,
@@ -64,6 +89,11 @@ export function applyChatAppearance(settings) {
         '--chlo-chat-corners': appearance.corners === null ? null : `${appearance.corners}px`,
         '--chlo-composer-corners': appearance.inputCorners === null ? null : `${appearance.inputCorners}px`,
         '--chlo-composer-gap': `${appearance.inputGap}px`,
+        '--chlo-message-badge-color': controls.color,
+        '--chlo-message-badge-opacity': `${controls.opacity}%`,
+        '--chlo-message-fade-in': `${controls.fadeIn}ms`,
+        '--chlo-message-fade-out': `${controls.fadeOut}ms`,
+        '--chlo-message-fade-curve': controls.fadeCurve,
     };
     if (shell) for (const [name, value] of Object.entries(properties)) {
         if (value === null) shell.style.removeProperty(name);

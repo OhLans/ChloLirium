@@ -1,9 +1,11 @@
-import { saveSettingsDebounced } from '../../../script.js';
+import { eventSource, event_types, saveSettingsDebounced } from '../../../script.js';
 import { t } from '../../i18n.js';
 import { power_user, resetChatWidth } from '../../power-user.js';
 import {
     applyChatAppearance, chatAppearanceChanged, chatSizeControls, chatSurfaceChoices, chatSurfaceForStyle,
+    messageControlRanges, messageFadeCurves,
 } from '../moonlit-echoes/src/services/chat-controls.js';
+import { rgbaToHex } from '../moonlit-echoes/src/utils/color.js';
 import { button, element, labelInput } from './components.js';
 
 function choose(root, title, choices, getValue, setValue) {
@@ -23,25 +25,26 @@ function choose(root, title, choices, getValue, setValue) {
     return row;
 }
 
-function range(root, key, title) {
-    const { min, max, suffix } = chatSizeControls[key];
+function range(root, key, title, definitions = chatSizeControls, settings = () => power_user.chat_appearance) {
+    const { min, max, step = 1, suffix } = definitions[key];
     const row = element('label', 'chlo-appearance-slider');
     const input = element('input');
     input.type = 'range';
     input.min = String(min);
     input.max = String(max);
+    input.step = String(step);
     const value = element('output', 'chlo-sizing-value');
     labelInput(input, title);
     row.append(element('span', '', title), value, input);
     root.append(row);
     const sync = () => {
-        const current = power_user.chat_appearance[key];
+        const current = settings()[key];
         input.value = String(current ?? 12);
         value.value = current === null ? t`Style default` : key === 'inputHeight' && current === 0 ? t`Auto` : `${current}${suffix}`;
         input.setAttribute('aria-valuetext', value.value);
     };
     input.addEventListener('input', () => {
-        power_user.chat_appearance[key] = input.valueAsNumber;
+        settings()[key] = input.valueAsNumber;
         saveLayout();
     });
     document.addEventListener(chatAppearanceChanged, sync);
@@ -63,6 +66,67 @@ export function addChatSurfaceControl(reading) {
     choice.classList.add('chlo-appearance-surface');
     const sync = () => { choice.hidden = !chatSurfaceChoices.includes(power_user.chat_display); };
     document.addEventListener(chatAppearanceChanged, sync);
+    sync();
+}
+
+export function addMessageBadgeControls(root) {
+    const settings = () => power_user.chat_appearance.messageControls;
+    const update = (key, value) => {
+        settings()[key] = value;
+        saveLayout();
+    };
+
+    const colorRow = element('div', 'chlo-appearance-choice chlo-badge-color-row');
+    const colorLabel = element('label', '', t`Badge color`);
+    const color = element('input');
+    color.type = 'color';
+    color.id = 'chlo-message-badge-color';
+    colorLabel.htmlFor = color.id;
+    labelInput(color, t`Badge color`);
+    color.addEventListener('input', () => update('color', color.value));
+    const useTheme = button(t`Use theme color`, () => update('color', null));
+    colorRow.append(colorLabel, color, useTheme);
+    root.append(colorRow);
+    range(root, 'opacity', t`Badge opacity`, messageControlRanges, settings);
+
+    const visibilityRow = element('label', 'checkbox_label');
+    const reveal = element('input');
+    reveal.type = 'checkbox';
+    labelInput(reveal, t`Reveal on hover`);
+    reveal.addEventListener('change', () => update('revealOnHover', reveal.checked));
+    visibilityRow.append(reveal, element('span', '', t`Reveal on hover`));
+    root.append(visibilityRow);
+
+    const fades = element('div', 'chlo-badge-fade-settings');
+    fades.append(element('p', 'chlo-appearance-note', t`Hover or focus a message to reveal its controls. Controls stay visible on touchscreens.`));
+    range(fades, 'fadeIn', t`Fade in`, messageControlRanges, settings);
+    range(fades, 'fadeOut', t`Fade out`, messageControlRanges, settings);
+
+    const curveRow = element('div', 'chlo-appearance-choice');
+    const curveLabel = element('label', '', t`Fade curve`);
+    const curve = element('select');
+    curve.id = 'chlo-message-fade-curve';
+    curveLabel.htmlFor = curve.id;
+    labelInput(curve, t`Fade curve`);
+    const labels = [t`Ease`, t`Linear`, t`Ease in`, t`Ease out`, t`Ease in and out`];
+    messageFadeCurves.forEach((value, i) => curve.add(new Option(labels[i], value)));
+    curve.addEventListener('change', () => update('fadeCurve', curve.value));
+    curveRow.append(curveLabel, curve);
+    fades.append(curveRow);
+    root.append(fades);
+
+    const sync = () => {
+        const current = settings();
+        const themeColor = rgbaToHex(power_user.blur_tint_color ?? '');
+        const swatch = current.color ?? (themeColor && /^#[\da-f]{6}$/i.test(themeColor) ? themeColor : '#383837');
+        if (color.value !== swatch) color.value = swatch;
+        useTheme.disabled = current.color === null;
+        reveal.checked = current.revealOnHover;
+        fades.hidden = !current.revealOnHover;
+        curve.value = current.fadeCurve;
+    };
+    document.addEventListener(chatAppearanceChanged, sync);
+    eventSource.on(event_types.UI_THEME_CHANGED, sync);
     sync();
 }
 

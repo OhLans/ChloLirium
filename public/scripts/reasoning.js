@@ -1226,6 +1226,12 @@ function setReasoningEventHandlers() {
     }
 
     $(document).on('click', '.mes_reasoning_details', function (e) {
+        // Keyboard activation targets the summary, so use the same guarded action as the header.
+        if (e.detail === 0 && e.target.matches('.mes_reasoning_summary')) {
+            e.preventDefault();
+            e.target.querySelector('.mes_reasoning_header')?.click();
+            return;
+        }
         if (!e.target.closest('.mes_reasoning_actions') && !e.target.closest('.mes_reasoning_header')) {
             e.preventDefault();
         }

@@ -1,7 +1,7 @@
 import { eventSource, event_types } from '../../../script.js';
 import { power_user } from '../../power-user.js';
 import { toolbarPlacementSetting } from '../chat-toolbar/placement.js';
-import { addChatSurfaceControl, addChatWindowControls } from './chat-appearance.js';
+import { addChatSurfaceControl, addChatWindowControls, addMessageBadgeControls } from './chat-appearance.js';
 import { byId, button, check, element, group, icon, labelInput, move, nativeRange, selectRow } from './components.js';
 import { themeDisplayName } from './theme-data.js';
 
@@ -296,6 +296,7 @@ export function populateAppearance(pages, navRow, navigate) {
     selectRow(messages, 'media_display', 'Media style');
     move(messages, ...['waifuMode', 'expandMessageActions', 'messageTimerEnabled', 'messageTimestampsEnabled', 'messageModelIconEnabled', 'mesIDDisplayEnabled', 'messageTokensEnabled', 'show_swipe_num_all_messages', 'quick_continue', 'quick_impersonate', 'show_group_chat_queue'].map(check));
     addByCategory(messages, 'chat-general', 'visual-novel');
+    addMessageBadgeControls(fold(chat, 'Message badges & buttons').body);
     const layouts = fold(chat, 'Chat layout details').body;
     for (const [category, title] of [
         ['chat-echo', 'Echo layout'], ['chat-whisper', 'Whisper layout'], ['chat-ripple', 'Ripple layout'],

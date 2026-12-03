@@ -868,9 +868,15 @@ body .panelControlBar {
 #chat {
     --chlo-message-button-size: 26px;
     --chlo-message-tile-base: var(--SmartThemeBlurTintColor);
-    --chlo-message-tile: color-mix(in srgb, var(--chlo-message-tile-base) 84%, var(--SmartThemeBodyColor));
-    --chlo-message-tile-hover: color-mix(in srgb, var(--chlo-message-tile-base) 72%, var(--SmartThemeBodyColor));
-    --chlo-message-confirm-tile: color-mix(in srgb, var(--chlo-message-tile), var(--customThemeColor, var(--SmartThemeQuoteColor)) 40%);
+    --chlo-message-tile-ink: var(--SmartThemeBodyColor);
+    --chlo-message-tile-accent: var(--chlo-message-badge-color, var(--customThemeColor, var(--SmartThemeQuoteColor)));
+    --chlo-message-theme-fill: color-mix(in srgb, var(--chlo-message-tile-base) 84%, var(--chlo-message-tile-ink));
+    --chlo-message-tile-fill: var(--chlo-message-badge-color, var(--chlo-message-theme-fill));
+    --chlo-message-hover-fill: color-mix(in srgb, var(--chlo-message-tile-fill) 86%, var(--chlo-message-tile-ink));
+    --chlo-message-confirm-fill: color-mix(in srgb, var(--chlo-message-hover-fill), var(--chlo-message-tile-accent) 40%);
+    --chlo-message-tile: color-mix(in srgb, var(--chlo-message-tile-fill) var(--chlo-message-badge-opacity, 93%), transparent);
+    --chlo-message-tile-hover: color-mix(in srgb, var(--chlo-message-hover-fill) var(--chlo-message-badge-opacity, 93%), transparent);
+    --chlo-message-confirm-tile: color-mix(in srgb, var(--chlo-message-confirm-fill) var(--chlo-message-badge-opacity, 93%), transparent);
     max-height: calc(100vh - calc(var(--topBarBlockSize) + var(--bottomFormBlockSize)));
     overflow-x: hidden;
     padding-bottom: 0;
@@ -888,8 +894,10 @@ body .panelControlBar {
     z-index: 30;
     flex-grow: 1;
 
-    @supports (color: rgb(from white r g b / .92)) {
-        --chlo-message-tile-base: rgb(from var(--SmartThemeBlurTintColor) r g b / .92);
+    @supports (color: rgb(from white r g b / 1)) {
+        --chlo-message-tile-base: rgb(from var(--SmartThemeBlurTintColor) r g b / 1);
+        --chlo-message-tile-ink: rgb(from var(--SmartThemeBodyColor) r g b / 1);
+        --chlo-message-tile-accent: rgb(from var(--chlo-message-badge-color, var(--customThemeColor, var(--SmartThemeQuoteColor))) r g b / 1);
     }
 
     @media (pointer: coarse), (max-width: 600px) {
@@ -1277,18 +1285,20 @@ body .panelControlBar {
     > :empty { display: none; }
 }
 
-.chlo-message-meta > .mesIDDisplay {
-    min-width: 1.8em;
+.chlo-message-meta > :is(.mesIDDisplay, .tokenCounterDisplay) {
     border-radius: 5px;
-    padding: .18em .4em;
+    padding: .18em .5em;
     background-color: var(--chlo-message-tile);
     color: var(--SmartThemeBodyColor);
     text-align: center;
+}
+
+.chlo-message-meta > .mesIDDisplay {
+    min-width: 1.8em;
     font-weight: 650;
 }
 
 .chlo-message-meta > .tokenCounterDisplay {
-    color: color-mix(in srgb, var(--SmartThemeBodyColor) 88%, var(--chlo-message-tile-base));
     font-weight: 500;
 }
 
@@ -1301,6 +1311,29 @@ body.documentstyle #chat .chlo-message-meta,
 /* The synthetic greeting on the welcome screen is UI, not a counted turn. */
 .mes[type="assistant_message"] :is(.chlo-message-meta, .chlo-message-footer) {
     display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    #chat.chlo-message-controls-on-hover .mes:not(.smallSysMes, [type="assistant_message"]) {
+        :is(.chlo-message-meta, .mes_buttons, .mes_edit_buttons, .mes_reasoning_details) {
+            opacity: 0;
+            pointer-events: none;
+
+            @media (prefers-reduced-motion: no-preference) {
+                body:not(.reduced-motion) & {
+                    transition: opacity var(--chlo-message-reveal-time, var(--chlo-message-fade-out, 250ms)) var(--chlo-message-fade-curve, ease);
+                }
+            }
+        }
+
+        /* Reserve the space and leave controls available while an interaction is open. */
+        &:is(:hover, :focus-within, :has(.edit_textarea, .reasoning_edit_textarea)) :is(.chlo-message-meta, .mes_buttons, .mes_edit_buttons, .mes_reasoning_details),
+        :is(.mes_buttons:has(.extraMesButtons.visible), .mes_reasoning_details[open]) {
+            --chlo-message-reveal-time: var(--chlo-message-fade-in, 150ms);
+            opacity: 1;
+            pointer-events: auto;
+        }
+    }
 }
 
 .chlo-message-footer {
@@ -4435,7 +4468,7 @@ input[type="range"]::-webkit-slider-thumb {
 
     &:is(.mes_edit_done, .mes_reasoning_edit_done) {
         --chlo-message-button-fill: var(--chlo-message-confirm-tile);
-        --chlo-message-button-hover: color-mix(in srgb, var(--chlo-message-tile-hover), var(--customThemeColor, var(--SmartThemeQuoteColor)) 40%);
+        --chlo-message-button-hover: color-mix(in srgb, var(--chlo-message-tile-hover), var(--chlo-message-confirm-tile) 40%);
     }
 
     &:is(:hover, :focus-visible):not(.disabled, [disabled]) {
@@ -4453,7 +4486,7 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 #chat .mes[data-reasoning-state="hidden"] .mes_edit_add_reasoning {
-    --chlo-message-button-fill: color-mix(in srgb, var(--SmartThemeQuoteColor) 33%, var(--chlo-message-tile));
+    --chlo-message-button-fill: var(--chlo-message-confirm-tile);
 }
 
 .mes_bookmark {

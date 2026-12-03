@@ -85,8 +85,8 @@ async function openAppearance(page) {
     return drawer;
 }
 
-async function seedConversation(page, withAlternates = false) {
-    return page.evaluate(async (alternates) => {
+async function seedConversation(page, withAlternates = false, withReasoning = false) {
+    return page.evaluate(async ({ alternates, reasoning }) => {
         const app = await import('/script.js');
         await app.getCharacters();
         const ctx = SillyTavern.getContext();
@@ -105,6 +105,10 @@ async function seedConversation(page, withAlternates = false) {
         }
         for (const [name, is_user, text, count] of turns) {
             const message = { name, is_user, is_system: false, send_date: '2026-01-01T10:00:00Z', mes: text, extra: { token_count: count } };
+            if (reasoning && !is_user) {
+                message.extra.reasoning = 'The lantern will guide us.';
+                message.extra.reasoning_duration = 44000;
+            }
             if (alternates && !is_user) {
                 message.swipes = [text, 'The lamp never went out.'];
                 message.swipe_id = 0;
@@ -118,7 +122,7 @@ async function seedConversation(page, withAlternates = false) {
         }
         if (alternates) app.showSwipeButtons();
         return app.chat.length - 1;
-    }, withAlternates);
+    }, { alternates: withAlternates, reasoning: withReasoning });
 }
 
 const canvas = page => page.locator('#sheld').evaluate(shell => {
@@ -435,4 +439,114 @@ test('Detached turns use the available width without an outer frame, and reset r
         const { power_user: saved } = JSON.parse(await readFile(path.join(dataRoot, 'default-user/settings.json'), 'utf8'));
         return [saved.chat_width, saved.chat_appearance?.position, saved.chat_appearance?.height, saved.chat_appearance?.inputWidth];
     }).toEqual([58, 'center', 100, 100]);
+});
+
+test('message badges share a saved tint and reveal on hover or keyboard focus', async ({ page, browser }) => {
+    test.setTimeout(60_000);
+    await expect(page.locator('.splash-screen')).toBeHidden();
+    const lastId = await seedConversation(page, false, true);
+    const drawer = await openAppearance(page);
+    await drawer.getByText('Message badges & buttons', { exact: true }).click();
+    const color = drawer.getByLabel('Badge color', { exact: true });
+    const setRange = (name, value) => drawer.getByRole('slider', { name, exact: true }).evaluate((input, next) => {
+        input.value = String(next);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, value);
+    await color.fill('#865d6e');
+    await setRange('Badge opacity', 42);
+
+    const last = page.locator(`#chat .mes[mesid="${lastId}"]`);
+    const badge = last.locator('.chlo-message-meta');
+    const actions = last.locator('.mes_buttons');
+    const more = actions.locator('.extraMesButtonsHint');
+    const edit = actions.locator('.mes_edit');
+    const reason = last.locator('.mes_reasoning_details');
+    const readTint = locator => locator.evaluate(node => {
+        const pixel = document.createElement('canvas');
+        pixel.width = pixel.height = 1;
+        const ctx = pixel.getContext('2d');
+        ctx.fillStyle = getComputedStyle(node).backgroundColor;
+        ctx.fillRect(0, 0, 1, 1);
+        return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+    });
+    for (const selector of ['.mesIDDisplay', '.tokenCounterDisplay', '.mes_reasoning_header', '.extraMesButtonsHint', '.mes_edit']) {
+        await expect.poll(async () => {
+            const rgba = await readTint(last.locator(selector));
+            return rgba.every((channel, index) => Math.abs(channel - [134, 93, 110, 107][index]) <= 2);
+        }).toBe(true);
+    }
+
+    await drawer.getByRole('checkbox', { name: 'Reveal on hover' }).check();
+    await setRange('Fade in', 75);
+    await setRange('Fade out', 300);
+    await drawer.getByRole('combobox', { name: 'Fade curve' }).selectOption('linear');
+    await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
+    await expect(drawer).toBeHidden();
+    const leaveMessage = async () => {
+        await page.mouse.move(10, 50);
+        await page.evaluate(() => document.activeElement?.blur());
+    };
+    await leaveMessage();
+    await expect(badge).toHaveCSS('opacity', '0');
+    await expect(actions).toHaveCSS('opacity', '0');
+    await expect(reason).toHaveCSS('opacity', '0');
+    await expect(badge).toHaveCSS('transition-duration', '0.3s');
+    await expect(badge).toHaveCSS('transition-timing-function', 'linear');
+    const bounds = await last.boundingBox();
+    await last.hover();
+    await expect(badge).toHaveCSS('transition-duration', '0.075s');
+    await expect(badge).toHaveCSS('opacity', '1');
+    expect(await last.boundingBox()).toMatchObject({ width: bounds.width, height: bounds.height });
+
+    await leaveMessage();
+    await edit.focus();
+    await expect(actions).toHaveCSS('opacity', '1');
+    await edit.press('Enter');
+    await expect(last.locator('.edit_textarea')).toBeVisible();
+    await leaveMessage();
+    await expect(last.locator('.mes_edit_buttons')).toHaveCSS('opacity', '1');
+    await expect.poll(() => readTint(last.locator('.mes_edit_done')).then(rgba => rgba[3])).toBe(107);
+    await last.locator('.mes_edit_cancel').press('Enter');
+    await expect(last.locator('.edit_textarea')).toBeHidden();
+
+    await more.press('Enter');
+    await expect(actions.locator('.extraMesButtons')).toBeVisible();
+    await leaveMessage();
+    await expect(actions).toHaveCSS('opacity', '1');
+    await expect.poll(() => readTint(actions.locator('.mes_copy')).then(rgba => rgba[3])).toBe(107);
+    await page.locator('#send_textarea').click();
+    await expect(actions.locator('.extraMesButtons')).toBeHidden();
+    await reason.locator('summary').press('Enter');
+    await expect(reason).toHaveAttribute('open', '');
+    await leaveMessage();
+    await expect(reason).toHaveCSS('opacity', '1');
+    await expect.poll(() => readTint(reason.locator('.mes_reasoning_copy')).then(rgba => rgba[3])).toBe(107);
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(badge).toHaveCSS('transition-duration', '0s');
+    const tideSettings = await openAppearance(page);
+    await tideSettings.getByRole('combobox', { name: 'Chat style', exact: true }).selectOption('Tide');
+    await tideSettings.getByRole('button', { name: 'Close chat appearance' }).click();
+    await expect(tideSettings).toBeHidden();
+    await leaveMessage();
+    await expect(badge).toHaveCSS('opacity', '0');
+    await expect.poll(() => readTint(last.locator('.tokenCounterDisplay')).then(rgba => rgba[3])).toBe(107);
+    await expect.poll(async () => {
+        const file = JSON.parse(await readFile(path.join(dataRoot, 'default-user/settings.json'), 'utf8'));
+        return file.power_user.chat_appearance.messageControls;
+    }).toEqual({ color: '#865d6e', opacity: 42, revealOnHover: true, fadeIn: 75, fadeOut: 300, fadeCurve: 'linear' });
+
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    try {
+        const mobile = await phone.newPage();
+        await mobile.goto(url);
+        await waitReady(mobile);
+        const lastIdOnPhone = await seedConversation(mobile);
+        const mobileBadge = mobile.locator(`#chat .mes[mesid="${lastIdOnPhone}"] .tokenCounterDisplay`);
+        await expect(mobile.locator('#chat')).toHaveClass(/chlo-message-controls-on-hover/);
+        await expect(mobileBadge.locator('..')).toHaveCSS('opacity', '1');
+        await expect.poll(() => readTint(mobileBadge).then(rgba => rgba[3])).toBe(107);
+    } finally {
+        await phone.close();
+    }
 });

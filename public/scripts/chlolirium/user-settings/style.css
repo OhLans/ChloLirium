@@ -63,6 +63,20 @@
 .chlo-appearance-group.chlo-appearance-sizing { gap: 8px; }
 .chlo-appearance-slider > :first-child { grid-area: label; }
 
+.chlo-badge-color-row { flex-wrap: wrap; }
+.chlo-badge-color-row > input[type="color"] {
+    flex: none;
+    width: 42px;
+    height: 30px;
+    padding: 2px;
+    margin: 0;
+    border: 1px solid var(--settings-line);
+    border-radius: 6px;
+    background: var(--settings-surface);
+    cursor: pointer;
+}
+.chlo-badge-fade-settings { display: grid; gap: 8px; }
+
 .chlo-sizing-value {
     grid-area: value;
     display: flex;
