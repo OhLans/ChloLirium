@@ -808,13 +808,14 @@ body[data-chat-surface="cards"] #sheld:where(:not(:has(> #chat > .welcomePanel))
         mask-image: none;
         -webkit-mask-image: none;
         overflow-y: auto;
+        scrollbar-width: thin;
         scrollbar-gutter: stable both-edges;
 
-        @media (hover: hover) and (pointer: fine) and (forced-colors: none) {
-            --chlo-scrollbar-visibility: 0%;
+        @media (hover: hover) and (forced-colors: none) {
+            scrollbar-color: transparent transparent;
 
             &:is(:hover, :focus-within) {
-                --chlo-scrollbar-visibility: 100%;
+                scrollbar-color: color-mix(in srgb, var(--customScrollbarColor, var(--SmartThemeBodyColor)) 62%, transparent) transparent;
             }
         }
     }

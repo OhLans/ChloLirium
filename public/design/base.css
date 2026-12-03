@@ -171,76 +171,60 @@ body {
     overflow-y: auto !important;
 }
 
-:root {
-    --chlo-scrollbar-tint: var(--customScrollbarColor, rgba(255, 255, 255, 0.5));
+/* The scrollbar color comes from the same theme setting in either browser path. */
+@supports not selector(::-webkit-scrollbar-thumb) {
+    :root {
+        scrollbar-color: var(--customScrollbarColor, rgba(255, 255, 255, 0.5)) transparent;
+    }
 }
 
-/* Keep native touch and high contrast scroll indicators. */
-@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
-    /* A non-auto standards value would replace the detailed paint in Blink. */
-    @supports not selector(::-webkit-scrollbar-thumb) {
-        * {
-            scrollbar-width: thin;
-            scrollbar-color: var(--chlo-scrollbar-tint) transparent;
-            scrollbar-color: color-mix(in srgb, var(--chlo-scrollbar-tint) var(--chlo-scrollbar-visibility, 100%), transparent) transparent;
-        }
-    }
+::-webkit-scrollbar {
+    width: 0.5rem;
+}
 
-    @supports selector(::-webkit-scrollbar-thumb) {
-        ::-webkit-scrollbar {
-            width: 8px;
-            height: 8px;
-        }
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+    background-color: transparent;
+}
 
-        ::-webkit-scrollbar-track,
-        ::-webkit-scrollbar-corner {
-            background: transparent;
-        }
+::-webkit-scrollbar-track {
+    cursor: default;
+}
 
-        ::-webkit-scrollbar-thumb {
-            --chlo-scrollbar-color: color-mix(in srgb, var(--chlo-scrollbar-tint) var(--chlo-scrollbar-visibility, 100%), transparent);
-            /* Keep the painted face 4px wide inside the 8px native thumb. */
-            border: 2px solid transparent;
-            border-radius: 999px;
-            background: var(--chlo-scrollbar-tint) padding-box;
-            background: var(--chlo-scrollbar-color) padding-box;
-            cursor: grab;
+::-webkit-scrollbar-thumb {
+    cursor: grab;
+}
 
-            @supports (color: oklch(from white l c h / alpha)) {
-                --chlo-scrollbar-fill: oklch(from var(--chlo-scrollbar-color) l c h / calc(alpha * var(--chlo-scrollbar-emphasis, 1)));
-                --chlo-scrollbar-highlight: oklch(from var(--chlo-scrollbar-fill) max(l, 0.92) calc(c * 0.55) h / min(1, alpha * 1.35));
-                --chlo-scrollbar-shade: oklch(from var(--chlo-scrollbar-fill) calc(l * 0.84) calc(c * 0.85) h / calc(alpha * 0.74));
-                background: linear-gradient(
-                    var(--chlo-scrollbar-direction, to right),
-                    var(--chlo-scrollbar-highlight) 10%,
-                    var(--chlo-scrollbar-fill) 39%,
-                    var(--chlo-scrollbar-shade)
-                ) padding-box;
-            }
-        }
+::-webkit-scrollbar-thumb:active {
+    cursor: grabbing;
+}
 
-        ::-webkit-scrollbar-thumb:vertical {
-            min-height: 40px;
-        }
+::-webkit-scrollbar-thumb:vertical,
+::-webkit-scrollbar-thumb:horizontal {
+    background-color: var(--customScrollbarColor, rgba(255, 255, 255, 0.5));
+    box-shadow: inset 0 0 0 1px var(--black50a);
+    border-radius: 10px;
+    background-clip: content-box;
+    border: 2px solid transparent;
+    opacity: 0.6;
+    transition: all 0.3s ease;
+}
 
-        ::-webkit-scrollbar-thumb:horizontal {
-            --chlo-scrollbar-direction: to bottom;
-            min-width: 40px;
-        }
+::-webkit-scrollbar-thumb:vertical:hover,
+::-webkit-scrollbar-thumb:horizontal:hover {
+    opacity: 0.8;
+}
 
-        ::-webkit-scrollbar-thumb:hover {
-            --chlo-scrollbar-emphasis: 1.25;
-        }
+::-webkit-scrollbar-thumb:vertical {
+    min-height: 40px;
+}
 
-        ::-webkit-scrollbar-thumb:active {
-            --chlo-scrollbar-emphasis: 1.45;
-            cursor: grabbing;
-        }
+::-webkit-scrollbar-thumb:horizontal {
+    min-width: 40px;
+}
 
-        body.movingUI ::-webkit-scrollbar-thumb:vertical {
-            border-top: 20px solid transparent;
-        }
-    }
+body.movingUI ::-webkit-scrollbar-thumb:vertical {
+    border-top: 20px solid transparent;
 }
 
 table.responsiveTable {

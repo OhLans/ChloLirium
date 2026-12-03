@@ -86,6 +86,7 @@
     min-height: 36px;
     padding: 2px;
     overflow-x: auto;
+    scrollbar-width: thin;
     overscroll-behavior-inline: contain;
 }
 

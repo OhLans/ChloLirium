@@ -183,6 +183,7 @@
     overflow-y: auto;
     word-break: break-word;
     line-height: 1.45;
+    scrollbar-width: thin;
 }
 
 .streaming-display-reasoning-content p {
@@ -211,6 +212,7 @@
     overflow-y: auto;
     word-break: break-word;
     line-height: 1.5;
+    scrollbar-width: thin;
 }
 
 .streaming-display-text-content p {

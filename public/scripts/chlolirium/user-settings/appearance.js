@@ -239,11 +239,11 @@ export function populateAppearance(pages, navRow, navigate) {
     }
 
     manageThemes(group(colors, 'Active theme'));
+    editableColor(colors, take('customScrollbarColor'), 'Scrollbar color');
     const accent = group(colors, 'Accents');
     editableColor(accent, take('customThemeColor'), 'Primary accent');
     editableColor(accent, take('customThemeColor2'), 'Secondary accent');
     editableColor(accent, take('Drawer-iconColor'), 'Menu icons');
-    editableColor(accent, take('customScrollbarColor'), 'Scrollbar');
     const surfaces = group(colors, 'Backgrounds');
     editableColor(surfaces, take('customBgColor1'), 'Main panels');
     editableColor(surfaces, take('customBgColor2'), 'Secondary panels');
