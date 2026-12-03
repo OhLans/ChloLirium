@@ -610,9 +610,7 @@ input[type='checkbox']:focus-visible {
     max-height: var(--doc-height);
 }
 
-.mes .mes_timer,
-.mes .mesIDDisplay,
-.mes .tokenCounterDisplay {
+.mes .mes_timer {
     cursor: default;
     opacity: 0.7;
     font-size: calc(var(--mainFontSize) * 0.9);
@@ -1222,38 +1220,41 @@ body .panelControlBar {
     will-change: transform;
 }
 
-/* Message details and reply alternatives share one row in the message flow.
- * The row can wrap on small screens; neither group covers the other. */
-.chlo-message-footer {
+.chlo-message-identity {
     display: flex;
     flex-wrap: wrap;
-    clear: both;
-    align-items: center;
-    gap: 0 12px;
+    align-items: baseline;
+    gap: 2px 8px;
+    min-width: 0;
+}
+
+.chlo-message-identity > .alignItemsBaseline {
+    min-width: 0;
+    max-width: 100%;
 }
 
 .chlo-message-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px .4em;
-    margin-block-start: 4px;
-    padding: 3px 4px;
-    color: color-mix(in srgb, var(--SmartThemeBodyColor) 80%, transparent);
+    display: inline-flex;
+    align-items: center;
+    gap: .55em;
+    cursor: default;
+    font-size: .79em;
     font-variant-numeric: tabular-nums;
-    line-height: 1.35;
-
-    .mes & > span {
-        font-size: .79em;
-        font-weight: 400;
-        opacity: 1;
-    }
-
+    line-height: 1.3;
+    white-space: nowrap;
     > :empty { display: none; }
 }
 
-body:not(.no-mesIDDisplay, .no-tokenCount) .chlo-message-meta:has(> .mesIDDisplay:not(:empty)) .tokenCounterDisplay:not(:empty)::before {
-    content: "·";
-    margin-inline-end: .4em;
+.chlo-message-meta > .mesIDDisplay {
+    border-radius: .65em;
+    padding-inline: .55em;
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 16%, transparent);
+    font-weight: 650;
+}
+
+.chlo-message-meta > .tokenCounterDisplay {
+    color: color-mix(in srgb, var(--SmartThemeBodyColor) 74%, transparent);
+    font-weight: 500;
 }
 
 body.no-mesIDDisplay.no-tokenCount .chlo-message-meta,
@@ -1261,18 +1262,21 @@ body.no-mesIDDisplay .chlo-message-meta:not(:has(> .tokenCounterDisplay:not(:emp
 body.no-tokenCount .chlo-message-meta:not(:has(> .mesIDDisplay:not(:empty))),
 body.documentstyle #chat .chlo-message-meta,
 .smallSysMes .chlo-message-meta,
-.chlo-message-meta:not(:has(> :not(:empty))) {
+.chlo-message-meta:not(:has(> :not(:empty))),
+/* The synthetic greeting on the welcome screen is UI, not a counted turn. */
+.mes[type="assistant_message"] :is(.chlo-message-meta, .chlo-message-footer) {
     display: none;
 }
 
-.mes[is_user="true"] .chlo-message-meta {
-    margin-inline-start: auto;
+.chlo-message-footer {
+    display: flex;
+    justify-content: flex-end;
+    clear: both;
 }
 
 .swipeRightBlock {
     display: flex;
     align-items: center;
-    margin-inline-start: auto;
 }
 
 .swipeRightBlock > :is(.swipe_left, .swipe_right, .swipes-counter) {

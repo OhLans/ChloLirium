@@ -1134,6 +1134,22 @@ body.hideChatAvatars.echostyle #chat .mes:not(.smallSysMes) {
     .mes_text { margin-top: 8px; }
 }
 
+/* Echo and the banner styles stack the small counters above the sender. */
+body:is(.echostyle, .whisperstyle, .hushstyle) #chat .chlo-message-identity {
+    flex-direction: column-reverse;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+}
+
+body:is(.echostyle, .whisperstyle, .hushstyle) #chat .ch_name > .mes_buttons {
+    align-self: flex-end;
+}
+
+body.echostyle #chat .mes[is_user="true"] {
+    .chlo-message-identity { align-items: flex-end; }
+    .chlo-message-meta { flex-direction: row-reverse; }
+}
+
 /* --- Chat Message Text Styles 聊天訊息文字樣式 --- */
 .mes_text {
     /* Quoted Text 引號文字 */
@@ -1280,7 +1296,7 @@ body:is(.bubblechat, .tidestyle) #chat {
             .mesAvatarWrapper { grid-column: 2; }
             .mes_block { grid-column: 1; justify-self: end; }
             .ch_name { flex-direction: row-reverse; text-align: end; }
-            .ch_name .alignItemsBaseline { flex-direction: row-reverse; }
+            .ch_name :is(.chlo-message-identity, .alignItemsBaseline, .chlo-message-meta) { flex-direction: row-reverse; }
         }
 
         .mesAvatarWrapper {
@@ -1332,14 +1348,11 @@ body:is(.bubblechat, .tidestyle) #chat {
 
         }
 
-        /* Text and controls stay readable where there is no canvas behind them. */
-        .chlo-message-meta,
+        /* Keep the swipe controls readable where there is no canvas. */
         .swipeRightBlock:has(> .swipes-counter:not(:empty, [hidden])) {
             background-color: var(--sheldBackgroundColor);
             border-radius: 7px;
         }
-
-        .chlo-message-meta { padding-inline: 6px; }
 
         &[is_user="true"].lastInContext .ch_name {
             border-inline-start: 0;

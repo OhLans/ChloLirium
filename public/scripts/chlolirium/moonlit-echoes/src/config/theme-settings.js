@@ -526,9 +526,7 @@ export const themeCustomSettings = [
         'description': t`Message additional details (name, ID, time, token counter, etc.) show only on hover or click`,
         'cssBlock': `
             .mes .ch_name,
-            .mes .mesIDDisplay,
-            .mes .mes_timer,
-            .mes .tokenCounterDisplay {
+            .mes .mes_timer {
                 visibility: hidden !important;
                 opacity: 0 !important;
                 transition: all var(--messageDetailsAnimationDuration) cubic-bezier(0.4, 0, 0.2, 1),
@@ -538,13 +536,9 @@ export const themeCustomSettings = [
             }
 
             .mes:hover .ch_name,
-            .mes:hover .mesIDDisplay,
             .mes:hover .mes_timer,
-            .mes:hover .tokenCounterDisplay,
             .mes.active-message .ch_name,
-            .mes.active-message .mesIDDisplay,
-            .mes.active-message .mes_timer,
-            .mes.active-message .tokenCounterDisplay {
+            .mes.active-message .mes_timer {
                 visibility: visible !important;
                 opacity: 1 !important;
                 transition: all var(--messageDetailsAnimationDuration) cubic-bezier(0.4, 0, 0.2, 1),
@@ -575,21 +569,15 @@ export const themeCustomSettings = [
             body.bubblechat,
             body.ripplestyle {
                 .mes .ch_name,
-                .mes .mesIDDisplay,
-                .mes .mes_timer,
-                .mes .tokenCounterDisplay {
+                .mes .mes_timer {
                     margin-top: -40px;
                     background: none;
                 }
 
                 .mes:hover .ch_name,
-                .mes:hover .mesIDDisplay,
                 .mes:hover .mes_timer,
-                .mes:hover .tokenCounterDisplay,
                 .mes.active-message .ch_name,
-                .mes.active-message .mesIDDisplay,
-                .mes.active-message .mes_timer,
-                .mes.active-message .tokenCounterDisplay {
+                .mes.active-message .mes_timer {
                     margin-top: unset;
                     background: unset;
                 }
@@ -600,20 +588,14 @@ export const themeCustomSettings = [
             body.documentstyle,
             body.ripplestyle {
                 .mes .ch_name,
-                .mes .mesIDDisplay,
-                .mes .mes_timer,
-                .mes .tokenCounterDisplay {
+                .mes .mes_timer {
                     transform: translateY(-40px);
                 }
 
                 .mes:hover .ch_name,
-                .mes:hover .mesIDDisplay,
                 .mes:hover .mes_timer,
-                .mes:hover .tokenCounterDisplay,
                 .mes.active-message .ch_name,
-                .mes.active-message .mesIDDisplay,
-                .mes.active-message .mes_timer,
-                .mes.active-message .tokenCounterDisplay {
+                .mes.active-message .mes_timer {
                     transform: translateY(0);
                 }
             }

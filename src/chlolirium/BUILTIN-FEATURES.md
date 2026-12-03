@@ -56,10 +56,10 @@ and let long messages grow with the chat width.
 **Document** uses the theme's Chat panel color, opacity and blur.
 
 **Hide avatars in this style** only affects the selected style. Echo's large
-message illustrations remain when its small avatars are hidden. The number and
-token count options in **Message details & layout** control the message footer
-independently. The alternative reply count and swipe buttons have a separate
-place in that same row when enabled.
+message illustrations remain when its small avatars are hidden. **Message
+details & layout** controls the number badge and short token count next to the
+sender. Echo places them above the sender's name. The alternative reply count
+and swipe buttons are below the message.
 
 ## Native preset panel and generation settings
 

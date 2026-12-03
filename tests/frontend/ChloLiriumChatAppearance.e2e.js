@@ -198,6 +198,42 @@ test('Echo, Whisper and Ripple remember their surfaces and retain artwork and in
     await expect(hide).not.toBeChecked();
 });
 
+test('Echo puts compact counts above both senders and keeps the welcome card clear', async ({ page }) => {
+    const drawer = await openAppearance(page);
+    await drawer.getByText('Message details & layout', { exact: true }).click();
+    await drawer.locator('#show_swipe_num_all_messages').check();
+    await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
+
+    const welcome = page.locator('#chat .mes[type="assistant_message"]');
+    await expect(welcome.locator('.mes_text')).toBeVisible();
+    await expect(welcome.locator('.mesIDDisplay')).toBeHidden();
+    await expect(welcome.locator('.swipes-counter')).toBeHidden();
+
+    const lastId = await seedConversation(page);
+    const message = id => page.locator(`#chat .mes[mesid="${id}"]`);
+    const speaker = message(lastId);
+    const user = message(lastId - 1);
+    await expect(message(0).locator('.mesIDDisplay')).toHaveText('0');
+    await expect(speaker.locator('.mesIDDisplay')).toHaveText(String(lastId));
+    await expect(speaker.locator('.tokenCounterDisplay')).toHaveText('1252t');
+    await expect(speaker.locator('.tokenCounterDisplay')).toHaveAttribute('title', '1,252 tokens');
+    await expect(user.locator('.tokenCounterDisplay')).toHaveText('17t');
+
+    for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const [turn, side] of [[speaker, 'left'], [user, 'right']]) {
+            const badge = turn.locator('.mesIDDisplay');
+            await expect(badge).toBeVisible();
+            await expect(badge).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+            const badgeBounds = await badge.boundingBox();
+            const nameBounds = await turn.locator('.name_text').boundingBox();
+            expect(badgeBounds.y + badgeBounds.height).toBeLessThanOrEqual(nameBounds.y + 1);
+            const edge = bounds => side === 'right' ? bounds.x + bounds.width : bounds.x;
+            expect(Math.abs(edge(badgeBounds) - edge(nameBounds))).toBeLessThan(3);
+        }
+    }
+});
+
 test('Tide and Bubbles have distinct layouts, a detached composer, and readable message details', async ({ page }) => {
     const lastId = await seedConversation(page);
     const drawer = await openAppearance(page);
@@ -212,8 +248,8 @@ test('Tide and Bubbles have distinct layouts, a detached composer, and readable 
     await style.selectOption('Bubbles');
     await expect(text).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(text.locator('p').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-    await expect(turn.locator('.chlo-message-meta .mesIDDisplay')).toHaveText(String(lastId).padStart(2, '0'));
-    await expect(turn.locator('.chlo-message-meta .tokenCounterDisplay')).toHaveText('1,252 tokens');
+    await expect(turn.locator('.ch_name .mesIDDisplay')).toHaveText(String(lastId));
+    await expect(turn.locator('.ch_name .tokenCounterDisplay')).toHaveText('1252t');
     await drawer.getByText('Message details & layout', { exact: true }).click();
     await drawer.getByRole('checkbox', { name: 'Message numbers' }).uncheck();
     await expect(turn.locator('.mesIDDisplay')).toBeHidden();
@@ -248,7 +284,7 @@ test('Tide and Bubbles have distinct layouts, a detached composer, and readable 
     await expect(page.locator('#send_textarea')).toHaveValue('A draft stays editable.');
 });
 
-test('Older reply counts and live swipe controls have their own space beside message details', async ({ page }) => {
+test('Older reply counts and live swipe controls have their own space below the message', async ({ page }) => {
     const lastId = await seedConversation(page, true);
     const drawer = await openAppearance(page);
     const style = drawer.getByRole('combobox', { name: 'Chat style', exact: true });
@@ -271,10 +307,7 @@ test('Older reply counts and live swipe controls have their own space beside mes
             return {
                 count: buttons.length,
                 belowText: buttons.every(control => control.getBoundingClientRect().top >= text.bottom - 1),
-                separated: buttons.every(control => {
-                    const r = control.getBoundingClientRect();
-                    return r.left >= meta.right || r.top >= meta.bottom || r.bottom <= meta.top;
-                }),
+                separated: buttons.every(control => control.getBoundingClientRect().top >= meta.bottom),
             };
         });
         expect(layout).toEqual({ count: arrows ? 3 : 1, belowText: true, separated: true });

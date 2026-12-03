@@ -2535,15 +2535,26 @@ export function addOneMessage(mes, { type = undefined, insertAfter = null, scrol
 
 const messageTokenFormatter = new Intl.NumberFormat();
 
-function formatMessageTokens(value) {
-    const count = Number(value);
-    if (!Number.isFinite(count) || count <= 0) return '';
+function renderMessageTokenCount(element, value) {
+    if (!element) return;
+    const count = Math.trunc(Number(value));
+    if (!Number.isFinite(count) || count <= 0) {
+        element.textContent = '';
+        element.removeAttribute('title');
+        element.removeAttribute('aria-label');
+        return;
+    }
+
     const formatted = messageTokenFormatter.format(count);
-    return count === 1 ? t`${formatted} token` : t`${formatted} tokens`;
+    const label = count === 1 ? t`${formatted} token` : t`${formatted} tokens`;
+    element.textContent = `${count}t`;
+    element.title = label;
+    element.setAttribute('aria-label', label);
 }
 
-function formatMessageIndex(id) {
-    return String(id).padStart(2, '0');
+function renderMessageNumber(messageElement, id) {
+    const label = t`Message ${id}`;
+    messageElement.find('.mesIDDisplay').text(String(id)).attr({ 'aria-label': label, title: label });
 }
 
 /**
@@ -2600,9 +2611,8 @@ export function updateMessageElement(mes, { messageId = chat.length - 1, message
     messageElement.find('.avatar img').attr('src', avatarImg);
     messageElement.find('.ch_name .name_text').text(mes.name);
     messageElement.find('.timestamp').text(timestamp).attr('title', `${mes.extra?.api ? mes.extra.api + ' - ' : ''}${mes.extra?.model ?? ''}`);
-    const number = formatMessageIndex(messageId);
-    messageElement.find('.mesIDDisplay').text(number).attr('aria-label', t`Message ${number}`);
-    messageElement.find('.tokenCounterDisplay').text(formatMessageTokens(tokenCount));
+    renderMessageNumber(messageElement, messageId);
+    renderMessageTokenCount(messageElement.find('.tokenCounterDisplay')[0], tokenCount);
     mes.title && messageElement.attr('title', mes.title);
     timerValue && messageElement.find('.mes_timer').attr('title', timerTitle).text(timerValue);
     bookmarkLink && updateBookmarkDisplay(messageElement);
@@ -3692,9 +3702,7 @@ class StreamingProcessor {
             if (!this.ownsTarget()) return;
             if (currentTokenCount) {
                 chat[messageId].extra.token_count = currentTokenCount;
-                if (this.messageTokenCounterDom instanceof HTMLElement) {
-                    this.messageTokenCounterDom.textContent = formatMessageTokens(currentTokenCount);
-                }
+                renderMessageTokenCount(this.messageTokenCounterDom, currentTokenCount);
             }
 
             if ((this.type == 'swipe' || this.type === 'continue') && Array.isArray(chat[messageId].swipes)) {
@@ -9365,9 +9373,8 @@ export function updateViewMessageIds(startIndex = null) {
     const minId = startIndex ?? getFirstDisplayedMessageId();
 
     chatElement.find('.mes').each(function (index, element) {
-        $(element).attr('mesid', minId + index);
-        const number = formatMessageIndex(minId + index);
-        $(element).find('.mesIDDisplay').text(number).attr('aria-label', t`Message ${number}`);
+        const message = $(element).attr('mesid', minId + index);
+        renderMessageNumber(message, minId + index);
     });
 
     chatElement.find('.mes').removeClass('last_mes');
@@ -10174,7 +10181,7 @@ export async function swipe(event, direction, { source, repeated, message = chat
             thisMesDiv.find('.mes_text').html('...');
             // resets the timer
             thisMesDiv.find('.mes_timer').html('');
-            thisMesDiv.find('.tokenCounterDisplay').text('');
+            renderMessageTokenCount(thisMesDiv.find('.tokenCounterDisplay')[0], 0);
             updateReasoningUI(thisMesDiv, { reset: true });
         } else {
             //console.log('showing previously generated swipe candidate, or "..."');
@@ -10193,7 +10200,7 @@ export async function swipe(event, direction, { source, repeated, message = chat
                 const tokenCountText = (chat[mesId]?.extra?.reasoning || '') + chat[mesId].mes;
                 const tokenCount = await getTokenCountAsync(tokenCountText, 0);
                 chat[mesId].extra.token_count = tokenCount;
-                thisMesDiv.find('.tokenCounterDisplay').text(formatMessageTokens(tokenCount));
+                renderMessageTokenCount(thisMesDiv.find('.tokenCounterDisplay')[0], tokenCount);
             }
         }
 
