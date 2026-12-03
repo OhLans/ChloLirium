@@ -2922,11 +2922,6 @@ body.charListGrid {
 }
 /* --- Character Avatar 頭像 --- */
 
-#avatar_controls {
-    height: auto;
-    width: 0 !important;
-}
-
 .avatar {
     img {
         border: 1.25px solid var(--SmartThemeBodyColor) !important;
