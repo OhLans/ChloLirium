@@ -170,17 +170,28 @@ test('Echo, Whisper and Ripple remember their surfaces and retain artwork and in
     await surface.getByRole('button', { name: 'Cards' }).click();
     await expect.poll(async () => (await canvas(page)).content).toBe('none');
     await expect.poll(() => last.locator('.mes_text').evaluate(node => getComputedStyle(node, '::before').backgroundImage)).toBe(echoArt);
+    await expect(last).toHaveCSS('border-top-width', '0px');
+    await expect(last).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(last.locator('.mes_text')).toHaveCSS('background-color', 'rgba(52, 34, 28, 0.94)');
+    await expect(last.locator('.mes_text')).toHaveCSS('backdrop-filter', 'blur(12px)');
     await style.selectOption('Whisper');
     await expect(surface.getByRole('button', { name: 'Canvas' })).toHaveAttribute('aria-pressed', 'true');
     await expect(hide).not.toBeChecked();
     await expect.poll(() => last.evaluate(node => getComputedStyle(node, '::before').backgroundImage)).toContain('url(');
     await surface.getByRole('button', { name: 'Cards' }).click();
     await expect.poll(async () => (await canvas(page)).content).toBe('none');
+    await expect(last).toHaveCSS('backdrop-filter', 'blur(12px)');
+    await expect(last.locator('.mes_text')).toHaveCSS('border-top-width', '0px');
     await style.selectOption('Ripple');
     await expect(last.locator('.avatar')).toBeVisible();
     await expect(surface.getByRole('button', { name: 'Canvas' })).toHaveAttribute('aria-pressed', 'true');
     await surface.getByRole('button', { name: 'Cards' }).click();
     await expect(last.locator('.avatar')).toBeVisible();
+    await expect(last).toHaveCSS('backdrop-filter', 'blur(12px)');
+    await expect(last.locator('.mes_text')).toHaveCSS('border-top-width', '0px');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(last).toHaveCSS('backdrop-filter', 'blur(3px)');
+    await page.setViewportSize({ width: 1440, height: 900 });
     await style.selectOption('Echo');
     await expect(hide).toBeChecked();
     await expect(surface.getByRole('button', { name: 'Cards' })).toHaveAttribute('aria-pressed', 'true');
@@ -198,16 +209,49 @@ test('Echo, Whisper and Ripple remember their surfaces and retain artwork and in
     await expect(hide).not.toBeChecked();
 });
 
+test('Welcome keeps the same greeting, artwork and shortcuts when chat surfaces change', async ({ page }) => {
+    const drawer = await openAppearance(page);
+    const style = drawer.getByRole('combobox', { name: 'Chat style', exact: true });
+    const surface = drawer.getByRole('group', { name: 'Chat surface' });
+    const welcome = page.locator('#chat > .welcomePanel');
+    const assistant = welcome.locator('.welcomeAssistant');
+    await expect(assistant.getByRole('heading', { name: 'Assistant' })).toBeVisible();
+    const artwork = assistant.locator('img');
+    await expect(artwork).toHaveCSS('object-fit', 'contain');
+    await expect.poll(() => artwork.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+    await expect(assistant.getByRole('button', { name: 'API Connections' })).toBeVisible();
+    await expect(assistant.getByRole('button', { name: 'Character Management' })).toBeVisible();
+    await expect(assistant.getByRole('button', { name: 'Extensions', exact: true })).toBeVisible();
+    const frame = await assistant.boundingBox();
+    const fill = await canvas(page);
+    expect(fill.content).toBe('""');
+    for (const name of ['Echo', 'Whisper', 'Ripple']) {
+        await style.selectOption(name);
+        await surface.getByRole('button', { name: 'Cards' }).click();
+        await expect.poll(() => canvas(page)).toEqual(fill);
+        expect(await assistant.boundingBox()).toEqual(frame);
+    }
+    await style.selectOption('Bubbles');
+    await expect.poll(() => canvas(page)).toEqual(fill);
+    expect(await assistant.boundingBox()).toEqual(frame);
+    await style.selectOption('Echo');
+    await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
+    await assistant.getByRole('button', { name: 'Character Management' }).click();
+    await expect(page.locator('#right-nav-panel')).toHaveClass(/openDrawer/);
+    await seedConversation(page);
+    await expect(welcome).toHaveCount(0);
+    await expect.poll(async () => (await canvas(page)).content).toBe('none');
+});
+
 test('Echo puts compact counts above both senders and keeps the welcome card clear', async ({ page }) => {
     const drawer = await openAppearance(page);
     await drawer.getByText('Message details & layout', { exact: true }).click();
     await drawer.locator('#show_swipe_num_all_messages').check();
     await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
 
-    const welcome = page.locator('#chat .mes[type="assistant_message"]');
-    await expect(welcome.locator('.mes_text')).toBeVisible();
-    await expect(welcome.locator('.mesIDDisplay')).toBeHidden();
-    await expect(welcome.locator('.swipes-counter')).toBeHidden();
+    const welcome = page.locator('#chat > .welcomePanel');
+    await expect(welcome.getByRole('heading', { name: 'Assistant' })).toBeVisible();
+    await expect(welcome.locator('.mesIDDisplay, .swipes-counter')).toHaveCount(0);
 
     const lastId = await seedConversation(page);
     const message = id => page.locator(`#chat .mes[mesid="${id}"]`);

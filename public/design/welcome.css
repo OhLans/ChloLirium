@@ -22,15 +22,50 @@
     display: none;
 }
 
-body.bubblechat .welcomePanel {
-    border-radius: 10px;
+.welcomeAssistant {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(44px, 13%, 96px);
+    align-items: center;
+    gap: 12px clamp(12px, 2.5vw, 24px);
+    margin-block-start: 10px;
+    padding: clamp(12px, 2vw, 20px);
+    border-radius: 12px;
     background-color: var(--SmartThemeBotMesBlurTintColor);
     border: 1px solid var(--SmartThemeBorderColor);
-    margin-bottom: 5px;
 }
 
-body.hideChatAvatars .welcomePanel .recentChatList .recentChat .avatar {
-    display: none;
+.welcomeAssistantTitle {
+    margin: 0 0 8px;
+    font-size: 1.05em;
+}
+
+.welcomeAssistantText {
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+
+    > :first-child { margin-block-start: 0; }
+    > :last-child { margin-block-end: 0; }
+    em, i { color: var(--SmartThemeEmColor); }
+    q { color: var(--SmartThemeQuoteColor); }
+    q :is(em, i) { color: inherit; }
+    q::before, q::after { content: none; }
+    img, video { max-width: 100%; }
+    pre { overflow: auto; }
+}
+
+.welcomeAssistantArtwork {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: contain;
+    border-radius: 8px;
+}
+
+.welcomeAssistantActions {
+    grid-column: 1 / -1;
+    padding-block-start: 10px;
+    border-block-start: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 15%, transparent);
+
+    .flex-container { gap: 6px; }
 }
 
 .welcomePanel .welcomeHeader {

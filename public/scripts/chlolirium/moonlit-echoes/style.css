@@ -835,17 +835,6 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
         max-height: var(--chlo-chat-available-height);
     }
 
-    body[data-chat-surface="cards"] & {
-        --chlo-detached-gap: var(--chlo-composer-gap, 16px);
-        background: none;
-        backdrop-filter: none;
-        box-shadow: none;
-    }
-
-    body[data-chat-surface="cards"] &::before {
-        content: none;
-    }
-
     @media screen and (max-width: 1000px) {
         padding-bottom: 0;
 
@@ -856,6 +845,46 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
             left: 0 !important;
             resize: none !important;
             box-sizing: border-box;
+        }
+    }
+}
+
+/* The welcome panel owns its layout even when the next chat uses cards. */
+body[data-chat-surface="cards"] #sheld:where(:not(:has(> #chat > .welcomePanel))) {
+    --chlo-detached-gap: var(--chlo-composer-gap, 16px);
+    background: none;
+    backdrop-filter: none;
+    box-shadow: none;
+
+    &::before { content: none; }
+
+    > #chat {
+        mask-image: none;
+        -webkit-mask-image: none;
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-gutter: stable both-edges;
+
+        @media (hover: hover) and (forced-colors: none) {
+            scrollbar-color: transparent transparent;
+
+            &:is(:hover, :focus-within) {
+                scrollbar-color: color-mix(in srgb, var(--customScrollbarColor, var(--SmartThemeBodyColor)) 62%, transparent) transparent;
+            }
+        }
+    }
+
+    > #form_sheld { margin-block-end: var(--chlo-detached-gap); }
+
+    #send_form {
+        opacity: 1;
+        margin-bottom: 0 !important;
+
+        @media (max-width: 1000px) {
+            border: 1px solid var(--SmartThemeBorderColor) !important;
+            border-radius: var(--chlo-composer-corners, 12px) !important;
+
+            &:focus-within { border-color: var(--customThemeColor) !important; }
         }
     }
 }
@@ -906,22 +935,6 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
     -webkit-mask-repeat: no-repeat;
     border: 0 !important;
     position: unset !important;
-
-    body[data-chat-surface="cards"] & {
-        mask-image: none;
-        -webkit-mask-image: none;
-        overflow-y: auto;
-        scrollbar-width: thin;
-        scrollbar-gutter: stable both-edges;
-
-        @media (hover: hover) and (forced-colors: none) {
-            scrollbar-color: transparent transparent;
-
-            &:is(:hover, :focus-within) {
-                scrollbar-color: color-mix(in srgb, var(--customScrollbarColor, var(--SmartThemeBodyColor)) 62%, transparent) transparent;
-            }
-        }
-    }
 
     @media screen and (max-width: 1000px) {
         padding: 0 8px !important;
@@ -1082,8 +1095,7 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
     }
 }
 
-/* Preserve the current artwork and message structure in both surface modes.
- * In Cards, compose the theme's panel and message colors within each card. */
+/* Use each style's own panel; in Cards it replaces the tint behind the thread. */
 #chat .mes {
     --chlo-message-tint: var(--SmartThemeBotMesBlurTintColor);
 
@@ -1091,24 +1103,17 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
 }
 
 body[data-chat-surface="cards"]:is(.echostyle, .whisperstyle, .ripplestyle) #chat .mes:not(.smallSysMes) {
-    background-color: var(--sheldBackgroundColor) !important;
-    background-image: linear-gradient(var(--chlo-message-tint), var(--chlo-message-tint)) !important;
-    border: 1px solid var(--SmartThemeBorderColor);
-    border-radius: var(--chlo-chat-corners, 12px);
-    margin: 0 0 14px !important;
-
-    &:first-of-type { margin-top: 10px !important; }
+    --chlo-card-background: linear-gradient(var(--chlo-message-tint), var(--chlo-message-tint)) var(--sheldBackgroundColor);
+    margin-block: 8px !important;
 }
 
-body.echostyle[data-chat-surface="cards"] #chat .mes:not(.smallSysMes) {
-    padding: 0 10px;
-
-    .mes_text {
-        background-color: transparent;
-        backdrop-filter: none;
-        -webkit-backdrop-filter: none;
-        box-shadow: none;
-    }
+/* Echo's header sits outside the illustrated panel. Whisper and Ripple already
+ * use the whole row as their panel, with the banner or portrait inside it. */
+body.echostyle[data-chat-surface="cards"] #chat .mes:not(.smallSysMes) .mes_text,
+body[data-chat-surface="cards"]:is(.whisperstyle, .ripplestyle) #chat .mes:not(.smallSysMes) {
+    background: var(--chlo-card-background) !important;
+    backdrop-filter: var(--chlo-chat-panel-blur);
+    -webkit-backdrop-filter: var(--chlo-chat-panel-blur);
 }
 
 /* Echo still has its illustrated message when the small avatar is hidden. */
@@ -2096,10 +2101,6 @@ body.ripplestyle {
     margin-block-start: max(1px, var(--chlo-detached-gap, 0px));
 }
 
-body[data-chat-surface="cards"] #sheld > #form_sheld {
-    margin-block-end: var(--chlo-detached-gap);
-}
-
 /* Chat Input Box 聊天輸入框 */
 #send_form {
     border-radius: var(--chlo-composer-corners, 10px);
@@ -2131,11 +2132,6 @@ body[data-chat-surface="cards"] #sheld > #form_sheld {
     }
 }
 
-body[data-chat-surface="cards"] #sheld #send_form {
-    opacity: 1;
-    margin-bottom: 0 !important;
-}
-
 @media screen and (max-width: 1000px) {
     #send_form {
         margin-bottom: 0 !important;
@@ -2152,12 +2148,6 @@ body[data-chat-surface="cards"] #sheld #send_form {
             border-top: 1.25px solid var(--customThemeColor) !important;
             opacity: 1;
         }
-    }
-    body[data-chat-surface="cards"] #sheld #send_form {
-        border: 1px solid var(--SmartThemeBorderColor) !important;
-        border-radius: var(--chlo-composer-corners, 12px) !important;
-
-        &:focus-within { border-color: var(--customThemeColor) !important; }
     }
     body:has([data-slide-toggle="shown"]) {
         #send_form {

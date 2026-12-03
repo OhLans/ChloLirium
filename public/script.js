@@ -2425,7 +2425,7 @@ export function addCopyToCodeBlocks(messageElement) {
 /**
  * Shows or hides the Prompt display button
  * @param {ChatMessage} message Message object
- * @param {object} options Options
+ * @param {object} [options={}] Options
  * @param {number} [options.messageId] Message ID
  * @param {JQuery<HTMLElement>} [options.messageElement] Message element
  * @return {void}
@@ -2447,7 +2447,7 @@ function updateMessageItemizedPromptButton(message, { messageId = chat.indexOf(m
  * @param {number} [options.messageId] Message ID
  * @returns {string} Formatted message HTML
  */
-function getMessageTextHTML(message, { messageId = chat.indexOf(message) }) {
+export function getMessageTextHTML(message, { messageId = chat.indexOf(message) } = {}) {
     // if mes.extra.uses_system_ui is true, set an override on the sanitizer options
     /** @type {Partial<DOMPurify.Config>} */
     const sanitizerOverrides = message.extra?.uses_system_ui ? { MESSAGE_ALLOW_SYSTEM_UI: true } : {};

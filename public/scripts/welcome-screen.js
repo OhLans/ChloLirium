@@ -1,5 +1,4 @@
 import {
-    addOneMessage,
     characters,
     chat,
     deleteCharacterChatByName,
@@ -9,6 +8,7 @@ import {
     eventSource,
     getCharacters,
     getCurrentChatId,
+    getMessageTextHTML,
     getRequestHeaders,
     getSystemMessageByType,
     getThumbnailUrl,
@@ -242,10 +242,8 @@ export async function openWelcomeScreen({ force = false, expand = false } = {}) 
         $('#chat').empty();
     }
 
-    await sendWelcomePanel(recentChats, expand);
     await unshallowPermanentAssistant();
-    sendAssistantMessage();
-    sendWelcomePrompt();
+    await sendWelcomePanel(recentChats, expand);
 }
 
 /**
@@ -277,14 +275,14 @@ function getAssistantGreeting(character) {
     return getRegexedString(character.first_mes || '', regex_placement.AI_OUTPUT, { depth: 0 }) || defaultGreeting;
 }
 
-function sendAssistantMessage() {
+function getWelcomeAssistantMessage() {
     const currentAssistantAvatar = getPermanentAssistantAvatar();
     const character = characters.find(x => x.avatar === currentAssistantAvatar);
     const name = character ? character.name : neutralCharacterName;
     const avatar = character ? getThumbnailUrl('avatar', character.avatar) : system_avatar;
     const greeting = getAssistantGreeting(character);
 
-    const message = {
+    return {
         name: name,
         force_avatar: avatar,
         mes: greeting,
@@ -296,15 +294,6 @@ function sendAssistantMessage() {
             swipeable: false,
         },
     };
-
-    chat.push(message);
-    addOneMessage(message, { scroll: false });
-}
-
-function sendWelcomePrompt() {
-    const message = getSystemMessageByType(system_message_types.WELCOME_PROMPT);
-    chat.push(message);
-    addOneMessage(message, { scroll: false });
 }
 
 /**
@@ -457,7 +446,24 @@ async function sendWelcomePanel(chats, expand = false) {
                 await refreshWelcomeScreen({ flashChat: recentChat });
             });
         });
-        chatElement.append(fragment.firstChild);
+        const panel = fragment.querySelector('.welcomePanel');
+        if (!panel || getCurrentChatId() !== undefined || chat.length > 0) return;
+
+        const assistant = getWelcomeAssistantMessage();
+        const shortcuts = getSystemMessageByType(system_message_types.WELCOME_PROMPT);
+        // Keep the existing default conversation data. The welcome view only
+        // reuses the message formatter, without mounting chat turns for it.
+        chat.push(assistant, shortcuts);
+        try {
+            panel.querySelector('.welcomeAssistantTitle').textContent = assistant.name;
+            panel.querySelector('.welcomeAssistantArtwork').src = assistant.force_avatar;
+            panel.querySelector('.welcomeAssistantText').innerHTML = getMessageTextHTML(assistant);
+            panel.querySelector('.welcomeAssistantActions').innerHTML = getMessageTextHTML(shortcuts);
+        } catch (error) {
+            chat.splice(0, 2);
+            throw error;
+        }
+        chatElement.append(panel);
         if (expand) {
             chatElement.querySelectorAll('button.showMoreChats').forEach((button) => {
                 if (button instanceof HTMLButtonElement) {

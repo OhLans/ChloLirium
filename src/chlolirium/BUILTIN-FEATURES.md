@@ -49,7 +49,9 @@ width. The chat window and composer have separate size and corner controls.
 resets the other dimensions and spacing. It keeps the current style and colors.
 
 **Echo**, **Whisper** and **Ripple** each remember **Canvas** or **Cards**. In Cards,
-the wallpaper shows between messages, and the composer has its own margin.
+each message keeps its own panel with the selected tint and blur, the wallpaper
+shows in the gaps, and the composer has its own margin. The welcome panel keeps
+the same layout regardless of the chat style or surface.
 **Tide** groups paragraphs under a single speaker in a centered thread;
 **Bubbles** puts the entire turn in one rounded bubble. Both leave the canvas off
 and let long messages grow with the chat width.
