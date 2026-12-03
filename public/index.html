@@ -3021,6 +3021,11 @@
                                         <option value="0" data-i18n="Flat">Flat</option>
                                         <option value="1" data-i18n="Bubbles">Bubbles</option>
                                         <option value="2" data-i18n="Document">Document</option>
+                                        <option value="3" data-i18n="Echo">Echo</option>
+                                        <option value="4" data-i18n="Whisper">Whisper</option>
+                                        <option value="5" data-i18n="Hush">Hush</option>
+                                        <option value="6" data-i18n="Ripple">Ripple</option>
+                                        <option value="7" data-i18n="Tide">Tide</option>
                                     </select>
                                 </div>
                                 <div class="flex-container alignitemscenter" title="Default display style for media attachments in chat messages. Extensions can override this setting." data-i18n="[title]Default display style for media attachments in chat messages. Extensions can override this setting.">
@@ -3180,11 +3185,11 @@
                                 </label>
                                 <label for="mesIDDisplayEnabled" class="checkbox_label" title="Show sequential message numbers in the chat log." data-i18n="[title]Show sequential message numbers in the chat log">
                                     <input id="mesIDDisplayEnabled" type="checkbox" />
-                                    <small data-i18n="Message IDs">Message IDs</small>
+                                    <small data-i18n="Message numbers">Message numbers</small>
                                 </label>
-                                <label for="hideChatAvatarsEnabled" class="checkbox_label" title="Hide avatars, only in chat messages." data-i18n="[title]Hide avatars, only in chat messages.">
+                                <label for="hideChatAvatarsEnabled" class="checkbox_label">
                                     <input id="hideChatAvatarsEnabled" type="checkbox" />
-                                    <small data-i18n="Hide Chat Avatars">Hide Chat Avatars</small>
+                                    <small data-i18n="Hide avatars in this style">Hide avatars in this style</small>
                                 </label>
                                 <label for="messageTokensEnabled" class="checkbox_label" title="Show the number of tokens for each message in the chat log." data-i18n="[title]Show the number of tokens in each message in the chat log">
                                     <input id="messageTokensEnabled" type="checkbox" />
@@ -4685,9 +4690,7 @@
                     <div class="avatar">
                         <img src="">
                     </div>
-                    <div class="mesIDDisplay"></div>
                     <div class="mes_timer"></div>
-                    <div class="tokenCounterDisplay"></div>
                 </div>
                 <div class="swipe_left fa-solid fa-chevron-left"></div>
                 <div class="mes_block">
@@ -4752,6 +4755,10 @@
                     <div class="mes_media_wrapper"></div>
                     <div class="mes_file_wrapper"></div>
                     <div class="mes_bias"></div>
+                    <footer class="chlo-message-meta">
+                        <span class="mesIDDisplay"></span>
+                        <span class="tokenCounterDisplay"></span>
+                    </footer>
                 </div>
                 <div class="flex-container swipeRightBlock flexFlowColumn flexNoGap">
                     <div class="swipe_right fa-solid fa-chevron-right"></div>

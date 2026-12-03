@@ -38,6 +38,25 @@ The native Quick Replies drawer, editor and command engine share `public/scripts
   its own. UI themes preserve these choices. No Blur Effect turns off all
   backdrop blur.
 
+## Chat appearance
+
+Open the existing wand next to the message input and choose **Chat appearance**.
+The drawer gives you **Chat Interface** and **Theme & Colors** using the same
+controls as User Settings. Position, sizing and color changes preview in the chat.
+Center and Right placement apply on desktop. Phone layouts fit the available
+width. The chat window and composer have separate size and corner controls.
+
+**Echo**, **Whisper** and **Ripple** each remember **Canvas** or **Cards**. In Cards,
+the wallpaper shows between messages, and the composer has its own margin.
+**Tide** groups paragraphs under a single speaker in a centered thread;
+**Bubbles** puts the entire turn in one rounded bubble. Both leave the canvas off.
+**Document** uses the theme's Chat panel color, opacity and blur.
+
+**Hide avatars in this style** only affects the selected style. Echo's large
+message illustrations remain when its small avatars are hidden. The number and
+token count options in **Message details & layout** control the message footer
+independently.
+
 ## Native preset panel and generation settings
 
 With tabs enabled, **AI Response Configuration** opens to a searchable list of

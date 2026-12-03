@@ -35,6 +35,51 @@
 
 .chlo-settings-header h3:focus { outline: none; }
 
+.chlo-appearance-segments {
+    display: flex;
+    gap: 3px;
+    padding: 3px;
+    border: 1px solid var(--settings-line);
+    border-radius: 9px;
+    background: var(--settings-surface);
+}
+
+.chlo-appearance-shortcut-tabs { margin: 0 16px 12px; }
+.chlo-appearance-shortcut-tabs > button { flex: 1; }
+.chlo-appearance-segments > button { border-color: transparent; background: transparent; }
+.chlo-appearance-segments > button[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--settings-accent) 26%, transparent);
+    border-color: var(--settings-line);
+}
+
+.chlo-appearance-slider {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    gap: 4px 8px;
+    align-items: baseline;
+}
+
+.chlo-appearance-slider > output { font-size: .85em; font-variant-numeric: tabular-nums; }
+.chlo-appearance-slider > input { grid-column: 1 / -1; margin: 0; width: 100%; }
+
+#extensionsMenu #chlo-chat-appearance-action {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    text-align: start;
+    padding: 5px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--SmartThemeBodyColor);
+    cursor: pointer;
+}
+
+#extensionsMenu #chlo-chat-appearance-action:is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--customThemeColor) 18%, transparent);
+}
+
 .chlo-settings-search-row {
     margin: 0 16px 12px;
     padding: 0 12px;

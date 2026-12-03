@@ -151,7 +151,7 @@ function appendAppearanceControl(container, setting, settings) {
     return row;
 }
 
-/** Register the built-in chat layouts and restore the saved layout. */
+/** Keep the selector available to old slash commands and adopt browser-only saves. */
 function initChatDisplaySwitcher() {
     const themeSelect = document.getElementById('themes');
     const chatDisplaySelect = document.getElementById('chat_display');
@@ -160,12 +160,6 @@ function initChatDisplaySwitcher() {
     // Keep a session reference so slash commands keep working while the host
     // (TauriTavern) has the settings drawer detached from the document.
     registerChatDisplaySelect(chatDisplaySelect);
-
-    for (const [value, label] of [['3', t`Echo`], ['4', t`Whisper`], ['5', t`Hush`], ['6', t`Ripple`], ['7', t`Tide`]]) {
-        if (!chatDisplaySelect.querySelector(`option[value="${value}"]`)) {
-            chatDisplaySelect.append(new Option(label, value));
-        }
-    }
 
     // Older builds restored a browser-only chat style over the account value.
     // Adopt it once, then let the native UI theme own this setting.

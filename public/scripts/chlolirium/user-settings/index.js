@@ -1,4 +1,5 @@
 import { eventSource, event_types } from '../../../script.js';
+import { t } from '../../i18n.js';
 import { power_user } from '../../power-user.js';
 import { appearancePages, populateAppearance } from './appearance.js';
 import { byId, button, element, icon } from './components.js';
@@ -43,6 +44,8 @@ export function initUserSettings() {
     const drawer = byId('user-settings-block');
     if (!drawer || drawer.classList.contains('chlo-user-settings')) return;
     const railToggle = document.querySelector('#user-settings-button > .drawer-toggle');
+    const wand = byId('extensionsMenuButton');
+    const wandAction = byId('chlo-chat-appearance-action');
     drawer.classList.add('chlo-user-settings', 'fillLeft');
     drawer.setAttribute('aria-labelledby', 'chlo-settings-heading');
     railToggle?.setAttribute('aria-controls', drawer.id);
@@ -53,13 +56,25 @@ export function initUserSettings() {
     const heading = element('h3', '', 'User Settings');
     heading.id = 'chlo-settings-heading';
     heading.tabIndex = -1;
-    const close = button('Close User Settings', () => railToggle?.click(), 'xmark');
+    const close = button('Close User Settings', () => {
+        const fromWand = isAppearanceShortcut(current);
+        railToggle?.click();
+        if (fromWand) wand?.focus({ preventScroll: true });
+    }, 'xmark');
     const searchRow = element('label', 'chlo-settings-search-row');
     const query = element('input');
     query.type = 'search';
     query.placeholder = 'Search settings';
     query.setAttribute('aria-label', 'Search settings');
     searchRow.append(icon('magnifying-glass'), query);
+    const appearanceTabs = element('div', 'chlo-appearance-segments chlo-appearance-shortcut-tabs');
+    appearanceTabs.setAttribute('role', 'group');
+    appearanceTabs.setAttribute('aria-label', t`Chat appearance`);
+    const appearanceTabButtons = [
+        ['shortcut-interface', button(t`Chat Interface`, () => openPage('shortcut-interface', { focus: false }))],
+        ['shortcut-colors', button(t`Theme & Colors`, () => openPage('shortcut-colors', { focus: false }))],
+    ];
+    appearanceTabs.append(...appearanceTabButtons.map(([, tab]) => tab));
     top.append(back, heading, close);
     const scroll = element('div', 'chlo-settings-scroll');
     const home = element('div', 'chlo-settings-home');
@@ -80,14 +95,26 @@ export function initUserSettings() {
         if (!drawer.classList.contains('openDrawer')) railToggle?.click();
     }
 
+    function isAppearanceShortcut(id) {
+        return id === 'shortcut-interface' || id === 'shortcut-colors';
+    }
+
     function openPage(id, { focus = true } = {}) {
         current = id;
-        heading.textContent = names[id] ?? 'User Settings';
+        const shortcut = isAppearanceShortcut(id);
+        heading.textContent = shortcut ? t`Chat appearance` : names[id] ?? 'User Settings';
         home.hidden = id !== 'home';
         results.hidden = id !== 'search';
         searchRow.hidden = id !== 'home' && id !== 'search';
-        back.hidden = id === 'home' || id === 'search';
-        for (const [key, page] of Object.entries(pages)) page.hidden = key !== id;
+        back.hidden = shortcut || id === 'home' || id === 'search';
+        appearanceTabs.hidden = !shortcut;
+        wandAction?.setAttribute('aria-expanded', String(shortcut));
+        close.setAttribute('aria-label', shortcut ? t`Close chat appearance` : t`Close User Settings`);
+        close.title = close.getAttribute('aria-label');
+        for (const [key, tab] of appearanceTabButtons) tab.setAttribute('aria-pressed', String(key === id));
+        const visible = id === 'shortcut-interface' ? ['appearance-chat', 'appearance-layout']
+            : id === 'shortcut-colors' ? ['appearance-colors'] : [id];
+        for (const [key, page] of Object.entries(pages)) page.hidden = !visible.includes(key);
         themeLabel.textContent = themeDisplayName(power_user.theme) || 'Themes';
         scroll.scrollTop = 0;
         if (focus) heading.focus({ preventScroll: true });
@@ -153,7 +180,7 @@ export function initUserSettings() {
     }
 
     scroll.append(home, results, ...Object.values(pages));
-    bounds.append(top, searchRow, scroll);
+    bounds.append(top, searchRow, appearanceTabs, scroll);
     drawer.append(bounds);
     populateAppearance(pages, navRow, navigate);
     populatePreferences(pages, navRow, navigate);
@@ -173,11 +200,15 @@ export function initUserSettings() {
         home.append(row);
     }
     query.addEventListener('input', renderSearch);
+    wandAction?.addEventListener('click', () => {
+        showDrawer();
+        openPage('shortcut-interface');
+    });
     drawer.addEventListener('keydown', event => {
         if (event.key !== 'Escape') return;
         event.preventDefault();
         event.stopPropagation();
-        if (current === 'home') close.click();
+        if (current === 'home' || isAppearanceShortcut(current)) close.click();
         else if (current === 'search') { query.value = ''; renderSearch(); } else back.click();
     });
     new MutationObserver(() => {

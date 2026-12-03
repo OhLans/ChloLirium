@@ -1,6 +1,7 @@
 import { eventSource, event_types } from '../../../script.js';
 import { power_user } from '../../power-user.js';
 import { toolbarPlacementSetting } from '../chat-toolbar/placement.js';
+import { addChatSurfaceControl, addChatWindowControls } from './chat-appearance.js';
 import { byId, button, check, element, group, icon, labelInput, move, nativeRange, selectRow } from './components.js';
 import { themeDisplayName } from './theme-data.js';
 
@@ -268,6 +269,7 @@ export function populateAppearance(pages, navRow, navigate) {
 
     const reading = group(chat, 'Reading');
     selectRow(reading, 'chat_display', 'Chat style');
+    addChatSurfaceControl(reading);
     friendlyValue(reading, take('messageTextFontSize'), 'Message text size', [
         ['Small', '13px'], ['Medium', '15px'], ['Large', '17px'], ['Extra large', '20px'],
     ]);
@@ -300,8 +302,8 @@ export function populateAppearance(pages, navRow, navigate) {
     ]) addByCategory(fold(layouts, title).body, category);
     addByCategory(fold(chat, 'Exact typography').body, 'chat-style');
 
-    const size = group(layout, 'Size');
-    nativeRange(size, 'chat_width_slider', 'Chat width');
+    const size = group(layout, 'Chat window');
+    addChatWindowControls(size, () => nativeRange(size, 'chat_width_slider', 'Chat width'));
     nativeRange(size, 'font_scale', 'Interface text scale');
     group(layout, 'Top Info Bar').append(toolbarPlacementSetting());
     const background = group(layout, 'Background');

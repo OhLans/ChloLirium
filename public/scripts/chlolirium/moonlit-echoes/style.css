@@ -793,12 +793,18 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
 /* --- Main Chat Area 主要聊天區域 --- */
 
 #sheld {
+    --chlo-chat-panel-blur: blur(calc(var(--sheldBlurStrength) * 1px));
+    --chlo-chat-top: var(--topBarBlockSize);
+    --chlo-chat-available-height: calc(100dvh - var(--chlo-chat-top) - 1px);
+    --chlo-chat-height: clamp(min(220px, var(--chlo-chat-available-height)),
+        calc(var(--chlo-chat-available-height) * var(--chlo-chat-height-scale, 1)), var(--chlo-chat-available-height));
     padding: 0 10px;
     padding-right: 5px;
     box-sizing: border-box;
     border: 0 !important;
 
     @media screen and (max-width: 1000px) {
+        --chlo-chat-panel-blur: blur(calc(var(--mobileSheldBlurStrength) * 1px));
         padding: 0;
         padding-bottom: 0 !important;
         margin: 0 !important;
@@ -812,12 +818,29 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
         right: 0;
         bottom: 0;
         background: var(--sheldBackgroundColor);
-        backdrop-filter: blur(calc(var(--sheldBlurStrength) * 1px));
+        backdrop-filter: var(--chlo-chat-panel-blur);
+        -webkit-backdrop-filter: var(--chlo-chat-panel-blur);
+        border-radius: var(--chlo-chat-corners, 0);
         z-index: -1 !important;
+    }
 
-        @media screen and (max-width: 1000px) {
-            backdrop-filter: blur(calc(var(--mobileSheldBlurStrength) * 1px));
-        }
+    body.no-blur & {
+        --chlo-chat-panel-blur: none;
+    }
+
+    body:not(.movingUI, .waifuMode) & {
+        top: auto;
+        bottom: 1px;
+        height: var(--chlo-chat-height);
+        max-height: var(--chlo-chat-available-height);
+    }
+
+    body[data-chat-surface="cards"] & {
+        --chlo-detached-gap: var(--chlo-composer-gap, 16px);
+    }
+
+    body[data-chat-surface="cards"] &::before {
+        content: none;
     }
 
     @media screen and (max-width: 1000px) {
@@ -830,6 +853,20 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
             left: 0 !important;
             resize: none !important;
             box-sizing: border-box;
+        }
+    }
+}
+
+@media (min-width: 1001px) {
+    body[data-chat-position="right"]:not(.movingUI, .waifuMode) {
+        --chlo-chat-end-offset: max(16px, env(safe-area-inset-right));
+        --chlo-chat-docked-margins: auto 0;
+
+        #sheld {
+            left: auto;
+            right: var(--chlo-chat-end-offset);
+            margin-inline: 0;
+            width: min(var(--sheldWidth), calc(100dvw - var(--chlo-settings-inset) - var(--chlo-chat-end-offset)));
         }
     }
 }
@@ -850,6 +887,7 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
     display: flex;
     flex-direction: column;
     flex-grow: 1;
+    min-height: 0;
     flex-wrap: nowrap;
     position: relative;
     border-radius: 0px;
@@ -861,6 +899,11 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
     -webkit-mask-repeat: no-repeat;
     border: 0 !important;
     position: unset !important;
+
+    body[data-chat-surface="cards"] & {
+        mask-image: none;
+        -webkit-mask-image: none;
+    }
 
     @media screen and (max-width: 1000px) {
         padding: 0 8px !important;
@@ -976,7 +1019,7 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
         .mes_block {
             background-color: var(--SmartThemeBotMesBlurTintColor) !important;
             border: var(--SmartThemeBorderColor) solid 0px;
-            border-radius: 15px;
+            border-radius: var(--chlo-chat-corners, 15px);
             padding: var(--customMesPadding);
             box-shadow: 3px 3px 8px 0px rgba(0,0,0,3%) !important;
         }
@@ -1058,6 +1101,74 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
             opacity: 0.7 !important;
             letter-spacing: 1.5px;
         }
+    }
+}
+
+/* One quiet folio for number and token count. Swipe controls retain their own space. */
+#chat .chlo-message-meta {
+    display: flex;
+    justify-content: flex-end;
+    gap: .4em;
+    clear: both;
+    padding: 3px 4px;
+    color: color-mix(in srgb, var(--SmartThemeBodyColor) 80%, transparent);
+    font-variant-numeric: tabular-nums;
+
+    > span {
+        font-size: .79em;
+        font-weight: 400;
+        opacity: 1;
+        white-space: nowrap;
+    }
+
+    > :empty { display: none; }
+}
+
+body:not(.no-mesIDDisplay, .no-tokenCount) #chat .chlo-message-meta:has(> .mesIDDisplay:not(:empty)) .tokenCounterDisplay:not(:empty)::before {
+    content: "·";
+    margin-inline-end: .4em;
+}
+
+body.no-mesIDDisplay.no-tokenCount #chat .chlo-message-meta,
+body.no-mesIDDisplay #chat .chlo-message-meta:not(:has(> .tokenCounterDisplay:not(:empty))),
+body.no-tokenCount #chat .chlo-message-meta:not(:has(> .mesIDDisplay:not(:empty))),
+body.documentstyle #chat .chlo-message-meta,
+#chat .smallSysMes .chlo-message-meta,
+#chat .chlo-message-meta:not(:has(> :not(:empty))) {
+    display: none;
+}
+
+body:not(.hideAllSwipeButtons) #chat .last_mes .chlo-message-meta,
+body.swipeAllMessages #chat .swipes_visible .chlo-message-meta {
+    justify-content: flex-start;
+}
+
+/* Preserve the current artwork and message structure in both surface modes.
+ * In Cards, compose the theme's panel and message colors within each card. */
+#chat .mes {
+    --chlo-message-tint: var(--SmartThemeBotMesBlurTintColor);
+
+    &[is_user="true"] { --chlo-message-tint: var(--SmartThemeUserMesBlurTintColor); }
+}
+
+body[data-chat-surface="cards"]:is(.echostyle, .whisperstyle, .ripplestyle) #chat .mes:not(.smallSysMes) {
+    background-color: var(--sheldBackgroundColor) !important;
+    background-image: linear-gradient(var(--chlo-message-tint), var(--chlo-message-tint)) !important;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: var(--chlo-chat-corners, 12px);
+    margin: 0 0 14px !important;
+
+    &:first-of-type { margin-top: 10px !important; }
+}
+
+body.echostyle[data-chat-surface="cards"] #chat .mes:not(.smallSysMes) {
+    padding: 0 10px;
+
+    .mes_text {
+        background-color: transparent;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        box-shadow: none;
     }
 }
 
@@ -1149,9 +1260,7 @@ body.big-avatars #chat .mes[is_user="true"] {
 /* Avatar: Hidden 頭像：「隱藏角色頭像」 */
 body.hideChatAvatars #chat {
     .mes {
-        .mes_timer,
-        .mesIDDisplay,
-        .tokenCounterDisplay {
+        .mes_timer {
             margin-left: 10px;
             transform: translateY(-18px);
         }
@@ -1197,102 +1306,117 @@ body.hideChatAvatars.ripplestyle #chat {
     }
 }
 
-/* --- Chat Style: Bubble 聊天風格：「氣泡」 --- */
-body.bubblechat {
-    #chat {
-        .mes {
-            border: none;
-            border-radius: 0;
-            margin: unset;
-            padding: unset;
-            margin-bottom: 15px;
-            padding-top: 1px;
+/* Bubbles and Tide share a centered thread and one speaker header per turn. */
+body:is(.bubblechat, .tidestyle) #chat {
+    --chlo-conversation-width: 46rem;
 
-            .mes_block {
-                width: auto;
-                max-width: 80%;
-                display: inline-block;
-                word-wrap: break-word;
-                overflow: hidden;
-                border-radius: 5px 20px 20px 40px;
-            }
+    .mes:not(.smallSysMes) {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: start;
+        gap: 0 10px;
+        width: min(100%, var(--chlo-conversation-width));
+        padding: 0;
+        margin: 0.6em auto !important;
+        border: 0;
+        background: none !important;
+        box-shadow: none;
+
+        &[is_user="true"] {
+            grid-template-columns: minmax(0, 1fr) auto;
+
+            .mesAvatarWrapper { grid-column: 2; }
+            .mes_block { grid-column: 1; justify-self: end; }
+            .ch_name { flex-direction: row-reverse; text-align: end; }
+            .ch_name .alignItemsBaseline { justify-content: flex-end; }
         }
 
-        @media screen and (max-width: 1000px) {
-            .mes_block {
-                margin-top: 0px;
-            }
-        }
-
-        .mes[is_user="true"] {
+        .mesAvatarWrapper {
+            grid-area: 1 / 1;
             display: flex;
-            flex-direction: row-reverse;
-
-            .flex-container {
-                display: flex;
-                gap: 5px;
-                flex-wrap: wrap;
-                justify-content: flex-end;
-                width: 100%;
-
-                .alignItemsBaseline {
-                    > .name_text {
-                        order: 2;
-                    }
-                    > .timestamp {
-                        order: 1;
-                    }
-
-                    @media screen and (max-width: 1000px) {
-                        > .name_text,
-                        > .timestamp {
-                            order: 0;
-                        }
-
-                        .timestamp {
-                            justify-self: flex-end !important;
-                        }
-                    }
-                }
-            }
-
-            .mesAvatarWrapper {
-                margin-right: 0;
-                margin-left: calc(var(--customMesPadding) / 2);
-            }
-
-            .mes_block {
-                position: relative;
-                text-align: left;
-                border-radius: 20px 5px 40px 20px
-            }
-
-            @media screen and (max-width: 1000px) {
-                .name_text {
-                    text-align: right !important;
-                }
-            }
+            padding: 0;
+            margin: 0;
+            min-width: 0;
         }
 
-        .last_mes {
-            .swipeRightBlock {
-                right: calc(var(--customMesPadding) * 2);
-                bottom: 10px;
-            }
+        .mes_block {
+            grid-area: 1 / 2;
+            width: fit-content;
+            max-width: min(100%, 56ch);
+            min-width: 0;
+            padding: 0;
+            margin: 0;
+            background: none !important;
+            box-shadow: none !important;
+        }
+
+        .ch_name {
+            gap: 4px 8px;
+            margin: 0 0 6px;
+            min-height: 25px;
+            width: auto;
+        }
+
+        &.last_mes:is(.swipes_visible, .last_swipe) {
+            padding-bottom: 30px !important;
+        }
+
+        .swipe_left,
+        .swipeRightBlock {
+            bottom: 0 !important;
         }
     }
+
+    .mes:not(.smallSysMes) .mes_text {
+        position: relative;
+        display: flow-root;
+        clear: both;
+        min-width: 0;
+        min-height: 0;
+        max-width: 100%;
+        margin: 0;
+        padding: 0 !important;
+    }
+}
+
+body.bubblechat #chat .mes:not(.smallSysMes) .mes_text:not(:empty),
+body.tidestyle #chat .mes:not(.smallSysMes) .mes_text > :is(p, pre, blockquote, ul, ol, table) {
+    --chlo-thread-radius: var(--chlo-chat-corners, 18px);
+    box-sizing: border-box;
+    background-color: var(--sheldBackgroundColor);
+    background-image: linear-gradient(var(--chlo-message-tint), var(--chlo-message-tint));
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: var(--chlo-thread-radius);
+    border-start-start-radius: min(6px, var(--chlo-thread-radius));
+}
+
+body.bubblechat #chat .mes:not(.smallSysMes) .mes_text:not(:empty) {
+    padding: 9px 13px !important;
+
+    > :first-child { margin-block-start: 0; }
+    > :last-child { margin-block-end: 0; }
+}
+
+body.tidestyle #chat .mes:not(.smallSysMes) .mes_text > :is(p, pre, blockquote, ul, ol, table) {
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 0 5px !important;
+    padding: 6px 12px !important;
+
+    &:last-child { margin-bottom: 0 !important; }
+    &:is(ul, ol) { padding-inline-start: 2em !important; }
+}
+
+body:is(.bubblechat, .tidestyle) #chat .mes[is_user="true"]:not(.smallSysMes) .mes_text,
+body.tidestyle #chat .mes[is_user="true"]:not(.smallSysMes) .mes_text > :is(p, pre, blockquote, ul, ol, table) {
+    margin-inline-start: auto !important;
+    border-start-start-radius: var(--chlo-thread-radius);
+    border-start-end-radius: min(6px, var(--chlo-thread-radius));
 }
 
 /* --- Chat Style: Document 聊天風格：「文件」 --- */
 
 body.documentstyle {
-    #sheld::before {
-        background: var(--customTopBarColor);
-        backdrop-filter: blur(calc(var(--sheldBlurStrength) * 1px));
-        opacity: 0.7;
-        z-index: -1;
-    }
-
     #chat {
         @media screen and (max-width: 1000px) {
             padding: 1em !important;
@@ -1343,11 +1467,11 @@ body.echostyle #chat {
         padding: 0;
         margin-top: 5px;
         margin-bottom: 0;
-        border-radius: 15px;
+        border-radius: var(--chlo-chat-corners, 15px);
 
         &::before {
             overflow: hidden;
-            border-radius: 15px;
+            border-radius: var(--chlo-chat-corners, 15px);
         }
 
         .mes_block {
@@ -1370,15 +1494,13 @@ body.echostyle #chat {
             min-height: 200px;
             overflow: hidden;
             margin-top: calc(var(--custom-ChatAvatar) * 0.35);
-            border-radius: 10px;
+            border-radius: var(--chlo-chat-corners, 10px);
             backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
             -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
             box-shadow: 3px 3px 8px rgba(0, 0, 0, 3%);
         }
 
-        .mes_timer,
-        .mesIDDisplay,
-        .tokenCounterDisplay {
+        .mes_timer {
             display: inline-block;
             transform: translateY(calc(var(--custom-ChatAvatar) * -0.35));
         }
@@ -1414,7 +1536,7 @@ body.echostyle #chat {
                 position: relative;
                 right: 0;
                 left: auto;
-                border-radius: 10px;
+                border-radius: var(--chlo-chat-corners, 10px);
                 overflow: hidden;
                 background-color: var(--SmartThemeUserMesBlurTintColor);
 
@@ -1440,7 +1562,7 @@ body.echostyle #chat {
                     linear-gradient(to top, rgba(0,0,0,0), rgba(0,0,0,1) 40%);
                     -webkit-mask-composite: destination-in;
                     mask-composite: intersect;
-                    border-radius: 10px 0 0 10px;
+                    border-radius: var(--chlo-chat-corners, 10px) 0 0 var(--chlo-chat-corners, 10px);
                     z-index: 3;
 
                     @media screen and (max-width: 1000px) {
@@ -1492,7 +1614,7 @@ body.echostyle #chat {
                     linear-gradient(to top, rgba(0,0,0,0), rgba(0,0,0,1) 40%);
                     -webkit-mask-composite: destination-in;
                     mask-composite: intersect;
-                    border-radius: 0 10px 10px 0;
+                    border-radius: 0 var(--chlo-chat-corners, 10px) var(--chlo-chat-corners, 10px) 0;
                     z-index: 3;
 
                     @media screen and (max-width: 1000px) {
@@ -1519,12 +1641,6 @@ body.echostyle #chat {
         flex-wrap: wrap;
         min-height: 45px;
         padding-top: 5px;
-    }
-    .mesIDDisplay {
-        background: rgba(225, 225, 225, 0.2);
-        padding: 0 8px;
-        border-radius: 8px;
-        opacity: 0.8;
     }
     .timestamp {
         font-size: calc(var(--mainFontSize) * 0.7);
@@ -1596,7 +1712,7 @@ body.whisperstyle #chat {
         position: relative;
         padding: 1em;
         padding-top: 45px !important;
-        border-radius: 15px;
+        border-radius: var(--chlo-chat-corners, 15px);
 
         &::before {
             content: "";
@@ -1614,7 +1730,7 @@ body.whisperstyle #chat {
             -webkit-mask-size: 100% 100%;
             -webkit-mask-repeat: no-repeat;
             z-index: 0;
-            border-radius: 0 15px 0 0 !important;
+            border-radius: 0 var(--chlo-chat-corners, 15px) 0 0 !important;
             opacity: 0.8;
         }
         &.last_mes::before {
@@ -1690,9 +1806,7 @@ body.whisperstyle #chat {
             padding-bottom: 0 !important;
         }
 
-        .mes_timer,
-        .mesIDDisplay,
-        .tokenCounterDisplay {
+        .mes_timer {
             display: inline-block;
             transform: translateY(calc(var(--custom-ChatAvatar) * -0.375));
         }
@@ -1713,12 +1827,6 @@ body.whisperstyle #chat {
         gap: 8px;
         flex-wrap: wrap;
         min-height: 45px;
-    }
-    .mesIDDisplay {
-        background: var(--customBgColor1);
-        padding: 0 8px;
-        border-radius: 8px;
-        opacity: 0.8;
     }
     .timestamp {
         font-size: calc(var(--mainFontSize) * 0.7);
@@ -1782,7 +1890,7 @@ body.hushstyle #chat {
         color: var(--SmartThemeBodyColor);
         position: relative;
         padding: 1.3em 1.2em;
-        border-radius: 15px;
+        border-radius: var(--chlo-chat-corners, 15px);
 
         &.last_mes::before {
             filter: none;
@@ -1847,9 +1955,7 @@ body.hushstyle #chat {
             padding-bottom: 0 !important;
         }
 
-        .mes_timer,
-        .mesIDDisplay,
-        .tokenCounterDisplay {
+        .mes_timer {
             display: inline-block;
             transform: translateY(calc(var(--custom-ChatAvatar) * -0.375));
         }
@@ -1868,12 +1974,6 @@ body.hushstyle #chat {
         gap: 8px;
         flex-wrap: wrap;
         min-height: 45px;
-    }
-    .mesIDDisplay {
-        background: var(--customBgColor1);
-        padding: 0 8px;
-        border-radius: 8px;
-        opacity: 0.8;
     }
     .timestamp {
         font-size: calc(var(--mainFontSize) * 0.7);
@@ -1924,7 +2024,7 @@ body.hushstyle #chat {
 body.ripplestyle #chat {
     .mes {
         background: var(--SmartThemeBotMesBlurTintColor) !important;
-        border-radius: 15px;
+        border-radius: var(--chlo-chat-corners, 15px);
         padding: 0 !important;
         margin: 8px 0 !important;
 
@@ -1935,7 +2035,7 @@ body.ripplestyle #chat {
         .mesAvatarWrapper {
             position: sticky;
             top: 0;
-            padding-bottom: 45px;
+            padding-bottom: 0;
             padding-right: 0;
 
             /* General Avatar 一般頭像 */
@@ -1951,7 +2051,7 @@ body.ripplestyle #chat {
                 aspect-ratio: 2 / 3;
                 border: none !important;
                 margin-right: unset;
-                border-radius: 15px 0 0 0 !important;
+                border-radius: var(--chlo-chat-corners, 15px) 0 0 0 !important;
                 overflow: hidden;
                 flex: unset !important;
 
@@ -1961,7 +2061,7 @@ body.ripplestyle #chat {
                     min-width:var(--customRippleAvatarWidth);
                     min-height: calc(var(--customRippleAvatarWidth) * var(--customRippleAvatarRatio));
                     border: 0 !important;
-                    border-radius: 15px 0 0 0 !important;
+                    border-radius: var(--chlo-chat-corners, 15px) 0 0 0 !important;
                     -webkit-mask-image:
                         linear-gradient(to right, rgba(0,0,0,0), rgba(0,0,0,1) 0%),
                         linear-gradient(to left, rgba(0,0,0,0), rgba(0,0,0,1) 30%),
@@ -2019,11 +2119,6 @@ body.ripplestyle #chat {
         }
     }
 }
-body.ripplestyle.no-timer.no-mesIDDisplay.no-tokenCount {
-    #chat .mes .mesAvatarWrapper {
-        padding-bottom: 0 !important;
-    }
-}
 body.ripplestyle.big-avatars #chat .mes {
     .avatar {
         width: var(--customRippleAvatarWidth) !important;
@@ -2056,192 +2151,6 @@ body.ripplestyle.big-avatars #chat .mes {
     }
 }
 
-/* --- Chat Style: Tide 聊天風格：「潮汐」 --- */
-
-body.tidestyle #chat {
-    padding: 0 15px;
-
-    @media screen and (max-width: 1000px) {
-        padding: 0 1em;
-    }
-
-    .mes {
-        display: block;
-        flex-direction: column;
-        align-items: flex-start;
-        color: var(--SmartThemeBodyColor);
-        position: relative;
-        padding: 0;
-        margin-top: 10px;
-        margin-bottom: 0 !important;
-
-        .ch_name .flex-container {
-            margin-bottom: 5px !important;
-        }
-
-        .mes_block {
-            display: block;
-            padding: 0;
-            overflow: visible;
-            position: relative;
-            transform: translateY(calc(var(--custom-ChatAvatar) * (-1 + 0.325))) !important;
-            background-color: unset !important;
-            box-shadow: none !important;
-
-            .flex-container {
-                flex-wrap: wrap;
-            }
-        }
-
-        .mes_text {
-            position: relative;
-            display: inline-block;
-            overflow: hidden;
-            border-radius: 0;
-            padding-top: 10px;
-            padding-bottom: 0 !important;
-            max-width: 70%;
-
-            p {
-                display: block;
-                width: fit-content;
-                margin: 0;
-                margin-bottom: 8px !important;
-                background: var(--SmartThemeBotMesBlurTintColor);
-                padding: 6px 14px !important;
-                border-radius: 18px;
-            }
-
-            @media screen and (max-width: 1000px) {
-                max-width: 90%;
-            }
-        }
-
-        .mes_timer,
-        .mesIDDisplay,
-        .tokenCounterDisplay {
-            display: inline-block;
-            transform: translateY(calc(var(--custom-ChatAvatar) * -0.375));
-        }
-
-        /* Tide: User Message 潮汐：使用者訊息 */
-        &[is_user="true"] {
-            .avatar {
-                margin-right: 0;
-                margin-left: 5px;
-            }
-            .mesAvatarWrapper {
-                flex-direction: row-reverse;
-                padding-right: 0 !important;
-                padding-left: 2%;
-            }
-            .ch_name {
-                flex-direction: row-reverse;
-                float: right;
-                clear: both;
-                margin-right: calc(var(--custom-echo-avatar) + 5px + 8px);
-                margin-left: 0;
-                width: calc(100% - (var(--custom-echo-avatar) + 5px + 8px));
-
-                .flex-container {
-                    flex-direction: row-reverse;
-                    margin-right: 6px;
-                }
-            }
-
-            .mes_text {
-                float: right;
-                clear: both;
-                position: relative;
-                right: 0;
-                left: auto;
-                border-radius: 10px;
-                overflow: hidden;
-                display: flex;
-                flex-direction: column;
-                align-items: flex-end;
-            }
-            .name_text {
-                margin-right: 0;
-                text-align: right;
-            }
-
-            p {
-                background: var(--SmartThemeUserMesBlurTintColor);
-                border-radius: 18px;
-            }
-        }
-    }
-
-    .ch_name {
-        .name_text {
-            display: inline-block !important;
-            margin-right: 5px;
-        }
-    }
-
-    .mesAvatarWrapper {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-        min-height: 45px;
-        padding-top: 10px;
-    }
-    .mesIDDisplay {
-        background: rgba(225, 225, 225, 0.2);
-        padding: 0 8px;
-        border-radius: 8px;
-        opacity: 0.8;
-    }
-    .timestamp {
-        font-size: calc(var(--mainFontSize) * 0.7);
-        font-weight: 400;
-        white-space: nowrap;
-        margin-right: 5px;
-    }
-
-    .mes_reasoning_summary {
-        left: calc(var(--custom-echo-avatar) + 5px + 8px);
-
-    }
-    .mes_reasoning_header > .icon-svg {
-        display: block;
-        opacity: 0.8 !important;
-        margin-right: 3px;
-    }
-
-    .last_mes {
-        .mesAvatarWrapper {
-            padding-bottom: unset;
-        }
-        .swipe_right,
-        .swipe_left {
-            opacity: 0.6;
-            transform: scale(0.8);
-        }
-        .swipe_left,
-        .swipeRightBlock {
-            bottom: 8px !important;
-        }
-        .swipeRightBlock {
-            position: absolute;
-            display: flex;
-            flex-direction: row-reverse;
-            justify-content: flex-end;
-            right: 0px;
-        }
-        .swipes-counter {
-            width: 60px;
-            text-align: center;
-            white-space: nowrap;
-            text-overflow: ellipsis;
-            opacity: 0.9 !important;
-            letter-spacing: 1.5px;
-        }
-    }
-}
-
 /* Character Name Field Fix 角色名稱欄位修正 */
 body:not(.echostyle):not(.whisperstyle):not(.ripplestyle) .name_text {
     display: inline-block !important;
@@ -2256,7 +2165,6 @@ body:not(.echostyle):not(.whisperstyle):not(.ripplestyle) .name_text {
 
 /* Message ID Display 訊息計數器（訊息 ID 顯示）*/
 body.flatchat,
-body.bubblechat,
 body.documentstyle,
 body.ripplestyle {
     .mesAvatarWrapper {
@@ -2264,27 +2172,22 @@ body.ripplestyle {
         justify-items: center;
     }
 }
-body.flatchat,
-body.bubblechat,
-body.documentstyle,
-body.ripplestyle {
-    .mesIDDisplay {
-        background: var(--customBgColor2) !important;
-        width: fit-content;
-        padding: 0 8px;
-        border-radius: 8px;
-        justify-self: center;
-        text-align: center;
-        margin-top: 5px !important;
-        margin-bottom: 3px;
-    }
-}
 
 /* --- Chat Input 聊天訊息輸入 --- */
 
+#sheld > #form_sheld {
+    width: min(max(18rem, var(--chlo-composer-width, 100%)), calc(100% - 2 * var(--chlo-detached-gap, 0px)));
+    flex-shrink: 0;
+    margin-block-start: max(1px, var(--chlo-detached-gap, 0px));
+}
+
+body[data-chat-surface="cards"] #sheld > #form_sheld {
+    margin-block-end: var(--chlo-detached-gap);
+}
+
 /* Chat Input Box 聊天輸入框 */
 #send_form {
-    border-radius: 10px;
+    border-radius: var(--chlo-composer-corners, 10px);
     border: 1.25px solid color-mix(in srgb, var(--SmartThemeBodyColor) 60%, transparent);
     background-color: var(--SmartThemeBlurTintColor);
     opacity: 0.6;
@@ -2312,10 +2215,16 @@ body.ripplestyle {
         }
     }
 }
+
+body[data-chat-surface="cards"] #sheld #send_form {
+    opacity: 1;
+    margin-bottom: 0 !important;
+}
+
 @media screen and (max-width: 1000px) {
     #send_form {
         margin-bottom: 0 !important;
-        border-radius: 10px 10px 0 0;
+        border-radius: var(--chlo-composer-corners, 10px 10px 0 0);
         box-shadow: 0 0 10px color-mix(in srgb, var(--SmartThemeBlurTintColor) 50%, transparent);
         border: 0 !important;
         border-top: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 50%, transparent) !important;
@@ -2328,6 +2237,12 @@ body.ripplestyle {
             border-top: 1.25px solid var(--customThemeColor) !important;
             opacity: 1;
         }
+    }
+    body[data-chat-surface="cards"] #sheld #send_form {
+        border: 1px solid var(--SmartThemeBorderColor) !important;
+        border-radius: var(--chlo-composer-corners, 12px) !important;
+
+        &:focus-within { border-color: var(--customThemeColor) !important; }
     }
     body:has([data-slide-toggle="shown"]) {
         #send_form {
@@ -2344,6 +2259,9 @@ body.ripplestyle {
     --progAbortedColor: color-mix(in srgb, var(--SmartThemeBodyColor) 50%, transparent) !important;
     --progWidth: 1.25px;
     border: 0 !important;
+    min-width: 0;
+    min-height: max(calc(var(--bottomFormBlockSize) + 2px),
+        min(var(--chlo-composer-height, 0px), calc(var(--chlo-chat-height) * .38)));
 
     &::placeholder {
         font-size: 14px;
@@ -2386,10 +2304,8 @@ body.ripplestyle {
 /* Chat Input Overall 整體聊天輸入欄位 */
 @media screen and (max-width: 1000px) {
     #form_sheld {
-        margin: 0 !important;
         padding: 0 !important;
         border: 0 !important;
-        width: 100% !important;
         max-width: 100% !important;
         left: 0 !important;
         right: 0 !important;
@@ -2403,8 +2319,6 @@ body.ripplestyle {
 }
 @supports (-webkit-overflow-scrolling: touch) {
     #form_sheld {
-        width: 100% !important;
-        min-width: 100% !important;
         max-width: 100% !important;
         left: 0 !important;
         right: 0 !important;
@@ -3578,8 +3492,7 @@ body.tidestyle {
 /* 角色名稱容器修正 */
 body.echostyle,
 body.whisperstyle,
-body.hushstyle,
-body.tidestyle {
+body.hushstyle {
     #chat .ch_name {
         margin-top: 3px;
         margin-left: calc(var(--custom-echo-avatar) + 8px);
@@ -3620,9 +3533,8 @@ body.big-avatars.echostyle.hideChatAvatars #chat {
 
 /* Shift these downward if using big avatars, but only if we aren't hiding them */
 body.big-avatars.whisperstyle:not(.hideChatAvatars) #chat,
-body.big-avatars.hushstyle:not(.hideChatAvatars) #chat,
-body.big-avatars.tidestyle:not(.hideChatAvatars) #chat {
-    .mes_timer, .mesIDDisplay, .tokenCounterDisplay {
+body.big-avatars.hushstyle:not(.hideChatAvatars) #chat {
+    .mes_timer {
         transform: unset !important;
     }
     .ch_name {

@@ -2533,6 +2533,19 @@ export function addOneMessage(mes, { type = undefined, insertAfter = null, scrol
     return messageElement;
 }
 
+const messageTokenFormatter = new Intl.NumberFormat();
+
+function formatMessageTokens(value) {
+    const count = Number(value);
+    if (!Number.isFinite(count) || count <= 0) return '';
+    const formatted = messageTokenFormatter.format(count);
+    return count === 1 ? t`${formatted} token` : t`${formatted} tokens`;
+}
+
+function formatMessageIndex(id) {
+    return String(id).padStart(2, '0');
+}
+
 /**
  * Creates the element of a single message as if it were the last message or at forceMesId
  * @param {ChatMessage} mes Message object
@@ -2587,8 +2600,9 @@ export function updateMessageElement(mes, { messageId = chat.length - 1, message
     messageElement.find('.avatar img').attr('src', avatarImg);
     messageElement.find('.ch_name .name_text').text(mes.name);
     messageElement.find('.timestamp').text(timestamp).attr('title', `${mes.extra?.api ? mes.extra.api + ' - ' : ''}${mes.extra?.model ?? ''}`);
-    messageElement.find('.mesIDDisplay').text(`#${messageId}`);
-    tokenCount && messageElement.find('.tokenCounterDisplay').text(`${tokenCount}t`);
+    const number = formatMessageIndex(messageId);
+    messageElement.find('.mesIDDisplay').text(number).attr('aria-label', t`Message ${number}`);
+    messageElement.find('.tokenCounterDisplay').text(formatMessageTokens(tokenCount));
     mes.title && messageElement.attr('title', mes.title);
     timerValue && messageElement.find('.mes_timer').attr('title', timerTitle).text(timerValue);
     bookmarkLink && updateBookmarkDisplay(messageElement);
@@ -3679,7 +3693,7 @@ class StreamingProcessor {
             if (currentTokenCount) {
                 chat[messageId].extra.token_count = currentTokenCount;
                 if (this.messageTokenCounterDom instanceof HTMLElement) {
-                    this.messageTokenCounterDom.textContent = `${currentTokenCount}t`;
+                    this.messageTokenCounterDom.textContent = formatMessageTokens(currentTokenCount);
                 }
             }
 
@@ -9352,7 +9366,8 @@ export function updateViewMessageIds(startIndex = null) {
 
     chatElement.find('.mes').each(function (index, element) {
         $(element).attr('mesid', minId + index);
-        $(element).find('.mesIDDisplay').text(`#${minId + index}`);
+        const number = formatMessageIndex(minId + index);
+        $(element).find('.mesIDDisplay').text(number).attr('aria-label', t`Message ${number}`);
     });
 
     chatElement.find('.mes').removeClass('last_mes');
@@ -10178,7 +10193,7 @@ export async function swipe(event, direction, { source, repeated, message = chat
                 const tokenCountText = (chat[mesId]?.extra?.reasoning || '') + chat[mesId].mes;
                 const tokenCount = await getTokenCountAsync(tokenCountText, 0);
                 chat[mesId].extra.token_count = tokenCount;
-                thisMesDiv.find('.tokenCounterDisplay').text(`${tokenCount}t`);
+                thisMesDiv.find('.tokenCounterDisplay').text(formatMessageTokens(tokenCount));
             }
         }
 

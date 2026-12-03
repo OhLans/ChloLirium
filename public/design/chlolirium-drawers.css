@@ -132,9 +132,9 @@ html:has(body:not(.movingUI) #right-nav-panel.fillRight) {
         #select_chat_popup.chlo-chat-history
     ).openDrawer, #extensionSideBar.visible) #sheld {
         left: max(var(--chlo-settings-chat-edge), calc(var(--chlo-settings-inset) + var(--chlo-settings-width)));
-        right: auto;
-        width: min(var(--sheldWidth), calc(100dvw - var(--chlo-settings-inset) - var(--chlo-settings-width)));
-        margin-inline: 0;
+        right: var(--chlo-chat-end-offset, auto);
+        width: min(var(--sheldWidth), calc(100dvw - var(--chlo-settings-inset) - var(--chlo-settings-width) - var(--chlo-chat-end-offset, 0px)));
+        margin-inline: var(--chlo-chat-docked-margins, 0);
     }
 }
 

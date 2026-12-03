@@ -1,4 +1,5 @@
 import { appearanceOnlyKey, readThemeImport, resolveThemeAppearance, themeAppearanceKey, themeDisplayName } from './chlolirium/user-settings/theme-data.js';
+import { applyChatAppearance, chatStyleClasses, normalizeChatAppearance } from './chlolirium/moonlit-echoes/src/services/chat-controls.js';
 import { Fuse, Handlebars } from '../lib.js';
 
 import {
@@ -191,6 +192,7 @@ export const power_user = {
     timestamp_model_icon: false,
     mesIDDisplay_enabled: false,
     hideChatAvatars_enabled: false,
+    chat_appearance: null,
     max_context_unlocked: false,
     message_token_count_enabled: false,
     expand_message_actions: false,
@@ -523,11 +525,6 @@ function switchTokenCount() {
 function switchMesIDDisplay() {
     $('body').toggleClass('no-mesIDDisplay', !power_user.mesIDDisplay_enabled);
     $('#mesIDDisplayEnabled').prop('checked', power_user.mesIDDisplay_enabled);
-}
-
-function switchHideChatAvatars() {
-    $('body').toggleClass('hideChatAvatars', power_user.hideChatAvatars_enabled);
-    $('#hideChatAvatarsEnabled').prop('checked', power_user.hideChatAvatars_enabled);
 }
 
 function switchMessageActions() {
@@ -1068,17 +1065,13 @@ function applyAvatarStyle() {
 }
 
 function applyChatDisplay() {
-    if ([null, undefined].includes(power_user.chat_display)) {
-        console.debug('applyChatDisplay: saw no chat display type defined');
-        power_user.chat_display = chat_styles.DEFAULT;
-    }
-    console.debug(`poweruser.chat_display ${power_user.chat_display}`);
+    const style = Number(power_user.chat_display);
+    power_user.chat_display = Number.isInteger(style) && chatStyleClasses[style] ? style : chat_styles.DEFAULT;
     $('#chat_display').val(power_user.chat_display).prop('selected', true);
 
-    const styles = ['flatchat', 'bubblechat', 'documentstyle', 'echostyle', 'whisperstyle', 'hushstyle', 'ripplestyle', 'tidestyle'];
-    const style = styles[power_user.chat_display] ?? styles[0];
-    document.body.classList.remove(...styles);
-    document.body.classList.add(style);
+    document.body.classList.remove(...chatStyleClasses);
+    document.body.classList.add(chatStyleClasses[power_user.chat_display]);
+    applyChatAppearance(power_user);
     window.updateAvatars?.();
 }
 
@@ -1361,12 +1354,6 @@ function applyTheme(name) {
             },
         },
         {
-            key: 'hideChatAvatars_enabled',
-            action: () => {
-                switchHideChatAvatars();
-            },
-        },
-        {
             key: 'expand_message_actions',
             action: () => {
                 switchMessageActions();
@@ -1509,7 +1496,7 @@ export function applyPowerUserSettings() {
     switchTimestamps();
     switchIcons();
     switchMesIDDisplay();
-    switchHideChatAvatars();
+    applyChatDisplay();
     switchTokenCount();
     switchMessageActions();
     switchSwipeNumAllMessages();
@@ -1640,6 +1627,7 @@ export async function loadPowerUserSettings(settings, data) {
     if (typeof power_user.chat_display !== 'number') {
         power_user.chat_display = chat_styles.DEFAULT;
     }
+    power_user.chat_appearance = normalizeChatAppearance(settings.power_user?.chat_appearance, power_user.chat_display, power_user.hideChatAvatars_enabled);
 
     if (typeof power_user.waifuMode !== 'boolean') {
         power_user.waifuMode = false;
@@ -3433,6 +3421,7 @@ jQuery(() => {
         saveSettingsDebounced();
         setHotswapsDebounced();
     });
+    $('#chat_width_slider').on('change', () => applyChatWidth('forced'));
 
     $('#chat_truncation').on('input', function () {
         power_user.chat_truncation = Number($('#chat_truncation').val());
@@ -3746,9 +3735,9 @@ jQuery(() => {
     });
 
     $('#hideChatAvatarsEnabled').on('input', function () {
-        const value = !!$(this).prop('checked');
-        power_user.hideChatAvatars_enabled = value;
-        switchHideChatAvatars();
+        power_user.chat_appearance ??= normalizeChatAppearance(null, power_user.chat_display, power_user.hideChatAvatars_enabled);
+        power_user.chat_appearance.hideAvatars[power_user.chat_display] = this.checked;
+        applyChatAppearance(power_user);
         saveSettingsDebounced();
     });
 

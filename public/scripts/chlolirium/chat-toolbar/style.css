@@ -407,9 +407,13 @@ body:has(#sheld > #extensionTopBar.chlo-chat-toolbar) #sheld {
 }
 
 body:not(.waifuMode):has(#chlo-toolbar-native-slot:not([hidden])) #sheld {
-    top: calc(var(--topBarBlockSize) + var(--chlo-toolbar-compact-height)) !important;
-    height: calc(100dvh - var(--topBarBlockSize) - var(--chlo-toolbar-compact-height) - 1px);
-    max-height: calc(100dvh - var(--topBarBlockSize) - var(--chlo-toolbar-compact-height) - 1px);
+    --chlo-chat-top: calc(var(--topBarBlockSize) + var(--chlo-toolbar-compact-height));
+}
+
+body.movingUI:not(.waifuMode):has(#chlo-toolbar-native-slot:not([hidden])) #sheld {
+    top: var(--chlo-chat-top) !important;
+    height: var(--chlo-chat-available-height);
+    max-height: var(--chlo-chat-available-height);
 }
 
 .chlo-toolbar-compact > #extensionTopBar {

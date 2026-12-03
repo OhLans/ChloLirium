@@ -840,9 +840,7 @@ export const themeCustomSettings = [
                 .avatar {
                     display: none !important;
                 }
-                .mes_timer,
-                .mesIDDisplay,
-                .tokenCounterDisplay {
+                .mes_timer {
                     margin-left: 10px;
                 }
             }
@@ -903,7 +901,7 @@ export const themeCustomSettings = [
                     min-height: 100% !important;
                     padding: 5px 15px;
                     padding-top: 8px;
-                    border-radius: 15px 15px 0 0 !important;
+                    border-radius: var(--chlo-composer-corners, 15px 15px 0 0) !important;
                     transition: all 0.5s ease;
 
                     &:focus-within {
