@@ -167,56 +167,79 @@ body {
     color-scheme: only light;
 }
 
-::-webkit-scrollbar {
-    width: 0.7rem;
-    scrollbar-gutter: stable;
-}
-
-::-webkit-scrollbar-track {
-    cursor: default;
-}
-
-::-webkit-scrollbar-track:hover {
-    /* Adaptive, but won't contrast with neutral-gray. */
-    background-color: rgba(126, 126, 126, 0.2);
-}
-
-::-webkit-scrollbar-thumb {
-    cursor: grab;
-}
-
-::-webkit-scrollbar-thumb:active {
-    cursor: grabbing;
-}
-
 .scrollY {
     overflow-y: auto !important;
 }
 
-::-webkit-scrollbar-thumb:vertical {
-    background-color: var(--grey7070a);
-    box-shadow: inset 0 0 0 1px var(--black50a);
-    border-radius: 10px;
-    background-clip: content-box;
-    border: 2px solid transparent;
-    min-height: 40px;
+:root {
+    --chlo-scrollbar-tint: var(--customScrollbarColor, rgba(255, 255, 255, 0.5));
 }
 
-body.movingUI ::-webkit-scrollbar-thumb:vertical {
-    border-top: 20px solid transparent;
-}
+/* Keep native touch and high contrast scroll indicators. */
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+    /* A non-auto standards value would replace the detailed paint in Blink. */
+    @supports not selector(::-webkit-scrollbar-thumb) {
+        * {
+            scrollbar-width: thin;
+            scrollbar-color: var(--chlo-scrollbar-tint) transparent;
+            scrollbar-color: color-mix(in srgb, var(--chlo-scrollbar-tint) var(--chlo-scrollbar-visibility, 100%), transparent) transparent;
+        }
+    }
 
-::-webkit-scrollbar-thumb:horizontal {
-    background-color: var(--grey7070a);
-    box-shadow: inset 0 0 0 1px var(--black50a);
-    border-radius: 10px;
-    background-clip: content-box;
-    border: 2px solid transparent;
-    min-width: 40px;
-}
+    @supports selector(::-webkit-scrollbar-thumb) {
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
 
-::-webkit-scrollbar-corner {
-    background-color: transparent;
+        ::-webkit-scrollbar-track,
+        ::-webkit-scrollbar-corner {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            --chlo-scrollbar-color: color-mix(in srgb, var(--chlo-scrollbar-tint) var(--chlo-scrollbar-visibility, 100%), transparent);
+            /* The painted face is 4px; the native thumb has the full 8px to grab. */
+            border: 2px solid transparent;
+            border-radius: 999px;
+            background: var(--chlo-scrollbar-tint) padding-box;
+            background: var(--chlo-scrollbar-color) padding-box;
+            cursor: grab;
+
+            @supports (color: rgb(from white r g b / alpha)) {
+                --chlo-scrollbar-fill: rgb(from var(--chlo-scrollbar-color) r g b / calc(alpha * var(--chlo-scrollbar-emphasis, 1)));
+                /* The bevel follows the chosen tint, including its transparency. */
+                background: linear-gradient(
+                    var(--chlo-scrollbar-direction, to right),
+                    color-mix(in srgb, var(--chlo-scrollbar-fill), rgb(from var(--chlo-scrollbar-fill) 255 255 255 / alpha) 50%),
+                    var(--chlo-scrollbar-fill) 42%,
+                    color-mix(in srgb, var(--chlo-scrollbar-fill), rgb(from var(--chlo-scrollbar-fill) 0 0 0 / alpha) 42%)
+                ) padding-box;
+            }
+        }
+
+        ::-webkit-scrollbar-thumb:vertical {
+            min-height: 40px;
+        }
+
+        ::-webkit-scrollbar-thumb:horizontal {
+            --chlo-scrollbar-direction: to bottom;
+            min-width: 40px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            --chlo-scrollbar-emphasis: 1.4;
+        }
+
+        ::-webkit-scrollbar-thumb:active {
+            --chlo-scrollbar-emphasis: 1.65;
+            cursor: grabbing;
+        }
+
+        body.movingUI ::-webkit-scrollbar-thumb:vertical {
+            border-top: 20px solid transparent;
+        }
+    }
 }
 
 table.responsiveTable {

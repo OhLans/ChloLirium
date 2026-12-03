@@ -602,60 +602,6 @@ input[type="range"] {
     border-radius: 8px;
 }
 
-/* --- Scrollbar 捲軸樣式 --- */
-
-/* General Scrollbar 通用捲軸 */
-::-webkit-scrollbar {
-    width: 0.5rem;
-    scrollbar-gutter: stable;
-}
-::-webkit-scrollbar-track {
-    cursor: default;
-    background-color: transparent;
-}
-::-webkit-scrollbar-track:hover {
-    background-color: transparent;
-}
-::-webkit-scrollbar-thumb {
-    cursor: grab;
-}
-::-webkit-scrollbar-thumb:active {
-    cursor: grabbing;
-}
-.scrollY {
-    overflow-y: auto !important;
-}
-::-webkit-scrollbar-thumb:vertical {
-    background-color: var(--customScrollbarColor, rgba(255, 255, 255, 0.5));
-    background-clip: content-box;
-    border: 2px solid transparent;
-    min-height: 40px;
-    opacity: 0.6;
-    transition: all 0.3s ease;
-}
-::-webkit-scrollbar-thumb:vertical:hover {
-    opacity: 0.8;
-}
-body.movingUI ::-webkit-scrollbar-thumb:vertical {
-    border-top: 20px solid transparent;
-}
-::-webkit-scrollbar-thumb:horizontal {
-    background-color: var(--customScrollbarColor, rgba(255, 255, 255, 0.5));
-    background-clip: content-box;
-    border: 2px solid transparent;
-    min-width: 40px;
-    opacity: 0.6;
-    transition: all 0.3s ease;
-}
-::-webkit-scrollbar-thumb:horizontal:hover {
-    opacity: 0.8;
-}
-::-webkit-scrollbar-corner {
-    background-color: transparent;
-}
-
-
-
 /* IMPORTANT SETTINGS 重要選單與內容設定
 - - - - - - - - - - - - - - - - - */
 
@@ -862,14 +808,13 @@ body[data-chat-surface="cards"] #sheld:where(:not(:has(> #chat > .welcomePanel))
         mask-image: none;
         -webkit-mask-image: none;
         overflow-y: auto;
-        scrollbar-width: thin;
         scrollbar-gutter: stable both-edges;
 
-        @media (hover: hover) and (forced-colors: none) {
-            scrollbar-color: transparent transparent;
+        @media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+            --chlo-scrollbar-visibility: 0%;
 
             &:is(:hover, :focus-within) {
-                scrollbar-color: color-mix(in srgb, var(--customScrollbarColor, var(--SmartThemeBodyColor)) 62%, transparent) transparent;
+                --chlo-scrollbar-visibility: 100%;
             }
         }
     }
