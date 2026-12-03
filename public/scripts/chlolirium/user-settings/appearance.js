@@ -303,8 +303,9 @@ export function populateAppearance(pages, navRow, navigate) {
     addByCategory(fold(chat, 'Exact typography').body, 'chat-style');
 
     const size = group(layout, 'Chat window');
-    addChatWindowControls(size, () => nativeRange(size, 'chat_width_slider', 'Chat width'));
-    nativeRange(size, 'font_scale', 'Interface text scale');
+    const composer = group(layout, 'Composer');
+    addChatWindowControls(size, composer, () => nativeRange(size, 'chat_width_slider', 'Chat width'));
+    nativeRange(group(layout, 'Interface scale'), 'font_scale', 'Interface text scale');
     group(layout, 'Top Info Bar').append(toolbarPlacementSetting());
     const background = group(layout, 'Background');
     add(background, 'customCSS-bg-opacity', 'Wallpaper opacity');

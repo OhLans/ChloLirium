@@ -35,18 +35,6 @@ body.no-hotswap #CharListButtonAndHotSwaps .flex-container {
     flex-flow: row;
 }
 
-body.hideChatAvatars .last_mes:not(.smallSysMes) {
-    padding-bottom: 20px !important;
-}
-
-body.hideChatAvatars.no-timer.no-tokenCount.no-mesIDDisplay .swipe_left {
-    left: 0px;
-}
-
-body.hideChatAvatars .swipe_left {
-    left: 7px;
-}
-
 body.square-avatars .avatar,
 body.square-avatars .avatar img {
     border-radius: var(--avatar-base-border-radius) !important;
@@ -291,21 +279,6 @@ body.big-avatars .collage_4 .img_4 {
 
 
 
-/*bubble chat style*/
-
-body.bubblechat .mes {
-    padding: 10px;
-    border-radius: 10px;
-    background-color: var(--SmartThemeBotMesBlurTintColor);
-    margin-bottom: 5px;
-    border: 1px solid var(--SmartThemeBorderColor);
-}
-
-body.bubblechat .mes[is_user="true"] {
-    background-color: var(--SmartThemeUserMesBlurTintColor);
-}
-
-
 /* Document Style */
 
 body.documentstyle #chat .mes:not(.last_mes) {
@@ -335,10 +308,6 @@ body.documentstyle #chat .last_mes .mes_text {
 
 body.documentstyle #chat .last_mes:has(> .del_checkbox[style*="display: block"]) .mes_text {
     margin-left: 0px;
-}
-
-body.documentstyle #chat .last_mes .swipe_left {
-    left: 5px;
 }
 
 body.documentstyle #chat .mes .mesAvatarWrapper,

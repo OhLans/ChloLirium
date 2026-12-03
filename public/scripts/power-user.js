@@ -93,6 +93,7 @@ const defaultStoryString = '{{#if system}}{{system}}\n{{/if}}{{#if description}}
 const defaultExampleSeparator = '***';
 const defaultChatStart = '***';
 const defaultToastPosition = 'toast-top-center';
+const defaultChatWidth = 50;
 
 const avatar_styles = {
     ROUND: 0,
@@ -138,7 +139,7 @@ export const power_user = {
     avatar_style: avatar_styles.ROUND,
     chat_display: chat_styles.DEFAULT,
     toastr_position: defaultToastPosition,
-    chat_width: 50,
+    chat_width: defaultChatWidth,
     never_resize_avatars: false,
     show_card_avatar_urls: false,
     play_message_sound: false,
@@ -1107,6 +1108,14 @@ function applyChatWidth(type) {
     $('#chat_width_slider_counter').val(power_user.chat_width);
 }
 
+/** Reset the current chat width without applying the rest of the theme. */
+export function resetChatWidth() {
+    const savedWidth = themes.find(theme => theme.name === power_user.theme)?.chat_width;
+    power_user.chat_width = Number.isFinite(savedWidth) ? Math.min(100, Math.max(25, Math.round(savedWidth))) : defaultChatWidth;
+    applyChatWidth('forced');
+    setHotswapsDebounced();
+}
+
 function applyThemeColor(type) {
     if (type === 'main') {
         document.documentElement.style.setProperty('--SmartThemeBodyColor', power_user.main_text_color);
@@ -1316,9 +1325,8 @@ function applyTheme(name) {
         {
             key: 'chat_width',
             action: () => {
-                // If chat width is not set, set it to 50
                 if (!power_user.chat_width) {
-                    power_user.chat_width = 50;
+                    power_user.chat_width = defaultChatWidth;
                 }
                 applyChatWidth('forced');
             },
@@ -1634,7 +1642,7 @@ export async function loadPowerUserSettings(settings, data) {
     }
 
     if (typeof power_user.chat_width !== 'number') {
-        power_user.chat_width = 50;
+        power_user.chat_width = defaultChatWidth;
     }
 
     if (power_user.tokenizer === tokenizers.LEGACY) {

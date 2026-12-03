@@ -45,17 +45,21 @@ The drawer gives you **Chat Interface** and **Theme & Colors** using the same
 controls as User Settings. Position, sizing and color changes preview in the chat.
 Center and Right placement apply on desktop. Phone layouts fit the available
 width. The chat window and composer have separate size and corner controls.
+**Reset chat layout** centers the window, restores the active theme's width, and
+resets the other dimensions and spacing. It keeps the current style and colors.
 
 **Echo**, **Whisper** and **Ripple** each remember **Canvas** or **Cards**. In Cards,
 the wallpaper shows between messages, and the composer has its own margin.
 **Tide** groups paragraphs under a single speaker in a centered thread;
-**Bubbles** puts the entire turn in one rounded bubble. Both leave the canvas off.
+**Bubbles** puts the entire turn in one rounded bubble. Both leave the canvas off
+and let long messages grow with the chat width.
 **Document** uses the theme's Chat panel color, opacity and blur.
 
 **Hide avatars in this style** only affects the selected style. Echo's large
 message illustrations remain when its small avatars are hidden. The number and
 token count options in **Message details & layout** control the message footer
-independently.
+independently. The alternative reply count and swipe buttons have a separate
+place in that same row when enabled.
 
 ## Native preset panel and generation settings
 

@@ -837,6 +837,9 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
 
     body[data-chat-surface="cards"] & {
         --chlo-detached-gap: var(--chlo-composer-gap, 16px);
+        background: none;
+        backdrop-filter: none;
+        box-shadow: none;
     }
 
     body[data-chat-surface="cards"] &::before {
@@ -858,6 +861,10 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
 }
 
 @media (min-width: 1001px) {
+    body:not(.movingUI, .waifuMode) #sheld {
+        width: min(var(--sheldWidth), calc(100dvw - 2 * var(--chlo-settings-inset)));
+    }
+
     body[data-chat-position="right"]:not(.movingUI, .waifuMode) {
         --chlo-chat-end-offset: max(16px, env(safe-area-inset-right));
         --chlo-chat-docked-margins: auto 0;
@@ -903,6 +910,17 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
     body[data-chat-surface="cards"] & {
         mask-image: none;
         -webkit-mask-image: none;
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-gutter: stable both-edges;
+
+        @media (hover: hover) and (forced-colors: none) {
+            scrollbar-color: transparent transparent;
+
+            &:is(:hover, :focus-within) {
+                scrollbar-color: color-mix(in srgb, var(--customScrollbarColor, var(--SmartThemeBodyColor)) 62%, transparent) transparent;
+            }
+        }
     }
 
     @media screen and (max-width: 1000px) {
@@ -1061,86 +1079,7 @@ body.movingUI ::-webkit-scrollbar-thumb:vertical {
             padding-bottom: 10px;
         }
 
-        /* Swipe Message Button Text 滑動訊息按鈕文字 */
-        .fa-chevron-left:before {
-            content: "‹";
-        }
-        .fa-chevron-right:before {
-            content: "›";
-        }
-
-        /* Swipe Message Button Position 滑動訊息按鈕位置 */
-        .swipe_left,
-        .swipe_right {
-            opacity: 0.6;
-            transform: scale(0.8);
-            transition: all 0.5s ease;
-            gap: 5px;
-
-            &:hover {
-                opacity: 0.8;
-                color: var(--customThemeColor);
-            }
-        }
-        .swipeRightBlock {
-            position: absolute;
-            display: flex;
-            flex-direction: row-reverse;
-            justify-content: flex-end;
-            right: var(--customMesPadding);
-            bottom: 20px;
-        }
-
-        /* Swipe Message Counter 滑動訊息計數器 */
-        .swipes-counter {
-            width: 60px;
-            text-align: center;
-            overflow: visible;
-            white-space: nowrap;
-            text-overflow: ellipsis;
-            opacity: 0.7 !important;
-            letter-spacing: 1.5px;
-        }
     }
-}
-
-/* One quiet folio for number and token count. Swipe controls retain their own space. */
-#chat .chlo-message-meta {
-    display: flex;
-    justify-content: flex-end;
-    gap: .4em;
-    clear: both;
-    padding: 3px 4px;
-    color: color-mix(in srgb, var(--SmartThemeBodyColor) 80%, transparent);
-    font-variant-numeric: tabular-nums;
-
-    > span {
-        font-size: .79em;
-        font-weight: 400;
-        opacity: 1;
-        white-space: nowrap;
-    }
-
-    > :empty { display: none; }
-}
-
-body:not(.no-mesIDDisplay, .no-tokenCount) #chat .chlo-message-meta:has(> .mesIDDisplay:not(:empty)) .tokenCounterDisplay:not(:empty)::before {
-    content: "·";
-    margin-inline-end: .4em;
-}
-
-body.no-mesIDDisplay.no-tokenCount #chat .chlo-message-meta,
-body.no-mesIDDisplay #chat .chlo-message-meta:not(:has(> .tokenCounterDisplay:not(:empty))),
-body.no-tokenCount #chat .chlo-message-meta:not(:has(> .mesIDDisplay:not(:empty))),
-body.documentstyle #chat .chlo-message-meta,
-#chat .smallSysMes .chlo-message-meta,
-#chat .chlo-message-meta:not(:has(> :not(:empty))) {
-    display: none;
-}
-
-body:not(.hideAllSwipeButtons) #chat .last_mes .chlo-message-meta,
-body.swipeAllMessages #chat .swipes_visible .chlo-message-meta {
-    justify-content: flex-start;
 }
 
 /* Preserve the current artwork and message structure in both surface modes.
@@ -1170,6 +1109,29 @@ body.echostyle[data-chat-surface="cards"] #chat .mes:not(.smallSysMes) {
         -webkit-backdrop-filter: none;
         box-shadow: none;
     }
+}
+
+/* Echo still has its illustrated message when the small avatar is hidden. */
+body.hideChatAvatars.echostyle #chat .mes:not(.smallSysMes) {
+    .mesAvatarWrapper {
+        min-height: 0;
+        padding-block-start: 0;
+    }
+
+    .mes_timer {
+        margin: 0;
+        transform: none;
+    }
+
+    .mes_block { transform: none !important; }
+
+    .ch_name {
+        float: none;
+        width: 100%;
+        margin-inline: 0;
+    }
+
+    .mes_text { margin-top: 8px; }
 }
 
 /* --- Chat Message Text Styles 聊天訊息文字樣式 --- */
@@ -1269,18 +1231,9 @@ body.hideChatAvatars #chat {
         margin-top: 10px;
     }
 }
-body.hideChatAvatars {
-    .swipe_left,
-    .swipeRightBlock {
-        bottom: 30px !important;
-    }
-}
-
-/* These styles require 10px margin-left for the name */
-body.hideChatAvatars.echostyle #chat,
+/* These styles keep an inset header without the avatar. */
 body.hideChatAvatars.whisperstyle #chat,
-body.hideChatAvatars.hushstyle #chat,
-body.hideChatAvatars.tidestyle #chat {
+body.hideChatAvatars.hushstyle #chat {
     .ch_name {
         margin-left: 10px;
     }
@@ -1306,21 +1259,20 @@ body.hideChatAvatars.ripplestyle #chat {
     }
 }
 
-/* Bubbles and Tide share a centered thread and one speaker header per turn. */
+/* Use the resized window as the thread width. Short replies still hug their
+ * content; long replies can use most of their column. */
 body:is(.bubblechat, .tidestyle) #chat {
-    --chlo-conversation-width: 46rem;
-
     .mes:not(.smallSysMes) {
+        --chlo-turn-indent: calc(var(--custom-ChatAvatar, 40px) + 32px);
         display: grid;
         grid-template-columns: auto minmax(0, 1fr);
         align-items: start;
-        gap: 0 10px;
-        width: min(100%, var(--chlo-conversation-width));
+        column-gap: 10px;
+        width: 100%;
         padding: 0;
-        margin: 0.6em auto !important;
-        border: 0;
+        margin: .55em 0 !important;
+        border: 0 !important;
         background: none !important;
-        box-shadow: none;
 
         &[is_user="true"] {
             grid-template-columns: minmax(0, 1fr) auto;
@@ -1328,7 +1280,7 @@ body:is(.bubblechat, .tidestyle) #chat {
             .mesAvatarWrapper { grid-column: 2; }
             .mes_block { grid-column: 1; justify-self: end; }
             .ch_name { flex-direction: row-reverse; text-align: end; }
-            .ch_name .alignItemsBaseline { justify-content: flex-end; }
+            .ch_name .alignItemsBaseline { flex-direction: row-reverse; }
         }
 
         .mesAvatarWrapper {
@@ -1336,34 +1288,63 @@ body:is(.bubblechat, .tidestyle) #chat {
             display: flex;
             padding: 0;
             margin: 0;
+            min-height: 0;
             min-width: 0;
         }
 
         .mes_block {
             grid-area: 1 / 2;
             width: fit-content;
-            max-width: min(100%, 56ch);
+            max-width: min(88%, max(68%, calc(100% - var(--chlo-turn-indent))));
             min-width: 0;
             padding: 0;
             margin: 0;
+            border: 0;
             background: none !important;
             box-shadow: none !important;
+
+            @media (max-width: 600px) {
+                max-width: max(72%, calc(100% - var(--chlo-turn-indent)));
+            }
         }
 
         .ch_name {
-            gap: 4px 8px;
-            margin: 0 0 6px;
-            min-height: 25px;
-            width: auto;
+            justify-content: flex-start;
+            align-items: center;
+            gap: 4px 10px;
+            margin: 0 0 5px;
+            min-height: 24px;
+
+            > .flex1 {
+                flex: 0 1 auto;
+                min-width: 0;
+            }
+
+            .alignItemsBaseline { flex-wrap: wrap; }
+            .name_text { overflow-wrap: anywhere; }
+            .timestamp { min-width: 0; white-space: normal; }
+            .mes_buttons { flex: none; }
         }
 
-        &.last_mes:is(.swipes_visible, .last_swipe) {
-            padding-bottom: 30px !important;
+        &.lastInContext .ch_name {
+            border-inline-start: var(--customlastInContext, 1px solid var(--SmartThemeQuoteColor));
+            padding-inline-start: 6px;
+
         }
 
-        .swipe_left,
-        .swipeRightBlock {
-            bottom: 0 !important;
+        /* Text and controls stay readable where there is no canvas behind them. */
+        .chlo-message-meta,
+        .swipeRightBlock:has(> .swipes-counter:not(:empty, [hidden])) {
+            background-color: var(--sheldBackgroundColor);
+            border-radius: 7px;
+        }
+
+        .chlo-message-meta { padding-inline: 6px; }
+
+        &[is_user="true"].lastInContext .ch_name {
+            border-inline-start: 0;
+            border-inline-end: var(--customlastInContext, 1px solid var(--SmartThemeQuoteColor));
+            padding-inline: 0 6px;
         }
     }
 
@@ -1377,6 +1358,12 @@ body:is(.bubblechat, .tidestyle) #chat {
         margin: 0;
         padding: 0 !important;
     }
+}
+
+body.hideChatAvatars:is(.bubblechat, .tidestyle) #chat .mes:not(.smallSysMes) {
+    --chlo-turn-indent: 16px;
+    column-gap: 0;
+    .mes_timer { transform: none; margin-inline-start: 0; }
 }
 
 body.bubblechat #chat .mes:not(.smallSysMes) .mes_text:not(:empty),
@@ -1447,10 +1434,6 @@ body.documentstyle {
             padding-bottom: 5px;
         }
 
-        .swipeRightBlock,
-        .swipe_left {
-            bottom: 0;
-        }
     }
 }
 
@@ -1666,30 +1649,6 @@ body.echostyle #chat {
         .mesAvatarWrapper {
             padding-bottom: unset;
         }
-        .swipe_right,
-        .swipe_left {
-            opacity: 0.6;
-            transform: scale(0.8);
-        }
-        .swipe_left,
-        .swipeRightBlock {
-            bottom: 10px !important;
-        }
-        .swipeRightBlock {
-            position: absolute;
-            display: flex;
-            flex-direction: row-reverse;
-            justify-content: flex-end;
-            right: 0px;
-        }
-        .swipes-counter {
-            width: 60px;
-            text-align: center;
-            white-space: nowrap;
-            text-overflow: ellipsis;
-            opacity: 0.9 !important;
-            letter-spacing: 1.5px;
-        }
     }
 
     .lastInContext {
@@ -1846,31 +1805,6 @@ body.whisperstyle #chat {
             padding-bottom: unset;
         }
 
-        .swipe_right,
-        .swipe_left {
-            opacity: 0.6;
-            transform: scale(0.8);
-        }
-
-        .swipe_left,
-        .swipeRightBlock {
-            bottom: 10px !important;
-        }
-        .swipeRightBlock {
-            position: absolute;
-            display: flex;
-            flex-direction: row-reverse;
-            justify-content: flex-end;
-            right: 20px;
-        }
-        .swipes-counter {
-            width: 60px;
-            text-align: center;
-            white-space: nowrap;
-            text-overflow: ellipsis;
-            opacity: 0.9 !important;
-            letter-spacing: 1.5px;
-        }
     }
 
     .menu_button {
@@ -1991,31 +1925,6 @@ body.hushstyle #chat {
             padding-bottom: unset;
         }
 
-        .swipe_right,
-        .swipe_left {
-            opacity: 0.6;
-            transform: scale(0.8);
-        }
-        .swipe_left,
-        .swipeRightBlock {
-            bottom: 10px !important;
-        }
-        .swipeRightBlock {
-            position: absolute;
-            display: flex;
-            flex-direction: row-reverse;
-            justify-content: flex-end;
-            right: 20px;
-        }
-
-        .swipes-counter {
-            width: 60px;
-            text-align: center;
-            white-space: nowrap;
-            text-overflow: ellipsis;
-            opacity: 0.9 !important;
-            letter-spacing: 1.5px;
-        }
     }
 }
 
@@ -2093,13 +2002,6 @@ body.ripplestyle #chat {
                 margin-bottom: 5px;
                 opacity: 0.45;
             }
-        }
-    }
-
-    .last_mes {
-        .swipeRightBlock,
-        .swipe_left {
-            bottom: 10px !important;
         }
     }
 
@@ -3340,8 +3242,7 @@ body:not(.charListGrid).big-avatars {
 - - - - - - - - - - - - - - - - - */
 
 /* 訊息邊框修正 */
-body.flatchat,
-body.bubblechat {
+body.flatchat {
     #chat .mes_block {
         border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
     }
@@ -3359,28 +3260,10 @@ body.ripplestyle {
     }
 
 }
-body.tidestyle {
-    #chat .mes_text p {
-        border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent) !important;
-    }
-}
-
-/* 滑動訊息編號 */
-body.swipeAllMessages .mes:not(.last_mes) .swipes-counter {
-    opacity: 0.8 !important;
-    margin-bottom: 20px !important;
-    margin-right: var(--customMesPadding) !important;
-}
-body.echostyle.swipeAllMessages .mes:not(.last_mes) .swipes-counter {
-    margin-right: 0 !important;
-    margin-bottom: 10px !important;
-}
-
 /* 訊息推理區塊間距 */
 body.echostyle,
 body.whisperstyle,
-body.hushstyle,
-body.tidestyle {
+body.hushstyle {
     .mes_reasoning_summary {
         margin-top: 15px !important;
     }
@@ -3400,19 +3283,12 @@ body.tidestyle {
         transform: translateY(calc(var(--custom-ChatAvatar) * (-1 + 0.17))) !important;
     }
 }
-:not(body.ripplestyle) .lastInContext .mes_block {
+body:not(.ripplestyle, .bubblechat, .tidestyle) .lastInContext .mes_block {
     margin-top: 10px;
 }
-body.bubblechat .lastInContext .mesAvatarWrapper,
-body.bubblechat  .lastInContext .mes_block {
-    margin-top: 10px !important;
-}
-body.flatchat, body.bubblechat {
+body.flatchat {
     #chat .mes_block {
-        padding-bottom: 0;
-    }
-    #chat .last_mes .mes_block {
-        padding-bottom: 25px;
+        padding-bottom: 4px;
     }
 }
 body.whisperstyle #chat {
@@ -3436,44 +3312,6 @@ body.whisperstyle #chat {
         border: 0;
     }
 
-}
-
-/* 滑動訊息左側按鈕修正 */
-.swipes-counter {
-    margin-right: 10px;
-    margin-bottom: 2px;
-}
-#chat {
-    .swipe_left {
-        position: absolute;
-        right: calc(var(--customMesPadding) + 100px) !important;
-        left: auto;
-        bottom: 20px;
-    }
-}
-body.bubblechat #chat .swipe_left {
-    right: calc((var(--customMesPadding) * 2) + 95px) !important;
-    bottom: 10px;
-}
-body.documentstyle #chat .swipe_left {
-    left: unset !important;
-    right: calc(var(--customMesPadding) + 100px) !important;
-}
-body.echostyle #chat .swipe_left {
-    right: calc(var(--customMesPadding) + 85px) !important;
-}
-
-body.whisperstyle #chat .swipe_left {
-    right: calc(var(--customMesPadding) + 105px) !important;
-}
-body.hushstyle #chat .swipe_left {
-    right: calc(var(--customMesPadding) + 105px) !important;
-}
-body.ripplestyle #chat .swipe_left {
-    right: calc(var(--customMesPadding) + 100px) !important;
-}
-body.tidestyle #chat .swipe_left {
-    right: calc(var(--customMesPadding) + 90px) !important;
 }
 
 /* 第一則訊息留白修正 */

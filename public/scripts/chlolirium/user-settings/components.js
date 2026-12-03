@@ -71,4 +71,5 @@ export function nativeRange(root, id, title) {
     value.setAttribute('aria-label', `${title} value`);
     row.append(label, slider, value);
     root.append(row);
+    return row;
 }

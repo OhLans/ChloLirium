@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-let dataRoot, server, url;
+let dataRoot, server, url, initialSettings;
 
 test.use({ video: 'off', viewport: { width: 1440, height: 900 } });
 
@@ -36,7 +36,8 @@ test.beforeAll(async () => {
         sheldBlurStrength: 12,
         mobileSheldBlurStrength: 3,
     };
-    await writeFile(path.join(user, 'settings.json'), JSON.stringify(settings));
+    initialSettings = JSON.stringify(settings);
+    await writeFile(path.join(user, 'settings.json'), initialSettings);
     const config = path.join(dataRoot, 'config.yaml');
     await copyFile(path.join(root, 'default/config.yaml'), config);
     const reservation = createServer().listen(0, '127.0.0.1');
@@ -84,24 +85,40 @@ async function openAppearance(page) {
     return drawer;
 }
 
-async function seedConversation(page) {
-    return page.evaluate(async () => {
+async function seedConversation(page, withAlternates = false) {
+    return page.evaluate(async (alternates) => {
         const app = await import('/script.js');
         await app.getCharacters();
         const ctx = SillyTavern.getContext();
         const firstCard = ctx.characters.findIndex(card => card.avatar === 'qa-card.png');
         if (firstCard < 0) throw new Error('Missing QA avatar: ' + ctx.characters.map(card => card.avatar).join(', '));
         await ctx.selectCharacterById(firstCard, { switchMenu: false });
-        for (const [name, is_user, text, count] of [
+        const turns = [
             ['Lee', true, 'There is a light in the window.', 17],
             ['Seraphina', false, 'I left the lantern for you.\n\n"The rain will pass."\n\n*There is tea on the stove.*', 1252],
-        ]) {
+        ];
+        if (alternates) {
+            const long = 'The rain fell across the whole street, leaving each window dark but one. '.repeat(11).trim();
+            turns.unshift(['Seraphina', false, long, 1213]);
+            turns[1][2] = long;
+            turns[2][2] = long + '\n\nThe lantern is still lit.';
+        }
+        for (const [name, is_user, text, count] of turns) {
             const message = { name, is_user, is_system: false, send_date: '2026-01-01T10:00:00Z', mes: text, extra: { token_count: count } };
+            if (alternates && !is_user) {
+                message.swipes = [text, 'The lamp never went out.'];
+                message.swipe_id = 0;
+                message.swipe_info = [
+                    { send_date: message.send_date, extra: { token_count: count } },
+                    { send_date: message.send_date, extra: { token_count: 21 } },
+                ];
+            }
             app.chat.push(message);
             app.addOneMessage(message);
         }
+        if (alternates) app.showSwipeButtons();
         return app.chat.length - 1;
-    });
+    }, withAlternates);
 }
 
 const canvas = page => page.locator('#sheld').evaluate(shell => {
@@ -110,6 +127,7 @@ const canvas = page => page.locator('#sheld').evaluate(shell => {
 });
 
 test.beforeEach(async ({ page }) => {
+    await writeFile(path.join(dataRoot, 'default-user/settings.json'), initialSettings);
     await page.goto(url);
     await waitReady(page);
 });
@@ -228,4 +246,116 @@ test('Tide and Bubbles have distinct layouts, a detached composer, and readable 
     })).toEqual({ sideMargins: true, bottomMargin: true, gapAboveComposer: true, fitsViewport: true });
     await page.locator('#send_textarea').fill('A draft stays editable.');
     await expect(page.locator('#send_textarea')).toHaveValue('A draft stays editable.');
+});
+
+test('Older reply counts and live swipe controls have their own space beside message details', async ({ page }) => {
+    const lastId = await seedConversation(page, true);
+    const drawer = await openAppearance(page);
+    const style = drawer.getByRole('combobox', { name: 'Chat style', exact: true });
+    const details = drawer.getByText('Message details & layout', { exact: true });
+    const showOlder = drawer.locator('#show_swipe_num_all_messages');
+    await details.click();
+    await showOlder.check();
+    const last = page.locator(`#chat .mes[mesid="${lastId}"]`);
+    const older = page.locator(`#chat .mes[mesid="${lastId - 2}"]`);
+
+    async function checkFooter(message, arrows) {
+        await expect(message.locator('.swipes-counter')).toHaveText('1/2');
+        await expect(message.locator('.swipes-counter')).toBeVisible();
+        await expect(message.locator('.tokenCounterDisplay')).toBeVisible();
+        const layout = await message.evaluate(node => {
+            const meta = node.querySelector('.chlo-message-meta').getBoundingClientRect();
+            const text = node.querySelector('.mes_text').getBoundingClientRect();
+            const buttons = [...node.querySelectorAll('.swipe_left, .swipes-counter, .swipe_right')]
+                .filter(control => getComputedStyle(control).visibility !== 'hidden' && control.getClientRects().length);
+            return {
+                count: buttons.length,
+                belowText: buttons.every(control => control.getBoundingClientRect().top >= text.bottom - 1),
+                separated: buttons.every(control => {
+                    const r = control.getBoundingClientRect();
+                    return r.left >= meta.right || r.top >= meta.bottom || r.bottom <= meta.top;
+                }),
+            };
+        });
+        expect(layout).toEqual({ count: arrows ? 3 : 1, belowText: true, separated: true });
+    }
+
+    for (const name of ['Echo', 'Whisper', 'Ripple', 'Tide', 'Bubbles']) {
+        await style.selectOption(name);
+        await checkFooter(older, false);
+        await checkFooter(last, true);
+    }
+    await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
+    await older.locator('.swipes-counter').click();
+    const history = page.locator('dialog.swipe_picker_popup[open]');
+    await expect(history).toBeVisible();
+    await expect(history.locator('.swipe_picker_block')).toHaveCount(2);
+    await page.keyboard.press('Escape');
+    await expect(history).toBeHidden();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openAppearance(page);
+    await style.selectOption('Tide');
+    await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
+    await checkFooter(last, true);
+    await last.locator('.swipe_right').click();
+    await expect(last.locator('.mes_text')).toHaveText('The lamp never went out.');
+    await expect(last.locator('.swipes-counter')).toHaveText('2/2');
+    await last.locator('.swipe_left').click();
+    await expect(last.locator('.swipes-counter')).toHaveText('1/2');
+    await expect(last.locator('.mes_text')).toContainText('The lantern is still lit.');
+});
+
+test('Detached turns use the available width without an outer frame, and reset restores the centered theme layout', async ({ page }) => {
+    const lastId = await seedConversation(page, true);
+    const drawer = await openAppearance(page);
+    await drawer.getByRole('button', { name: 'Theme & Colors', exact: true }).click();
+    await drawer.getByRole('combobox', { name: 'Theme preset' }).selectOption({ label: 'Celestial Macaron' });
+    await drawer.getByRole('button', { name: 'Chat Interface', exact: true }).click();
+    const layout = page.locator('#sheld');
+    const width = drawer.getByRole('slider', { name: 'Chat width', exact: true });
+    const style = drawer.getByRole('combobox', { name: 'Chat style', exact: true });
+    const last = page.locator(`#chat .mes[mesid="${lastId}"]`);
+    const previous = page.locator(`#chat .mes[mesid="${lastId - 1}"]`);
+    await expect(width).toHaveValue('58');
+
+    for (const name of ['Tide', 'Bubbles']) {
+        await style.selectOption(name);
+        await expect.poll(async () => (await canvas(page)).content).toBe('none');
+        for (const turn of [previous, last]) {
+            await expect(turn).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+            await expect(turn.locator('.mes_block')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+            await expect(turn.locator('.mes_block')).toHaveCSS('border-top-width', '0px');
+        }
+        const available = (await page.locator('#chat').boundingBox()).width;
+        const line = last.locator('.mes_text p').first();
+        expect((await line.boundingBox()).width).toBeGreaterThan(available * .72);
+        const user = await previous.locator('.mes_text').boundingBox();
+        const speaker = await last.locator('.mes_text').boundingBox();
+        expect(user.x).toBeGreaterThan(speaker.x + 8);
+        expect(user.x + user.width).toBeGreaterThan(speaker.x + speaker.width + 8);
+    }
+    const originalBubble = (await last.locator('.mes_text').boundingBox()).width;
+    await drawer.getByRole('button', { name: 'Right', exact: true }).click();
+    await width.press('End');
+    await expect.poll(async () => (await last.locator('.mes_text').boundingBox()).width).toBeGreaterThan(originalBubble + 90);
+    await drawer.getByRole('slider', { name: 'Chat height', exact: true }).press('Home');
+    await drawer.getByRole('slider', { name: 'Composer width', exact: true }).press('Home');
+    await drawer.getByRole('checkbox', { name: 'Hide avatars in this style' }).check();
+    await expect(width).toHaveValue('100');
+    await drawer.getByRole('button', { name: 'Reset chat layout' }).click();
+    await expect(drawer.getByRole('button', { name: 'Center', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(width).toHaveValue('58');
+    await expect(drawer.getByRole('slider', { name: 'Chat height', exact: true })).toHaveValue('100');
+    await expect(drawer.getByRole('slider', { name: 'Composer width', exact: true })).toHaveValue('100');
+    await expect(drawer.getByRole('checkbox', { name: 'Hide avatars in this style' })).toBeChecked();
+    await expect(style).toHaveValue('1');
+    await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
+    const frame = await layout.boundingBox();
+    expect(frame.x + frame.width / 2).toBeCloseTo(720, 0);
+    expect(frame.width).toBeCloseTo(1440 * .58, 0);
+    expect(frame.height).toBeGreaterThan(800);
+    await expect.poll(async () => {
+        const { power_user: saved } = JSON.parse(await readFile(path.join(dataRoot, 'default-user/settings.json'), 'utf8'));
+        return [saved.chat_width, saved.chat_appearance?.position, saved.chat_appearance?.height, saved.chat_appearance?.inputWidth];
+    }).toEqual([58, 'center', 100, 100]);
 });

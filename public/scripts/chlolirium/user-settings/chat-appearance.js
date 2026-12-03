@@ -1,6 +1,6 @@
 import { saveSettingsDebounced } from '../../../script.js';
 import { t } from '../../i18n.js';
-import { power_user } from '../../power-user.js';
+import { power_user, resetChatWidth } from '../../power-user.js';
 import {
     applyChatAppearance, chatAppearanceChanged, chatSizeControls, chatSurfaceChoices, chatSurfaceForStyle,
 } from '../moonlit-echoes/src/services/chat-controls.js';
@@ -30,7 +30,7 @@ function range(root, key, title) {
     input.type = 'range';
     input.min = String(min);
     input.max = String(max);
-    const value = element('output');
+    const value = element('output', 'chlo-sizing-value');
     labelInput(input, title);
     row.append(element('span', '', title), value, input);
     root.append(row);
@@ -65,23 +65,37 @@ export function addChatSurfaceControl(reading) {
     sync();
 }
 
-export function addChatWindowControls(size, addChatWidth) {
+export function addChatWindowControls(size, composer, addChatWidth) {
+    size.classList.add('chlo-appearance-sizing');
+    composer.classList.add('chlo-appearance-sizing');
     choose(size, t`Chat position`, [['center', t`Center`], ['right', t`Right`]],
         () => power_user.chat_appearance.position,
         value => {
             power_user.chat_appearance.position = value;
             saveLayout();
         });
-    addChatWidth();
+    const widthRow = addChatWidth();
+    if (widthRow) {
+        widthRow.className = 'chlo-appearance-slider';
+        const value = element('span', 'chlo-sizing-value');
+        const suffix = element('span', '', '%');
+        suffix.setAttribute('aria-hidden', 'true');
+        value.append(widthRow.querySelector('input[type="number"]'), suffix);
+        widthRow.append(value);
+    }
     range(size, 'height', t`Chat height`);
-    range(size, 'inputWidth', t`Composer width`);
-    range(size, 'inputHeight', t`Composer height`);
     range(size, 'corners', t`Chat corner radius`);
-    range(size, 'inputCorners', t`Composer corner radius`);
-    range(size, 'inputGap', t`Composer gap`);
-    size.append(element('small', 'chlo-appearance-note', t`Composer gap applies to styles without a canvas.`));
-    size.append(button(t`Reset custom sizing`, () => {
+    range(composer, 'inputWidth', t`Composer width`);
+    range(composer, 'inputHeight', t`Composer height`);
+    range(composer, 'inputCorners', t`Composer corner radius`);
+    range(composer, 'inputGap', t`Composer gap`);
+    composer.append(element('small', 'chlo-appearance-note', t`Composer gap applies to styles without a canvas.`));
+    const reset = button(t`Reset chat layout`, () => {
+        power_user.chat_appearance.position = 'center';
         for (const [key, { fallback }] of Object.entries(chatSizeControls)) power_user.chat_appearance[key] = fallback;
+        resetChatWidth();
         saveLayout();
-    }));
+    });
+    reset.title = t`Center the chat and restore the theme width and default sizing.`;
+    size.append(reset);
 }
