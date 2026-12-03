@@ -356,7 +356,23 @@
     margin: 0;
 }
 .chlo-appearance-manage { align-items: flex-start; }
-#user-settings-block .chlo-appearance-choice select { flex: 0 0 46%; }
+#user-settings-block .chlo-appearance-choice select,
+.chlo-appearance-surface > .chlo-appearance-segments {
+    flex: 0 0 46%;
+}
+
+.chlo-appearance-surface > .chlo-appearance-segments {
+    min-width: 0;
+    margin-inline-start: auto;
+    padding: 2px;
+}
+
+.chlo-appearance-surface .chlo-appearance-segments > button {
+    flex: 1 1 0;
+    padding-inline: 5px;
+    overflow-wrap: anywhere;
+}
+
 #user-settings-block .chlo-appearance-manage select { max-width: 100% !important; margin-block-start: 6px; }
 .chlo-appearance-manage > .chlo-appearance-actions { flex: none; position: relative; }
 .chlo-appearance-actions[open] { align-self: start; }

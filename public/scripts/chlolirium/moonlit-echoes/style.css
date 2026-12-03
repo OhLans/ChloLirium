@@ -1349,6 +1349,9 @@ body.bubblechat #chat .mes:not(.smallSysMes) .mes_text:not(:empty) {
 }
 
 body.tidestyle #chat .mes:not(.smallSysMes) .mes_text > :is(p, pre, blockquote, ul, ol, table) {
+    /* Each bubble uses the chat panel's blur without adding a canvas behind the thread. */
+    backdrop-filter: var(--chlo-chat-panel-blur);
+    -webkit-backdrop-filter: var(--chlo-chat-panel-blur);
     width: fit-content;
     max-width: 100%;
     margin: 0 0 5px !important;

@@ -60,6 +60,7 @@ export function addChatSurfaceControl(reading) {
             power_user.chat_appearance.surface[power_user.chat_display] = value;
             saveLayout();
         });
+    choice.classList.add('chlo-appearance-surface');
     const sync = () => { choice.hidden = !chatSurfaceChoices.includes(power_user.chat_display); };
     document.addEventListener(chatAppearanceChanged, sync);
     sync();
