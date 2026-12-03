@@ -89,9 +89,6 @@ input[type='checkbox'] {
 .mes_button, .extraMesButtons > div {
     filter: drop-shadow(0px 0px 2px var(--SmartThemeBlurTintColor));
 }
-.mes_edit_buttons {
-    filter: drop-shadow(0px 0px 2px var(--SmartThemeBlurTintColor));
-}
 #options, #extensionsMenu, .popup .popper-modal, .list-group {
     box-shadow: 0 0 15px color-mix(in srgb, var(--SmartThemeBlurTintColor) 50%, transparent);
 }
@@ -517,16 +514,13 @@ input[type="range"] {
 /* Base Button 基礎按鈕 */
 .menu_button {
     white-space: nowrap;
-    background: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, transparent) !important;
+    background: var(--chlo-menu-button-fill, color-mix(in srgb, var(--SmartThemeBodyColor) 5%, transparent)) !important;
     transition: all 0.5s ease;
-
-    &:hover {
-        background: color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
-    }
 }
+.menu_button:hover,
 .menu_button:not(.disabled):hover,
 .menu_button:not(.disabled).active {
-    background: color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
+    background: var(--chlo-menu-button-fill, color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent)) !important;
 }
 .popup-controls {
     .menu_button {
@@ -887,16 +881,12 @@ body[data-chat-surface="cards"] #sheld:where(:not(:has(> #chat > .welcomePanel))
         border: 0 !important;
         padding-bottom: 0 !important;
 
-        .mes_buttons {
-            overflow: visible;
-            font-size: calc(var(--mainFontSize) * 1.25) !important;
-        }
     }
 
     /* --- Reasoning 推理 ---  */
     .mes_reasoning_summary {
         background: none !important;
-        margin: 0.5em 0px;
+        margin: 4px 0;
 
         &:hover {
             background: none !important;
@@ -904,17 +894,6 @@ body[data-chat-surface="cards"] #sheld:where(:not(:has(> #chat > .welcomePanel))
     }
     .mes_reasoning_header_block {
         background: none !important;
-    }
-    .mes_reasoning_header {
-        padding: 8px;
-        padding-right: calc(0.7em + 18px);
-        background: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
-        transition: all 0.5s ease;
-        margin-bottom: 0;
-
-        &:hover {
-            background: color-mix(in srgb, var(--SmartThemeBodyColor) 20%, transparent);
-        }
     }
     .mes_reasoning {
         min-width: calc(100% + var(--mes-right-spacing));
@@ -958,30 +937,6 @@ body[data-chat-surface="cards"] #sheld:where(:not(:has(> #chat > .welcomePanel))
         .mesAvatarWrapper {
             padding-right: 0;
             margin-right: calc(var(--customMesPadding) / 2);
-        }
-        .mes_button, .extraMesButtons > div {
-            font-size: var(--mainFontSize);
-            filter: drop-shadow(0px 0px 3px var(--SmartThemeBlurTintColor));
-            opacity: 0.4;
-
-            &:hover {
-                opacity: 0.8;
-            }
-
-            @media screen and (max-width: 1000px) {
-                font-size: calc(var(--mainFontSize) * 1.2);
-            }
-        }
-        .extraMesButtons {
-            @media screen and (max-width: 1000px) {
-                justify-content: flex-start;
-                margin-top: 2px;
-                padding: 0;
-            }
-        }
-        .mes_edit_buttons {
-            flex-wrap: wrap;
-            gap: 5px;
         }
         .timestamp {
             font-size: calc(var(--mainFontSize) * 0.7);
@@ -1092,7 +1047,7 @@ body:is(.echostyle, .whisperstyle, .hushstyle) #chat .chlo-message-identity {
     align-items: flex-start;
 }
 
-body:is(.echostyle, .whisperstyle, .hushstyle) #chat .ch_name > .mes_buttons {
+body:is(.echostyle, .whisperstyle, .hushstyle) #chat .ch_name > :is(.mes_buttons, .mes_edit_buttons) {
     align-self: flex-end;
 }
 

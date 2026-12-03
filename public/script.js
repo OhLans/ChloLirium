@@ -2547,7 +2547,7 @@ function renderMessageTokenCount(element, value) {
 
     const formatted = messageTokenFormatter.format(count);
     const label = count === 1 ? t`${formatted} token` : t`${formatted} tokens`;
-    element.textContent = `${count}t`;
+    element.textContent = label;
     element.title = label;
     element.setAttribute('aria-label', label);
 }
@@ -11689,8 +11689,8 @@ jQuery(async function () {
         }
     });
 
-    $(document).on('click', '.extraMesButtonsHint', function (e) {
-        const $hint = $(e.target);
+    $(document).on('click', '.extraMesButtonsHint', function () {
+        const $hint = $(this);
         const $buttons = $hint.siblings('.extraMesButtons');
 
         $hint.transition({
@@ -11745,7 +11745,7 @@ jQuery(async function () {
                     $hiddenHints
                         .show()
                         .transition({
-                            opacity: 0.3,
+                            opacity: 1,
                             duration: animation_duration,
                             easing: animation_easing,
                             complete: function () {

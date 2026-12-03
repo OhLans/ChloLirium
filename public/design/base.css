@@ -447,6 +447,9 @@ input[type='checkbox']:focus-visible {
 .mes_reasoning_details .mes_reasoning_summary {
     list-style: none;
     margin-right: calc(var(--mes-right-spacing) * -1);
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
 }
 
 .mes_reasoning_details summary::-webkit-details-marker {
@@ -465,17 +468,27 @@ input[type='checkbox']:focus-visible {
     cursor: pointer;
     position: relative;
     user-select: none;
-    margin: 0.5em 2px;
-    padding: 7px 14px;
-    padding-right: calc(0.7em + 14px);
-    border-radius: 5px;
-    background-color: var(--grey30);
-    font-size: calc(var(--mainFontSize) * 0.9);
-    align-items: baseline;
+    min-height: var(--chlo-message-button-size, 26px);
+    margin: 0;
+    padding: 4px calc(0.75em + 15px) 4px 10px;
+    border-radius: 999px;
+    background-color: var(--chlo-message-tile, var(--grey30));
+    font-size: .85em;
+    align-items: center;
 }
 
 .mes_reasoning_details:not([data-has-content="true"]) .mes_reasoning_header {
     cursor: default;
+}
+
+.mes_reasoning_details[data-has-content="true"] .mes_reasoning_header:hover,
+.mes_reasoning_summary:focus-visible .mes_reasoning_header {
+    background-color: var(--chlo-message-tile-hover);
+}
+
+.mes_reasoning_summary:focus-visible .mes_reasoning_header {
+    outline: 1px solid currentColor;
+    outline-offset: -1px;
 }
 
 /* TWIMC: Remove with custom CSS to show the icon */
@@ -503,10 +516,6 @@ input[type='checkbox']:focus-visible {
 .mes_reasoning_details:not([data-has-content="true"]) .mes_reasoning,
 .mes_reasoning_details:not([data-has-content="true"]) .mes_reasoning_copy {
     display: none;
-}
-
-.mes[data-reasoning-state="hidden"] .mes_edit_add_reasoning {
-    background-color: color-mix(in srgb, var(--SmartThemeQuoteColor) 33%, var(--SmartThemeBlurTintColor) 66%);
 }
 
 /** If hidden reasoning should not be shown, we hide all blocks that don't have content,
@@ -857,6 +866,11 @@ body .panelControlBar {
 }
 
 #chat {
+    --chlo-message-button-size: 26px;
+    --chlo-message-tile-base: var(--SmartThemeBlurTintColor);
+    --chlo-message-tile: color-mix(in srgb, var(--chlo-message-tile-base) 84%, var(--SmartThemeBodyColor));
+    --chlo-message-tile-hover: color-mix(in srgb, var(--chlo-message-tile-base) 72%, var(--SmartThemeBodyColor));
+    --chlo-message-confirm-tile: color-mix(in srgb, var(--chlo-message-tile), var(--customThemeColor, var(--SmartThemeQuoteColor)) 40%);
     max-height: calc(100vh - calc(var(--topBarBlockSize) + var(--bottomFormBlockSize)));
     overflow-x: hidden;
     padding-bottom: 0;
@@ -873,6 +887,14 @@ body .panelControlBar {
     flex-direction: column;
     z-index: 30;
     flex-grow: 1;
+
+    @supports (color: rgb(from white r g b / .92)) {
+        --chlo-message-tile-base: rgb(from var(--SmartThemeBlurTintColor) r g b / .92);
+    }
+
+    @media (pointer: coarse), (max-width: 600px) {
+        --chlo-message-button-size: 32px;
+    }
 }
 
 #form_sheld {
@@ -1244,7 +1266,9 @@ body .panelControlBar {
 .chlo-message-meta {
     display: inline-flex;
     align-items: center;
-    gap: .55em;
+    flex-wrap: wrap;
+    max-width: 100%;
+    gap: .25em .6em;
     cursor: default;
     font-size: .79em;
     font-variant-numeric: tabular-nums;
@@ -1254,14 +1278,17 @@ body .panelControlBar {
 }
 
 .chlo-message-meta > .mesIDDisplay {
-    border-radius: .65em;
-    padding-inline: .55em;
-    background: color-mix(in srgb, var(--SmartThemeBodyColor) 16%, transparent);
+    min-width: 1.8em;
+    border-radius: 5px;
+    padding: .18em .4em;
+    background-color: var(--chlo-message-tile);
+    color: var(--SmartThemeBodyColor);
+    text-align: center;
     font-weight: 650;
 }
 
 .chlo-message-meta > .tokenCounterDisplay {
-    color: color-mix(in srgb, var(--SmartThemeBodyColor) 74%, transparent);
+    color: color-mix(in srgb, var(--SmartThemeBodyColor) 88%, var(--chlo-message-tile-base));
     font-weight: 500;
 }
 
@@ -3291,7 +3318,13 @@ input[type=search]:focus::-webkit-search-cancel-button {
 .mes_block .ch_name {
     max-width: 100%;
     min-height: 22px;
-    align-items: flex-start;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+}
+
+.mes_block .ch_name > .chlo-message-identity {
+    flex: 1 1 auto;
 }
 
 /*applies to both groups and solos chars in the char list*/
@@ -4354,15 +4387,14 @@ input[type="range"]::-webkit-slider-thumb {
 
 .mes_buttons,
 .extraMesButtons {
-    /* height: 20px; */
     position: relative;
     display: flex;
     gap: 4px;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+    align-items: center;
     justify-content: flex-end;
-    transition: all var(--animation-duration-2x);
-    overflow-x: hidden;
-    padding: 1px;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .extraMesButtons {
@@ -4383,6 +4415,47 @@ input[type="range"]::-webkit-slider-thumb {
     opacity: 1;
 }
 
+#chat .mes :is(.mes_button, .extraMesButtons > div, .mes_edit_buttons > .menu_button, .mes_reasoning_actions > .edit_button) {
+    --chlo-message-button-fill: var(--chlo-message-tile);
+    --chlo-message-button-hover: var(--chlo-message-tile-hover);
+    --chlo-menu-button-fill: var(--chlo-message-button-fill);
+    min-width: var(--chlo-message-button-size);
+    min-height: var(--chlo-message-button-size);
+    padding: 0 5px;
+    border-color: transparent;
+    border-radius: 6px;
+    background-color: var(--chlo-menu-button-fill);
+    color: var(--SmartThemeBodyColor);
+    font-size: calc(var(--mainFontSize) * .84);
+    line-height: var(--chlo-message-button-size);
+    text-align: center;
+    filter: none;
+    opacity: 1;
+    transition: background-color var(--animation-duration), opacity var(--animation-duration);
+
+    &:is(.mes_edit_done, .mes_reasoning_edit_done) {
+        --chlo-message-button-fill: var(--chlo-message-confirm-tile);
+        --chlo-message-button-hover: color-mix(in srgb, var(--chlo-message-tile-hover), var(--customThemeColor, var(--SmartThemeQuoteColor)) 40%);
+    }
+
+    &:is(:hover, :focus-visible):not(.disabled, [disabled]) {
+        --chlo-menu-button-fill: var(--chlo-message-button-hover);
+    }
+
+    &:focus-visible {
+        outline: 1px solid currentColor;
+        outline-offset: -1px;
+    }
+
+    &:is(.disabled, [disabled]) {
+        opacity: .5;
+    }
+}
+
+#chat .mes[data-reasoning-state="hidden"] .mes_edit_add_reasoning {
+    --chlo-message-button-fill: color-mix(in srgb, var(--SmartThemeQuoteColor) 33%, var(--chlo-message-tile));
+}
+
 .mes_bookmark {
     display: none;
 }
@@ -4397,52 +4470,24 @@ input[type="range"]::-webkit-slider-thumb {
 
 .mes_edit_buttons {
     display: none;
-    flex-direction: row;
-    column-gap: 5px;
-    float: right;
-    cursor: pointer;
-    padding-bottom: 5px;
-    filter: drop-shadow(0px 0px 2px black);
-    transition: var(--animation-duration-2x) ease-in-out;
+    flex-wrap: wrap;
+    gap: 4px;
+    max-width: 100%;
 }
 
 .mes_reasoning_actions {
     margin: 0;
-    margin-top: 0.5em;
-    margin-bottom: 0.5em;
+    gap: 4px;
+    justify-content: flex-end;
+    max-width: 100%;
 }
 
 .mes_edit_buttons .menu_button,
 .mes_reasoning_actions .edit_button {
-    opacity: 0.5;
-    padding: 0px;
-    font-size: 1rem;
-    height: 2rem;
-    margin-top: 0;
-    margin-bottom: 0;
-    aspect-ratio: 1 / 1;
+    margin: 0;
     display: flex;
     justify-content: center;
     align-items: center;
-}
-
-.mes_reasoning_actions .edit_button {
-    opacity: 1;
-    filter: brightness(0.7);
-}
-
-.mes_reasoning_edit_cancel,
-.mes_edit_cancel.menu_button {
-    background-color: var(--crimson70a);
-}
-
-.mes_reasoning_edit_done,
-.mes_edit_done.menu_button {
-    background-color: var(--okGreen70a);
-}
-
-.mes_edit_buttons .menu_button:hover {
-    opacity: 1;
 }
 
 .reasoning_edit_textarea,

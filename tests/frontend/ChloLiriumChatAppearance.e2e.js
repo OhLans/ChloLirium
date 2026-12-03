@@ -259,9 +259,9 @@ test('Echo puts compact counts above both senders and keeps the welcome card cle
     const user = message(lastId - 1);
     await expect(message(0).locator('.mesIDDisplay')).toHaveText('0');
     await expect(speaker.locator('.mesIDDisplay')).toHaveText(String(lastId));
-    await expect(speaker.locator('.tokenCounterDisplay')).toHaveText('1252t');
+    await expect(speaker.locator('.tokenCounterDisplay')).toHaveText('1,252 tokens');
     await expect(speaker.locator('.tokenCounterDisplay')).toHaveAttribute('title', '1,252 tokens');
-    await expect(user.locator('.tokenCounterDisplay')).toHaveText('17t');
+    await expect(user.locator('.tokenCounterDisplay')).toHaveText('17 tokens');
 
     for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 900 });
@@ -293,7 +293,7 @@ test('Tide and Bubbles have distinct layouts, a detached composer, and readable 
     await expect(text).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(text.locator('p').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(turn.locator('.ch_name .mesIDDisplay')).toHaveText(String(lastId));
-    await expect(turn.locator('.ch_name .tokenCounterDisplay')).toHaveText('1252t');
+    await expect(turn.locator('.ch_name .tokenCounterDisplay')).toHaveText('1,252 tokens');
     await drawer.getByText('Message details & layout', { exact: true }).click();
     await drawer.getByRole('checkbox', { name: 'Message numbers' }).uncheck();
     await expect(turn.locator('.mesIDDisplay')).toBeHidden();

@@ -14,6 +14,7 @@ const interactableSelectors = [
     '#options a', // Option entries in the popup options menu
     '.mes_buttons .mes_button', // Small inline buttons on the chat messages
     '.extraMesButtons>div:not(.mes_button)', // The extra/extension buttons inline on the chat messages
+    '.mes_reasoning_actions > .mes_button', // Actions in an open reasoning summary
     '.swipe_left, .swipe_right', // Swipe buttons on the last message
     '.stscript_btn', // STscript buttons in the chat bar
     '.select2_choice_clickable+span.select2-container .select2-selection__choice__display', // select2 control elements if they are meant to be clickable
