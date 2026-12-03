@@ -441,7 +441,7 @@ test('Detached turns use the available width without an outer frame, and reset r
     }).toEqual([58, 'center', 100, 100]);
 });
 
-test('message badges share a saved tint and reveal on hover or keyboard focus', async ({ page, browser }) => {
+test('message badges share a saved tint and reveal from the header or keyboard focus', async ({ page, browser }) => {
     test.setTimeout(60_000);
     await expect(page.locator('.splash-screen')).toBeHidden();
     const lastId = await seedConversation(page, false, true);
@@ -493,10 +493,22 @@ test('message badges share a saved tint and reveal on hover or keyboard focus', 
     await expect(badge).toHaveCSS('transition-duration', '0.3s');
     await expect(badge).toHaveCSS('transition-timing-function', 'linear');
     const bounds = await last.boundingBox();
-    await last.hover();
+    const header = last.locator('.ch_name');
+    const prose = last.locator('.mes_text p').first();
+    await prose.hover();
+    await expect(badge).toHaveCSS('pointer-events', 'none');
+    await expect(badge).toHaveCSS('opacity', '0');
+    await header.locator('.name_text').hover();
     await expect(badge).toHaveCSS('transition-duration', '0.075s');
     await expect(badge).toHaveCSS('opacity', '1');
     expect(await last.boundingBox()).toMatchObject({ width: bounds.width, height: bounds.height });
+    await header.hover();
+    await edit.hover();
+    await expect(actions).toHaveCSS('opacity', '1');
+    await prose.hover();
+    await expect(badge).toHaveCSS('opacity', '0');
+    await reason.locator('.mes_reasoning_header').hover();
+    await expect(reason).toHaveCSS('opacity', '1');
 
     await leaveMessage();
     await edit.focus();

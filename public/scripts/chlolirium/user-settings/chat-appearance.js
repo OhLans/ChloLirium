@@ -98,7 +98,7 @@ export function addMessageBadgeControls(root) {
     root.append(visibilityRow);
 
     const fades = element('div', 'chlo-badge-fade-settings');
-    fades.append(element('p', 'chlo-appearance-note', t`Hover or focus a message to reveal its controls. Controls stay visible on touchscreens.`));
+    fades.append(element('p', 'chlo-appearance-note', t`Hover the sender header or focus a control to reveal it. Controls stay visible on touchscreens.`));
     range(fades, 'fadeIn', t`Fade in`, messageControlRanges, settings);
     range(fades, 'fadeOut', t`Fade out`, messageControlRanges, settings);
 

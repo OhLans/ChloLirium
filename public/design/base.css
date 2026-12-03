@@ -1326,8 +1326,21 @@ body.documentstyle #chat .chlo-message-meta,
             }
         }
 
-        /* Reserve the space and leave controls available while an interaction is open. */
-        &:is(:hover, :focus-within, :has(.edit_textarea, .reasoning_edit_textarea)) :is(.chlo-message-meta, .mes_buttons, .mes_edit_buttons, .mes_reasoning_details),
+        /* The thought chip sits just below the header and has its own pointer target. */
+        > .mes_block > .mes_reasoning_details .mes_reasoning_header {
+            pointer-events: auto;
+        }
+
+        /* Keep active controls available without using the message body as a hover target. */
+        &:is(
+            :focus-within,
+            :has(
+                > .mes_block > .ch_name:hover,
+                > .mes_block > .mes_reasoning_details .mes_reasoning_header:hover,
+                .edit_textarea,
+                .reasoning_edit_textarea
+            )
+        ) :is(.chlo-message-meta, .mes_buttons, .mes_edit_buttons, .mes_reasoning_details),
         :is(.mes_buttons:has(.extraMesButtons.visible), .mes_reasoning_details[open]) {
             --chlo-message-reveal-time: var(--chlo-message-fade-in, 150ms);
             opacity: 1;
