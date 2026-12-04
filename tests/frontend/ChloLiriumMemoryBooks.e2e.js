@@ -170,17 +170,17 @@ test('create, discuss and consolidate memories with the supplied prompts and ind
     await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
     await expect(panel.getByText('Memory saved.', { exact: true })).toBeVisible();
     const sceneEntry = (await entries()).at(-1);
-    expect(sceneEntry).toMatchObject({ key: [], constant: true, vectorized: false, disable: false, STMB_start: 0, STMB_end: 1,
+    expect(sceneEntry).toMatchObject({ comment: '001 - The lantern promise', key: [], constant: true, vectorized: false, disable: false, STMB_start: 0, STMB_end: 1,
         chloMemory: { keywords: ['lantern'], corrections: ['He promised to keep the lantern lit.'] } });
     expect(sceneEntry.chloMemory).not.toHaveProperty('sourceEndAt');
     const remaining = await page.evaluate(async () => (await (await import('/scripts/world-info.js')).getSortedEntries())
         .filter(entry => entry.world === 'Story QA').map(entry => entry.comment));
     expect(remaining).toContain('Household');
     expect(remaining).not.toContain('The well');
-    expect(remaining).not.toContain('The lantern promise');
+    expect(remaining).not.toContain('001 - The lantern promise');
     await panel.getByLabel('Select The well').check();
     await panel.getByLabel('Select Empty source').check();
-    await panel.getByLabel('Select The lantern promise').check();
+    await panel.getByLabel('Select 001 - The lantern promise').check();
     await panel.getByRole('button', { name: 'Consolidate selected' }).click();
     await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('The crossing');
     expect(requests[2]).toMatchObject({ model: 'qa/writer', instruction: stock.arc.text.replaceAll('{{stmbchildtier}}', 'scene').replaceAll('{{stmbtier}}', 'arc') });
@@ -193,7 +193,7 @@ test('create, discuss and consolidate memories with the supplied prompts and ind
     expect(saved[1].disable).toBe(true);
     expect(saved[2].disable).toBe(false);
     expect(saved[3].disable).toBe(true);
-    expect(saved[4]).toMatchObject({ stmbSummaryTier: 1, stmbSourceEntryUids: ['1', '3'], key: [], disable: false, vectorized: true });
+    expect(saved[4]).toMatchObject({ comment: '[ARC 001] - The crossing', stmbSummaryTier: 1, stmbSourceEntryUids: ['1', '3'], key: [], disable: false, vectorized: true });
     await panel.getByText('Usage receipts', { exact: true }).click();
     await expect(panel.getByText('Reported memory usage in this chat: 300 tokens')).toBeVisible();
     expect(await page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings.openrouter_model)).toBe('qa/roleplay');
@@ -211,6 +211,7 @@ test('create, discuss and consolidate memories with the supplied prompts and ind
 
 test('manual scene context follows scene order and ignores the old date setting', async ({ page }) => {
     const book = JSON.parse(await readFile(bookFile, 'utf8'));
+    book.entries[1].STMB_chatId = 'Older';
     const legacy = (uid, comment, chatId, end, extra = {}) => ({
         uid, comment, content: comment + '.', stmemorybooks: true, STMB_chatId: chatId, STMB_start: end, STMB_end: end, ...extra,
     });
@@ -261,6 +262,53 @@ test('manual scene context follows scene order and ignores the old date setting'
     expect(requests[1].previousSummaries).toBeUndefined();
 });
 
+test('imported memory numbers determine the list and the inputs for arcs and chapters', async ({ page }) => {
+    const legacy = (uid, comment) => ({ uid, comment, content: comment + '.', stmemorybooks: true, STMB_chatId: 'Imported', STMB_start: uid, STMB_end: uid });
+    await writeFile(bookFile, JSON.stringify({ entries: {
+        0: { uid: 0, comment: '999 - Ordinary lore', content: 'Keep the household rules.' },
+        2: legacy(2, '003 - The bridge'),
+        4: legacy(4, '001 - The lantern'),
+        6: legacy(6, '002 - The market'),
+        9: { uid: 9, comment: '[ARC 002] - The road', content: 'They followed the road.', stmemorybooks: true, stmbSummary: true, stmbSummaryTier: 1 },
+    } }));
+    const panel = await openMemory(page);
+    const rows = panel.locator('[data-role="entries"] button[data-entry]');
+    await expect(rows).toHaveCount(4);
+    expect(await rows.evaluateAll(items => items.map(item => item.getAttribute('aria-label')))).toEqual([
+        'Open 001 - The lantern', 'Open 002 - The market', 'Open 003 - The bridge', 'Open [ARC 002] - The road',
+    ]);
+
+    await panel.getByRole('button', { name: 'Create Memory', exact: true }).click();
+    const title = panel.getByLabel('Title', { exact: true });
+    await expect(title).toHaveValue('Window light');
+    await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
+    await panel.getByRole('button', { name: 'Open 004 - Window light', exact: true }).click();
+    await title.fill('Lantern return');
+    await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
+    await expect(panel.getByRole('button', { name: 'Open 004 - Lantern return', exact: true })).toBeVisible();
+
+    await panel.getByLabel('Select 003 - The bridge', { exact: true }).check();
+    await panel.getByLabel('Select 001 - The lantern', { exact: true }).check();
+    await panel.getByRole('button', { name: 'Consolidate selected', exact: true }).click();
+    await expect(title).toHaveValue('The crossing');
+    expect(requests[1].source.map(entry => entry.title)).toEqual(['001 - The lantern', '003 - The bridge']);
+    await title.fill('Crossing arc');
+    await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
+    await expect(panel.getByRole('button', { name: 'Open [ARC 003] - Crossing arc', exact: true })).toBeVisible();
+
+    await panel.getByRole('combobox', { name: 'Consolidation tier' }).selectOption('2');
+    await panel.getByLabel('Select [ARC 003] - Crossing arc', { exact: true }).check();
+    await panel.getByLabel('Select [ARC 002] - The road', { exact: true }).check();
+    await panel.getByRole('button', { name: 'Consolidate selected', exact: true }).click();
+    await expect(title).toHaveValue('The crossing');
+    expect(requests[2].source.map(entry => entry.title)).toEqual(['[ARC 002] - The road', '[ARC 003] - Crossing arc']);
+    await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
+    await expect(panel.getByRole('button', { name: 'Open [CHAPTER 001] - The crossing', exact: true })).toBeVisible();
+    const saved = await entries();
+    expect(saved.find(entry => entry.comment === '[ARC 003] - Crossing arc')).toMatchObject({ stmbSourceEntryUids: ['4', '2'] });
+    expect(saved.find(entry => entry.comment === '[CHAPTER 001] - The crossing')).toMatchObject({ stmbSourceEntryUids: ['9', '3'] });
+});
+
 test('automatic drafts reference earlier inactive scenes and stay inactive after reload on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const panel = await openMemory(page);
@@ -287,10 +335,11 @@ test('automatic drafts reference earlier inactive scenes and stay inactive after
     expect(requests[0].previousSummaries).toEqual([{ title: 'The well', memory: 'Water from the well.' }]);
     expect(requests[1].instruction).toContain('Write it as concise notes.');
     expect(requests[1].previousSummaries).toEqual([
-        { title: 'Window light', memory: 'They left a lantern lit in the window.' },
+        { title: '001 - Window light', memory: 'They left a lantern lit in the window.' },
     ]);
     const saved = (await entries()).filter(entry => entry.chloMemory?.milestone);
     expect(saved).toHaveLength(2);
+    expect(saved.map(entry => entry.comment)).toEqual(['001 - Window light', '002 - Window light']);
     expect(saved.every(entry => entry.disable && !entry.constant && !entry.vectorized && !entry.key.length)).toBe(true);
     expect(saved[0].STMB_start).toBe(0);
     expect(saved[1].STMB_start).toBe(saved[0].STMB_end + 1);

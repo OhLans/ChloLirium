@@ -34,6 +34,14 @@ corrections travel with the entry. Select scene entries to consolidate them
 into an arc, or arcs to make a chapter. Consolidating can deactivate the
 source summaries when its replacement is active; their content stays saved.
 
+New scene memories are saved as **001 - Title**, **002 - Title**, and so on.
+Arcs and chapters have their own sequences, such as **[ARC 001] - Title** and
+**[CHAPTER 001] - Title**. Numbering continues from the highest existing number
+of that kind in the Lorebook. The drawer, earlier summary context and
+consolidation use the same order. Existing numbered titles keep their numbers.
+For unnumbered scenes, their original message ranges help place them when
+available.
+
 Under **Memory settings**, choose saved Chat Completion connection profiles
 for writing, consolidation and review. Writer defaults to the current
 connection. Under **Summary prompts**, the two built-in choices are **Scene
@@ -46,10 +54,10 @@ extension. Creating a scene memory uses the selected messages as its source.
 Under **Memory settings → Previous summaries**, choose how many earlier
 scene memories from the selected Lorebook to send as reference, up to seven.
 The setting is per chat and applies to manual and automatic drafts, including
-references saved as Inactive. Story Memory uses Lorebook order across chats
-and message order within the current chat. Manual drafts list the references
-they used. This setting does not activate memories in roleplay or change
-which entries are selected for consolidation.
+references saved as Inactive. Only scenes ending before the selected messages
+are included from the current chat. Manual drafts list the references they
+used. This setting does not activate memories in roleplay or change which
+entries are selected for consolidation.
 
 Automatic drafts are opt-in per chat. The defaults are **25,000** and
 **50,000** story tokens. At each checkpoint the next complete range is

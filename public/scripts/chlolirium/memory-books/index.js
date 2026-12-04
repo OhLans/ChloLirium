@@ -5,7 +5,7 @@ import { getTokenCountAsync } from '../../tokenizers.js';
 import { METADATA_KEY, readWorldInfoRevision, world_names } from '../../world-info.js';
 import { runMemoryJob, sourceEntries } from './agents.js';
 import { contextForScene, isMemoryEntry, memoryEntries, recoverSavedCoverage, saveDraft, savedSource, sourceDigest } from './book.js';
-import { cleanKeywords, entryKeywords, entryMode, entryTier, MAX_PREVIOUS_SUMMARIES, nextCheckpoint, sceneContextOptions, storyMessages } from './model.js';
+import { cleanKeywords, entryKeywords, entryMode, entryTier, MAX_PREVIOUS_SUMMARIES, nextCheckpoint, orderMemoryEntries, sceneContextOptions, storyMessages } from './model.js';
 import { createPromptEditor, loadMemoryPrompts, resolveMemoryPrompt } from './prompts.js';
 
 const KEY = 'chloMemoryBooks';
@@ -141,7 +141,7 @@ function renderBook() {
     role('rollover').hidden = !state(session).rollover;
     button('retry').hidden = !autoError;
     const targetTier = Number(field('tier').value) - 1;
-    const entries = memoryEntries(book).sort((a, b) => Number(a.uid) - Number(b.uid));
+    const entries = orderMemoryEntries(memoryEntries(book));
     const rows = entries.map(entry => {
         const row = document.createElement('div');
         row.className = 'chlo-memory-row';
@@ -335,11 +335,12 @@ async function openEntry(id, session) {
     let source, explanation;
     try { source = savedSource(entry, data, session, chat); } catch (error) { explanation = error.message; }
     const range = !tier && source ? { start: entry.STMB_start, end: entry.STMB_end } : undefined;
+    const parents = tier ? (source?.map(child => child.uid) ?? entry.stmbSourceEntryUids ?? []) : [];
     showDraft({
         result: { title: entry.comment, content: entry.content, keywords: entryKeywords(entry) },
         change: { uid: id, previousEntry: JSON.stringify(entry), session, range, digest: range ? sourceDigest(source) : undefined, tier,
             mode: entryMode(entry), source: tier && source ? sourceEntries(source) : source, corrections: entry.chloMemory?.corrections ?? [],
-            parents: tier ? (entry.stmbSourceEntryUids ?? []).map(uid => [String(uid), JSON.stringify(data.entries[uid])]) : [] },
+            parents: parents.map(uid => [String(uid), JSON.stringify(data.entries[uid])]) },
     });
     status(explanation || '');
 }
@@ -401,7 +402,7 @@ async function action(name, node) {
         let change;
         if (name === 'capture') change = sceneChange(session, rangeOf(session));
         else {
-            const selected = memoryEntries(book).filter(entry => selection.has(String(entry.uid))).sort((a, b) => Number(a.uid) - Number(b.uid));
+            const selected = orderMemoryEntries(memoryEntries(book)).filter(entry => selection.has(String(entry.uid)));
             const tier = Number(field('tier').value);
             if (selected.length < 2 || selected.some(entry => entryTier(entry) !== tier - 1)) throw new Error('Select at least two summaries from the source tier.');
             change = { session, tier, source: sourceEntries(selected), parents: selected.map(e => [String(e.uid), JSON.stringify(e)]),

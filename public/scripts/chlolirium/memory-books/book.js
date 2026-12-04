@@ -1,6 +1,6 @@
 import { getStringHash } from '../../utils.js';
 import { createWorldInfoEntry, readWorldInfoRevision, commitWorldInfoRevision } from '../../world-info.js';
-import { applyMode, entryTier, selectPreviousSceneSummaries, storyMessages } from './model.js';
+import { applyMode, entryTier, memoryTitleForSave, orderMemoryEntries, selectPreviousSceneSummaries, storyMessages } from './model.js';
 
 export function isMemoryEntry(entry) {
     return !!entry?.chloMemory || (entry?.stmemorybooks === true && (entry.stmbSummary || Number.isInteger(entry.STMB_start)));
@@ -41,7 +41,8 @@ export function savedSource(entry, book, session, chat) {
         if (!ids.length || children.some(child => !isMemoryEntry(child))) {
             throw new Error('Some source entries are no longer in this lorebook.');
         }
-        return children;
+        const included = new Set(children);
+        return orderMemoryEntries(memoryEntries(book)).filter(child => included.has(child));
     }
     if (!belongsToSession(entry, session) || !Number.isInteger(entry.STMB_start) || !Number.isInteger(entry.STMB_end)) {
         throw new Error('Open the chat this memory was made from to review it with its original messages.');
@@ -67,9 +68,11 @@ export async function saveDraft(bookName, draft, change, ownsSource) {
         && belongsToSession(entry, change.session))) {
         return data;
     }
-    const entry = change.uid === undefined ? createWorldInfoEntry(bookName, data) : data.entries[change.uid];
+    const existing = change.uid === undefined ? null : data.entries[change.uid];
+    const name = memoryTitleForSave(memoryEntries(data), change.tier, draft.title, existing);
+    const entry = change.uid === undefined ? createWorldInfoEntry(bookName, data) : existing;
     if (!entry) throw new Error('The lorebook cannot hold another entry.');
-    entry.comment = draft.title;
+    entry.comment = name.title;
     entry.content = draft.content;
     entry.stmemorybooks = true;
     entry.stmbSummary = change.tier > 0;
@@ -88,6 +91,7 @@ export async function saveDraft(bookName, draft, change, ownsSource) {
         tier: change.tier,
         keywords: draft.keywords,
         corrections: change.corrections ?? [],
+        ...(name.sequence ? { sequence: name.sequence } : {}),
         ...(change.range ? { owner: change.session.owner, chatId: change.session.id, sourceDigest: change.digest } : {}),
         ...(change.milestone ? { milestone: change.milestone } : {}),
     };

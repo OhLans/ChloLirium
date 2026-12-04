@@ -1,6 +1,7 @@
 export const MEMORY_MODES = Object.freeze(['inactive', 'keywords', 'vectorized', 'constant']);
 export const SCENE_TIER = 0;
 export const MAX_PREVIOUS_SUMMARIES = 7;
+const TIER_NAMES = ['scene', 'arc', 'chapter', 'book', 'legend', 'series', 'epic'];
 
 export function storyMessages(chat, start = 0, end = chat.length - 1) {
     const messages = [];
@@ -28,6 +29,102 @@ export function entryTier(entry) {
     return Number(entry.chloMemory?.tier ?? entry.stmbSummaryTier) || SCENE_TIER;
 }
 
+function numberedTitle(title, tier) {
+    if (typeof title !== 'string') return null;
+    const text = title.trimStart();
+    const match = text.match(/^\[\s*(?:(?<label>[a-z]+)\s+)?(?<number>\d+)\s*\]\s*(?:[-–—:]\s*)?/i)
+        ?? text.match(/^(?:\((?<round>\d+)\)|\{(?<curly>\d+)\}|#(?<hash>\d+))\s*(?:[-–—:]\s*)?/)
+        ?? text.match(/^(?:(?<label>memory|scene|arc|chapter|book|legend|series|epic)\s+)?(?<number>\d+)\s*[-–—:]\s*/i)
+        ?? text.match(/^(?<number>0\d+)\s+/);
+    if (!match) return null;
+    const { label, number, round, curly, hash } = match.groups;
+    const kind = label?.toLowerCase();
+    const sequence = Number(number ?? round ?? curly ?? hash);
+    if (!Number.isSafeInteger(sequence) || sequence < 1
+        || (kind && kind !== TIER_NAMES[tier] && !(tier === SCENE_TIER && kind === 'memory'))) return null;
+    return { sequence, prefix: match[0], title: text.slice(match[0].length).trim() };
+}
+
+export function memoryTitleForSave(entries, tier, title, existing = null) {
+    const proposed = numberedTitle(title, tier);
+    if (existing) {
+        const saved = numberedTitle(existing.comment, tier);
+        if (!saved || title === existing.comment) return { title };
+        const prefix = /\s$/.test(saved.prefix) ? saved.prefix : saved.prefix + ' ';
+        return { title: prefix + (proposed?.title || title) };
+    }
+
+    const largest = entries.reduce((max, entry) => entryTier(entry) === tier
+        ? Math.max(max, numberedTitle(entry.comment, tier)?.sequence ?? 0) : max, 0);
+    const sequence = largest + 1;
+    if (!Number.isSafeInteger(sequence)) throw new Error('No memory number is available in this Lorebook.');
+    const number = String(sequence).padStart(3, '0');
+    const prefix = tier === SCENE_TIER ? number : '[' + (TIER_NAMES[tier] ?? 'summary').toUpperCase() + ' ' + number + ']';
+    return { title: prefix + ' - ' + (proposed?.title || title), sequence };
+}
+
+function sourceChat(entry) {
+    const chat = entry.chloMemory?.chatId ?? entry.STMB_chatId;
+    return chat && Number.isInteger(entry.STMB_start) && Number.isInteger(entry.STMB_end) ? String(chat) : null;
+}
+
+function compareRanges(a, b) {
+    return a.STMB_start - b.STMB_start || a.STMB_end - b.STMB_end;
+}
+
+function rowsBySourceChat(rows) {
+    const chats = new Map();
+    for (const [index, row] of rows.entries()) {
+        const chat = sourceChat(row.entry);
+        if (!chat) continue;
+        if (!chats.has(chat)) chats.set(chat, []);
+        chats.get(chat).push({ index, row });
+    }
+    return chats;
+}
+
+function orderOneTier(rows) {
+    const numbered = rows.filter(row => row.sequence).sort((a, b) => a.sequence - b.sequence);
+    const positions = new Map(numbered.map((row, index) => [row, index]));
+    const chats = rowsBySourceChat(numbered);
+    const gaps = Array.from({ length: numbered.length + 1 }, () => []);
+    // Unnumbered entries from before this feature go alongside the existing
+    // book entries; a newly allocated ID can occupy a hole anywhere in the file.
+    let bookSlot = numbered.reduce((slot, row, index) => row.entry.chloMemory?.sequence !== row.sequence ? index + 1 : slot, 0);
+    for (let index = rows.length - 1; index >= 0; index--) {
+        const row = rows[index];
+        if (row.sequence) {
+            if (row.entry.chloMemory?.sequence !== row.sequence) bookSlot = positions.get(row);
+            continue;
+        }
+        let slot = bookSlot;
+        const sameChat = chats.get(sourceChat(row.entry));
+        if (sameChat) {
+            const later = sameChat.find(anchor => compareRanges(row.entry, anchor.row.entry) < 0);
+            slot = later ? later.index : sameChat.at(-1).index + 1;
+        }
+        gaps[slot].push(row);
+    }
+    return gaps.flatMap((gap, index) => {
+        const ordered = gap.reverse();
+        for (const members of rowsBySourceChat(ordered).values()) {
+            const inMessageOrder = members.map(({ row }) => row).sort((a, b) => compareRanges(a.entry, b.entry));
+            members.forEach(({ index }, position) => { ordered[index] = inMessageOrder[position]; });
+        }
+        return numbered[index] ? [...ordered, numbered[index]] : ordered;
+    });
+}
+
+export function orderMemoryEntries(entries) {
+    const tiers = new Map();
+    for (const entry of entries) {
+        const tier = entryTier(entry);
+        if (!tiers.has(tier)) tiers.set(tier, []);
+        tiers.get(tier).push({ entry, sequence: numberedTitle(entry.comment, tier)?.sequence });
+    }
+    return [...tiers.keys()].sort((a, b) => a - b).flatMap(tier => orderOneTier(tiers.get(tier))).map(row => row.entry);
+}
+
 export function sceneContextOptions(settings) {
     const limit = Number(settings?.limit);
     return { limit: Number.isInteger(limit) ? Math.min(MAX_PREVIOUS_SUMMARIES, Math.max(0, limit)) : 0 };
@@ -38,7 +135,7 @@ export function selectPreviousSceneSummaries(entries, { options, sceneStart, isC
     const fromThisChat = [];
     const fromEarlierChats = [];
     let foundThisChat = false;
-    for (const entry of entries) {
+    for (const entry of orderMemoryEntries(entries)) {
         if (entry.stmbSummary || entryTier(entry) !== SCENE_TIER) continue;
         const current = isCurrentChat(entry);
         foundThisChat ||= current;
@@ -51,7 +148,6 @@ export function selectPreviousSceneSummaries(entries, { options, sceneStart, isC
             fromEarlierChats.push(entry);
         }
     }
-    fromThisChat.sort((a, b) => a.STMB_end - b.STMB_end);
     return [...fromEarlierChats, ...fromThisChat].slice(-options.limit).map(entry => ({
         title: (typeof entry.comment === 'string' && entry.comment.trim()) || 'Memory #' + entry.uid,
         memory: entry.content,

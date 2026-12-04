@@ -1,5 +1,5 @@
 import { expect, test } from '@jest/globals';
-import { readGeneratedDraft, sceneContextOptions, selectPreviousSceneSummaries } from '../public/scripts/chlolirium/memory-books/model.js';
+import { memoryTitleForSave, orderMemoryEntries, readGeneratedDraft, sceneContextOptions, selectPreviousSceneSummaries } from '../public/scripts/chlolirium/memory-books/model.js';
 
 const summary = { title: 'The walk', summary: 'The bridge was open.', keywords: ['bridge'] };
 
@@ -33,7 +33,7 @@ test('an all-unusable batch yields no draft to save', () => {
 });
 
 test('earlier context follows saved order across chats and message order in this chat', () => {
-    const here = (uid, end) => ({ uid, comment: 'Local ' + uid, content: 'Local memory.', STMB_chatId: 'Current', STMB_end: end });
+    const here = (uid, end) => ({ uid, comment: 'Local ' + uid, content: 'Local memory.', STMB_chatId: 'Current', STMB_start: end, STMB_end: end });
     const elsewhere = (uid, date) => ({ uid, comment: 'Archive ' + uid, content: 'Archived memory.', chloMemory: { sourceEndAt: date } });
     const memories = [
         elsewhere(2, 900),
@@ -60,4 +60,38 @@ test('context settings ignore the old date field and keep the count', () => {
     expect(sceneContextOptions({ limit: 5, from: '2026-03-09' })).toEqual({ limit: 5 });
     expect(sceneContextOptions({ limit: 500 })).toEqual({ limit: 7 });
     expect(sceneContextOptions({ limit: 2.5 })).toEqual({ limit: 0 });
+});
+
+test('imported numbers define the order separately for scenes, arcs and chapters', () => {
+    const entries = [
+        { uid: 0, comment: '[ARC 010] - Main road', stmbSummaryTier: 1 },
+        { uid: 1, comment: '003 - The bridge' },
+        { uid: 2, comment: '[CHAPTER 001] - Journey', stmbSummaryTier: 2 },
+        { uid: 3, comment: '[001] - The lantern' },
+        { uid: 4, comment: '[ARC 002] - The ferry', stmbSummaryTier: 1 },
+        { uid: 5, comment: '002 - The market' },
+    ];
+    expect(orderMemoryEntries(entries).map(entry => entry.uid)).toEqual([3, 5, 1, 4, 0, 2]);
+    expect(memoryTitleForSave(entries, 0, 'Riverbank')).toEqual({ title: '004 - Riverbank', sequence: 4 });
+    expect(memoryTitleForSave(entries, 1, 'Upstream')).toEqual({ title: '[ARC 011] - Upstream', sequence: 11 });
+    expect(memoryTitleForSave(entries, 2, 'The return')).toEqual({ title: '[CHAPTER 002] - The return', sequence: 2 });
+});
+
+test('unnumbered scenes fall between same-chat numbered scenes according to their message ranges', () => {
+    const scene = (uid, comment, start) => ({ uid, comment, STMB_chatId: 'The current chat', STMB_start: start, STMB_end: start + 5 });
+    const entries = [
+        scene(0, '010 - The bridge', 40),
+        scene(1, 'Across the market', 28),
+        scene(2, '009 - The lantern', 0),
+        scene(3, 'Down the road', 12),
+    ];
+    expect(orderMemoryEntries(entries).map(entry => entry.uid)).toEqual([2, 3, 1, 0]);
+});
+
+test('a fresh sequence starts at one and leaves numbers intact when a memory is revised', () => {
+    const original = { comment: '[ARC 002] - The shore', stmbSummaryTier: 1 };
+    expect(memoryTitleForSave([], 0, '12 Lanterns')).toEqual({ title: '001 - 12 Lanterns', sequence: 1 });
+    expect(memoryTitleForSave([], 2, 'The return')).toEqual({ title: '[CHAPTER 001] - The return', sequence: 1 });
+    expect(memoryTitleForSave([original], 1, 'The coast', original)).toEqual({ title: '[ARC 002] - The coast' });
+    expect(memoryTitleForSave([original], 1, '[ARC 002] - The coast', original)).toEqual({ title: '[ARC 002] - The coast' });
 });
