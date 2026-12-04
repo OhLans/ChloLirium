@@ -1,4 +1,4 @@
-import { getStringHash, timestampToMoment } from '../../utils.js';
+import { getStringHash } from '../../utils.js';
 import { createWorldInfoEntry, readWorldInfoRevision, commitWorldInfoRevision } from '../../world-info.js';
 import { applyMode, entryTier, selectPreviousSceneSummaries, storyMessages } from './model.js';
 
@@ -20,24 +20,11 @@ export function belongsToSession(entry, session) {
         : String(entry.STMB_chatId ?? '') === session.id;
 }
 
-export function sourceMessageTime(chat, index) {
-    const timestamp = chat[index]?.send_date;
-    if (typeof timestamp !== 'string' && typeof timestamp !== 'number') return null;
-    try {
-        const time = timestampToMoment(timestamp).valueOf();
-        return Number.isFinite(time) ? time : null;
-    } catch {
-        return null;
-    }
-}
-
-export function contextForScene(book, change, chat, options) {
+export function contextForScene(book, change, options) {
     return selectPreviousSceneSummaries(memoryEntries(book), {
         options,
         sceneStart: change.range.start,
-        sceneStartAt: sourceMessageTime(chat, change.source[0].index),
         isCurrentChat: entry => belongsToSession(entry, change.session),
-        timeAtMessage: index => sourceMessageTime(chat, index),
     });
 }
 
@@ -102,9 +89,10 @@ export async function saveDraft(bookName, draft, change, ownsSource) {
         keywords: draft.keywords,
         corrections: change.corrections ?? [],
         ...(change.range ? { owner: change.session.owner, chatId: change.session.id, sourceDigest: change.digest } : {}),
-        ...(Number.isFinite(change.sourceEndAt) ? { sourceEndAt: change.sourceEndAt } : {}),
         ...(change.milestone ? { milestone: change.milestone } : {}),
     };
+    // Drop the deprecated real-world timestamp when resaving an entry.
+    delete entry.chloMemory.sourceEndAt;
     applyMode(entry, change.mode, draft.keywords);
 
     if (change.tier && change.retireSources && change.mode !== 'inactive') {

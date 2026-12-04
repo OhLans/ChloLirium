@@ -32,35 +32,32 @@ test('an all-unusable batch yields no draft to save', () => {
     expect(() => readGeneratedDraft(raw, ['12'])).toThrow('The model found no usable memories in the selection.');
 });
 
-test('earlier context respects the scene boundary and an inclusive source date cutoff', () => {
-    const time = day => new Date('2026-03-' + day + 'T00:00:00').getTime();
+test('earlier context follows saved order across chats and message order in this chat', () => {
     const here = (uid, end) => ({ uid, comment: 'Local ' + uid, content: 'Local memory.', STMB_chatId: 'Current', STMB_end: end });
     const elsewhere = (uid, date) => ({ uid, comment: 'Archive ' + uid, content: 'Archived memory.', chloMemory: { sourceEndAt: date } });
     const memories = [
+        elsewhere(2, 900),
+        elsewhere(3, 100),
+        { ...elsewhere(12, 300), stmbSummary: true },
         here(5, 3), // already part of the current selection
-        elsewhere(2, time('07')), // too old
-        elsewhere(3, time('08')), // exactly on the cutoff
-        elsewhere(9, time('11')), // another chat, but later than this source
-        here(11, 0), // in the current chat, but no date
+        elsewhere(9, 50), // saved after the current chat, even with an older timestamp
         { ...here(7, 2), disable: true },
+        here(11, 0),
         here(90, 1),
-        { ...elsewhere(12, time('09')), stmbSummary: true },
     ];
     const selection = {
         sceneStart: 3,
-        sceneStartAt: time('10'),
         isCurrentChat: entry => entry.STMB_chatId === 'Current',
-        timeAtMessage: index => [null, time('09'), time('09') + 1000][index],
     };
-    const titles = (limit, from) => selectPreviousSceneSummaries(memories, { ...selection, options: sceneContextOptions({ limit, from }) })
+    const titles = limit => selectPreviousSceneSummaries(memories, { ...selection, options: sceneContextOptions({ limit }) })
         .map(row => row.title);
-    expect(titles(7, '2026-03-08')).toEqual(['Archive 3', 'Local 90', 'Local 7']);
-    expect(titles(2, '2026-03-08')).toEqual(['Local 90', 'Local 7']);
-    expect(titles(7, '')).toEqual(['Archive 2', 'Archive 3', 'Local 11', 'Local 90', 'Local 7']);
-    expect(titles(0, '')).toEqual([]);
+    expect(titles(7)).toEqual(['Archive 2', 'Archive 3', 'Local 11', 'Local 90', 'Local 7']);
+    expect(titles(2)).toEqual(['Local 90', 'Local 7']);
+    expect(titles(0)).toEqual([]);
 });
 
-test('context settings reject impossible dates and cap the number of summaries', () => {
-    expect(sceneContextOptions({ limit: 500, from: '2026-02-29' })).toEqual({ limit: 7, from: '' });
-    expect(sceneContextOptions({ limit: 2.5, from: '2024-02-29' })).toEqual({ limit: 0, from: '2024-02-29' });
+test('context settings ignore the old date field and keep the count', () => {
+    expect(sceneContextOptions({ limit: 5, from: '2026-03-09' })).toEqual({ limit: 5 });
+    expect(sceneContextOptions({ limit: 500 })).toEqual({ limit: 7 });
+    expect(sceneContextOptions({ limit: 2.5 })).toEqual({ limit: 0 });
 });

@@ -4,7 +4,7 @@ import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
 import { METADATA_KEY, readWorldInfoRevision, world_names } from '../../world-info.js';
 import { runMemoryJob, sourceEntries } from './agents.js';
-import { contextForScene, isMemoryEntry, memoryEntries, recoverSavedCoverage, saveDraft, savedSource, sourceDigest, sourceMessageTime } from './book.js';
+import { contextForScene, isMemoryEntry, memoryEntries, recoverSavedCoverage, saveDraft, savedSource, sourceDigest } from './book.js';
 import { cleanKeywords, entryKeywords, entryMode, entryTier, MAX_PREVIOUS_SUMMARIES, nextCheckpoint, sceneContextOptions, storyMessages } from './model.js';
 import { createPromptEditor, loadMemoryPrompts, resolveMemoryPrompt } from './prompts.js';
 
@@ -204,8 +204,6 @@ function fillSettings(session) {
         ...Array.from({ length: MAX_PREVIOUS_SUMMARIES }, (_, index) => option(String(index + 1), String(index + 1))));
     field('contextLimit').value = String(context.limit);
     field('contextLimit').disabled = !session;
-    field('contextFrom').value = context.from;
-    field('contextFrom').disabled = !session || !context.limit;
 }
 
 function showDraft(value) {
@@ -263,7 +261,7 @@ function sceneChange(session, range) {
     }
     const source = storyMessages(chat, range.start, range.end);
     if (!source.length) throw new Error('There is no story dialogue in that range.');
-    return { session, range, source, digest: sourceDigest(source), tier: 0, corrections: [], sourceEndAt: sourceMessageTime(chat, source.at(-1).index) };
+    return { session, range, source, digest: sourceDigest(source), tier: 0, corrections: [] };
 }
 
 function ownsChange(change, name) {
@@ -283,14 +281,13 @@ async function writePrefs(session) {
     if (field('auto').checked && (!bookName(session) || (legacyActive() && extension_settings.STMemoryBooks?.moduleSettings?.autoSummaryEnabled))) {
         throw new Error('Choose a Lorebook and turn off Automatic Memories in the installed MemoryBooks extension before enabling these drafts.');
     }
-    if (!field('contextFrom').checkValidity()) throw new Error('Choose a valid start date or leave it blank.');
     extension_settings[KEY] = prefs;
     saveSettingsDebounced();
     if (session) {
         const saved = state(session, true);
         saved.auto = field('auto').checked;
         saved.enabled = !!bookName(session);
-        saved.summaryContext = sceneContextOptions({ limit: field('contextLimit').value, from: field('contextFrom').value });
+        saved.summaryContext = sceneContextOptions({ limit: field('contextLimit').value });
     }
     autoError = undefined;
     await persist(session);
@@ -339,7 +336,6 @@ async function openEntry(id, session) {
         result: { title: entry.comment, content: entry.content, keywords: entryKeywords(entry) },
         change: { uid: id, previousEntry: JSON.stringify(entry), session, range, digest: range ? sourceDigest(source) : undefined, tier,
             mode: entryMode(entry), source: tier && source ? sourceEntries(source) : source, corrections: entry.chloMemory?.corrections ?? [],
-            sourceEndAt: range ? sourceMessageTime(chat, source.at(-1).index) : null,
             parents: tier ? (entry.stmbSourceEntryUids ?? []).map(uid => [String(uid), JSON.stringify(data.entries[uid])]) : [] },
     });
     status(explanation || '');
@@ -406,7 +402,7 @@ async function action(name, node) {
             if (name === 'capture' && options.limit) {
                 const { data } = await readWorldInfoRevision(target);
                 if (!ownsChange(change, target)) return;
-                change.previousSummaries = contextForScene(data, change, chat, options);
+                change.previousSummaries = contextForScene(data, change, options);
             }
             const result = await askAgent(task, change, prefs, signal);
             if (!ownsChange(change, target)) return;
@@ -497,7 +493,7 @@ async function runAuto() {
     const change = { ...sceneChange(session, range), milestone: range.milestone, mode: 'inactive' };
     if (change.digest !== sourceDigest(source.filter(row => row.index >= range.start && row.index <= range.end))) return queueAuto();
     const options = sceneContextOptions(state(session).summaryContext);
-    if (options.limit) change.previousSummaries = contextForScene(data, change, chat, options);
+    if (options.limit) change.previousSummaries = contextForScene(data, change, options);
     await withJob(session, 'Writing an inactive memory draft…', async signal => {
         const result = await askAgent('Automatic summary', change, prefs, signal);
         if (!ownsChange(change, target)) return;
@@ -560,8 +556,6 @@ function whenReady() {
             } else if (input === field('tier')) {
                 selection.clear();
                 renderBook();
-            } else if (input === field('contextLimit')) {
-                field('contextFrom').disabled = !Number(input.value);
             } else if (input.name === 'source-entry') {
                 if (input.checked) selection.add(input.value);
                 else selection.delete(input.value);

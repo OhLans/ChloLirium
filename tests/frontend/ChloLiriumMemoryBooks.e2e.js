@@ -19,8 +19,6 @@ const dialogue = [
 const sceneTimes = [10, 11, 12, 13].map(day => '2026-03-' + day + 'T12:00:00.000Z');
 let dataRoot, server, url, requests, bookFile;
 
-test.use({ timezoneId: 'UTC' });
-
 test.beforeEach(async ({ page }) => {
     test.setTimeout(75_000);
     dataRoot = await mkdtemp(path.join(tmpdir(), 'chlo-story-memory-'));
@@ -151,8 +149,10 @@ test('create, discuss and consolidate memories with the supplied prompts and ind
     await panel.getByLabel('Save as').selectOption('constant');
     await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
     await expect(panel.getByText('Memory saved.', { exact: true })).toBeVisible();
-    expect((await entries()).at(-1)).toMatchObject({ key: [], constant: true, vectorized: false, disable: false, STMB_start: 0, STMB_end: 1,
-        chloMemory: { keywords: ['lantern'], corrections: ['He promised to keep the lantern lit.'], sourceEndAt: Date.parse(sceneTimes[1]) } });
+    const sceneEntry = (await entries()).at(-1);
+    expect(sceneEntry).toMatchObject({ key: [], constant: true, vectorized: false, disable: false, STMB_start: 0, STMB_end: 1,
+        chloMemory: { keywords: ['lantern'], corrections: ['He promised to keep the lantern lit.'] } });
+    expect(sceneEntry.chloMemory).not.toHaveProperty('sourceEndAt');
     const remaining = await page.evaluate(async () => (await (await import('/scripts/world-info.js')).getSortedEntries())
         .filter(entry => entry.world === 'Story QA').map(entry => entry.comment));
     expect(remaining).toContain('Household');
@@ -189,51 +189,52 @@ test('create, discuss and consolidate memories with the supplied prompts and ind
     expect((await entries())[0].content).toBe('A newer edit made elsewhere.');
 });
 
-test('manual scene context uses only matching earlier summaries and leaves the book unchanged', async ({ page }) => {
+test('manual scene context follows scene order and ignores the old date setting', async ({ page }) => {
     const book = JSON.parse(await readFile(bookFile, 'utf8'));
     const legacy = (uid, comment, chatId, end, extra = {}) => ({
         uid, comment, content: comment + '.', stmemorybooks: true, STMB_chatId: chatId, STMB_start: end, STMB_end: end, ...extra,
     });
     Object.assign(book.entries, {
-        3: legacy(3, 'Before the cutoff', 'Earlier', 0, { chloMemory: { sourceEndAt: Date.parse('2026-03-08T23:59:59Z') } }),
-        4: legacy(4, 'At the cutoff', 'Earlier', 1, { chloMemory: { sourceEndAt: Date.parse('2026-03-09T00:00:00Z') } }),
+        3: legacy(3, 'First archived scene', 'Earlier', 0, { chloMemory: { sourceEndAt: Date.parse('2026-03-18T12:00:00Z') } }),
+        4: legacy(4, 'Second archived scene', 'Earlier', 1, { chloMemory: { sourceEndAt: Date.parse('2026-03-09T00:00:00Z') } }),
         5: legacy(5, 'The previous scene', 'Fixture', 1, { disable: true }),
         6: legacy(6, 'The selected scene', 'Fixture', 2),
         7: legacy(7, 'A later scene', 'Fixture', 3),
-        8: legacy(8, 'A later chapter', 'Later', 0, { chloMemory: { sourceEndAt: Date.parse('2026-03-15T12:00:00Z') } }),
+        8: legacy(8, 'A later chapter', 'Later', 0, { chloMemory: { sourceEndAt: Date.parse('2026-03-01T12:00:00Z') } }),
         9: legacy(9, 'An arc', 'Earlier', 1, { stmbSummary: true, stmbSummaryTier: 1, chloMemory: { sourceEndAt: Date.parse('2026-03-09T12:00:00Z') } }),
     });
     await writeFile(bookFile, JSON.stringify(book));
     await page.evaluate(() => {
-        const { STMemoryBooks } = SillyTavern.getContext().chatMetadata;
+        const metadata = SillyTavern.getContext().chatMetadata;
+        const { STMemoryBooks } = metadata;
         STMemoryBooks.sceneStart = 2;
         STMemoryBooks.sceneEnd = 2;
+        metadata.chloMemoryBooks = { summaryContext: { limit: 3, from: '2099-12-31' } };
     });
     const panel = await openMemory(page);
     await expect(panel.getByText('Selected: messages 2–2')).toBeVisible();
     await panel.getByText('Memory settings', { exact: true }).click();
     await panel.getByText('Previous summaries', { exact: true }).click();
-    await panel.getByRole('combobox', { name: 'Include up to' }).selectOption('3');
-    await panel.getByLabel('Starting on').fill('2026-03-09');
-    await panel.getByRole('button', { name: 'Save settings', exact: true }).click();
-    await expect(panel.getByText('Memory settings saved.', { exact: true })).toBeVisible();
+    await expect(panel.getByRole('combobox', { name: 'Include up to' })).toHaveValue('3');
+    await expect(panel.getByLabel('Starting on')).toHaveCount(0);
     await panel.getByRole('button', { name: 'Create Memory', exact: true }).click();
     await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('Window light');
     expect(requests[0].source.map(turn => turn.index)).toEqual([2]);
     expect(requests[0].previousSummaries).toEqual([
-        { title: 'At the cutoff', memory: 'At the cutoff.' },
+        { title: 'First archived scene', memory: 'First archived scene.' },
+        { title: 'Second archived scene', memory: 'Second archived scene.' },
         { title: 'The previous scene', memory: 'The previous scene.' },
     ]);
     expect(requests[0].instruction).toContain(stock.scene.text);
     expect(requests[0].instruction).toContain('background continuity only');
     await panel.getByText('Previous summaries used', { exact: true }).click();
     const references = panel.locator('[data-role="reference-details"]').getByRole('listitem');
-    await expect(references).toHaveText(['At the cutoff', 'The previous scene']);
+    await expect(references).toHaveText(['First archived scene', 'Second archived scene', 'The previous scene']);
     expect(await entries()).toEqual(Object.values(book.entries));
 
     await panel.getByRole('button', { name: 'Discard draft', exact: true }).click();
     await panel.getByLabel('Select The well').check();
-    await panel.getByLabel('Select At the cutoff').check();
+    await panel.getByLabel('Select Second archived scene').check();
     await panel.getByRole('button', { name: 'Consolidate selected', exact: true }).click();
     await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('The crossing');
     expect(requests[1].source.map(entry => entry.id)).toEqual(['1', '4']);
@@ -247,7 +248,6 @@ test('automatic drafts reference earlier inactive scenes and stay inactive after
     await panel.getByText('Summary prompts', { exact: true }).click();
     await panel.getByText('Previous summaries', { exact: true }).click();
     await panel.getByRole('combobox', { name: 'Include up to' }).selectOption('1');
-    await panel.getByLabel('Starting on').fill('2026-03-09');
     await panel.getByRole('button', { name: 'New scene prompt', exact: true }).click();
     await panel.getByLabel('Prompt name').fill('Short scene notes');
     await panel.getByLabel('Prompt text').fill('Write it as concise notes.');
@@ -262,8 +262,8 @@ test('automatic drafts reference earlier inactive scenes and stay inactive after
     await panel.getByRole('button', { name: 'Save settings' }).click();
     await expect(panel.getByText('Story Memory reached the rollover point.', { exact: false })).toBeVisible();
     expect(requests).toHaveLength(2);
-    expect(requests[0].instruction).toBe('Write it as concise notes.');
-    expect(requests[0].previousSummaries).toBeUndefined();
+    expect(requests[0].instruction).toContain('Write it as concise notes.');
+    expect(requests[0].previousSummaries).toEqual([{ title: 'The well', memory: 'Water from the well.' }]);
     expect(requests[1].instruction).toContain('Write it as concise notes.');
     expect(requests[1].previousSummaries).toEqual([
         { title: 'Window light', memory: 'They left a lantern lit in the window.' },
@@ -290,7 +290,7 @@ test('automatic drafts reference earlier inactive scenes and stay inactive after
     expect(await (await rescan).json()).toMatchObject({ data: { entries: { [saved[1].uid]: { disable: true } } } });
     expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemoryBooks.rollover)).toBe(true);
     expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemoryBooks.summaryContext))
-        .toEqual({ limit: 1, from: '2026-03-09' });
+        .toEqual({ limit: 1 });
     const savedPrompts = await page.evaluate(async () => (await import('/scripts/extensions.js')).extension_settings.chloMemoryBooks);
     expect(savedPrompts.customPrompts).toEqual([{ id: savedPrompts.promptSelection?.scene, kind: 'scene', name: 'Short scene notes', text: 'Write it as concise notes.' }]);
     expect((await entries()).filter(entry => entry.chloMemory?.milestone)).toHaveLength(2);

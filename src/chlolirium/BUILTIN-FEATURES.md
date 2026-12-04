@@ -43,11 +43,10 @@ extension. Creating a scene memory uses the selected messages as its source.
 Under **Memory settings → Previous summaries**, choose how many earlier
 scene memories from the selected Lorebook to send as reference, up to seven.
 The setting is per chat and applies to manual and automatic drafts, including
-references saved as Inactive. An optional **Starting on** date includes scenes
-whose last message was sent on or after that day. Older memories with no known
-source date are eligible when this field is blank. Manual drafts list the
-references they used. This setting does not activate memories in roleplay or
-change which entries are selected for consolidation.
+references saved as Inactive. Story Memory uses Lorebook order across chats
+and message order within the current chat. Manual drafts list the references
+they used. This setting does not activate memories in roleplay or change
+which entries are selected for consolidation.
 
 Automatic drafts are opt-in per chat. The defaults are **25,000** and
 **50,000** story tokens. At each checkpoint the next complete range is
