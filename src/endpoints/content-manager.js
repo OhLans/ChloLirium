@@ -975,6 +975,10 @@ export function isHostWhitelisted(host) {
 
 export const router = express.Router();
 
+router.get('/story-memory-prompts', (_request, response) => {
+    response.sendFile(path.join(contentDirectory, 'story-memory-prompts.json'));
+});
+
 router.post('/importURL', async (request, response) => {
     if (!request.body.url) {
         return response.sendStatus(400);

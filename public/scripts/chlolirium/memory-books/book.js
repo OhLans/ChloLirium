@@ -65,9 +65,10 @@ export async function saveDraft(bookName, draft, change, ownsSource) {
     entry.content = draft.content;
     entry.stmemorybooks = true;
     entry.stmbSummary = change.tier > 0;
+    const included = change.parents?.filter(([id]) => !draft.memberIds || draft.memberIds.includes(id)) ?? [];
     if (change.tier) {
         entry.stmbSummaryTier = change.tier;
-        entry.stmbSourceEntryUids = change.parents.map(([id]) => id);
+        entry.stmbSourceEntryUids = included.map(([id]) => id);
     }
     if (change.range) {
         entry.STMB_start = change.range.start;
@@ -85,7 +86,7 @@ export async function saveDraft(bookName, draft, change, ownsSource) {
     applyMode(entry, change.mode, draft.keywords);
 
     if (change.tier && change.retireSources && change.mode !== 'inactive') {
-        for (const [id] of change.parents) {
+        for (const [id] of included) {
             data.entries[id].disable = true;
             data.entries[id].disabledBySummaryId = String(entry.uid);
         }

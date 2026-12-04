@@ -1,21 +1,8 @@
-import { extractMessageFromData, getRequestHeaders } from '../../../script.js';
+import { extractMessageFromData } from '../../../script.js';
 import { ChatCompletionService } from '../../custom-request.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { createGenerationParameters, getChatCompletionModel, oai_settings } from '../../openai.js';
 import { entryTier, readGeneratedDraft, readUsage } from './model.js';
-
-export async function readLegacyPrompts() {
-    const files = ['stmb-summary-prompts.json', 'stmb-arc-prompts.json'];
-    const results = await Promise.all(files.map(async file => {
-        try {
-            const response = await fetch('/user/files/' + file, { headers: getRequestHeaders(), cache: 'no-cache' });
-            return response.ok ? await response.json() : null;
-        } catch {
-            return null;
-        }
-    }));
-    return results;
-}
 
 export function sourceEntries(entries) {
     return entries.map(entry => ({ id: String(entry.uid), title: entry.comment ?? '', memory: entry.content, tier: entryTier(entry), corrections: entry.chloMemory?.corrections ?? [] }));

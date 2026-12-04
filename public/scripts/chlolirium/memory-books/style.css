@@ -84,7 +84,31 @@ body:not(.chlo-memory-markers) #chat .chlo-memory-marker {
     width: auto;
 }
 
-.chlo-memory-drawer [data-role="status"]:empty {
+.chlo-memory-prompts {
+    padding: 0;
+    margin: 0;
+    border: 0;
+    min-width: 0;
+}
+
+.chlo-memory-prompts [hidden] {
+    display: none;
+}
+
+.chlo-memory-prompts .menu_button {
+    width: auto;
+}
+
+.chlo-memory-prompt-choice {
+    align-items: end;
+}
+
+.chlo-memory-prompt-choice > label {
+    flex: 1 1 10rem;
+    min-width: 0;
+}
+
+.chlo-memory-drawer :is([data-role="status"], [data-role="prompt-notice"]):empty {
     display: none;
 }
 

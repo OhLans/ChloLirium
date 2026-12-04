@@ -1,7 +1,5 @@
 export const MEMORY_MODES = Object.freeze(['inactive', 'keywords', 'vectorized', 'constant']);
 export const SCENE_TIER = 0;
-export const DEFAULT_SCENE_PROMPT = 'Summarize the selected roleplay scene as continuity reference. Return only JSON with "title" (a short title), "content" (Timeline, chronological History, Current Continuity, and Key Exchanges when useful), and "keywords" (concrete search terms). Distinguish events, beliefs, plans, corrections, and what each person knows. Preserve the wording of important direct quotes and the intensity of actions. Omit unsupported or irrelevant details.';
-export const DEFAULT_CONSOLIDATION_PROMPT = 'Combine all selected {{stmbchildtier}} entries in source order into one {{stmbtier}}. Preserve chronology, changes that matter, unresolved plans, who knows what, direct quotes worth recalling, and explicit corrections. Use a single History and a Current Continuity section for the end of the batch. Return only JSON: {"summaries":[{"title":"short title","summary":"combined memory","keywords":[],"member_ids":["all supplied source IDs in order"]}],"unassigned_items":[]}. Do not invent causes, quote wording, or outcomes.';
 
 export function storyMessages(chat, start = 0, end = chat.length - 1) {
     const messages = [];
@@ -58,20 +56,39 @@ export function readGeneratedDraft(content, memberIds = null) {
     } catch {
         throw new Error('The model did not return valid memory JSON. Try again or check the prompt.');
     }
+    let assignment;
     if (memberIds) {
-        if (result?.summaries?.length !== 1 || !Array.isArray(result.unassigned_items) || result.unassigned_items.length) {
-            throw new Error('The consolidation must contain one summary covering every selected entry.');
-        }
-        result = result.summaries[0];
-        const ids = result?.member_ids;
-        if (!Array.isArray(ids) || ids.length !== memberIds.length || new Set(ids.map(String)).size !== ids.length || memberIds.some(id => !ids.map(String).includes(id))) {
-            throw new Error('The consolidation did not account for every selected source ID exactly once.');
-        }
+        const { summary, used, unassigned } = readConsolidation(result, memberIds);
+        result = summary;
+        assignment = { memberIds: used, unassigned };
     }
     const title = result?.title?.trim?.();
     const body = (memberIds ? result?.summary : result?.content)?.trim?.();
     if (!title || !body || !Array.isArray(result.keywords)) throw new Error('The memory needs a title, content, and a keywords list.');
-    return { title, content: body, keywords: cleanKeywords(result.keywords) };
+    return { title, content: body, keywords: cleanKeywords(result.keywords), ...assignment };
+}
+
+function readConsolidation(result, expectedIds) {
+    if (!Array.isArray(result?.summaries) || result.summaries.length > 1 || !Array.isArray(result.unassigned_items)) {
+        throw new Error('The consolidation must return a single summary for the usable memories and list any unusable sources.');
+    }
+    const [summary] = result.summaries;
+    if (result.summaries.length && (!Array.isArray(summary?.member_ids) || !summary.member_ids.length)) {
+        throw new Error('The consolidated summary needs at least one source ID.');
+    }
+    const ids = (summary?.member_ids ?? []).map(String);
+    const unassigned = result.unassigned_items.map(item => ({
+        id: String(item?.id), reason: typeof item?.reason === 'string' ? item.reason.trim() : '',
+    }));
+    const allIds = [...ids, ...unassigned.map(item => item.id)];
+    const uniqueIds = new Set(allIds);
+    if (allIds.length !== expectedIds.length || uniqueIds.size !== allIds.length
+        || expectedIds.some(id => !uniqueIds.has(id)) || unassigned.some(item => !item.reason)) {
+        throw new Error('The consolidation must account for each selected source ID exactly once and explain any skipped sources.');
+    }
+    if (!summary) throw new Error('The model found no usable memories in the selection.');
+    const assigned = new Set(ids);
+    return { summary, used: expectedIds.filter(id => assigned.has(id)), unassigned };
 }
 
 export function cleanKeywords(keywords) {
@@ -88,11 +105,4 @@ export function readUsage(packet, task) {
         output: valid(usage?.completion_tokens) ? usage.completion_tokens : null,
         total: valid(usage?.total_tokens) ? usage.total_tokens : null,
     };
-}
-
-export function legacyState(metadata, settings) {
-    const legacy = metadata?.STMemoryBooks;
-    const profile = settings?.profiles?.find(item => (item?.id ?? item?.key) === legacy?.memoryProfileKey && legacy?.memoryProfileKey)
-        ?? settings?.profiles?.[settings?.defaultProfile ?? 0];
-    return { legacy, profile };
 }

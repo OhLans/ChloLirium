@@ -1,18 +1,19 @@
-import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, isGenerating, saveChatConditional, saveSettingsDebounced, substituteParams } from '../../../script.js';
+import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, isGenerating, saveChatConditional, saveSettings, saveSettingsDebounced, substituteParams } from '../../../script.js';
 import { extensionNames, extension_settings, getContext } from '../../extensions.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
 import { METADATA_KEY, readWorldInfoRevision, world_names } from '../../world-info.js';
-import { readLegacyPrompts, runMemoryJob, sourceEntries } from './agents.js';
+import { runMemoryJob, sourceEntries } from './agents.js';
 import { isMemoryEntry, memoryEntries, recoverSavedCoverage, saveDraft, savedSource, sourceDigest } from './book.js';
-import { cleanKeywords, DEFAULT_CONSOLIDATION_PROMPT, DEFAULT_SCENE_PROMPT, entryKeywords, entryMode, entryTier, legacyState, nextCheckpoint, storyMessages } from './model.js';
+import { cleanKeywords, entryKeywords, entryMode, entryTier, nextCheckpoint, storyMessages } from './model.js';
+import { createPromptEditor, loadMemoryPrompts, resolveMemoryPrompt } from './prompts.js';
 
 const KEY = 'chloMemoryBooks';
-const defaults = { first: 25000, rollover: 50000, maxTokens: 4096, persistentLimit: 10000, writer: '', consolidator: '', reviewer: '', scenePrompt: DEFAULT_SCENE_PROMPT, arcPrompt: DEFAULT_CONSOLIDATION_PROMPT };
+const defaults = { first: 25000, rollover: 50000, maxTokens: 4096, persistentLimit: 10000, writer: '', consolidator: '', reviewer: '' };
 const modeLabels = { inactive: 'Inactive', keywords: 'Keywords', vectorized: 'Vectorized', constant: 'Constant' };
 const countCache = new WeakMap();
 const formatNumber = new Intl.NumberFormat();
-let drawer, mounting, active, draft, book, legacyPrompts, autoTimer, autoError;
+let drawer, mounting, active, draft, book, promptEditor, autoTimer, autoError;
 let selection = new Set();
 let busyMessage = '';
 let loadSequence = 0;
@@ -88,6 +89,7 @@ function updateRange() {
 function setBusy(message) {
     busyMessage = message;
     if (!drawer) return;
+    promptEditor.setBusy(!!message);
     for (const action of ['capture', 'save', 'discuss', 'review', 'consolidate', 'link', 'discard', 'retry', 'clear', 'settings']) {
         button(action).disabled = !!message;
     }
@@ -187,7 +189,6 @@ async function refreshBook() {
 
 function fillSettings(session) {
     const prefs = preferences();
-    const legacy = legacyState(session?.metadata, extension_settings.STMemoryBooks);
     const profiles = extension_settings.connectionManager?.profiles?.filter(profile => ConnectionManagerRequestService.isProfileSupported(profile)) ?? [];
     for (const name of ['writer', 'consolidator', 'reviewer']) {
         const select = field(name);
@@ -195,19 +196,8 @@ function fillSettings(session) {
         if (prefs[name] && !profiles.some(p => p.id === prefs[name])) select.add(option(prefs[name], 'Missing connection profile'));
         select.value = prefs[name];
     }
-    for (const name of ['maxTokens', 'first', 'rollover', 'persistentLimit', 'scenePrompt', 'arcPrompt']) field(name).value = prefs[name];
-    const legacyScene = legacyPrompts?.[0]?.overrides;
-    const legacyArc = legacyPrompts?.[1]?.overrides;
-    for (const [selectName, prompts, selected] of [
-        ['legacyScene', legacyScene, legacy.profile?.preset ?? 'summary'],
-        ['legacyArc', legacyArc, legacyPrompts?.[1]?.defaultPresetKey ?? 'arc_default'],
-    ]) {
-        field(selectName).replaceChildren(option('', 'Keep current prompt'), ...Object.entries(prompts ?? {}).filter(([, p]) => p?.prompt).map(([k, p]) => option(k, p.displayName || k)));
-        if (prompts?.[selected]) field(selectName).value = selected;
-    }
-    if (!extension_settings[KEY]?.scenePrompt) field('scenePrompt').value = legacy.profile?.prompt || legacyScene?.[field('legacyScene').value]?.prompt || prefs.scenePrompt;
-    if (!extension_settings[KEY]?.arcPrompt) field('arcPrompt').value = legacyArc?.[field('legacyArc').value]?.prompt || prefs.arcPrompt;
-    role('import').hidden = !legacyScene && !legacyArc;
+    for (const name of ['maxTokens', 'first', 'rollover', 'persistentLimit']) field(name).value = prefs[name];
+    promptEditor.reset();
     field('auto').checked = !!state(session).auto;
 }
 
@@ -228,6 +218,14 @@ function showDraft(value) {
     role('previous').textContent = '';
     role('review').hidden = true;
     role('review').textContent = '';
+    const skipped = draft.result.unassigned ?? [];
+    role('unassigned').hidden = !skipped.length;
+    role('unassigned').querySelector('ul').replaceChildren(...skipped.map(({ id, reason }) => {
+        const row = document.createElement('li');
+        const title = draft.change.source.find(source => source.id === id)?.title || 'Memory #' + id;
+        row.textContent = title + ': ' + reason;
+        return row;
+    }));
     renderBook();
     role('draft').scrollIntoView({ block: 'nearest' });
 }
@@ -259,7 +257,7 @@ function ownsChange(change, name) {
 
 function writePrefs(session) {
     const prefs = preferences();
-    for (const name of ['writer', 'consolidator', 'reviewer', 'scenePrompt', 'arcPrompt']) prefs[name] = field(name).value;
+    for (const name of ['writer', 'consolidator', 'reviewer']) prefs[name] = field(name).value;
     for (const name of ['maxTokens', 'first', 'rollover', 'persistentLimit']) {
         const value = Number(field(name).value);
         if (!field(name).checkValidity() || !Number.isSafeInteger(value) || !field(name).value) throw new Error('Enter valid whole numbers for the memory settings.');
@@ -303,7 +301,8 @@ async function withJob(session, progress, callback) {
 async function askAgent(task, change, prefs, signal, before, note) {
     const profile = task === 'Discuss' || task === 'Review' ? prefs.reviewer || prefs.writer
         : change.tier ? prefs.consolidator || prefs.writer : prefs.writer;
-    const prompt = change.tier ? prefs.arcPrompt : prefs.scenePrompt;
+    const prompt = task === 'Review' ? '' : await resolveMemoryPrompt(change.tier ? 'arc' : 'scene', prefs);
+    signal.throwIfAborted();
     return await runMemoryJob({ task, profile, prompt, source: change.source, draft: before, note,
         tier: change.tier, maxTokens: prefs.maxTokens, signal, onUsage: receipt => recordUsage(change.session, receipt) });
 }
@@ -335,13 +334,6 @@ async function action(name, node) {
     if (name === 'settings') {
         writePrefs(session);
         return status('Memory settings saved.');
-    }
-    if (name === 'import') {
-        for (const [i, fieldName, promptName] of [[0, 'legacyScene', 'scenePrompt'], [1, 'legacyArc', 'arcPrompt']]) {
-            const prompt = legacyPrompts?.[i]?.overrides?.[field(fieldName).value]?.prompt;
-            if (prompt) field(promptName).value = prompt;
-        }
-        return status('Prompts copied into the fields. Save settings to use them.');
     }
     if (!session) throw new Error('Open a story chat first.');
     if (name === 'clear') {
@@ -389,9 +381,7 @@ async function action(name, node) {
         }
         change.mode = field('mode').value;
         const task = name === 'capture' ? 'Summarize' : 'Consolidate';
-        // Use the effective prompt already displayed, including an inherited
-        // MemoryBooks prompt, even on the first manual capture.
-        const prefs = { ...preferences(), scenePrompt: field('scenePrompt').value, arcPrompt: field('arcPrompt').value };
+        const prefs = preferences();
         return await withJob(session, 'Writing memory draft…', async signal => {
             const result = await askAgent(task, change, prefs, signal);
             if (!ownsChange(change, target)) return;
@@ -402,6 +392,7 @@ async function action(name, node) {
     if (!draft) return;
     if (name === 'save') {
         const result = readDraft();
+        if (draft.result.memberIds) result.memberIds = draft.result.memberIds;
         const change = { ...draft.change, mode: field('mode').value, retireSources: field('retire').checked };
         return await withJob(session, 'Saving memory…', async () => {
             const saved = await saveDraft(target, result, change, () => ownsChange(change, target));
@@ -421,8 +412,7 @@ async function action(name, node) {
         if (!change.source?.length || !ownsChange(change, target)) throw new Error('The original source is unavailable or has changed.');
         const task = name === 'discuss' ? 'Discuss' : 'Review';
         return await withJob(session, 'Checking the original source…', async signal => {
-            const prefs = { ...preferences(), scenePrompt: field('scenePrompt').value, arcPrompt: field('arcPrompt').value };
-            const result = await askAgent(task, change, prefs, signal, before, [...change.corrections, note].filter(Boolean).join('\n'));
+            const result = await askAgent(task, change, preferences(), signal, before, [...change.corrections, note].filter(Boolean).join('\n'));
             if (!ownsChange(change, target)) return;
             if (name === 'review') {
                 role('review').textContent = result;
@@ -517,9 +507,13 @@ async function limitPersistentMemory(lore) {
 
 function whenReady() {
     if (!mounting) mounting = (async () => {
-        const response = await fetch(new URL('./drawer.html', import.meta.url));
+        const [response, stock] = await Promise.all([fetch(new URL('./drawer.html', import.meta.url)), loadMemoryPrompts()]);
         if (!response.ok) throw new Error('Could not open Story Memory.');
         drawer = new DOMParser().parseFromString(await response.text(), 'text/html').getElementById('chlo-memory-drawer');
+        promptEditor = createPromptEditor(role('prompts'), stock, preferences, (updates, immediate) => {
+            extension_settings[KEY] = { ...extension_settings[KEY], ...updates };
+            return immediate ? saveSettings() : saveSettingsDebounced();
+        });
         document.body.append(drawer);
         drawer.addEventListener('click', event => {
             const control = event.target.closest('[data-action], [data-entry]');
@@ -545,7 +539,6 @@ function whenReady() {
                 setBusy(busyMessage);
             }
         });
-        legacyPrompts = await readLegacyPrompts();
     })().catch(error => {
         mounting = null;
         throw error;

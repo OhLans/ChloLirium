@@ -35,6 +35,10 @@
             <label>Title <input class="text_pole" name="title"></label>
             <label>Memory <textarea class="text_pole" name="content" rows="9"></textarea></label>
             <label>Keywords <input class="text_pole" name="keywords" placeholder="Separate keywords with commas"></label>
+            <div data-role="unassigned" hidden>
+                <p>These source memories will be left unchanged:</p>
+                <ul></ul>
+            </div>
             <details>
                 <summary>Source &amp; previous draft</summary>
                 <pre data-role="source"></pre>
@@ -81,13 +85,29 @@
             <p class="chlo-memory-hint">Thresholds count story tokens. The persistent limit applies to Constant memories only.</p>
             <details>
                 <summary>Summary prompts</summary>
-                <div data-role="import" hidden>
-                    <label>MemoryBooks scene prompt <select class="text_pole" name="legacyScene"></select></label>
-                    <label>MemoryBooks consolidation prompt <select class="text_pole" name="legacyArc"></select></label>
-                    <button type="button" class="menu_button" data-action="import">Use selected prompts</button>
-                </div>
-                <label>Scene prompt <textarea class="text_pole" name="scenePrompt" rows="6"></textarea></label>
-                <label>Consolidation prompt <textarea class="text_pole" name="arcPrompt" rows="6"></textarea></label>
+                <fieldset class="chlo-memory-prompts" data-role="prompts">
+                    <div class="chlo-memory-controls chlo-memory-prompt-choice">
+                        <label>Scene prompt <select class="text_pole" data-prompt-kind="scene"></select></label>
+                        <button type="button" class="menu_button" data-prompt-action="view" data-prompt-kind="scene" aria-label="View or edit scene prompt">View</button>
+                        <button type="button" class="menu_button" data-prompt-action="new" data-prompt-kind="scene" aria-label="New scene prompt">New</button>
+                    </div>
+                    <div class="chlo-memory-controls chlo-memory-prompt-choice">
+                        <label>Consolidation prompt <select class="text_pole" data-prompt-kind="arc"></select></label>
+                        <button type="button" class="menu_button" data-prompt-action="view" data-prompt-kind="arc" aria-label="View or edit consolidation prompt">View</button>
+                        <button type="button" class="menu_button" data-prompt-action="new" data-prompt-kind="arc" aria-label="New consolidation prompt">New</button>
+                    </div>
+                    <section data-role="prompt-editor" hidden>
+                        <h3></h3>
+                        <label>Prompt name <input class="text_pole" type="text" maxlength="80"></label>
+                        <label>Prompt text <textarea class="text_pole" rows="8"></textarea></label>
+                        <div class="chlo-memory-controls">
+                            <button type="button" class="menu_button" data-prompt-action="save">Save prompt</button>
+                            <button type="button" class="menu_button" data-prompt-action="delete">Delete prompt</button>
+                            <button type="button" class="menu_button" data-prompt-action="close">Close editor</button>
+                        </div>
+                    </section>
+                    <p role="status" data-role="prompt-notice"></p>
+                </fieldset>
             </details>
             <button type="button" class="menu_button" data-action="settings">Save settings</button>
         </details>

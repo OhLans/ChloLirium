@@ -33,10 +33,13 @@ source summaries when its replacement is active; their content stays saved.
 
 Under **Memory settings**, choose saved Chat Completion connection profiles
 for writing, consolidation and review. Writer defaults to the current
-connection. Story Memory reads the installed MemoryBooks scene markers,
-book selection and saved prompt presets. You can also paste your existing
-scene and consolidation prompts. Changes in Story Memory use separate
-preferences and do not rewrite the extension's files.
+connection. Under **Summary prompts**, the two built-in choices are **Scene
+Summary** and **Single Consolidation Analysis**. **New** opens an editable
+copy you can name and save. Selecting a prompt applies it to manual and
+automatic tasks. Story Memory reads the installed MemoryBooks scene markers
+and book selection; it manages its own prompts without modifying that
+extension. Creating a scene memory uses the selected messages as its source.
+Earlier summaries are available as sources for consolidation.
 
 Automatic drafts are opt-in per chat. The defaults are **25,000** and
 **50,000** story tokens. At each checkpoint the next complete range is

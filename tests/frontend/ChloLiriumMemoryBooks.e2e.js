@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
+const stock = JSON.parse(await readFile(path.join(root, 'default/content/story-memory-prompts.json'), 'utf8'));
 const dialogue = [
     'I bought the lantern from the shopkeeper by the bridge and left it in the window so that you could see it after dark.',
     'I saw the light while walking home and knocked twice. I thought you might still be at the market but decided to wait for you.',
@@ -26,6 +27,7 @@ test.beforeEach(async ({ page }) => {
     const settings = JSON.parse(await readFile(path.join(root, 'default/content/settings.json'), 'utf8'));
     settings.firstRun = false;
     settings.extension_settings.STMemoryBooks = { profiles: [{ preset: 'mine' }], defaultProfile: 0 };
+    settings.extension_settings.chloMemoryBooks = { scenePrompt: 'Obsolete scene prompt', arcPrompt: 'Obsolete consolidation prompt' };
     settings.extension_settings.connectionManager = {
         selectedProfile: '',
         profiles: [{ id: 'memory-writer', name: 'Memory writer', model: 'qa/writer', mode: 'cc', api: 'openrouter' },
@@ -43,6 +45,7 @@ test.beforeEach(async ({ page }) => {
         entries: {
             0: { uid: 0, key: [], content: 'Keep the household rules.', comment: 'Household', constant: true, order: 200 },
             1: { uid: 1, key: ['well'], content: 'Water from the well.', comment: 'The well', stmemorybooks: true, STMB_chatId: 'Earlier', STMB_start: 4, STMB_end: 6, constant: true },
+            2: { uid: 2, key: [], content: '', comment: 'Empty source', stmemorybooks: true, STMB_chatId: 'Earlier', STMB_start: 7, STMB_end: 8, disable: false },
         },
     }));
 
@@ -67,10 +70,12 @@ test.beforeEach(async ({ page }) => {
         const instruction = request.messages[0].content;
         const input = JSON.parse(request.messages[1].content);
         requests.push({ ...request, instruction, ...input });
+        const usable = input.source.filter(e => e.id && e.memory?.trim());
+        const unusable = input.source.filter(e => e.id && !e.memory?.trim());
         const content = instruction.startsWith('Review the draft')
             ? 'The draft keeps the promise unresolved.'
             : input.source[0]?.id
-                ? JSON.stringify({ summaries: [{ title: 'The crossing', summary: 'The promise is still open.', keywords: ['river'], member_ids: input.source.map(e => e.id) }], unassigned_items: [] })
+                ? JSON.stringify({ summaries: [{ title: 'The crossing', summary: 'The promise is still open.', keywords: ['river'], member_ids: usable.map(e => e.id) }], unassigned_items: unusable.map(e => ({ id: e.id, reason: 'The source is empty.' })) })
                 : JSON.stringify({ title: input.authorNote ? 'The lantern promise' : 'Window light', content: input.authorNote || 'They left a lantern lit in the window.', keywords: ['lantern'] });
         await route.fulfill({ json: { model: request.model, choices: [{ message: { content } }], usage: { prompt_tokens: 80, completion_tokens: 20, total_tokens: 100 } } });
     });
@@ -104,11 +109,8 @@ async function openFixture(page) {
 
 async function openMemory(page) {
     await page.waitForLoadState('networkidle');
-    await page.locator('#extensionsMenuButton').click();
-    const menu = page.locator('#extensionsMenu');
-    await expect(menu).toBeVisible();
-    await expect(menu).toHaveCSS('opacity', '1');
-    await menu.getByRole('button', { name: 'Story Memory', exact: true }).click({ timeout: 5000 });
+    // Exercise the shortcut's action without Popper animations in data workflow tests.
+    await page.locator('#chlo-memory-action').dispatchEvent('click');
     const panel = page.getByRole('dialog', { name: 'Story Memory' });
     await expect(panel).toBeVisible();
     return panel;
@@ -116,19 +118,27 @@ async function openMemory(page) {
 
 const entries = async () => Object.values(JSON.parse(await readFile(bookFile, 'utf8')).entries);
 
-test('create, discuss and consolidate memories with the saved prompts and independent connections', async ({ page }) => {
+test('create, discuss and consolidate memories with the supplied prompts and independent connections', async ({ page }) => {
     const panel = await openMemory(page);
     await expect(panel.getByText('Selected: messages 0–1')).toBeVisible();
     await panel.getByText('Memory settings', { exact: true }).click();
+    await panel.getByText('Summary prompts', { exact: true }).click();
+    await expect(panel.getByRole('combobox', { name: 'Scene prompt', exact: true }).locator('option')).toHaveText([stock.scene.name]);
+    await expect(panel.getByRole('combobox', { name: 'Consolidation prompt', exact: true }).locator('option')).toHaveText([stock.arc.name]);
+    await panel.getByRole('button', { name: 'View or edit consolidation prompt' }).click();
+    await expect(panel.getByLabel('Prompt text')).toHaveValue(stock.arc.text);
+    await expect(panel.getByLabel('Prompt text')).not.toBeEditable();
+    await panel.getByRole('button', { name: 'Close editor' }).click();
+    await panel.getByText('Summary prompts', { exact: true }).click();
     await panel.getByLabel('Write summaries').selectOption('memory-writer');
     await panel.getByLabel('Discuss and review').selectOption('memory-reviewer');
     await panel.getByLabel('Persistent memory limit').fill('0');
     await panel.getByRole('button', { name: 'Save settings' }).click();
     await panel.getByRole('button', { name: 'Create Memory', exact: true }).click();
     await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('Window light');
-    expect(requests[0]).toMatchObject({ model: 'qa/writer', instruction: 'My custom scene prompt.' });
+    expect(requests[0]).toMatchObject({ model: 'qa/writer', instruction: stock.scene.text });
     expect(requests[0].source.map(turn => turn.index)).toEqual([0, 1]);
-    expect(await entries()).toHaveLength(2);
+    expect(await entries()).toHaveLength(3);
     await panel.getByText('Discuss summary', { exact: true }).click();
     await panel.getByLabel('What should the memory capture?').fill('He promised to keep the lantern lit.');
     await panel.getByRole('button', { name: 'Revise draft' }).click();
@@ -141,19 +151,25 @@ test('create, discuss and consolidate memories with the saved prompts and indepe
         chloMemory: { keywords: ['lantern'], corrections: ['He promised to keep the lantern lit.'] } });
     const remaining = await page.evaluate(async () => (await (await import('/scripts/world-info.js')).getSortedEntries())
         .filter(entry => entry.world === 'Story QA').map(entry => entry.comment));
-    expect(remaining).toEqual(['Household']);
+    expect(remaining).toContain('Household');
+    expect(remaining).not.toContain('The well');
+    expect(remaining).not.toContain('The lantern promise');
     await panel.getByLabel('Select The well').check();
+    await panel.getByLabel('Select Empty source').check();
     await panel.getByLabel('Select The lantern promise').check();
     await panel.getByRole('button', { name: 'Consolidate selected' }).click();
     await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('The crossing');
-    expect(requests[2]).toMatchObject({ model: 'qa/writer', instruction: 'My custom scene to arc prompt.' });
-    expect(requests[2].source.map(entry => entry.id)).toEqual(['1', '2']);
+    expect(requests[2]).toMatchObject({ model: 'qa/writer', instruction: stock.arc.text.replaceAll('{{stmbchildtier}}', 'scene').replaceAll('{{stmbtier}}', 'arc') });
+    expect(requests[2].source.map(entry => entry.id)).toEqual(['1', '2', '3']);
+    await expect(panel.getByText('Empty source: The source is empty.', { exact: true })).toBeVisible();
     await panel.getByLabel('Save as').selectOption('vectorized');
     await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
     await expect(panel.getByText('Memory saved.', { exact: true })).toBeVisible();
     const saved = await entries();
-    expect(saved.slice(1, 3).every(entry => entry.disable)).toBe(true);
-    expect(saved[3]).toMatchObject({ stmbSummaryTier: 1, stmbSourceEntryUids: ['1', '2'], key: [], disable: false, vectorized: true });
+    expect(saved[1].disable).toBe(true);
+    expect(saved[2].disable).toBe(false);
+    expect(saved[3].disable).toBe(true);
+    expect(saved[4]).toMatchObject({ stmbSummaryTier: 1, stmbSourceEntryUids: ['1', '3'], key: [], disable: false, vectorized: true });
     await panel.getByText('Usage receipts', { exact: true }).click();
     await expect(panel.getByText('Reported memory usage in this chat: 300 tokens')).toBeVisible();
     expect(await page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings.openrouter_model)).toBe('qa/roleplay');
@@ -173,6 +189,14 @@ test('automatic drafts use consecutive completed ranges and stay inactive after 
     await page.setViewportSize({ width: 390, height: 844 });
     const panel = await openMemory(page);
     await panel.getByText('Memory settings', { exact: true }).click();
+    await panel.getByText('Summary prompts', { exact: true }).click();
+    await panel.getByRole('button', { name: 'New scene prompt', exact: true }).click();
+    await panel.getByLabel('Prompt name').fill('Short scene notes');
+    await panel.getByLabel('Prompt text').fill('Write it as concise notes.');
+    await panel.getByRole('button', { name: 'Save prompt', exact: true }).click();
+    await expect(panel.getByText('Prompt saved.', { exact: true })).toBeVisible();
+    await expect(panel.getByRole('combobox', { name: 'Scene prompt', exact: true }).locator('option:checked')).toHaveText('Short scene notes');
+    await panel.getByText('Summary prompts', { exact: true }).click();
     await panel.getByLabel('Write summaries').selectOption('memory-writer');
     await panel.getByLabel('First draft at').fill('15');
     await panel.getByLabel('Rollover draft at').fill('40');
@@ -180,6 +204,7 @@ test('automatic drafts use consecutive completed ranges and stay inactive after 
     await panel.getByRole('button', { name: 'Save settings' }).click();
     await expect(panel.getByText('Story Memory reached the rollover point.', { exact: false })).toBeVisible();
     expect(requests).toHaveLength(2);
+    expect(requests.map(request => request.instruction)).toEqual(['Write it as concise notes.', 'Write it as concise notes.']);
     const saved = (await entries()).filter(entry => entry.chloMemory?.milestone);
     expect(saved).toHaveLength(2);
     expect(saved.every(entry => entry.disable && !entry.constant && !entry.vectorized && !entry.key.length)).toBe(true);
@@ -191,13 +216,18 @@ test('automatic drafts use consecutive completed ranges and stay inactive after 
         return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
     })).toBe(true);
     const transcript = path.join(dataRoot, 'default-user/chats/qa-card/Fixture.jsonl');
+    const settings = path.join(dataRoot, 'default-user/settings.json');
     await expect.poll(async () => JSON.parse((await readFile(transcript, 'utf8')).split('\n')[0]).chat_metadata.chloMemoryBooks?.rollover).toBe(true);
+    await expect.poll(async () => JSON.parse(await readFile(settings, 'utf8')).extension_settings.chloMemoryBooks)
+        .toMatchObject({ first: 15, rollover: 40 });
     const rescan = page.waitForResponse(response => response.url().endsWith('/api/worldinfo/get')
         && response.request().postDataJSON()?.withRevision === true);
     await page.reload();
     await openFixture(page);
     expect(await (await rescan).json()).toMatchObject({ data: { entries: { [saved[1].uid]: { disable: true } } } });
     expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemoryBooks.rollover)).toBe(true);
+    const savedPrompts = await page.evaluate(async () => (await import('/scripts/extensions.js')).extension_settings.chloMemoryBooks);
+    expect(savedPrompts.customPrompts).toEqual([{ id: savedPrompts.promptSelection?.scene, kind: 'scene', name: 'Short scene notes', text: 'Write it as concise notes.' }]);
     expect((await entries()).filter(entry => entry.chloMemory?.milestone)).toHaveLength(2);
     expect(requests).toHaveLength(2);
 });
