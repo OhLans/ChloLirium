@@ -1,0 +1,71 @@
+// Lorebook reference format and resolution adapted from SillyTavern-MemoryBooks
+// (Aiko Hanasaki, AGPL-3.0-only, contextSettingsManager.js and utils.js).
+import { getRequestHeaders } from '../../../script.js';
+import { readWorldInfoRevision, world_names } from '../../world-info.js';
+
+function referenceKey({ lorebookName, uid }) {
+    return JSON.stringify([lorebookName, uid]);
+}
+
+function normalizeAdditionalContextEntries(refs) {
+    const unique = new Map();
+    for (const ref of Array.isArray(refs) ? refs : []) {
+        const lorebookName = String(ref?.lorebookName ?? '').trim();
+        const uid = String(ref?.uid ?? '').trim();
+        if (!lorebookName || !uid) continue;
+        const normalized = { lorebookName, uid };
+        unique.set(referenceKey(normalized), normalized);
+    }
+    return [...unique.values()];
+}
+
+export async function readReferenceSelection(legacy, override, signal) {
+    if (Array.isArray(override)) return { refs: normalizeAdditionalContextEntries(override) };
+    const key = String(legacy?.contextSettingKey ?? '').trim();
+    if (!key || key === '__none__') return { refs: [] };
+    try {
+        const response = await fetch('/user/files/stmb-context-settings.json', { headers: getRequestHeaders(), cache: 'no-cache', signal });
+        if (!response.ok) return { refs: [], notice: 'The MemoryBooks context settings file could not be loaded.' };
+        const { settings } = await response.json();
+        if (!settings || !Object.hasOwn(settings, key)) {
+            return { refs: [], notice: 'The context selected in MemoryBooks could not be found.' };
+        }
+        return { refs: normalizeAdditionalContextEntries(settings[key]?.entries), name: settings[key]?.name };
+    } catch (error) {
+        signal?.throwIfAborted();
+        console.warn('Could not read the MemoryBooks context selection.', error);
+        return { refs: [], notice: 'The MemoryBooks context settings could not be read.' };
+    }
+}
+
+export function referenceTitle(entry, uid) {
+    return String(entry?.comment ?? '').trim() || String(entry?.name ?? '').trim() || 'Entry ' + uid;
+}
+
+export async function resolveAdditionalContext(refs, name, data, signal) {
+    const books = new Map(data ? [[name, data]] : []);
+    const additionalContext = [];
+    let skipped = 0;
+    for (const ref of refs) {
+        const { lorebookName, uid } = ref;
+        if (!books.has(lorebookName)) {
+            try {
+                books.set(lorebookName, world_names?.includes(lorebookName) ? (await readWorldInfoRevision(lorebookName, signal)).data : null);
+            } catch (error) {
+                signal?.throwIfAborted();
+                console.warn('Could not load a Lorebook for summary reference.', error);
+                books.set(lorebookName, null);
+            }
+        }
+        const entries = books.get(lorebookName)?.entries ?? {};
+        const entry = Object.hasOwn(entries, uid) ? entries[uid] : Object.values(entries).find(entry => String(entry?.uid) === uid);
+        const memory = typeof entry?.content === 'string' ? entry.content.trim() : '';
+        if (!memory) {
+            skipped++;
+            continue;
+        }
+        // Explicit references work regardless of their normal activation mode.
+        additionalContext.push({ ...ref, title: referenceTitle(entry, uid), memory });
+    }
+    return { additionalContext, skipped };
+}

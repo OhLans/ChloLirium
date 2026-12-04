@@ -12,6 +12,13 @@
             <button type="button" class="menu_button" data-action="link">Link book to this chat</button>
             <p class="chlo-memory-hint" data-role="link-status"></p>
         </section>
+        <details data-role="context-picker">
+            <summary>Additional context</summary>
+            <p class="chlo-memory-hint">Choose Lorebook entries for the summary writer to use as reference.</p>
+            <label>Reference lorebook <select class="text_pole" name="referenceBook"></select></label>
+            <div class="chlo-memory-list" data-role="context-options"></div>
+            <p class="chlo-memory-hint" data-role="context-choice"></p>
+        </details>
         <section>
             <p data-role="range"></p>
             <label>Save as
@@ -50,6 +57,11 @@
             <details data-role="reference-details" hidden>
                 <summary>Previous summaries used</summary>
                 <ul data-role="reference-list"></ul>
+            </details>
+            <details data-role="lore-references-used" hidden>
+                <summary>Lorebook references used</summary>
+                <ul data-role="lore-reference-list"></ul>
+                <p class="chlo-memory-hint" data-role="lore-reference-notice" hidden></p>
             </details>
             <details>
                 <summary>Discuss summary</summary>

@@ -1,5 +1,5 @@
 import { getStringHash } from '../../utils.js';
-import { createWorldInfoEntry, readWorldInfoRevision, commitWorldInfoRevision } from '../../world-info.js';
+import { createWorldInfoEntry, readWorldInfoRevision, commitWorldInfoRevision, nextWorldInfoDisplayIndex } from '../../world-info.js';
 import { applyMode, entryTier, memoryTitleForSave, orderMemoryEntries, selectPreviousSceneSummaries, storyMessages } from './model.js';
 
 export function isMemoryEntry(entry) {
@@ -70,8 +70,10 @@ export async function saveDraft(bookName, draft, change, ownsSource) {
     }
     const existing = change.uid === undefined ? null : data.entries[change.uid];
     const name = memoryTitleForSave(memoryEntries(data), change.tier, draft.title, existing, change.sceneTitleFormat);
+    const displayIndex = !existing && nextWorldInfoDisplayIndex(data);
     const entry = change.uid === undefined ? createWorldInfoEntry(bookName, data) : existing;
     if (!entry) throw new Error('The lorebook cannot hold another entry.');
+    if (!existing) entry.displayIndex = displayIndex;
     entry.comment = name.title;
     entry.content = draft.content;
     entry.stmemorybooks = true;
@@ -93,6 +95,7 @@ export async function saveDraft(bookName, draft, change, ownsSource) {
         corrections: change.corrections ?? [],
         ...(name.sequence ? { sequence: name.sequence } : {}),
         ...(name.customTitle ? { customTitle: true } : {}),
+        ...(change.additionalContext?.length ? { referenceTitles: change.additionalContext.map(ref => ref.title) } : {}),
         ...(change.range ? { owner: change.session.owner, chatId: change.session.id, sourceDigest: change.digest } : {}),
         ...(change.milestone ? { milestone: change.milestone } : {}),
     };

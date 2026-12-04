@@ -56,6 +56,14 @@ automatic tasks. Story Memory reads the installed MemoryBooks scene markers
 and book selection; it manages its own prompts without modifying that
 extension. Creating a scene memory uses the selected messages as its source.
 
+Use **Additional context** to choose Lorebook entries the writer should read
+alongside the selected scene, such as an arc, a chapter or story rules. The
+selection applies to new manual and automatic scene memories in this chat.
+If the chat already has a MemoryBooks Context Setting, Story Memory uses its
+references until you choose a different selection here. The draft lists the
+entries sent under **Lorebook references used**. Normal chat activation
+settings do not decide which of these explicit references are sent.
+
 Under **Memory settings → Previous summaries**, choose how many earlier
 scene memories from the selected Lorebook to send as reference, up to seven.
 The setting is per chat and applies to manual and automatic drafts, including

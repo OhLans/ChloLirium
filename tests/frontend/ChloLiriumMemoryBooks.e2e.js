@@ -219,7 +219,7 @@ test('create, discuss and consolidate memories with the supplied prompts and ind
     expect((await entries())[0].content).toBe('A newer edit made elsewhere.');
 });
 
-test('manual scene context follows scene order and ignores the old date setting', async ({ page }) => {
+test('scene drafts send MemoryBooks references, previous scene summaries and the marked messages separately', async ({ page }) => {
     const book = JSON.parse(await readFile(bookFile, 'utf8'));
     book.entries[1].STMB_chatId = 'Older';
     const legacy = (uid, comment, chatId, end, extra = {}) => ({
@@ -231,15 +231,24 @@ test('manual scene context follows scene order and ignores the old date setting'
         5: legacy(5, 'The previous scene', 'Fixture', 1, { disable: true }),
         6: legacy(6, 'The selected scene', 'Fixture', 2),
         7: legacy(7, 'A later scene', 'Fixture', 3),
-        8: legacy(8, 'A later chapter', 'Later', 0, { chloMemory: { sourceEndAt: Date.parse('2026-03-01T12:00:00Z') } }),
-        9: legacy(9, 'An arc', 'Earlier', 1, { stmbSummary: true, stmbSummaryTier: 1, chloMemory: { sourceEndAt: Date.parse('2026-03-09T12:00:00Z') } }),
+        8: legacy(8, '[CHAPTER 001] - The first crossing', 'Earlier', 0, { stmbSummary: true, stmbSummaryTier: 2, vectorized: true }),
+        9: legacy(9, '[ARC 004] - The flooded road', 'Earlier', 1, { stmbSummary: true, stmbSummaryTier: 1, vectorized: true }),
+        10: legacy(10, 'A later unselected chapter', 'Later', 0, { stmbSummary: true, stmbSummaryTier: 2, constant: true }),
     });
     await writeFile(bookFile, JSON.stringify(book));
+    const config = path.join(dataRoot, 'default-user/user/files/stmb-context-settings.json');
+    const original = JSON.stringify({ settings: { canon: { key: 'canon', name: 'Story canon', entries: [
+        { lorebookName: 'Story QA', uid: '8' },
+        { lorebookName: 'Story QA', uid: '9' },
+        { lorebookName: 'Story QA', uid: '200' },
+    ] } } });
+    await writeFile(config, original);
     await page.evaluate(() => {
         const metadata = SillyTavern.getContext().chatMetadata;
         const { STMemoryBooks } = metadata;
         STMemoryBooks.sceneStart = 2;
         STMemoryBooks.sceneEnd = 2;
+        STMemoryBooks.contextSettingKey = 'canon';
         metadata.chloMemoryBooks = { summaryContext: { limit: 3, from: '2099-12-31' } };
     });
     const panel = await openMemory(page);
@@ -256,11 +265,19 @@ test('manual scene context follows scene order and ignores the old date setting'
         { title: 'Second archived scene', memory: 'Second archived scene.' },
         { title: 'The previous scene', memory: 'The previous scene.' },
     ]);
+    expect(requests[0].additionalContext).toEqual(['8', '9'].map(uid => ({
+        lorebookName: 'Story QA', uid, title: book.entries[uid].comment, memory: book.entries[uid].content,
+    })));
     expect(requests[0].instruction).toContain(stock.scene.text);
     expect(requests[0].instruction).toContain('background continuity only');
     await panel.getByText('Previous summaries used', { exact: true }).click();
     const references = panel.locator('[data-role="reference-details"]').getByRole('listitem');
     await expect(references).toHaveText(['First archived scene', 'Second archived scene', 'The previous scene']);
+    await panel.getByText('Lorebook references used', { exact: true }).click();
+    const lore = panel.locator('[data-role="lore-references-used"]');
+    await expect(lore.getByRole('listitem')).toHaveText([book.entries[8].comment, book.entries[9].comment]);
+    await expect(lore.getByText('Could not use 1 selected Lorebook entry.')).toBeVisible();
+    expect(await readFile(config, 'utf8')).toBe(original);
     expect(await entries()).toEqual(Object.values(book.entries));
 
     await panel.getByRole('button', { name: 'Discard draft', exact: true }).click();
@@ -270,17 +287,34 @@ test('manual scene context follows scene order and ignores the old date setting'
     await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('The crossing');
     expect(requests[1].source.map(entry => entry.id)).toEqual(['1', '4']);
     expect(requests[1].previousSummaries).toBeUndefined();
+    expect(requests[1].additionalContext).toBeUndefined();
 });
 
 test('imported memory numbers determine the list and the inputs for arcs and chapters', async ({ page }) => {
-    const legacy = (uid, comment) => ({ uid, comment, content: comment + '.', stmemorybooks: true, STMB_chatId: 'Imported', STMB_start: uid, STMB_end: uid });
+    const legacy = (uid, displayIndex, comment) => ({ uid, displayIndex, comment, content: comment + '.', stmemorybooks: true, STMB_chatId: 'Imported', STMB_start: uid, STMB_end: uid });
     await writeFile(bookFile, JSON.stringify({ entries: {
         0: { uid: 0, comment: '999 - Ordinary lore', content: 'Keep the household rules.' },
-        2: legacy(2, '003 - The bridge'),
-        4: legacy(4, '001 - The lantern'),
-        6: legacy(6, '002 - The market'),
-        9: { uid: 9, comment: '[ARC 002] - The road', content: 'They followed the road.', stmemorybooks: true, stmbSummary: true, stmbSummaryTier: 1 },
+        2: legacy(2, 12, '003 - The bridge'),
+        4: legacy(4, 10, '001 - The lantern'),
+        6: legacy(6, 11, '002 - The market'),
+        9: { uid: 9, displayIndex: 13, comment: '[ARC 002] - The road', content: 'They followed the road.', stmemorybooks: true, stmbSummary: true, stmbSummaryTier: 1 },
     } }));
+    await page.evaluate(async () => {
+        const { openWorldInfoEditor, worldInfoCache } = await import('/scripts/world-info.js');
+        worldInfoCache.delete('Story QA');
+        await openWorldInfoEditor('Story QA');
+    });
+    const lorebook = page.locator('#WorldInfo');
+    const loreRows = lorebook.locator('#world_popup_entries_list .chlo-lore-row-title');
+    await lorebook.getByLabel('Sort and manage').click();
+    await lorebook.getByLabel('Sort entries').selectOption('13');
+    await lorebook.getByLabel('Sort and manage').click();
+    const originalTitles = ['999 - Ordinary lore', '001 - The lantern', '002 - The market', '003 - The bridge', '[ARC 002] - The road'];
+    await expect(loreRows).toHaveText(originalTitles);
+    await lorebook.getByRole('button', { name: /999 - Ordinary lore/ }).click();
+    const loreEditor = lorebook.getByRole('region', { name: 'Edit entry' });
+    const loreContent = loreEditor.getByRole('textbox', { name: /Content/ });
+    await loreContent.fill('Keep the lights on at dusk.');
     const panel = await openMemory(page);
     const rows = panel.locator('[data-role="entries"] button[data-entry]');
     await expect(rows).toHaveCount(4);
@@ -317,6 +351,17 @@ test('imported memory numbers determine the list and the inputs for arcs and cha
     const saved = await entries();
     expect(saved.find(entry => entry.comment === '[ARC 003] - Crossing arc')).toMatchObject({ stmbSourceEntryUids: ['4', '2'] });
     expect(saved.find(entry => entry.comment === '[CHAPTER 001] - The crossing')).toMatchObject({ stmbSourceEntryUids: ['9', '3'] });
+    await panel.getByRole('button', { name: 'Close Story Memory' }).click();
+    const expectedTitles = [...originalTitles, '004 - Lantern return', '[ARC 003] - Crossing arc', '[CHAPTER 001] - The crossing'];
+    await expect(loreRows).toHaveText(expectedTitles);
+    // The navigator can collapse an unpinned dock while the Story Memory
+    // dialog has focus. Reopen the dock without reselecting/reloading the book.
+    if (!await loreRows.first().isVisible()) await page.locator('#rn-left-rail [data-rn-key="worldinfo"]').click();
+    await expect(loreContent).toHaveValue('Keep the lights on at dusk.');
+    await loreEditor.getByRole('button', { name: 'Save entry', exact: true }).click();
+    await expect(loreEditor).toBeHidden();
+    await expect(loreRows).toHaveText(expectedTitles);
+    expect((await entries()).find(entry => entry.uid === 0)?.content).toBe('Keep the lights on at dusk.');
 });
 
 test('choose a custom title format, then return to numbered titles without losing chronology', async ({ page }) => {
@@ -367,6 +412,9 @@ test('automatic drafts use the title format and stay inactive after reload on a 
     await page.setViewportSize({ width: 390, height: 844 });
     const panel = await openMemory(page);
     await closeSavedMemory(panel);
+    await panel.getByText('Additional context', { exact: true }).click();
+    await panel.getByRole('checkbox', { name: 'Household', exact: true }).check();
+    await expect(panel.getByText('1 selected for this chat.', { exact: true })).toBeVisible();
     await panel.getByText('Memory settings', { exact: true }).click();
     await expect(panel.getByLabel('Persistent memory limit')).toHaveCount(0);
     await panel.getByRole('combobox', { name: 'Memory title format', exact: true }).selectOption('custom');
@@ -390,6 +438,9 @@ test('automatic drafts use the title format and stay inactive after reload on a 
     expect(requests).toHaveLength(2);
     expect(requests[0].instruction).toContain('Write it as concise notes.');
     expect(requests[0].previousSummaries).toEqual([{ title: 'The well', memory: 'Water from the well.' }]);
+    expect(requests.map(request => request.additionalContext)).toEqual(Array(2).fill([
+        { lorebookName: 'Story QA', uid: '0', title: 'Household', memory: 'Keep the household rules.' },
+    ]));
     expect(requests[1].instruction).toContain('Write it as concise notes.');
     expect(requests[1].previousSummaries).toEqual([
         { title: 'Window light · Scene 01', memory: 'They left a lantern lit in the window.' },
@@ -418,6 +469,9 @@ test('automatic drafts use the title format and stay inactive after reload on a 
     expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemoryBooks.rollover)).toBe(true);
     expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemoryBooks.summaryContext))
         .toEqual({ limit: 1 });
+    expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemoryBooks.referenceEntries))
+        .toEqual([{ lorebookName: 'Story QA', uid: '0' }]);
+    expect(saved[0].chloMemory.referenceTitles).toEqual(['Household']);
     const savedPrompts = await page.evaluate(async () => (await import('/scripts/extensions.js')).extension_settings.chloMemoryBooks);
     expect(savedPrompts.customPrompts).toEqual([{ id: savedPrompts.promptSelection?.scene, kind: 'scene', name: 'Short scene notes', text: 'Write it as concise notes.' }]);
     expect((await entries()).filter(entry => entry.chloMemory?.milestone)).toHaveLength(2);

@@ -136,6 +136,13 @@ body:not(.chlo-memory-markers) #chat .chlo-memory-marker {
     display: block;
 }
 
+.chlo-memory-drawer .chlo-memory-reference-choice {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    overflow-wrap: anywhere;
+}
+
 .chlo-memory-list,
 .chlo-memory-drawer pre {
     max-height: 250px;

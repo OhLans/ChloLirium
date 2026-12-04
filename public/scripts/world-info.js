@@ -2069,12 +2069,13 @@ export async function loadWorldInfo(name) {
     return null;
 }
 
-export async function readWorldInfoRevision(name) {
+export async function readWorldInfoRevision(name, signal) {
     const response = await fetch('/api/worldinfo/get', {
         method: 'POST',
         headers: getRequestHeaders(),
         body: JSON.stringify({ name, withRevision: true }),
         cache: 'no-cache',
+        signal,
     });
     if (!response.ok) throw new Error('Could not read the selected lorebook.');
     return await response.json();
@@ -2090,6 +2091,13 @@ export async function commitWorldInfoRevision(name, data, expectedRevision) {
     if (!response.ok) throw new Error('The memory was not saved to the lorebook.');
     worldInfoCache.set(name, data);
     await eventSource.emit(event_types.WORLDINFO_UPDATED, name, data);
+    if (currentLorebookName() === name) {
+        try {
+            await updateEditor(navigation_option.previous, false, { name, data });
+        } catch (error) {
+            console.error('Could not refresh the saved Lorebook in the editor.', error);
+        }
+    }
 }
 
 export async function updateWorldInfoList() {
@@ -2342,7 +2350,18 @@ function clearEntryList($list) {
 
 //MARK: displayWorldEntries
 async function displayWorldEntries(name, data, navigation = navigation_option.none, flashOnNav = true) {
-    updateEditor = async (navigation, flashOnNav = true) => await displayWorldEntries(name, data, navigation, flashOnNav);
+    const request = lorebookSelectionRequest;
+    updateEditor = async (navigation, flashOnNav = true, saved) => {
+        if (saved) {
+            if (!data || saved.name !== name || request !== lorebookSelectionRequest) return;
+            // Existing entry editors still hold this object. Update their live
+            // copy without resetting the search, page or any open draft.
+            const fresh = structuredClone(saved.data);
+            for (const key of Object.keys(data)) if (!Object.hasOwn(fresh, key)) delete data[key];
+            Object.assign(data, fresh);
+        }
+        await displayWorldEntries(name, data, navigation, flashOnNav);
+    };
 
     const worldEntriesList = $('#world_popup_entries_list');
     worldEntriesList.empty().show();
@@ -3926,8 +3945,7 @@ async function editLorebookEntry(name, data, entry, { opener = null, isNew = fal
             if (isNew && Object.hasOwn(data.entries, uid)) throw new Error('The new entry UID is already in use');
             const nextEntry = isNew ? { ...draftEntry } : applyLorebookDraft(data.entries[uid], JSON.parse(baseline), draftEntry);
             if (isNew) {
-                nextEntry.displayIndex = Object.values(data.entries)
-                    .reduce((max, item) => Math.max(max, item?.displayIndex ?? item?.uid ?? -1), -1) + 1;
+                nextEntry.displayIndex = nextWorldInfoDisplayIndex(data);
             }
             const next = { ...data, entries: { ...data.entries, [uid]: nextEntry } };
             if (index >= 0) {
@@ -4235,6 +4253,13 @@ export const newWorldInfoEntryDefinition = {
 export const newWorldInfoEntryTemplate = Object.fromEntries(
     Object.entries(newWorldInfoEntryDefinition).filter(([_, value]) => !value.excludeFromTemplate).map(([key, value]) => [key, value.default]),
 );
+
+export function nextWorldInfoDisplayIndex(data) {
+    return Object.values(data.entries).reduce((max, entry) => {
+        const index = Number(entry?.displayIndex ?? entry?.uid);
+        return Number.isSafeInteger(index) ? Math.max(max, index) : max;
+    }, -1) + 1;
+}
 
 /**
  * Creates a new world info entry from template.
@@ -6203,8 +6228,7 @@ export async function moveWorldInfoEntry(sourceName, targetName, uid, { deleteOr
 
         entryToMove.uid = newUid;
         // Place the entry at the end of the target lorebook
-        const maxDisplayIndex = Object.values(targetData.entries).reduce((max, entry) => Math.max(max, entry.displayIndex ?? -1), -1);
-        entryToMove.displayIndex = maxDisplayIndex + 1;
+        entryToMove.displayIndex = nextWorldInfoDisplayIndex(targetData);
 
         targetData.entries[newUid] = entryToMove;
 

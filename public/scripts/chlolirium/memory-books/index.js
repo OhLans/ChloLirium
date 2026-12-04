@@ -2,11 +2,13 @@ import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, isGene
 import { extensionNames, extension_settings, getContext } from '../../extensions.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
-import { METADATA_KEY, readWorldInfoRevision, world_names } from '../../world-info.js';
+import { loadWorldInfo, METADATA_KEY, readWorldInfoRevision, world_names } from '../../world-info.js';
 import { runMemoryJob, sourceEntries } from './agents.js';
 import { contextForScene, isMemoryEntry, memoryEntries, recoverSavedCoverage, saveDraft, savedSource, sourceDigest } from './book.js';
 import { cleanKeywords, DEFAULT_SCENE_TITLE_FORMAT, entryKeywords, entryMode, entryTier, MAX_PREVIOUS_SUMMARIES, nextCheckpoint, orderMemoryEntries, sceneContextOptions, storyMessages } from './model.js';
 import { createPromptEditor, loadMemoryPrompts, resolveMemoryPrompt } from './prompts.js';
+import { createReferencePicker } from './reference-picker.js';
+import { readReferenceSelection, resolveAdditionalContext } from './references.js';
 
 const KEY = 'chloMemoryBooks';
 const defaults = { first: 25000, rollover: 50000, maxTokens: 4096, writer: '', consolidator: '', reviewer: '',
@@ -14,7 +16,7 @@ const defaults = { first: 25000, rollover: 50000, maxTokens: 4096, writer: '', c
 const modeLabels = { inactive: 'Inactive', keywords: 'Keywords', vectorized: 'Vectorized', constant: 'Constant' };
 const countCache = new WeakMap();
 const formatNumber = new Intl.NumberFormat();
-let drawer, mounting, active, draft, book, promptEditor, autoTimer, autoError;
+let drawer, mounting, active, draft, book, promptEditor, referencePicker, autoTimer, autoError;
 let selection = new Set();
 let busyMessage = '';
 let loadSequence = 0;
@@ -42,6 +44,10 @@ function state(session, create = false) {
     if (!session) return {};
     if (create) session.metadata[KEY] ??= {};
     return session.metadata[KEY] ?? {};
+}
+
+function selectedReferences(session, signal) {
+    return readReferenceSelection(session.metadata.STMemoryBooks, state(session).referenceEntries, signal);
 }
 
 function legacyActive() {
@@ -93,6 +99,7 @@ function setBusy(message) {
     busyMessage = message;
     if (!drawer) return;
     promptEditor.setBusy(!!message);
+    referencePicker.setBusy(!!message);
     for (const action of ['capture', 'save', 'discuss', 'review', 'consolidate', 'link', 'discard', 'retry', 'clear', 'settings']) {
         button(action).disabled = !!message;
     }
@@ -239,12 +246,19 @@ function showDraft(value) {
     const references = draft.change.previousSummaries;
     role('reference-details').open = false;
     role('reference-details').hidden = !references;
-    const titles = references?.length ? references.map(memory => memory.title) : ['No earlier summaries matched.'];
-    role('reference-list').replaceChildren(...titles.map(title => {
+    const makeTitleRow = title => {
         const row = document.createElement('li');
         row.textContent = title;
         return row;
-    }));
+    };
+    const titles = references?.length ? references.map(memory => memory.title) : ['No earlier summaries matched.'];
+    role('reference-list').replaceChildren(...titles.map(makeTitleRow));
+    const loreTitles = draft.change.additionalContext?.map(ref => ref.title) ?? draft.change.savedReferenceTitles ?? [];
+    role('lore-references-used').open = false;
+    role('lore-references-used').hidden = !loreTitles.length && !draft.change.contextNotice;
+    role('lore-reference-list').replaceChildren(...loreTitles.map(makeTitleRow));
+    role('lore-reference-notice').textContent = draft.change.contextNotice ?? '';
+    role('lore-reference-notice').hidden = !draft.change.contextNotice;
     role('review').hidden = true;
     role('review').textContent = '';
     const skipped = draft.result.unassigned ?? [];
@@ -277,6 +291,22 @@ function sceneChange(session, range) {
     const source = storyMessages(chat, range.start, range.end);
     if (!source.length) throw new Error('There is no story dialogue in that range.');
     return { session, range, source, digest: sourceDigest(source), tier: 0, corrections: [] };
+}
+
+async function prepareSceneContext(change, target, signal, data) {
+    const options = sceneContextOptions(state(change.session).summaryContext);
+    const selection = await selectedReferences(change.session, signal);
+    signal.throwIfAborted();
+    if (options.limit) {
+        data ??= (await readWorldInfoRevision(target, signal)).data;
+        change.previousSummaries = contextForScene(data, change, options);
+    }
+    if (!selection.refs.length && !selection.notice) return;
+    const { additionalContext, skipped } = await resolveAdditionalContext(selection.refs, target, data, signal);
+    change.additionalContext = additionalContext;
+    change.contextNotice = [selection.notice,
+        skipped ? `Could not use ${skipped} selected Lorebook ${skipped === 1 ? 'entry' : 'entries'}.` : '',
+    ].filter(Boolean).join(' ');
 }
 
 function ownsChange(change, name) {
@@ -339,7 +369,7 @@ async function askAgent(task, change, prefs, signal, before, note) {
     const prompt = task === 'Review' ? '' : await resolveMemoryPrompt(change.tier ? 'arc' : 'scene', prefs);
     signal.throwIfAborted();
     return await runMemoryJob({ task, profile, prompt, source: change.source, previousSummaries: change.previousSummaries, draft: before, note,
-        tier: change.tier, maxTokens: prefs.maxTokens, signal, onUsage: receipt => recordUsage(change.session, receipt) });
+        additionalContext: change.additionalContext, tier: change.tier, maxTokens: prefs.maxTokens, signal, onUsage: receipt => recordUsage(change.session, receipt) });
 }
 
 async function openEntry(id, session) {
@@ -357,6 +387,7 @@ async function openEntry(id, session) {
         result: { title: entry.comment, content: entry.content, keywords: entryKeywords(entry) },
         change: { uid: id, previousEntry: JSON.stringify(entry), session, range, digest: range ? sourceDigest(source) : undefined, tier,
             mode: entryMode(entry), source: tier && source ? sourceEntries(source) : source, corrections: entry.chloMemory?.corrections ?? [],
+            savedReferenceTitles: Array.isArray(entry.chloMemory?.referenceTitles) ? entry.chloMemory.referenceTitles : [],
             parents: parents.map(uid => [String(uid), JSON.stringify(data.entries[uid])]) },
     });
     status(explanation || '');
@@ -428,11 +459,9 @@ async function action(name, node) {
         const task = name === 'capture' ? 'Summarize' : 'Consolidate';
         const prefs = preferences();
         return await withJob(session, 'Writing memory draft…', async signal => {
-            const options = sceneContextOptions(state(session).summaryContext);
-            if (name === 'capture' && options.limit) {
-                const { data } = await readWorldInfoRevision(target);
+            if (name === 'capture') {
+                await prepareSceneContext(change, target, signal);
                 if (!ownsChange(change, target)) return;
-                change.previousSummaries = contextForScene(data, change, options);
             }
             const result = await askAgent(task, change, prefs, signal);
             if (!ownsChange(change, target)) return;
@@ -451,6 +480,7 @@ async function action(name, node) {
             book = saved;
             selection.clear();
             showDraft(null);
+            void referencePicker.refresh();
             status('Memory saved.');
         });
     }
@@ -521,9 +551,9 @@ async function runAuto() {
     if (!range) return;
     const change = { ...sceneChange(session, range), milestone: range.milestone, mode: 'inactive', sceneTitleFormat: sceneTitleFormat(prefs) };
     if (change.digest !== sourceDigest(source.filter(row => row.index >= range.start && row.index <= range.end))) return queueAuto();
-    const options = sceneContextOptions(state(session).summaryContext);
-    if (options.limit) change.previousSummaries = contextForScene(data, change, options);
     await withJob(session, 'Writing an inactive memory draft…', async signal => {
+        await prepareSceneContext(change, target, signal, data);
+        if (!ownsChange(change, target)) return;
         const result = await askAgent('Automatic summary', change, prefs, signal);
         if (!ownsChange(change, target)) return;
         const saved = await saveDraft(target, result, change, () => ownsChange(change, target));
@@ -534,6 +564,8 @@ async function runAuto() {
         }
         book = saved;
         renderBook();
+        void referencePicker?.refresh();
+        if (change.contextNotice) toastr.warning(change.contextNotice, 'Story Memory');
         status('Automatic memory saved as inactive.');
     });
     queueAuto();
@@ -548,6 +580,15 @@ function whenReady() {
             extension_settings[KEY] = { ...extension_settings[KEY], ...updates };
             return immediate ? saveSettings() : saveSettingsDebounced();
         });
+        referencePicker = createReferencePicker(role('context-picker'), {
+            readSelection: selectedReferences,
+            readBook: loadWorldInfo,
+            saveSelection: async (session, refs) => {
+                if (!ownsSession(session)) return;
+                state(session, true).referenceEntries = refs;
+                await persist(session);
+            },
+        });
         document.body.append(drawer);
         drawer.addEventListener('click', event => {
             const control = event.target.closest('[data-action], [data-entry]');
@@ -559,6 +600,7 @@ function whenReady() {
             if (input === field('book') && session) {
                 const saved = state(session, true);
                 saved.book = input.value;
+                referencePicker.reset(session, world_names ?? [], input.value);
                 selection.clear();
                 showDraft(null);
                 void persist(session);
@@ -590,6 +632,7 @@ async function openMemory() {
     fillSettings(session);
     updateReceipts(session);
     drawer.showModal();
+    referencePicker.reset(session, world_names ?? [], bookName(session));
     updateRange();
     await refreshBook();
 }
