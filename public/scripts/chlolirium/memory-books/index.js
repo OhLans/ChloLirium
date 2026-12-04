@@ -1,4 +1,4 @@
-import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, isGenerating, saveChatConditional, saveSettings, saveSettingsDebounced, substituteParams } from '../../../script.js';
+import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, isGenerating, saveChatConditional, saveSettings, saveSettingsDebounced } from '../../../script.js';
 import { extensionNames, extension_settings, getContext } from '../../extensions.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
@@ -9,7 +9,7 @@ import { cleanKeywords, DEFAULT_SCENE_TITLE_FORMAT, entryKeywords, entryMode, en
 import { createPromptEditor, loadMemoryPrompts, resolveMemoryPrompt } from './prompts.js';
 
 const KEY = 'chloMemoryBooks';
-const defaults = { first: 25000, rollover: 50000, maxTokens: 4096, persistentLimit: 10000, writer: '', consolidator: '', reviewer: '',
+const defaults = { first: 25000, rollover: 50000, maxTokens: 4096, writer: '', consolidator: '', reviewer: '',
     titleFormat: 'numbered', customTitleFormat: DEFAULT_SCENE_TITLE_FORMAT };
 const modeLabels = { inactive: 'Inactive', keywords: 'Keywords', vectorized: 'Vectorized', constant: 'Constant' };
 const countCache = new WeakMap();
@@ -208,7 +208,7 @@ function fillSettings(session) {
         if (prefs[name] && !profiles.some(p => p.id === prefs[name])) select.add(option(prefs[name], 'Missing connection profile'));
         select.value = prefs[name];
     }
-    for (const name of ['maxTokens', 'first', 'rollover', 'persistentLimit']) field(name).value = prefs[name];
+    for (const name of ['maxTokens', 'first', 'rollover']) field(name).value = prefs[name];
     promptEditor.reset();
     field('auto').checked = !!state(session).auto;
     const context = sceneContextOptions(state(session).summaryContext);
@@ -293,7 +293,7 @@ async function writePrefs(session) {
         throw new Error('Enter a custom title format.');
     }
     for (const name of ['writer', 'consolidator', 'reviewer']) prefs[name] = field(name).value;
-    for (const name of ['maxTokens', 'first', 'rollover', 'persistentLimit']) {
+    for (const name of ['maxTokens', 'first', 'rollover']) {
         const value = Number(field(name).value);
         if (!field(name).checkValidity() || !Number.isSafeInteger(value) || !field(name).value) throw new Error('Enter valid whole numbers for the memory settings.');
         prefs[name] = value;
@@ -307,7 +307,6 @@ async function writePrefs(session) {
     if (session) {
         const saved = state(session, true);
         saved.auto = field('auto').checked;
-        saved.enabled = !!bookName(session);
         saved.summaryContext = sceneContextOptions({ limit: field('contextLimit').value });
     }
     autoError = undefined;
@@ -411,7 +410,6 @@ async function action(name, node) {
     if (name === 'link') {
         if (session.metadata[METADATA_KEY] && !window.confirm('Replace this chat’s linked Lorebook with the selected Memory Book?')) return;
         session.metadata[METADATA_KEY] = target;
-        state(session, true).enabled = true;
         await persist(session);
         return renderBook();
     }
@@ -450,7 +448,6 @@ async function action(name, node) {
         return await withJob(session, 'Saving memory…', async () => {
             const saved = await saveDraft(target, result, change, () => ownsChange(change, target));
             if (!ownsSession(session)) return;
-            state(session, true).enabled = true;
             book = saved;
             selection.clear();
             showDraft(null);
@@ -542,24 +539,6 @@ async function runAuto() {
     queueAuto();
 }
 
-async function limitPersistentMemory(lore) {
-    const session = currentSession();
-    if (!state(session).enabled || !bookName(session)) return;
-    let remaining = preferences().persistentLimit;
-    const pools = [lore.chatLore, lore.personaLore, lore.globalLore, lore.characterLore];
-    // Keep higher-priority constants first. The World Info scanner still
-    // applies its ordinary filters and total prompt budget afterward.
-    for (const entries of pools) {
-        const constants = entries.filter(entry => entry.constant && !entry.disable && isMemoryEntry(entry))
-            .sort((a, b) => (b.order ?? 0) - (a.order ?? 0));
-        for (const entry of constants) {
-            const tokens = await getTokenCountAsync(substituteParams(entry.content ?? '') + '\n');
-            if (tokens > remaining) entries.splice(entries.indexOf(entry), 1);
-            else remaining -= tokens;
-        }
-    }
-}
-
 function whenReady() {
     if (!mounting) mounting = (async () => {
         const [response, stock] = await Promise.all([fetch(new URL('./drawer.html', import.meta.url)), loadMemoryPrompts()]);
@@ -580,7 +559,6 @@ function whenReady() {
             if (input === field('book') && session) {
                 const saved = state(session, true);
                 saved.book = input.value;
-                saved.enabled = !!input.value;
                 selection.clear();
                 showDraft(null);
                 void persist(session);
@@ -632,7 +610,6 @@ export function initMemoryBooks() {
         updateRange();
         void persist(session);
     });
-    eventSource.on(event_types.WORLDINFO_ENTRIES_LOADED, limitPersistentMemory);
     eventSource.on(event_types.CHAT_CHANGED, () => {
         if (active && !ownsSession(active.session)) active.controller.abort();
         autoError = undefined;

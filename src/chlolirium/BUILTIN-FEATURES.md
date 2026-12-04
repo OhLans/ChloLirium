@@ -70,10 +70,9 @@ summarized and saved inactive. The rollover draft shows a reminder when it
 is ready. If the third-party extension is installed, turn off its Automatic
 Memories before enabling these jobs for the same chat.
 
-The **10,000-token** persistent memory limit applies to Constant memory
-entries in chats using Story Memory. Other lore, preset instructions and
-ordinary World Info limits still apply. **Usage receipts** shows provider
-counts after each completed memory call, separately from the chat reply.
+Entries saved as **Constant** follow the usual Lorebook settings for chat
+replies. **Usage receipts** shows provider counts after each completed memory
+call, separately from the chat reply.
 
 ## Settings and controls
 

@@ -94,13 +94,12 @@
             <label>Consolidate <select class="text_pole" name="consolidator"></select></label>
             <label>Discuss and review <select class="text_pole" name="reviewer"></select></label>
             <label>Response token limit <input type="number" class="text_pole" name="maxTokens" min="256" max="64000"></label>
-            <label>Persistent memory limit <input type="number" class="text_pole" name="persistentLimit" min="0" max="100000"></label>
             <label><input type="checkbox" name="auto"> Automatically save inactive drafts in this chat</label>
             <div class="chlo-memory-pair">
                 <label>First draft at <input type="number" class="text_pole" name="first" min="1"></label>
                 <label>Rollover draft at <input type="number" class="text_pole" name="rollover" min="2"></label>
             </div>
-            <p class="chlo-memory-hint">Thresholds count story tokens. The persistent limit applies to Constant memories only.</p>
+            <p class="chlo-memory-hint">Draft thresholds count story tokens.</p>
             <details>
                 <summary>Previous summaries</summary>
                 <label>Include up to <select class="text_pole" name="contextLimit"></select></label>

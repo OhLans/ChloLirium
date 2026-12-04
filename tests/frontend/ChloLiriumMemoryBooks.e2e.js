@@ -28,14 +28,14 @@ test.beforeEach(async ({ page }) => {
     const settings = JSON.parse(await readFile(path.join(root, 'default/content/settings.json'), 'utf8'));
     settings.firstRun = false;
     settings.extension_settings.STMemoryBooks = { profiles: [{ preset: 'mine' }], defaultProfile: 0 };
-    settings.extension_settings.chloMemoryBooks = { scenePrompt: 'Obsolete scene prompt', arcPrompt: 'Obsolete consolidation prompt' };
+    settings.extension_settings.chloMemoryBooks = { scenePrompt: 'Obsolete scene prompt', arcPrompt: 'Obsolete consolidation prompt', persistentLimit: 0 };
     settings.extension_settings.connectionManager = {
         selectedProfile: '',
         profiles: [{ id: 'memory-writer', name: 'Memory writer', model: 'qa/writer', mode: 'cc', api: 'openrouter' },
             { id: 'memory-reviewer', name: 'Memory reviewer', model: 'qa/reviewer', mode: 'cc', api: 'openrouter' }],
     };
     await writeFile(path.join(user, 'settings.json'), JSON.stringify(settings));
-    const meta = { world_info: 'Story QA', STMemoryBooks: { manualLorebook: 'Story QA', sceneStart: 0, sceneEnd: 1 } };
+    const meta = { world_info: 'Story QA', STMemoryBooks: { manualLorebook: 'Story QA', sceneStart: 0, sceneEnd: 1 }, chloMemoryBooks: { enabled: true } };
     const fixture = [{ user_name: 'Reader', character_name: 'Archivist', chat_metadata: meta },
         ...dialogue.map((mes, id) => ({ mes, send_date: sceneTimes[id], is_user: id % 2 === 0, name: id % 2 === 0 ? 'Reader' : 'Archivist' }))];
     await writeFile(path.join(user, 'chats/qa-card/Fixture.jsonl'), fixture.map(x => JSON.stringify(x)).join('\n'));
@@ -44,8 +44,8 @@ test.beforeEach(async ({ page }) => {
     bookFile = path.join(user, 'worlds/Story QA.json');
     await writeFile(bookFile, JSON.stringify({
         entries: {
-            0: { uid: 0, key: [], content: 'Keep the household rules.', comment: 'Household', constant: true, order: 200 },
-            1: { uid: 1, key: ['well'], content: 'Water from the well.', comment: 'The well', stmemorybooks: true, STMB_chatId: 'Earlier', STMB_start: 4, STMB_end: 6, constant: true },
+            0: { uid: 0, key: [], content: 'Keep the household rules.', comment: 'Household', constant: true, order: 200, position: 0 },
+            1: { uid: 1, key: ['well'], content: 'Water from the well.', comment: 'The well', stmemorybooks: true, STMB_chatId: 'Earlier', STMB_start: 4, STMB_end: 6, constant: true, position: 0 },
             2: { uid: 2, key: [], content: '', comment: 'Empty source', stmemorybooks: true, STMB_chatId: 'Earlier', STMB_start: 7, STMB_end: 8, disable: false },
         },
     }));
@@ -153,7 +153,7 @@ test('create, discuss and consolidate memories with the supplied prompts and ind
     await panel.getByText('Summary prompts', { exact: true }).click();
     await panel.getByLabel('Write summaries').selectOption('memory-writer');
     await panel.getByLabel('Discuss and review').selectOption('memory-reviewer');
-    await panel.getByLabel('Persistent memory limit').fill('0');
+    await expect(panel.getByLabel('Persistent memory limit')).toHaveCount(0);
     await panel.getByRole('button', { name: 'Save settings' }).click();
     await panel.getByRole('button', { name: 'Create Memory', exact: true }).click();
     await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('Window light');
@@ -173,11 +173,21 @@ test('create, discuss and consolidate memories with the supplied prompts and ind
     expect(sceneEntry).toMatchObject({ comment: '001 - The lantern promise', key: [], constant: true, vectorized: false, disable: false, STMB_start: 0, STMB_end: 1,
         chloMemory: { keywords: ['lantern'], corrections: ['He promised to keep the lantern lit.'] } });
     expect(sceneEntry.chloMemory).not.toHaveProperty('sourceEndAt');
-    const remaining = await page.evaluate(async () => (await (await import('/scripts/world-info.js')).getSortedEntries())
-        .filter(entry => entry.world === 'Story QA').map(entry => entry.comment));
-    expect(remaining).toContain('Household');
-    expect(remaining).not.toContain('The well');
-    expect(remaining).not.toContain('001 - The lantern promise');
+    const { ordinary, capped } = await page.evaluate(async () => {
+        const { getWorldInfoPrompt, getWorldInfoSettings, updateWorldInfoSettings } = await import('/scripts/world-info.js');
+        const settings = getWorldInfoSettings();
+        const lore = async () => (await getWorldInfoPrompt(['The path is quiet.'], 4096, true)).worldInfoString;
+        updateWorldInfoSettings({ world_info_budget: 25, world_info_budget_cap: 0 });
+        const ordinary = await lore();
+        updateWorldInfoSettings({ world_info_budget_cap: 1 });
+        const capped = await lore();
+        updateWorldInfoSettings(settings);
+        return { ordinary, capped };
+    });
+    expect(ordinary).toContain('Keep the household rules.');
+    expect(ordinary).toContain('Water from the well.');
+    expect(ordinary).toContain(sceneEntry.content);
+    expect(capped).not.toContain(sceneEntry.content);
     await panel.getByLabel('Select The well').check();
     await panel.getByLabel('Select Empty source').check();
     await panel.getByLabel('Select 001 - The lantern promise').check();
@@ -358,6 +368,7 @@ test('automatic drafts use the title format and stay inactive after reload on a 
     const panel = await openMemory(page);
     await closeSavedMemory(panel);
     await panel.getByText('Memory settings', { exact: true }).click();
+    await expect(panel.getByLabel('Persistent memory limit')).toHaveCount(0);
     await panel.getByRole('combobox', { name: 'Memory title format', exact: true }).selectOption('custom');
     await panel.getByLabel('Custom title format', { exact: true }).fill('{{title}} · Scene [00]');
     await panel.getByText('Summary prompts', { exact: true }).click();
