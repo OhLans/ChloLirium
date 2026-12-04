@@ -4,8 +4,8 @@ import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
 import { METADATA_KEY, readWorldInfoRevision, world_names } from '../../world-info.js';
 import { runMemoryJob, sourceEntries } from './agents.js';
-import { isMemoryEntry, memoryEntries, recoverSavedCoverage, saveDraft, savedSource, sourceDigest } from './book.js';
-import { cleanKeywords, entryKeywords, entryMode, entryTier, nextCheckpoint, storyMessages } from './model.js';
+import { contextForScene, isMemoryEntry, memoryEntries, recoverSavedCoverage, saveDraft, savedSource, sourceDigest, sourceMessageTime } from './book.js';
+import { cleanKeywords, entryKeywords, entryMode, entryTier, MAX_PREVIOUS_SUMMARIES, nextCheckpoint, sceneContextOptions, storyMessages } from './model.js';
 import { createPromptEditor, loadMemoryPrompts, resolveMemoryPrompt } from './prompts.js';
 
 const KEY = 'chloMemoryBooks';
@@ -199,6 +199,13 @@ function fillSettings(session) {
     for (const name of ['maxTokens', 'first', 'rollover', 'persistentLimit']) field(name).value = prefs[name];
     promptEditor.reset();
     field('auto').checked = !!state(session).auto;
+    const context = sceneContextOptions(state(session).summaryContext);
+    field('contextLimit').replaceChildren(option('0', 'Off'),
+        ...Array.from({ length: MAX_PREVIOUS_SUMMARIES }, (_, index) => option(String(index + 1), String(index + 1))));
+    field('contextLimit').value = String(context.limit);
+    field('contextLimit').disabled = !session;
+    field('contextFrom').value = context.from;
+    field('contextFrom').disabled = !session || !context.limit;
 }
 
 function showDraft(value) {
@@ -216,6 +223,15 @@ function showDraft(value) {
         ? `${row.index + 1} · ${row.speaker}\n${row.text}` : `${row.title}\n${row.memory}`).join('\n\n');
     role('previous').hidden = true;
     role('previous').textContent = '';
+    const references = draft.change.previousSummaries;
+    role('reference-details').open = false;
+    role('reference-details').hidden = !references;
+    const titles = references?.length ? references.map(memory => memory.title) : ['No earlier summaries matched.'];
+    role('reference-list').replaceChildren(...titles.map(title => {
+        const row = document.createElement('li');
+        row.textContent = title;
+        return row;
+    }));
     role('review').hidden = true;
     role('review').textContent = '';
     const skipped = draft.result.unassigned ?? [];
@@ -247,7 +263,7 @@ function sceneChange(session, range) {
     }
     const source = storyMessages(chat, range.start, range.end);
     if (!source.length) throw new Error('There is no story dialogue in that range.');
-    return { session, range, source, digest: sourceDigest(source), tier: 0, corrections: [] };
+    return { session, range, source, digest: sourceDigest(source), tier: 0, corrections: [], sourceEndAt: sourceMessageTime(chat, source.at(-1).index) };
 }
 
 function ownsChange(change, name) {
@@ -255,7 +271,7 @@ function ownsChange(change, name) {
         && (!change.range || change.digest === sourceDigest(storyMessages(chat, change.range.start, change.range.end)));
 }
 
-function writePrefs(session) {
+async function writePrefs(session) {
     const prefs = preferences();
     for (const name of ['writer', 'consolidator', 'reviewer']) prefs[name] = field(name).value;
     for (const name of ['maxTokens', 'first', 'rollover', 'persistentLimit']) {
@@ -267,15 +283,17 @@ function writePrefs(session) {
     if (field('auto').checked && (!bookName(session) || (legacyActive() && extension_settings.STMemoryBooks?.moduleSettings?.autoSummaryEnabled))) {
         throw new Error('Choose a Lorebook and turn off Automatic Memories in the installed MemoryBooks extension before enabling these drafts.');
     }
+    if (!field('contextFrom').checkValidity()) throw new Error('Choose a valid start date or leave it blank.');
     extension_settings[KEY] = prefs;
     saveSettingsDebounced();
     if (session) {
         const saved = state(session, true);
         saved.auto = field('auto').checked;
         saved.enabled = !!bookName(session);
+        saved.summaryContext = sceneContextOptions({ limit: field('contextLimit').value, from: field('contextFrom').value });
     }
     autoError = undefined;
-    void persist(session);
+    await persist(session);
     queueAuto();
     return prefs;
 }
@@ -303,7 +321,7 @@ async function askAgent(task, change, prefs, signal, before, note) {
         : change.tier ? prefs.consolidator || prefs.writer : prefs.writer;
     const prompt = task === 'Review' ? '' : await resolveMemoryPrompt(change.tier ? 'arc' : 'scene', prefs);
     signal.throwIfAborted();
-    return await runMemoryJob({ task, profile, prompt, source: change.source, draft: before, note,
+    return await runMemoryJob({ task, profile, prompt, source: change.source, previousSummaries: change.previousSummaries, draft: before, note,
         tier: change.tier, maxTokens: prefs.maxTokens, signal, onUsage: receipt => recordUsage(change.session, receipt) });
 }
 
@@ -321,6 +339,7 @@ async function openEntry(id, session) {
         result: { title: entry.comment, content: entry.content, keywords: entryKeywords(entry) },
         change: { uid: id, previousEntry: JSON.stringify(entry), session, range, digest: range ? sourceDigest(source) : undefined, tier,
             mode: entryMode(entry), source: tier && source ? sourceEntries(source) : source, corrections: entry.chloMemory?.corrections ?? [],
+            sourceEndAt: range ? sourceMessageTime(chat, source.at(-1).index) : null,
             parents: tier ? (entry.stmbSourceEntryUids ?? []).map(uid => [String(uid), JSON.stringify(data.entries[uid])]) : [] },
     });
     status(explanation || '');
@@ -332,7 +351,7 @@ async function action(name, node) {
     if (name === 'close') return drawer.close();
     if (active) return;
     if (name === 'settings') {
-        writePrefs(session);
+        await writePrefs(session);
         return status('Memory settings saved.');
     }
     if (!session) throw new Error('Open a story chat first.');
@@ -383,6 +402,12 @@ async function action(name, node) {
         const task = name === 'capture' ? 'Summarize' : 'Consolidate';
         const prefs = preferences();
         return await withJob(session, 'Writing memory draft…', async signal => {
+            const options = sceneContextOptions(state(session).summaryContext);
+            if (name === 'capture' && options.limit) {
+                const { data } = await readWorldInfoRevision(target);
+                if (!ownsChange(change, target)) return;
+                change.previousSummaries = contextForScene(data, change, chat, options);
+            }
             const result = await askAgent(task, change, prefs, signal);
             if (!ownsChange(change, target)) return;
             showDraft({ result, change });
@@ -471,6 +496,8 @@ async function runAuto() {
     if (!range) return;
     const change = { ...sceneChange(session, range), milestone: range.milestone, mode: 'inactive' };
     if (change.digest !== sourceDigest(source.filter(row => row.index >= range.start && row.index <= range.end))) return queueAuto();
+    const options = sceneContextOptions(state(session).summaryContext);
+    if (options.limit) change.previousSummaries = contextForScene(data, change, chat, options);
     await withJob(session, 'Writing an inactive memory draft…', async signal => {
         const result = await askAgent('Automatic summary', change, prefs, signal);
         if (!ownsChange(change, target)) return;
@@ -533,6 +560,8 @@ function whenReady() {
             } else if (input === field('tier')) {
                 selection.clear();
                 renderBook();
+            } else if (input === field('contextLimit')) {
+                field('contextFrom').disabled = !Number(input.value);
             } else if (input.name === 'source-entry') {
                 if (input.checked) selection.add(input.value);
                 else selection.delete(input.value);

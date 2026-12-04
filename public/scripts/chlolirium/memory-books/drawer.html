@@ -44,6 +44,10 @@
                 <pre data-role="source"></pre>
                 <pre data-role="previous" hidden></pre>
             </details>
+            <details data-role="reference-details" hidden>
+                <summary>Previous summaries used</summary>
+                <ul data-role="reference-list"></ul>
+            </details>
             <details>
                 <summary>Discuss summary</summary>
                 <label>What should the memory capture? <textarea class="text_pole" name="note" rows="3"></textarea></label>
@@ -83,6 +87,14 @@
                 <label>Rollover draft at <input type="number" class="text_pole" name="rollover" min="2"></label>
             </div>
             <p class="chlo-memory-hint">Thresholds count story tokens. The persistent limit applies to Constant memories only.</p>
+            <details>
+                <summary>Previous summaries</summary>
+                <div class="chlo-memory-pair">
+                    <label>Include up to <select class="text_pole" name="contextLimit"></select></label>
+                    <label>Starting on <input type="date" class="text_pole" name="contextFrom"></label>
+                </div>
+                <p class="chlo-memory-hint">Use earlier scenes from this Lorebook as reference for manual and automatic drafts. The date is based on the last message of each earlier scene. Leave it blank to allow undated memories.</p>
+            </details>
             <details>
                 <summary>Summary prompts</summary>
                 <fieldset class="chlo-memory-prompts" data-role="prompts">

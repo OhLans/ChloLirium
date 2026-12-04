@@ -1,6 +1,6 @@
-import { getStringHash } from '../../utils.js';
+import { getStringHash, timestampToMoment } from '../../utils.js';
 import { createWorldInfoEntry, readWorldInfoRevision, commitWorldInfoRevision } from '../../world-info.js';
-import { applyMode, entryTier, storyMessages } from './model.js';
+import { applyMode, entryTier, selectPreviousSceneSummaries, storyMessages } from './model.js';
 
 export function isMemoryEntry(entry) {
     return !!entry?.chloMemory || (entry?.stmemorybooks === true && (entry.stmbSummary || Number.isInteger(entry.STMB_start)));
@@ -18,6 +18,27 @@ export function belongsToSession(entry, session) {
     return entry.chloMemory?.owner
         ? entry.chloMemory.owner === session.owner && entry.chloMemory.chatId === session.id
         : String(entry.STMB_chatId ?? '') === session.id;
+}
+
+export function sourceMessageTime(chat, index) {
+    const timestamp = chat[index]?.send_date;
+    if (typeof timestamp !== 'string' && typeof timestamp !== 'number') return null;
+    try {
+        const time = timestampToMoment(timestamp).valueOf();
+        return Number.isFinite(time) ? time : null;
+    } catch {
+        return null;
+    }
+}
+
+export function contextForScene(book, change, chat, options) {
+    return selectPreviousSceneSummaries(memoryEntries(book), {
+        options,
+        sceneStart: change.range.start,
+        sceneStartAt: sourceMessageTime(chat, change.source[0].index),
+        isCurrentChat: entry => belongsToSession(entry, change.session),
+        timeAtMessage: index => sourceMessageTime(chat, index),
+    });
 }
 
 export function recoverSavedCoverage(book, session, legacyEnd) {
@@ -81,6 +102,7 @@ export async function saveDraft(bookName, draft, change, ownsSource) {
         keywords: draft.keywords,
         corrections: change.corrections ?? [],
         ...(change.range ? { owner: change.session.owner, chatId: change.session.id, sourceDigest: change.digest } : {}),
+        ...(Number.isFinite(change.sourceEndAt) ? { sourceEndAt: change.sourceEndAt } : {}),
         ...(change.milestone ? { milestone: change.milestone } : {}),
     };
     applyMode(entry, change.mode, draft.keywords);
