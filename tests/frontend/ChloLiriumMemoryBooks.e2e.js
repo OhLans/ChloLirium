@@ -1,0 +1,203 @@
+import { test, expect } from '@playwright/test';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const dialogue = [
+    'I bought the lantern from the shopkeeper by the bridge and left it in the window so that you could see it after dark.',
+    'I saw the light while walking home and knocked twice. I thought you might still be at the market but decided to wait for you.',
+    'The shopkeeper handed me the map before closing the shutters and asked me to return it when the river was safe to cross again.',
+    'I promised to bring it back on the first clear morning. We drank tea in the kitchen while we watched the rain soften.',
+];
+let dataRoot, server, url, requests, bookFile;
+
+test.beforeEach(async ({ page }) => {
+    test.setTimeout(75_000);
+    dataRoot = await mkdtemp(path.join(tmpdir(), 'chlo-story-memory-'));
+    const user = path.join(dataRoot, 'default-user');
+    for (const dir of ['characters', 'chats/qa-card', 'worlds', 'user/files']) await mkdir(path.join(user, dir), { recursive: true });
+    await copyFile(path.join(root, 'default/content/default_Seraphina.png'), path.join(user, 'characters', 'qa-card.png'));
+    const settings = JSON.parse(await readFile(path.join(root, 'default/content/settings.json'), 'utf8'));
+    settings.firstRun = false;
+    settings.extension_settings.STMemoryBooks = { profiles: [{ preset: 'mine' }], defaultProfile: 0 };
+    settings.extension_settings.connectionManager = {
+        selectedProfile: '',
+        profiles: [{ id: 'memory-writer', name: 'Memory writer', model: 'qa/writer', mode: 'cc', api: 'openrouter' },
+            { id: 'memory-reviewer', name: 'Memory reviewer', model: 'qa/reviewer', mode: 'cc', api: 'openrouter' }],
+    };
+    await writeFile(path.join(user, 'settings.json'), JSON.stringify(settings));
+    const meta = { world_info: 'Story QA', STMemoryBooks: { manualLorebook: 'Story QA', sceneStart: 0, sceneEnd: 1 } };
+    const fixture = [{ user_name: 'Reader', character_name: 'Archivist', chat_metadata: meta },
+        ...dialogue.map((mes, id) => ({ mes, is_user: id % 2 === 0, name: id % 2 === 0 ? 'Reader' : 'Archivist' }))];
+    await writeFile(path.join(user, 'chats/qa-card/Fixture.jsonl'), fixture.map(x => JSON.stringify(x)).join('\n'));
+    await writeFile(path.join(user, 'user/files/stmb-summary-prompts.json'), JSON.stringify({ overrides: { mine: { displayName: 'My prompt', prompt: 'My custom scene prompt.' } } }));
+    await writeFile(path.join(user, 'user/files/stmb-arc-prompts.json'), JSON.stringify({ defaultPresetKey: 'mine', overrides: { mine: { displayName: 'My arc prompt', prompt: 'My custom {{stmbchildtier}} to {{stmbtier}} prompt.' } } }));
+    bookFile = path.join(user, 'worlds/Story QA.json');
+    await writeFile(bookFile, JSON.stringify({
+        entries: {
+            0: { uid: 0, key: [], content: 'Keep the household rules.', comment: 'Household', constant: true, order: 200 },
+            1: { uid: 1, key: ['well'], content: 'Water from the well.', comment: 'The well', stmemorybooks: true, STMB_chatId: 'Earlier', STMB_start: 4, STMB_end: 6, constant: true },
+        },
+    }));
+
+    const config = path.join(dataRoot, 'config.yaml');
+    await copyFile(path.join(root, 'default/config.yaml'), config);
+    const socket = createServer().listen(0, '127.0.0.1');
+    await once(socket, 'listening');
+    url = 'http://127.0.0.1:' + socket.address().port;
+    await new Promise(resolve => socket.close(resolve));
+    server = spawn(process.execPath, ['server.js', '--configPath', config, '--dataRoot', dataRoot, '--port', new URL(url).port, '--listen', 'false', '--browserLaunchEnabled', 'false'], { cwd: root });
+    let log = '';
+    for (const pipe of [server.stdout, server.stderr]) pipe.on('data', chunk => { log = (log + chunk).slice(-6000); });
+    for (let i = 0; ; i++) {
+        if (i === 400 || server.exitCode !== null) throw new Error(log);
+        try { if ((await fetch(url + '/csrf-token')).ok) break; } catch { /* Starting. */ }
+        await delay(100);
+    }
+
+    requests = [];
+    await page.route('**/api/backends/chat-completions/generate', async route => {
+        const request = route.request().postDataJSON();
+        const instruction = request.messages[0].content;
+        const input = JSON.parse(request.messages[1].content);
+        requests.push({ ...request, instruction, ...input });
+        const content = instruction.startsWith('Review the draft')
+            ? 'The draft keeps the promise unresolved.'
+            : input.source[0]?.id
+                ? JSON.stringify({ summaries: [{ title: 'The crossing', summary: 'The promise is still open.', keywords: ['river'], member_ids: input.source.map(e => e.id) }], unassigned_items: [] })
+                : JSON.stringify({ title: input.authorNote ? 'The lantern promise' : 'Window light', content: input.authorNote || 'They left a lantern lit in the window.', keywords: ['lantern'] });
+        await route.fulfill({ json: { model: request.model, choices: [{ message: { content } }], usage: { prompt_tokens: 80, completion_tokens: 20, total_tokens: 100 } } });
+    });
+    await page.goto(url);
+    await openFixture(page);
+});
+
+test.afterEach(async () => {
+    if (server?.exitCode === null && server.signalCode === null) {
+        const done = once(server, 'exit');
+        server.kill('SIGTERM');
+        await done;
+    }
+    if (dataRoot) await rm(dataRoot, { recursive: true, force: true });
+});
+
+async function openFixture(page) {
+    await page.evaluate(async () => {
+        const { eventSource, event_types } = await import('/scripts/events.js');
+        if (!eventSource.autoFireLastArgs.has(event_types.APP_READY)) await new Promise(resolve => eventSource.once(event_types.APP_READY, resolve));
+        const ctx = SillyTavern.getContext();
+        await ctx.getCharacters();
+        await ctx.selectCharacterById(ctx.characters.findIndex(card => card.avatar === 'qa-card.png'), { switchMenu: false });
+        await ctx.openCharacterChat('Fixture');
+        const { oai_settings } = await import('/scripts/openai.js');
+        oai_settings.chat_completion_source = 'openrouter';
+        oai_settings.openrouter_model = 'qa/roleplay';
+    });
+    await expect(page.locator('.splash-screen')).toBeHidden();
+}
+
+async function openMemory(page) {
+    await page.waitForLoadState('networkidle');
+    await page.locator('#extensionsMenuButton').click();
+    const menu = page.locator('#extensionsMenu');
+    await expect(menu).toBeVisible();
+    await expect(menu).toHaveCSS('opacity', '1');
+    await menu.getByRole('button', { name: 'Story Memory', exact: true }).click({ timeout: 5000 });
+    const panel = page.getByRole('dialog', { name: 'Story Memory' });
+    await expect(panel).toBeVisible();
+    return panel;
+}
+
+const entries = async () => Object.values(JSON.parse(await readFile(bookFile, 'utf8')).entries);
+
+test('create, discuss and consolidate memories with the saved prompts and independent connections', async ({ page }) => {
+    const panel = await openMemory(page);
+    await expect(panel.getByText('Selected: messages 0–1')).toBeVisible();
+    await panel.getByText('Memory settings', { exact: true }).click();
+    await panel.getByLabel('Write summaries').selectOption('memory-writer');
+    await panel.getByLabel('Discuss and review').selectOption('memory-reviewer');
+    await panel.getByLabel('Persistent memory limit').fill('0');
+    await panel.getByRole('button', { name: 'Save settings' }).click();
+    await panel.getByRole('button', { name: 'Create Memory', exact: true }).click();
+    await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('Window light');
+    expect(requests[0]).toMatchObject({ model: 'qa/writer', instruction: 'My custom scene prompt.' });
+    expect(requests[0].source.map(turn => turn.index)).toEqual([0, 1]);
+    expect(await entries()).toHaveLength(2);
+    await panel.getByText('Discuss summary', { exact: true }).click();
+    await panel.getByLabel('What should the memory capture?').fill('He promised to keep the lantern lit.');
+    await panel.getByRole('button', { name: 'Revise draft' }).click();
+    await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('The lantern promise');
+    expect(requests[1]).toMatchObject({ model: 'qa/reviewer', authorNote: 'He promised to keep the lantern lit.' });
+    await panel.getByLabel('Save as').selectOption('constant');
+    await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
+    await expect(panel.getByText('Memory saved.', { exact: true })).toBeVisible();
+    expect((await entries()).at(-1)).toMatchObject({ key: [], constant: true, vectorized: false, disable: false, STMB_start: 0, STMB_end: 1,
+        chloMemory: { keywords: ['lantern'], corrections: ['He promised to keep the lantern lit.'] } });
+    const remaining = await page.evaluate(async () => (await (await import('/scripts/world-info.js')).getSortedEntries())
+        .filter(entry => entry.world === 'Story QA').map(entry => entry.comment));
+    expect(remaining).toEqual(['Household']);
+    await panel.getByLabel('Select The well').check();
+    await panel.getByLabel('Select The lantern promise').check();
+    await panel.getByRole('button', { name: 'Consolidate selected' }).click();
+    await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('The crossing');
+    expect(requests[2]).toMatchObject({ model: 'qa/writer', instruction: 'My custom scene to arc prompt.' });
+    expect(requests[2].source.map(entry => entry.id)).toEqual(['1', '2']);
+    await panel.getByLabel('Save as').selectOption('vectorized');
+    await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
+    await expect(panel.getByText('Memory saved.', { exact: true })).toBeVisible();
+    const saved = await entries();
+    expect(saved.slice(1, 3).every(entry => entry.disable)).toBe(true);
+    expect(saved[3]).toMatchObject({ stmbSummaryTier: 1, stmbSourceEntryUids: ['1', '2'], key: [], disable: false, vectorized: true });
+    await panel.getByText('Usage receipts', { exact: true }).click();
+    await expect(panel.getByText('Reported memory usage in this chat: 300 tokens')).toBeVisible();
+    expect(await page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings.openrouter_model)).toBe('qa/roleplay');
+    const conflict = await page.evaluate(async () => {
+        const { readWorldInfoRevision, commitWorldInfoRevision } = await import('/scripts/world-info.js');
+        const { data, revision } = await readWorldInfoRevision('Story QA');
+        const current = structuredClone(data);
+        current.entries[0].content = 'A newer edit made elsewhere.';
+        await commitWorldInfoRevision('Story QA', current, revision);
+        try { await commitWorldInfoRevision('Story QA', data, revision); } catch (error) { return error.message; }
+    });
+    expect(conflict).toContain('changed before the memory could be saved');
+    expect((await entries())[0].content).toBe('A newer edit made elsewhere.');
+});
+
+test('automatic drafts use consecutive completed ranges and stay inactive after reload on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const panel = await openMemory(page);
+    await panel.getByText('Memory settings', { exact: true }).click();
+    await panel.getByLabel('Write summaries').selectOption('memory-writer');
+    await panel.getByLabel('First draft at').fill('15');
+    await panel.getByLabel('Rollover draft at').fill('40');
+    await panel.getByLabel('Automatically save inactive drafts in this chat').check();
+    await panel.getByRole('button', { name: 'Save settings' }).click();
+    await expect(panel.getByText('Story Memory reached the rollover point.', { exact: false })).toBeVisible();
+    expect(requests).toHaveLength(2);
+    const saved = (await entries()).filter(entry => entry.chloMemory?.milestone);
+    expect(saved).toHaveLength(2);
+    expect(saved.every(entry => entry.disable && !entry.constant && !entry.vectorized && !entry.key.length)).toBe(true);
+    expect(saved[0].STMB_start).toBe(0);
+    expect(saved[1].STMB_start).toBe(saved[0].STMB_end + 1);
+    expect(requests[1].source[0].index).toBe(saved[1].STMB_start);
+    expect(await panel.evaluate(node => {
+        const box = node.getBoundingClientRect();
+        return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
+    })).toBe(true);
+    const transcript = path.join(dataRoot, 'default-user/chats/qa-card/Fixture.jsonl');
+    await expect.poll(async () => JSON.parse((await readFile(transcript, 'utf8')).split('\n')[0]).chat_metadata.chloMemoryBooks?.rollover).toBe(true);
+    const rescan = page.waitForResponse(response => response.url().endsWith('/api/worldinfo/get')
+        && response.request().postDataJSON()?.withRevision === true);
+    await page.reload();
+    await openFixture(page);
+    expect(await (await rescan).json()).toMatchObject({ data: { entries: { [saved[1].uid]: { disable: true } } } });
+    expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemoryBooks.rollover)).toBe(true);
+    expect((await entries()).filter(entry => entry.chloMemory?.milestone)).toHaveLength(2);
+    expect(requests).toHaveLength(2);
+});

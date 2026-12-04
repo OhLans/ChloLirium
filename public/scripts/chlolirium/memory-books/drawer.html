@@ -1,0 +1,100 @@
+<dialog id="chlo-memory-drawer" class="chlo-memory-drawer" aria-labelledby="chlo-memory-title">
+    <header>
+        <h2 id="chlo-memory-title">Story Memory</h2>
+        <button type="button" class="menu_button" data-action="close" aria-label="Close Story Memory"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    </header>
+    <div class="chlo-memory-scroll">
+        <section>
+            <label>Lorebook <select class="text_pole" name="book"></select></label>
+            <button type="button" class="menu_button" data-action="link">Link book to this chat</button>
+            <p class="chlo-memory-hint" data-role="link-status"></p>
+        </section>
+        <section>
+            <p data-role="range"></p>
+            <label>Save as
+                <select class="text_pole" name="mode">
+                    <option value="inactive">Inactive</option>
+                    <option value="keywords">Keywords (Normal)</option>
+                    <option value="vectorized">Vectorized</option>
+                    <option value="constant">Constant</option>
+                </select>
+            </label>
+            <div class="chlo-memory-controls">
+                <button type="button" class="menu_button" data-action="clear">Clear scene</button>
+                <button type="button" class="menu_button" data-action="capture">Create Memory</button>
+            </div>
+            <p role="status" aria-live="polite" data-role="status"></p>
+            <button type="button" class="menu_button" data-action="retry" hidden>Retry automatic draft</button>
+            <aside class="chlo-memory-notice" data-role="rollover" hidden>
+                Story Memory reached the rollover point. Review your drafts when you’re ready to start a new chat.
+                <button type="button" class="menu_button" data-action="dismiss">Keep writing</button>
+            </aside>
+        </section>
+        <section data-role="draft" hidden>
+            <h3>Memory draft</h3>
+            <label>Title <input class="text_pole" name="title"></label>
+            <label>Memory <textarea class="text_pole" name="content" rows="9"></textarea></label>
+            <label>Keywords <input class="text_pole" name="keywords" placeholder="Separate keywords with commas"></label>
+            <details>
+                <summary>Source &amp; previous draft</summary>
+                <pre data-role="source"></pre>
+                <pre data-role="previous" hidden></pre>
+            </details>
+            <details>
+                <summary>Discuss summary</summary>
+                <label>What should the memory capture? <textarea class="text_pole" name="note" rows="3"></textarea></label>
+                <div class="chlo-memory-controls">
+                    <button type="button" class="menu_button" data-action="discuss">Revise draft</button>
+                    <button type="button" class="menu_button" data-action="review">Check continuity</button>
+                </div>
+                <p data-role="review" hidden></p>
+            </details>
+            <label data-role="retire"><input type="checkbox" name="retire" checked> Deactivate the source summaries when saving</label>
+            <div class="chlo-memory-controls">
+                <button type="button" class="menu_button" data-action="discard">Discard draft</button>
+                <button type="button" class="menu_button" data-action="save">Save Memory</button>
+            </div>
+        </section>
+        <details open>
+            <summary>Saved memories</summary>
+            <div class="chlo-memory-controls">
+                <select class="text_pole" name="tier" aria-label="Consolidation tier">
+                    <option value="1">Scenes → Arc</option>
+                    <option value="2">Arcs → Chapter</option>
+                </select>
+                <button type="button" class="menu_button" data-action="consolidate">Consolidate selected</button>
+            </div>
+            <div data-role="entries" class="chlo-memory-list"></div>
+        </details>
+        <details>
+            <summary>Memory settings</summary>
+            <label>Write summaries <select class="text_pole" name="writer"></select></label>
+            <label>Consolidate <select class="text_pole" name="consolidator"></select></label>
+            <label>Discuss and review <select class="text_pole" name="reviewer"></select></label>
+            <label>Response token limit <input type="number" class="text_pole" name="maxTokens" min="256" max="64000"></label>
+            <label>Persistent memory limit <input type="number" class="text_pole" name="persistentLimit" min="0" max="100000"></label>
+            <label><input type="checkbox" name="auto"> Automatically save inactive drafts in this chat</label>
+            <div class="chlo-memory-pair">
+                <label>First draft at <input type="number" class="text_pole" name="first" min="1"></label>
+                <label>Rollover draft at <input type="number" class="text_pole" name="rollover" min="2"></label>
+            </div>
+            <p class="chlo-memory-hint">Thresholds count story tokens. The persistent limit applies to Constant memories only.</p>
+            <details>
+                <summary>Summary prompts</summary>
+                <div data-role="import" hidden>
+                    <label>MemoryBooks scene prompt <select class="text_pole" name="legacyScene"></select></label>
+                    <label>MemoryBooks consolidation prompt <select class="text_pole" name="legacyArc"></select></label>
+                    <button type="button" class="menu_button" data-action="import">Use selected prompts</button>
+                </div>
+                <label>Scene prompt <textarea class="text_pole" name="scenePrompt" rows="6"></textarea></label>
+                <label>Consolidation prompt <textarea class="text_pole" name="arcPrompt" rows="6"></textarea></label>
+            </details>
+            <button type="button" class="menu_button" data-action="settings">Save settings</button>
+        </details>
+        <details>
+            <summary>Usage receipts</summary>
+            <p data-role="spent"></p>
+            <ul data-role="receipts"></ul>
+        </details>
+    </div>
+</dialog>

@@ -2069,6 +2069,29 @@ export async function loadWorldInfo(name) {
     return null;
 }
 
+export async function readWorldInfoRevision(name) {
+    const response = await fetch('/api/worldinfo/get', {
+        method: 'POST',
+        headers: getRequestHeaders(),
+        body: JSON.stringify({ name, withRevision: true }),
+        cache: 'no-cache',
+    });
+    if (!response.ok) throw new Error('Could not read the selected lorebook.');
+    return await response.json();
+}
+
+export async function commitWorldInfoRevision(name, data, expectedRevision) {
+    const response = await fetch('/api/worldinfo/edit', {
+        method: 'POST',
+        headers: getRequestHeaders(),
+        body: JSON.stringify({ name, data, expectedRevision }),
+    });
+    if (response.status === 409) throw new Error('This lorebook changed before the memory could be saved. Review the current entries and try again.');
+    if (!response.ok) throw new Error('The memory was not saved to the lorebook.');
+    worldInfoCache.set(name, data);
+    await eventSource.emit(event_types.WORLDINFO_UPDATED, name, data);
+}
+
 export async function updateWorldInfoList() {
     const result = await fetch('/api/settings/get', {
         method: 'POST',

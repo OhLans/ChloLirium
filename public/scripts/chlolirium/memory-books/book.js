@@ -1,0 +1,96 @@
+import { getStringHash } from '../../utils.js';
+import { createWorldInfoEntry, readWorldInfoRevision, commitWorldInfoRevision } from '../../world-info.js';
+import { applyMode, entryTier, storyMessages } from './model.js';
+
+export function isMemoryEntry(entry) {
+    return !!entry?.chloMemory || (entry?.stmemorybooks === true && (entry.stmbSummary || Number.isInteger(entry.STMB_start)));
+}
+
+export function memoryEntries(book) {
+    return Object.values(book?.entries ?? {}).filter(isMemoryEntry);
+}
+
+export function sourceDigest(source) {
+    return String(getStringHash(JSON.stringify(source)));
+}
+
+export function belongsToSession(entry, session) {
+    return entry.chloMemory?.owner
+        ? entry.chloMemory.owner === session.owner && entry.chloMemory.chatId === session.id
+        : String(entry.STMB_chatId ?? '') === session.id;
+}
+
+export function recoverSavedCoverage(book, session, legacyEnd) {
+    return memoryEntries(book).filter(entry => !entryTier(entry) && belongsToSession(entry, session))
+        .reduce((end, entry) => Number.isInteger(entry.STMB_end) ? Math.max(end, entry.STMB_end) : end,
+            Number.isInteger(legacyEnd) ? legacyEnd : -1);
+}
+
+export function savedSource(entry, book, session, chat) {
+    if (entryTier(entry)) {
+        const ids = entry.stmbSourceEntryUids ?? [];
+        const children = ids.map(id => book.entries[id]);
+        if (!ids.length || children.some(child => !isMemoryEntry(child))) {
+            throw new Error('Some source entries are no longer in this lorebook.');
+        }
+        return children;
+    }
+    if (!belongsToSession(entry, session) || !Number.isInteger(entry.STMB_start) || !Number.isInteger(entry.STMB_end)) {
+        throw new Error('Open the chat this memory was made from to review it with its original messages.');
+    }
+    const source = storyMessages(chat, entry.STMB_start, entry.STMB_end);
+    if (entry.chloMemory?.sourceDigest && entry.chloMemory.sourceDigest !== sourceDigest(source)) {
+        throw new Error('The original messages have changed. Create a fresh memory from the revised scene.');
+    }
+    if (source.length) return source;
+    throw new Error('No source messages are available for this memory.');
+}
+
+export async function saveDraft(bookName, draft, change, ownsSource) {
+    const { data, revision } = await readWorldInfoRevision(bookName);
+    if (!ownsSource()) throw new Error('The source chat changed. Reopen the original scene before saving.');
+    if (change.uid !== undefined && JSON.stringify(data.entries[change.uid]) !== change.previousEntry) {
+        throw new Error('This memory changed while it was open. Reopen it before applying your edits.');
+    }
+    for (const [id, snapshot] of change.parents ?? []) {
+        if (JSON.stringify(data.entries[id]) !== snapshot) throw new Error('A source memory changed. Select the current entries and consolidate again.');
+    }
+    if (change.milestone && memoryEntries(data).some(entry => entry.chloMemory?.milestone === change.milestone
+        && belongsToSession(entry, change.session))) {
+        return data;
+    }
+    const entry = change.uid === undefined ? createWorldInfoEntry(bookName, data) : data.entries[change.uid];
+    if (!entry) throw new Error('The lorebook cannot hold another entry.');
+    entry.comment = draft.title;
+    entry.content = draft.content;
+    entry.stmemorybooks = true;
+    entry.stmbSummary = change.tier > 0;
+    if (change.tier) {
+        entry.stmbSummaryTier = change.tier;
+        entry.stmbSourceEntryUids = change.parents.map(([id]) => id);
+    }
+    if (change.range) {
+        entry.STMB_start = change.range.start;
+        entry.STMB_end = change.range.end;
+        entry.STMB_chatId = change.session.id;
+    }
+    entry.chloMemory = {
+        ...entry.chloMemory,
+        tier: change.tier,
+        keywords: draft.keywords,
+        corrections: change.corrections ?? [],
+        ...(change.range ? { owner: change.session.owner, chatId: change.session.id, sourceDigest: change.digest } : {}),
+        ...(change.milestone ? { milestone: change.milestone } : {}),
+    };
+    applyMode(entry, change.mode, draft.keywords);
+
+    if (change.tier && change.retireSources && change.mode !== 'inactive') {
+        for (const [id] of change.parents) {
+            data.entries[id].disable = true;
+            data.entries[id].disabledBySummaryId = String(entry.uid);
+        }
+    }
+    if (!ownsSource()) throw new Error('The source chat changed before saving.');
+    await commitWorldInfoRevision(bookName, data, revision);
+    return data;
+}

@@ -32,7 +32,7 @@ export function initChloLirium() {
         await loadInterfaceLocale();
         // Theme definitions translate their labels at module evaluation. Import
         // after core localization is ready, avoiding the core module cycles.
-        const [theme, tabs, courtyard, identity, emoji, persona, presets, settings, chatToolbar] = await Promise.all([
+        const [theme, tabs, courtyard, identity, emoji, persona, presets, settings, chatToolbar, memoryBooks] = await Promise.all([
             import('./moonlit-echoes/index.js'),
             import('./chat-completion-tabs/index.js'),
             import('./courtyard/index.js'),
@@ -42,6 +42,7 @@ export function initChloLirium() {
             import('./presets/index.js'),
             import('./user-settings/index.js'),
             import('./chat-toolbar/index.js'),
+            import('./memory-books/index.js'),
         ]);
         await theme.initMoonlitTheme();
         presets.initPresetPanel();
@@ -53,6 +54,7 @@ export function initChloLirium() {
         persona.initQuickPersona();
         settings.initUserSettings();
         chatToolbar.initChatToolbar();
+        memoryBooks.initMemoryBooks();
     })();
     return initialization;
 }

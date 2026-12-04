@@ -1,0 +1,59 @@
+import { extractMessageFromData, getRequestHeaders } from '../../../script.js';
+import { ChatCompletionService } from '../../custom-request.js';
+import { ConnectionManagerRequestService } from '../../extensions/shared.js';
+import { createGenerationParameters, getChatCompletionModel, oai_settings } from '../../openai.js';
+import { entryTier, readGeneratedDraft, readUsage } from './model.js';
+
+export async function readLegacyPrompts() {
+    const files = ['stmb-summary-prompts.json', 'stmb-arc-prompts.json'];
+    const results = await Promise.all(files.map(async file => {
+        try {
+            const response = await fetch('/user/files/' + file, { headers: getRequestHeaders(), cache: 'no-cache' });
+            return response.ok ? await response.json() : null;
+        } catch {
+            return null;
+        }
+    }));
+    return results;
+}
+
+export function sourceEntries(entries) {
+    return entries.map(entry => ({ id: String(entry.uid), title: entry.comment ?? '', memory: entry.content, tier: entryTier(entry), corrections: entry.chloMemory?.corrections ?? [] }));
+}
+
+export async function runMemoryJob({ task, profile, prompt, source, draft, note, tier, maxTokens, signal, onUsage }) {
+    const parent = tier === 1 ? 'arc' : 'chapter';
+    const child = tier === 1 ? 'scene' : 'arc';
+    let instructions = prompt.replaceAll('{{stmbtier}}', parent).replaceAll('{{stmbchildtier}}', child);
+    if (task === 'Discuss') {
+        instructions += '\nRevise the existing draft in response to the author’s note. Use the same JSON format as above. Treat the note as an author correction when it establishes canon; preserve unaffected facts and wording.';
+    }
+    if (task === 'Review') {
+        instructions = 'Review the draft for continuity against the supplied source and author corrections. Check attribution, who knows what, active plans, changed meaning or intensity, and important omissions. Report specific findings in plain text with source references. If the draft is faithful, say so. Do not rewrite or invent story details.';
+    }
+    const messages = [
+        { role: 'system', content: instructions },
+        { role: 'user', content: JSON.stringify({ source, ...(draft ? { draft } : {}), ...(note ? { authorNote: note } : {}) }) },
+    ];
+    let packet;
+    if (profile) {
+        packet = await ConnectionManagerRequestService.sendRequest(profile, messages, maxTokens, {
+            stream: false, signal, extractData: false,
+        }, { enable_web_search: false, request_images: false, include_reasoning: false });
+    } else {
+        const settings = { ...oai_settings, openai_max_tokens: maxTokens, show_thoughts: false, enable_web_search: false, request_images: false };
+        const { generate_data: payload } = await createGenerationParameters(settings, getChatCompletionModel(settings), 'quiet', messages, {});
+        delete payload.stop;
+        delete payload.logit_bias;
+        delete payload.tools;
+        delete payload.tool_choice;
+        packet = await ChatCompletionService.sendRequest(payload, false, signal);
+    }
+    onUsage(readUsage(packet, task));
+    const text = extractMessageFromData(packet, 'openai');
+    if (task === 'Review') {
+        if (!text?.trim()) throw new Error('The reviewer returned no findings.');
+        return text.trim();
+    }
+    return readGeneratedDraft(text, tier ? source.map(entry => entry.id) : null);
+}

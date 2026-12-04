@@ -1,0 +1,603 @@
+import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, isGenerating, saveChatConditional, saveSettingsDebounced, substituteParams } from '../../../script.js';
+import { extensionNames, extension_settings, getContext } from '../../extensions.js';
+import { ConnectionManagerRequestService } from '../../extensions/shared.js';
+import { getTokenCountAsync } from '../../tokenizers.js';
+import { METADATA_KEY, readWorldInfoRevision, world_names } from '../../world-info.js';
+import { readLegacyPrompts, runMemoryJob, sourceEntries } from './agents.js';
+import { isMemoryEntry, memoryEntries, recoverSavedCoverage, saveDraft, savedSource, sourceDigest } from './book.js';
+import { cleanKeywords, DEFAULT_CONSOLIDATION_PROMPT, DEFAULT_SCENE_PROMPT, entryKeywords, entryMode, entryTier, legacyState, nextCheckpoint, storyMessages } from './model.js';
+
+const KEY = 'chloMemoryBooks';
+const defaults = { first: 25000, rollover: 50000, maxTokens: 4096, persistentLimit: 10000, writer: '', consolidator: '', reviewer: '', scenePrompt: DEFAULT_SCENE_PROMPT, arcPrompt: DEFAULT_CONSOLIDATION_PROMPT };
+const modeLabels = { inactive: 'Inactive', keywords: 'Keywords', vectorized: 'Vectorized', constant: 'Constant' };
+const countCache = new WeakMap();
+const formatNumber = new Intl.NumberFormat();
+let drawer, mounting, active, draft, book, legacyPrompts, autoTimer, autoError;
+let selection = new Set();
+let busyMessage = '';
+let loadSequence = 0;
+const field = name => drawer?.querySelector(`[name="${name}"]`);
+const role = name => drawer?.querySelector(`[data-role="${name}"]`);
+const button = name => drawer?.querySelector(`[data-action="${name}"]`);
+const preferences = () => ({ ...defaults, ...extension_settings[KEY] });
+
+function currentSession() {
+    const id = getCurrentChatId();
+    if (!id) return null;
+    const context = getContext();
+    const owner = context.groupId ? 'group:' + context.groupId : 'character:' + context.characters[context.characterId]?.avatar;
+    return { id: String(id), owner, metadata: chat_metadata };
+}
+
+function ownsSession(session) {
+    const current = currentSession();
+    return !!session && current?.id === session.id && current.owner === session.owner && current.metadata === session.metadata;
+}
+
+function state(session, create = false) {
+    if (!session) return {};
+    if (create) session.metadata[KEY] ??= {};
+    return session.metadata[KEY] ?? {};
+}
+
+function legacyActive() {
+    return extensionNames.some(name => /(?:^|\/)(?:sillytavern-)?memorybooks$/i.test(name)
+        && !extension_settings.disabledExtensions.includes(name));
+}
+
+function bookName(session) {
+    if (!session) return '';
+    const name = state(session).book ?? session.metadata.STMemoryBooks?.manualLorebook ?? session.metadata[METADATA_KEY];
+    return world_names?.includes(name) ? name : '';
+}
+
+function rangeOf(session) {
+    const legacy = session?.metadata.STMemoryBooks;
+    const saved = state(session);
+    const start = legacyActive() ? legacy?.sceneStart : saved.start === undefined ? legacy?.sceneStart : saved.start;
+    const end = legacyActive() ? legacy?.sceneEnd : saved.end === undefined ? legacy?.sceneEnd : saved.end;
+    return { start, end };
+}
+
+async function persist(session) {
+    if (ownsSession(session) && !isGenerating()) await saveChatConditional(() => ownsSession(session));
+}
+
+function status(message = '') {
+    if (role('status')) role('status').textContent = message;
+}
+
+function option(value, label) {
+    return new Option(label, value);
+}
+
+function updateRange() {
+    const session = currentSession();
+    const { start, end } = rangeOf(session);
+    document.body.classList.toggle('chlo-memory-markers', !!session && !legacyActive());
+    document.querySelectorAll('#chat [data-memory-marker][aria-pressed="true"]').forEach(node => node.setAttribute('aria-pressed', 'false'));
+    for (const [marker, index] of [['start', start], ['end', end]]) {
+        if (Number.isInteger(index)) document.querySelector(`#chat .mes[mesid="${index}"] [data-memory-marker="${marker}"]`)?.setAttribute('aria-pressed', 'true');
+    }
+    if (!drawer?.open) return;
+    role('range').textContent = Number.isInteger(start) && Number.isInteger(end)
+        ? `Selected: messages ${start}–${end}`
+        : 'Choose Mark scene start and Mark scene end in message actions.';
+}
+
+function setBusy(message) {
+    busyMessage = message;
+    if (!drawer) return;
+    for (const action of ['capture', 'save', 'discuss', 'review', 'consolidate', 'link', 'discard', 'retry', 'clear', 'settings']) {
+        button(action).disabled = !!message;
+    }
+    for (const name of ['book', 'tier', 'mode', 'title', 'content', 'keywords', 'note', 'retire']) field(name).disabled = !!message;
+    field('book').disabled ||= !!draft;
+    for (const control of role('entries').querySelectorAll('input, button')) control.disabled = !!message;
+    const canUseSource = !!draft?.change?.source?.length;
+    button('capture').disabled ||= !bookName(currentSession()) || !!draft;
+    button('consolidate').disabled ||= !book || !!draft || selection.size < 2;
+    button('discuss').disabled ||= !canUseSource;
+    button('review').disabled ||= !canUseSource;
+    if (message) status(message);
+}
+
+function updateReceipts(session = currentSession()) {
+    if (!drawer) return;
+    const usage = state(session).usage;
+    role('spent').textContent = usage
+        ? `Reported memory usage in this chat: ${formatNumber.format(usage.total)} tokens${usage.unreported ? ` · ${usage.unreported} unavailable` : ''}`
+        : 'Usage appears after a memory task finishes.';
+    const list = (usage?.recent ?? []).map(receipt => {
+        const line = document.createElement('li');
+        const count = receipt.total === null ? 'Usage unavailable' : `${formatNumber.format(receipt.total)} tokens`;
+        const parts = receipt.input !== null && receipt.output !== null
+            ? ` · ${formatNumber.format(receipt.input)} input + ${formatNumber.format(receipt.output)} output` : '';
+        line.textContent = `${receipt.task}${receipt.model ? ' · ' + receipt.model : ''}: ${count}${parts}`;
+        return line;
+    });
+    role('receipts').replaceChildren(...list);
+}
+
+function recordUsage(session, receipt) {
+    if (!ownsSession(session)) return;
+    if (receipt.total === null && receipt.input !== null && receipt.output !== null) receipt.total = receipt.input + receipt.output;
+    const usage = state(session, true).usage ??= { total: 0, unreported: 0, recent: [] };
+    usage.total += receipt.total ?? 0;
+    if (receipt.total === null) usage.unreported++;
+    usage.recent = [receipt, ...usage.recent].slice(0, 20);
+    updateReceipts(session);
+}
+
+function renderBook() {
+    if (!drawer?.open) return;
+    const session = currentSession();
+    const name = bookName(session);
+    const linked = session?.metadata[METADATA_KEY] === name && Boolean(name);
+    button('link').hidden = linked || !name;
+    role('link-status').textContent = linked ? 'Linked to this chat.' : name ? 'Saved here. Link it here if you want this book active in the chat.' : 'Select an existing Lorebook.';
+    role('rollover').hidden = !state(session).rollover;
+    button('retry').hidden = !autoError;
+    const targetTier = Number(field('tier').value) - 1;
+    const entries = memoryEntries(book).sort((a, b) => Number(a.uid) - Number(b.uid));
+    const rows = entries.map(entry => {
+        const row = document.createElement('div');
+        row.className = 'chlo-memory-row';
+        const label = document.createElement('label');
+        const select = document.createElement('input');
+        select.type = 'checkbox';
+        select.hidden = entryTier(entry) !== targetTier;
+        select.name = 'source-entry';
+        select.value = String(entry.uid);
+        select.checked = selection.has(select.value);
+        select.setAttribute('aria-label', 'Select ' + (entry.comment || 'Untitled memory'));
+        label.append(select, ' ' + (entry.comment || 'Untitled memory'));
+        const detail = document.createElement('small');
+        detail.textContent = `${['Scene', 'Arc', 'Chapter'][entryTier(entry)] ?? 'Summary'} · ${modeLabels[entryMode(entry)]}`;
+        label.append(detail);
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'menu_button';
+        edit.dataset.entry = String(entry.uid);
+        edit.textContent = 'Open';
+        edit.disabled = !!draft || !!active;
+        edit.setAttribute('aria-label', 'Open ' + (entry.comment || 'Untitled memory'));
+        row.append(label, edit);
+        return row;
+    });
+    role('entries').replaceChildren(...rows);
+    if (!rows.length) role('entries').textContent = 'No memories in this book yet.';
+    setBusy(busyMessage);
+}
+
+async function refreshBook() {
+    const session = currentSession();
+    const name = bookName(session);
+    const sequence = ++loadSequence;
+    let data;
+    try {
+        data = name ? (await readWorldInfoRevision(name)).data : null;
+    } finally {
+        if (sequence === loadSequence && (!session || ownsSession(session))) {
+            book = data;
+            renderBook();
+        }
+    }
+}
+
+function fillSettings(session) {
+    const prefs = preferences();
+    const legacy = legacyState(session?.metadata, extension_settings.STMemoryBooks);
+    const profiles = extension_settings.connectionManager?.profiles?.filter(profile => ConnectionManagerRequestService.isProfileSupported(profile)) ?? [];
+    for (const name of ['writer', 'consolidator', 'reviewer']) {
+        const select = field(name);
+        select.replaceChildren(option('', name === 'writer' ? 'Use current chat connection' : 'Same as writer'), ...profiles.map(p => option(p.id, p.name)));
+        if (prefs[name] && !profiles.some(p => p.id === prefs[name])) select.add(option(prefs[name], 'Missing connection profile'));
+        select.value = prefs[name];
+    }
+    for (const name of ['maxTokens', 'first', 'rollover', 'persistentLimit', 'scenePrompt', 'arcPrompt']) field(name).value = prefs[name];
+    const legacyScene = legacyPrompts?.[0]?.overrides;
+    const legacyArc = legacyPrompts?.[1]?.overrides;
+    for (const [selectName, prompts, selected] of [
+        ['legacyScene', legacyScene, legacy.profile?.preset ?? 'summary'],
+        ['legacyArc', legacyArc, legacyPrompts?.[1]?.defaultPresetKey ?? 'arc_default'],
+    ]) {
+        field(selectName).replaceChildren(option('', 'Keep current prompt'), ...Object.entries(prompts ?? {}).filter(([, p]) => p?.prompt).map(([k, p]) => option(k, p.displayName || k)));
+        if (prompts?.[selected]) field(selectName).value = selected;
+    }
+    if (!extension_settings[KEY]?.scenePrompt) field('scenePrompt').value = legacy.profile?.prompt || legacyScene?.[field('legacyScene').value]?.prompt || prefs.scenePrompt;
+    if (!extension_settings[KEY]?.arcPrompt) field('arcPrompt').value = legacyArc?.[field('legacyArc').value]?.prompt || prefs.arcPrompt;
+    role('import').hidden = !legacyScene && !legacyArc;
+    field('auto').checked = !!state(session).auto;
+}
+
+function showDraft(value) {
+    draft = value;
+    role('draft').hidden = !draft;
+    if (!draft) return renderBook();
+    field('title').value = draft.result.title;
+    field('content').value = draft.result.content;
+    field('keywords').value = draft.result.keywords.join(', ');
+    field('note').value = '';
+    field('mode').value = draft.change.mode;
+    role('retire').hidden = !draft.change.tier;
+    field('retire').checked = draft.change.uid === undefined;
+    role('source').textContent = (draft.change.source ?? []).map(row => row.text !== undefined
+        ? `${row.index + 1} · ${row.speaker}\n${row.text}` : `${row.title}\n${row.memory}`).join('\n\n');
+    role('previous').hidden = true;
+    role('previous').textContent = '';
+    role('review').hidden = true;
+    role('review').textContent = '';
+    renderBook();
+    role('draft').scrollIntoView({ block: 'nearest' });
+}
+
+function readDraft() {
+    const result = {
+        title: field('title').value.trim(),
+        content: field('content').value.trim(),
+        keywords: cleanKeywords(field('keywords').value.split(',')),
+    };
+    if (!result.title || !result.content) throw new Error('Give the memory a title and content.');
+    if (field('mode').value === 'keywords' && !result.keywords.length) throw new Error('Add at least one activation keyword.');
+    return result;
+}
+
+function sceneChange(session, range) {
+    if (!Number.isInteger(range.start) || !Number.isInteger(range.end) || range.start < 0 || range.end < range.start || range.end >= chat.length) {
+        throw new Error('Mark the first and last message of the scene.');
+    }
+    const source = storyMessages(chat, range.start, range.end);
+    if (!source.length) throw new Error('There is no story dialogue in that range.');
+    return { session, range, source, digest: sourceDigest(source), tier: 0, corrections: [] };
+}
+
+function ownsChange(change, name) {
+    return ownsSession(change.session) && bookName(change.session) === name
+        && (!change.range || change.digest === sourceDigest(storyMessages(chat, change.range.start, change.range.end)));
+}
+
+function writePrefs(session) {
+    const prefs = preferences();
+    for (const name of ['writer', 'consolidator', 'reviewer', 'scenePrompt', 'arcPrompt']) prefs[name] = field(name).value;
+    for (const name of ['maxTokens', 'first', 'rollover', 'persistentLimit']) {
+        const value = Number(field(name).value);
+        if (!field(name).checkValidity() || !Number.isSafeInteger(value) || !field(name).value) throw new Error('Enter valid whole numbers for the memory settings.');
+        prefs[name] = value;
+    }
+    if (prefs.rollover <= prefs.first) throw new Error('Set the rollover point after the first draft.');
+    if (field('auto').checked && (!bookName(session) || (legacyActive() && extension_settings.STMemoryBooks?.moduleSettings?.autoSummaryEnabled))) {
+        throw new Error('Choose a Lorebook and turn off Automatic Memories in the installed MemoryBooks extension before enabling these drafts.');
+    }
+    extension_settings[KEY] = prefs;
+    saveSettingsDebounced();
+    if (session) {
+        const saved = state(session, true);
+        saved.auto = field('auto').checked;
+        saved.enabled = !!bookName(session);
+    }
+    autoError = undefined;
+    void persist(session);
+    queueAuto();
+    return prefs;
+}
+
+async function withJob(session, progress, callback) {
+    if (!session || active) return;
+    const job = active = { session, controller: new AbortController() };
+    setBusy(progress);
+    try {
+        return await callback(job.controller.signal);
+    } catch (error) {
+        if (job.controller.signal.aborted || !ownsSession(session)) return;
+        throw error;
+    } finally {
+        if (active === job) {
+            active = null;
+            setBusy('');
+            await persist(session);
+        }
+    }
+}
+
+async function askAgent(task, change, prefs, signal, before, note) {
+    const profile = task === 'Discuss' || task === 'Review' ? prefs.reviewer || prefs.writer
+        : change.tier ? prefs.consolidator || prefs.writer : prefs.writer;
+    const prompt = change.tier ? prefs.arcPrompt : prefs.scenePrompt;
+    return await runMemoryJob({ task, profile, prompt, source: change.source, draft: before, note,
+        tier: change.tier, maxTokens: prefs.maxTokens, signal, onUsage: receipt => recordUsage(change.session, receipt) });
+}
+
+async function openEntry(id, session) {
+    const name = bookName(session);
+    const { data } = await readWorldInfoRevision(name);
+    if (!ownsSession(session) || name !== bookName(session)) return;
+    const entry = data.entries[id];
+    if (!isMemoryEntry(entry)) throw new Error('This memory is no longer available.');
+    const tier = entryTier(entry);
+    let source, explanation;
+    try { source = savedSource(entry, data, session, chat); } catch (error) { explanation = error.message; }
+    const range = !tier && source ? { start: entry.STMB_start, end: entry.STMB_end } : undefined;
+    showDraft({
+        result: { title: entry.comment, content: entry.content, keywords: entryKeywords(entry) },
+        change: { uid: id, previousEntry: JSON.stringify(entry), session, range, digest: range ? sourceDigest(source) : undefined, tier,
+            mode: entryMode(entry), source: tier && source ? sourceEntries(source) : source, corrections: entry.chloMemory?.corrections ?? [],
+            parents: tier ? (entry.stmbSourceEntryUids ?? []).map(uid => [String(uid), JSON.stringify(data.entries[uid])]) : [] },
+    });
+    status(explanation || '');
+}
+
+async function action(name, node) {
+    const session = currentSession();
+    const target = bookName(session);
+    if (name === 'close') return drawer.close();
+    if (active) return;
+    if (name === 'settings') {
+        writePrefs(session);
+        return status('Memory settings saved.');
+    }
+    if (name === 'import') {
+        for (const [i, fieldName, promptName] of [[0, 'legacyScene', 'scenePrompt'], [1, 'legacyArc', 'arcPrompt']]) {
+            const prompt = legacyPrompts?.[i]?.overrides?.[field(fieldName).value]?.prompt;
+            if (prompt) field(promptName).value = prompt;
+        }
+        return status('Prompts copied into the fields. Save settings to use them.');
+    }
+    if (!session) throw new Error('Open a story chat first.');
+    if (name === 'clear') {
+        const saved = state(session, true);
+        saved.start = saved.end = null;
+        if (session.metadata.STMemoryBooks) {
+            session.metadata.STMemoryBooks.sceneStart = session.metadata.STMemoryBooks.sceneEnd = null;
+        }
+        updateRange();
+        return await persist(session);
+    }
+    if (name === 'dismiss') {
+        state(session, true).rollover = false;
+        renderBook();
+        return await persist(session);
+    }
+    if (name === 'retry') {
+        autoError = undefined;
+        renderBook();
+        queueAuto();
+        return;
+    }
+    if (name === 'discard') {
+        showDraft(null);
+        return status('Draft closed.');
+    }
+    if (!target) throw new Error('Select a Lorebook first.');
+    if (name === 'link') {
+        if (session.metadata[METADATA_KEY] && !window.confirm('Replace this chat’s linked Lorebook with the selected Memory Book?')) return;
+        session.metadata[METADATA_KEY] = target;
+        state(session, true).enabled = true;
+        await persist(session);
+        return renderBook();
+    }
+    if (node.dataset.entry !== undefined) return await openEntry(node.dataset.entry, session);
+    if (name === 'capture' || name === 'consolidate') {
+        let change;
+        if (name === 'capture') change = sceneChange(session, rangeOf(session));
+        else {
+            const selected = memoryEntries(book).filter(entry => selection.has(String(entry.uid))).sort((a, b) => Number(a.uid) - Number(b.uid));
+            const tier = Number(field('tier').value);
+            if (selected.length < 2 || selected.some(entry => entryTier(entry) !== tier - 1)) throw new Error('Select at least two summaries from the source tier.');
+            change = { session, tier, source: sourceEntries(selected), parents: selected.map(e => [String(e.uid), JSON.stringify(e)]),
+                corrections: selected.flatMap(e => e.chloMemory?.corrections ?? []) };
+        }
+        change.mode = field('mode').value;
+        const task = name === 'capture' ? 'Summarize' : 'Consolidate';
+        // Use the effective prompt already displayed, including an inherited
+        // MemoryBooks prompt, even on the first manual capture.
+        const prefs = { ...preferences(), scenePrompt: field('scenePrompt').value, arcPrompt: field('arcPrompt').value };
+        return await withJob(session, 'Writing memory draft…', async signal => {
+            const result = await askAgent(task, change, prefs, signal);
+            if (!ownsChange(change, target)) return;
+            showDraft({ result, change });
+            status('Draft ready to review.');
+        });
+    }
+    if (!draft) return;
+    if (name === 'save') {
+        const result = readDraft();
+        const change = { ...draft.change, mode: field('mode').value, retireSources: field('retire').checked };
+        return await withJob(session, 'Saving memory…', async () => {
+            const saved = await saveDraft(target, result, change, () => ownsChange(change, target));
+            if (!ownsSession(session)) return;
+            state(session, true).enabled = true;
+            book = saved;
+            selection.clear();
+            showDraft(null);
+            status('Memory saved.');
+        });
+    }
+    if (name === 'discuss' || name === 'review') {
+        const change = draft.change;
+        const before = readDraft();
+        const note = field('note').value.trim();
+        if (name === 'discuss' && !note) throw new Error('Describe the change you want to make.');
+        if (!change.source?.length || !ownsChange(change, target)) throw new Error('The original source is unavailable or has changed.');
+        const task = name === 'discuss' ? 'Discuss' : 'Review';
+        return await withJob(session, 'Checking the original source…', async signal => {
+            const prefs = { ...preferences(), scenePrompt: field('scenePrompt').value, arcPrompt: field('arcPrompt').value };
+            const result = await askAgent(task, change, prefs, signal, before, [...change.corrections, note].filter(Boolean).join('\n'));
+            if (!ownsChange(change, target)) return;
+            if (name === 'review') {
+                role('review').textContent = result;
+                role('review').hidden = false;
+                return status('Review ready.');
+            }
+            change.corrections = [...change.corrections, note];
+            change.mode = field('mode').value;
+            showDraft({ result, change });
+            role('previous').textContent = 'Previous draft\n' + before.content;
+            role('previous').hidden = false;
+            status('Revision ready. Save to apply it.');
+        });
+    }
+}
+
+function queueAuto() {
+    if (autoTimer || active || !state(currentSession()).auto || autoError) return;
+    autoTimer = setTimeout(() => {
+        autoTimer = null;
+        void runAuto().catch(error => {
+            autoError = error.message;
+            status(autoError);
+            renderBook();
+            toastr.warning(autoError, 'Story Memory');
+        });
+    }, 0);
+}
+
+async function runAuto() {
+    const session = currentSession();
+    if (!session || !state(session).auto || active || isGenerating()) return;
+    if (legacyActive() && extension_settings.STMemoryBooks?.moduleSettings?.autoSummaryEnabled) {
+        throw new Error('Turn off Automatic Memories in the installed MemoryBooks extension to avoid making duplicate drafts.');
+    }
+    const target = bookName(session);
+    if (!target) throw new Error('Select the Lorebook for automatic drafts.');
+    const prefs = preferences();
+    const counts = [];
+    const source = storyMessages(chat);
+    for (const message of source) {
+        const turn = chat[message.index];
+        let record = countCache.get(turn);
+        if (record?.text !== message.text) {
+            record = { text: message.text, tokens: await getTokenCountAsync(message.text) };
+            countCache.set(turn, record);
+        }
+        if (!ownsSession(session)) return;
+        counts.push({ index: message.index, tokens: record.tokens });
+    }
+    if (active || isGenerating() || !ownsSession(session)) return;
+    const { data } = await readWorldInfoRevision(target);
+    if (active || isGenerating() || !ownsSession(session) || target !== bookName(session)) return;
+    const coverage = recoverSavedCoverage(data, session, session.metadata.STMemoryBooks?.highestMemoryProcessed);
+    const range = nextCheckpoint(counts, coverage, prefs.first, prefs.rollover);
+    if (!range) return;
+    const change = { ...sceneChange(session, range), milestone: range.milestone, mode: 'inactive' };
+    if (change.digest !== sourceDigest(source.filter(row => row.index >= range.start && row.index <= range.end))) return queueAuto();
+    await withJob(session, 'Writing an inactive memory draft…', async signal => {
+        const result = await askAgent('Automatic summary', change, prefs, signal);
+        if (!ownsChange(change, target)) return;
+        const saved = await saveDraft(target, result, change, () => ownsChange(change, target));
+        if (!ownsSession(session)) return;
+        if (change.milestone === 'rollover') {
+            state(session, true).rollover = true;
+            toastr.info('Your rollover draft is ready. Open Story Memory to review it when you’re ready for a new chat.', 'Story Memory');
+        }
+        book = saved;
+        renderBook();
+        status('Automatic memory saved as inactive.');
+    });
+    queueAuto();
+}
+
+async function limitPersistentMemory(lore) {
+    const session = currentSession();
+    if (!state(session).enabled || !bookName(session)) return;
+    let remaining = preferences().persistentLimit;
+    const pools = [lore.chatLore, lore.personaLore, lore.globalLore, lore.characterLore];
+    // Keep higher-priority constants first. The World Info scanner still
+    // applies its ordinary filters and total prompt budget afterward.
+    for (const entries of pools) {
+        const constants = entries.filter(entry => entry.constant && !entry.disable && isMemoryEntry(entry))
+            .sort((a, b) => (b.order ?? 0) - (a.order ?? 0));
+        for (const entry of constants) {
+            const tokens = await getTokenCountAsync(substituteParams(entry.content ?? '') + '\n');
+            if (tokens > remaining) entries.splice(entries.indexOf(entry), 1);
+            else remaining -= tokens;
+        }
+    }
+}
+
+function whenReady() {
+    if (!mounting) mounting = (async () => {
+        const response = await fetch(new URL('./drawer.html', import.meta.url));
+        if (!response.ok) throw new Error('Could not open Story Memory.');
+        drawer = new DOMParser().parseFromString(await response.text(), 'text/html').getElementById('chlo-memory-drawer');
+        document.body.append(drawer);
+        drawer.addEventListener('click', event => {
+            const control = event.target.closest('[data-action], [data-entry]');
+            if (control) void action(control.dataset.action, control).catch(error => status(error.message));
+        });
+        drawer.addEventListener('change', event => {
+            const input = event.target;
+            const session = currentSession();
+            if (input === field('book') && session) {
+                const saved = state(session, true);
+                saved.book = input.value;
+                saved.enabled = !!input.value;
+                selection.clear();
+                showDraft(null);
+                void persist(session);
+                void refreshBook().then(queueAuto).catch(error => status(error.message));
+            } else if (input === field('tier')) {
+                selection.clear();
+                renderBook();
+            } else if (input.name === 'source-entry') {
+                if (input.checked) selection.add(input.value);
+                else selection.delete(input.value);
+                setBusy(busyMessage);
+            }
+        });
+        legacyPrompts = await readLegacyPrompts();
+    })().catch(error => {
+        mounting = null;
+        throw error;
+    });
+    return mounting;
+}
+
+async function openMemory() {
+    await whenReady();
+    if (drawer.open) return;
+    const session = currentSession();
+    field('book').replaceChildren(option('', 'Choose a Lorebook'), ...(world_names ?? []).map(name => option(name, name)));
+    field('book').value = bookName(session);
+    fillSettings(session);
+    updateReceipts(session);
+    drawer.showModal();
+    updateRange();
+    await refreshBook();
+}
+
+export function initMemoryBooks() {
+    const style = document.createElement('link');
+    style.rel = 'stylesheet';
+    style.href = new URL('./style.css', import.meta.url).href;
+    document.head.append(style);
+    document.getElementById('chlo-memory-action')?.addEventListener('click', () => void openMemory().catch(error => toastr.error(error.message, 'Story Memory')));
+    document.getElementById('chat')?.addEventListener('click', event => {
+        const marker = event.target.closest('[data-memory-marker]');
+        const session = currentSession();
+        if (!marker || !session || legacyActive()) return;
+        const index = Number(marker.closest('.mes')?.getAttribute('mesid'));
+        if (!Number.isInteger(index) || !chat[index] || chat[index].is_system) return;
+        state(session, true)[marker.dataset.memoryMarker] = index;
+        updateRange();
+        void persist(session);
+    });
+    eventSource.on(event_types.WORLDINFO_ENTRIES_LOADED, limitPersistentMemory);
+    eventSource.on(event_types.CHAT_CHANGED, () => {
+        if (active && !ownsSession(active.session)) active.controller.abort();
+        autoError = undefined;
+        ++loadSequence;
+        if (drawer?.open) drawer.close();
+        if (drawer) showDraft(null);
+        book = null;
+        selection.clear();
+        updateRange();
+        queueAuto();
+    });
+    eventSource.on(event_types.GENERATION_ENDED, queueAuto);
+    eventSource.on(event_types.APP_READY, () => {
+        updateRange();
+        queueAuto();
+    });
+    eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, updateRange);
+}

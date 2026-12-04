@@ -1,0 +1,122 @@
+body:not(.chlo-memory-markers) #chat .chlo-memory-marker {
+    display: none !important;
+}
+
+#chat .chlo-memory-marker[aria-pressed="true"] {
+    color: var(--SmartThemeQuoteColor);
+}
+
+.chlo-memory-drawer {
+    position: fixed;
+    inset: var(--topBarBlockSize, 48px) 12px 12px auto;
+    margin: 0;
+    padding: 0;
+    display: none;
+    width: min(460px, calc(100vw - 24px));
+    max-height: calc(100dvh - var(--topBarBlockSize, 48px) - 24px);
+    color: var(--SmartThemeBodyColor);
+    background: var(--SmartThemeBlurTintColor);
+    backdrop-filter: blur(var(--SmartThemeBlurStrength, 16px));
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 12px;
+}
+
+.chlo-memory-drawer[open] {
+    display: flex;
+    flex-direction: column;
+}
+
+.chlo-memory-drawer::backdrop {
+    background: rgb(0 0 0 / 24%);
+}
+
+.chlo-memory-drawer header,
+.chlo-memory-controls,
+.chlo-memory-pair,
+.chlo-memory-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.chlo-memory-drawer header {
+    padding: 12px 16px;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--SmartThemeBorderColor);
+}
+
+.chlo-memory-drawer h2,
+.chlo-memory-drawer h3 {
+    margin: 0;
+    font-size: 1.1em;
+}
+
+.chlo-memory-scroll {
+    padding: 12px 16px 16px;
+    overflow: auto;
+}
+
+.chlo-memory-drawer section,
+.chlo-memory-drawer details {
+    margin-block-end: 8px;
+}
+
+.chlo-memory-drawer label {
+    display: block;
+    margin-block: 4px;
+}
+
+.chlo-memory-drawer :is(textarea, select, input:not([type="checkbox"])) {
+    width: 100%;
+}
+
+.chlo-memory-pair > *,
+.chlo-memory-row > label {
+    flex: 1;
+    min-width: 0;
+}
+
+.chlo-memory-controls {
+    flex-wrap: wrap;
+}
+
+.chlo-memory-controls > select {
+    width: auto;
+}
+
+.chlo-memory-drawer [data-role="status"]:empty {
+    display: none;
+}
+
+.chlo-memory-drawer .chlo-memory-hint,
+.chlo-memory-row small {
+    opacity: .8;
+}
+
+.chlo-memory-row {
+    border-bottom: 1px solid var(--SmartThemeBorderColor);
+    padding-block: 5px;
+    overflow-wrap: anywhere;
+}
+
+.chlo-memory-row small {
+    display: block;
+}
+
+.chlo-memory-list,
+.chlo-memory-drawer pre {
+    max-height: 250px;
+    overflow: auto;
+}
+
+.chlo-memory-drawer pre,
+.chlo-memory-drawer [data-role="review"] {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.chlo-memory-notice {
+    padding: 8px;
+    border-radius: 8px;
+    border: 1px solid var(--SmartThemeBorderColor);
+}

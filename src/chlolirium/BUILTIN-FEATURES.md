@@ -16,6 +16,39 @@ loads the shared interface styles and each feature's local styles. See the
 
 The native Quick Replies drawer, editor and command engine share `public/scripts/chlolirium/quick-replies/`. Saved sets remain in each profile’s `QuickReplies/` folder.
 
+## Story Memory
+
+Mark the first and last message using the scene actions, then open **Wand →
+Story Memory**. Choose your existing Lorebook and **Create Memory**. Review the
+draft and choose how to save it: **Inactive**, **Keywords (Normal)**,
+**Vectorized** (semantic activation only), or **Constant**. The generated
+keywords are kept with the entry in every mode. Link the book to the chat if
+you want World Info to use it there.
+
+Use **Discuss summary** to revise an entry based on your correction, or
+**Check continuity** to get a separate review against its sources. Approved
+corrections travel with the entry. Select scene entries to consolidate them
+into an arc, or arcs to make a chapter. Consolidating can deactivate the
+source summaries when its replacement is active; their content stays saved.
+
+Under **Memory settings**, choose saved Chat Completion connection profiles
+for writing, consolidation and review. Writer defaults to the current
+connection. Story Memory reads the installed MemoryBooks scene markers,
+book selection and saved prompt presets. You can also paste your existing
+scene and consolidation prompts. Changes in Story Memory use separate
+preferences and do not rewrite the extension's files.
+
+Automatic drafts are opt-in per chat. The defaults are **25,000** and
+**50,000** story tokens. At each checkpoint the next complete range is
+summarized and saved inactive. The rollover draft shows a reminder when it
+is ready. If the third-party extension is installed, turn off its Automatic
+Memories before enabling these jobs for the same chat.
+
+The **10,000-token** persistent memory limit applies to Constant memory
+entries in chats using Story Memory. Other lore, preset instructions and
+ordinary World Info limits still apply. **Usage receipts** shows provider
+counts after each completed memory call, separately from the chat reply.
+
 ## Settings and controls
 
 - ChloLirium's appearance is always active. Under **User Settings → Interface**,

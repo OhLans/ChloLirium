@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 
 import express from 'express';
 import sanitize from 'sanitize-filename';
@@ -35,6 +36,10 @@ export function readWorldInfoFile(directories, worldInfoName, allowDummy) {
 
 export const router = express.Router();
 
+function bookRevision(data) {
+    return createHash('sha256').update(JSON.stringify(data)).digest('hex');
+}
+
 router.post('/list', async (request, response) => {
     try {
         const data = [];
@@ -63,7 +68,12 @@ router.post('/get', (request, response) => {
         return response.sendStatus(400);
     }
 
-    const file = readWorldInfoFile(request.user.directories, request.body.name, true);
+    const withRevision = request.body.withRevision === true;
+    const file = readWorldInfoFile(request.user.directories, request.body.name, !withRevision);
+
+    if (withRevision) {
+        return file ? response.send({ data: file, revision: bookRevision(file) }) : response.sendStatus(404);
+    }
 
     return response.send(file);
 });
@@ -140,6 +150,13 @@ router.post('/edit', (request, response) => {
 
     const filename = sanitize(`${request.body.name}.json`);
     const pathToFile = path.join(request.user.directories.worlds, filename);
+
+    if (request.body.expectedRevision !== undefined) {
+        const current = readWorldInfoFile(request.user.directories, request.body.name, false);
+        if (!current || request.body.expectedRevision !== bookRevision(current)) {
+            return response.sendStatus(409);
+        }
+    }
 
     writeFileAtomicSync(pathToFile, JSON.stringify(request.body.data, null, 4));
 

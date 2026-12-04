@@ -632,7 +632,11 @@ async function addExtensionsButtonAndMenu() {
             dropdown.fadeOut(animation_duration);
             isDropdownVisible = false;
         } else {
-            dropdown.fadeIn(animation_duration);
+            dropdown.stop(true, true).fadeIn({
+                duration: animation_duration,
+                // Position the visible menu on the first frame of the reveal.
+                start: () => popper.forceUpdate(),
+            });
             isDropdownVisible = true;
         }
         popper.update();
