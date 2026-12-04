@@ -34,13 +34,18 @@ corrections travel with the entry. Select scene entries to consolidate them
 into an arc, or arcs to make a chapter. Consolidating can deactivate the
 source summaries when its replacement is active; their content stays saved.
 
-New scene memories are saved as **001 - Title**, **002 - Title**, and so on.
+Under **Memory settings → Memory title format**, choose `[000] - {{title}}`
+(**001 - Title**, **002 - Title**, and so on) or **Custom title format…**, then
+choose **Save settings**. Custom formats can use `{{title}}` for the scene
+title and `[0]`, `[00]`, or `[000]` for numbering. The setting names new
+manual and automatic scene memories and leaves existing titles as saved.
+
 Arcs and chapters have their own sequences, such as **[ARC 001] - Title** and
-**[CHAPTER 001] - Title**. Numbering continues from the highest existing number
-of that kind in the Lorebook. The drawer, earlier summary context and
-consolidation use the same order. Existing numbered titles keep their numbers.
-For unnumbered scenes, their original message ranges help place them when
-available.
+**[CHAPTER 001] - Title**. Numbering continues from the highest existing
+number of that kind in the Lorebook. The drawer, earlier summary context
+and consolidation use that order even if a custom format hides the number.
+For older unnumbered scenes, their original message ranges help place them
+when available.
 
 Under **Memory settings**, choose saved Chat Completion connection profiles
 for writing, consolidation and review. Writer defaults to the current

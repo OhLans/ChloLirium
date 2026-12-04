@@ -69,7 +69,7 @@ export async function saveDraft(bookName, draft, change, ownsSource) {
         return data;
     }
     const existing = change.uid === undefined ? null : data.entries[change.uid];
-    const name = memoryTitleForSave(memoryEntries(data), change.tier, draft.title, existing);
+    const name = memoryTitleForSave(memoryEntries(data), change.tier, draft.title, existing, change.sceneTitleFormat);
     const entry = change.uid === undefined ? createWorldInfoEntry(bookName, data) : existing;
     if (!entry) throw new Error('The lorebook cannot hold another entry.');
     entry.comment = name.title;
@@ -92,6 +92,7 @@ export async function saveDraft(bookName, draft, change, ownsSource) {
         keywords: draft.keywords,
         corrections: change.corrections ?? [],
         ...(name.sequence ? { sequence: name.sequence } : {}),
+        ...(name.customTitle ? { customTitle: true } : {}),
         ...(change.range ? { owner: change.session.owner, chatId: change.session.id, sourceDigest: change.digest } : {}),
         ...(change.milestone ? { milestone: change.milestone } : {}),
     };

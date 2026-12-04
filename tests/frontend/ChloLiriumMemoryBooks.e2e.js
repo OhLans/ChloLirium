@@ -309,11 +309,57 @@ test('imported memory numbers determine the list and the inputs for arcs and cha
     expect(saved.find(entry => entry.comment === '[CHAPTER 001] - The crossing')).toMatchObject({ stmbSourceEntryUids: ['9', '3'] });
 });
 
-test('automatic drafts reference earlier inactive scenes and stay inactive after reload on a phone', async ({ page }) => {
+test('choose a custom title format, then return to numbered titles without losing chronology', async ({ page }) => {
+    const panel = await openMemory(page);
+    const settings = panel.getByText('Memory settings', { exact: true });
+    const format = panel.getByRole('combobox', { name: 'Memory title format', exact: true });
+    const custom = panel.getByLabel('Custom title format', { exact: true });
+    const save = panel.getByRole('button', { name: 'Save settings', exact: true });
+    await settings.click();
+    await expect(format.locator('option')).toHaveText(['[000] - {{title}}', 'Custom title format…']);
+    await expect(custom).toBeHidden();
+    await format.selectOption('custom');
+    await expect(custom).toHaveValue('[000] - {{title}}');
+    await custom.fill('Notebook: {{title}}');
+    await save.click();
+    const file = path.join(dataRoot, 'default-user/settings.json');
+    await expect.poll(async () => JSON.parse(await readFile(file, 'utf8')).extension_settings.chloMemoryBooks)
+        .toMatchObject({ titleFormat: 'custom', customTitleFormat: 'Notebook: {{title}}' });
+
+    await page.reload();
+    await openFixture(page);
+    await openMemory(page);
+    await settings.click();
+    await expect(format).toHaveValue('custom');
+    await expect(custom).toHaveValue('Notebook: {{title}}');
+    await panel.getByRole('button', { name: 'Create Memory', exact: true }).click();
+    await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
+    await expect(panel.getByRole('button', { name: 'Open Notebook: Window light', exact: true })).toBeVisible();
+
+    await format.selectOption('numbered');
+    await expect(custom).toBeHidden();
+    await save.click();
+    await panel.getByRole('button', { name: 'Create Memory', exact: true }).click();
+    await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
+    await panel.getByLabel('Select 002 - Window light', { exact: true }).check();
+    await panel.getByLabel('Select Notebook: Window light', { exact: true }).check();
+    await panel.getByRole('button', { name: 'Consolidate selected', exact: true }).click();
+    await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('The crossing');
+    expect(requests[2].source.map(entry => entry.title)).toEqual(['Notebook: Window light', '002 - Window light']);
+    expect((await entries()).filter(entry => entry.chloMemory?.sequence).map(entry => entry.comment))
+        .toEqual(['Notebook: Window light', '002 - Window light']);
+
+    await format.selectOption('custom');
+    await expect(custom).toHaveValue('Notebook: {{title}}');
+});
+
+test('automatic drafts use the title format and stay inactive after reload on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const panel = await openMemory(page);
     await closeSavedMemory(panel);
     await panel.getByText('Memory settings', { exact: true }).click();
+    await panel.getByRole('combobox', { name: 'Memory title format', exact: true }).selectOption('custom');
+    await panel.getByLabel('Custom title format', { exact: true }).fill('{{title}} · Scene [00]');
     await panel.getByText('Summary prompts', { exact: true }).click();
     await panel.getByText('Previous summaries', { exact: true }).click();
     await panel.getByRole('combobox', { name: 'Include up to' }).selectOption('1');
@@ -335,11 +381,11 @@ test('automatic drafts reference earlier inactive scenes and stay inactive after
     expect(requests[0].previousSummaries).toEqual([{ title: 'The well', memory: 'Water from the well.' }]);
     expect(requests[1].instruction).toContain('Write it as concise notes.');
     expect(requests[1].previousSummaries).toEqual([
-        { title: '001 - Window light', memory: 'They left a lantern lit in the window.' },
+        { title: 'Window light · Scene 01', memory: 'They left a lantern lit in the window.' },
     ]);
     const saved = (await entries()).filter(entry => entry.chloMemory?.milestone);
     expect(saved).toHaveLength(2);
-    expect(saved.map(entry => entry.comment)).toEqual(['001 - Window light', '002 - Window light']);
+    expect(saved.map(entry => entry.comment)).toEqual(['Window light · Scene 01', 'Window light · Scene 02']);
     expect(saved.every(entry => entry.disable && !entry.constant && !entry.vectorized && !entry.key.length)).toBe(true);
     expect(saved[0].STMB_start).toBe(0);
     expect(saved[1].STMB_start).toBe(saved[0].STMB_end + 1);

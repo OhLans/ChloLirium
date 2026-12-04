@@ -5,11 +5,12 @@ import { getTokenCountAsync } from '../../tokenizers.js';
 import { METADATA_KEY, readWorldInfoRevision, world_names } from '../../world-info.js';
 import { runMemoryJob, sourceEntries } from './agents.js';
 import { contextForScene, isMemoryEntry, memoryEntries, recoverSavedCoverage, saveDraft, savedSource, sourceDigest } from './book.js';
-import { cleanKeywords, entryKeywords, entryMode, entryTier, MAX_PREVIOUS_SUMMARIES, nextCheckpoint, orderMemoryEntries, sceneContextOptions, storyMessages } from './model.js';
+import { cleanKeywords, DEFAULT_SCENE_TITLE_FORMAT, entryKeywords, entryMode, entryTier, MAX_PREVIOUS_SUMMARIES, nextCheckpoint, orderMemoryEntries, sceneContextOptions, storyMessages } from './model.js';
 import { createPromptEditor, loadMemoryPrompts, resolveMemoryPrompt } from './prompts.js';
 
 const KEY = 'chloMemoryBooks';
-const defaults = { first: 25000, rollover: 50000, maxTokens: 4096, persistentLimit: 10000, writer: '', consolidator: '', reviewer: '' };
+const defaults = { first: 25000, rollover: 50000, maxTokens: 4096, persistentLimit: 10000, writer: '', consolidator: '', reviewer: '',
+    titleFormat: 'numbered', customTitleFormat: DEFAULT_SCENE_TITLE_FORMAT };
 const modeLabels = { inactive: 'Inactive', keywords: 'Keywords', vectorized: 'Vectorized', constant: 'Constant' };
 const countCache = new WeakMap();
 const formatNumber = new Intl.NumberFormat();
@@ -21,6 +22,8 @@ const field = name => drawer?.querySelector(`[name="${name}"]`);
 const role = name => drawer?.querySelector(`[data-role="${name}"]`);
 const button = name => drawer?.querySelector(`[data-action="${name}"]`);
 const preferences = () => ({ ...defaults, ...extension_settings[KEY] });
+const customTitleFormat = prefs => (typeof prefs.customTitleFormat === 'string' && prefs.customTitleFormat.trim()) || DEFAULT_SCENE_TITLE_FORMAT;
+const sceneTitleFormat = prefs => prefs.titleFormat === 'custom' ? customTitleFormat(prefs) : DEFAULT_SCENE_TITLE_FORMAT;
 
 function currentSession() {
     const id = getCurrentChatId();
@@ -93,7 +96,9 @@ function setBusy(message) {
     for (const action of ['capture', 'save', 'discuss', 'review', 'consolidate', 'link', 'discard', 'retry', 'clear', 'settings']) {
         button(action).disabled = !!message;
     }
-    for (const name of ['book', 'tier', 'mode', 'title', 'content', 'keywords', 'note', 'retire']) field(name).disabled = !!message;
+    for (const name of ['book', 'tier', 'mode', 'title', 'content', 'keywords', 'note', 'retire', 'titleFormat', 'customTitleFormat']) {
+        field(name).disabled = !!message;
+    }
     field('book').disabled ||= !!draft;
     for (const control of role('entries').querySelectorAll('input, button')) control.disabled = !!message;
     const canUseSource = !!draft?.change?.source?.length;
@@ -187,8 +192,15 @@ async function refreshBook() {
     }
 }
 
+function showCustomTitleFormat() {
+    role('custom-title-format').hidden = field('titleFormat').value !== 'custom';
+}
+
 function fillSettings(session) {
     const prefs = preferences();
+    field('titleFormat').value = prefs.titleFormat === 'custom' ? 'custom' : 'numbered';
+    field('customTitleFormat').value = customTitleFormat(prefs);
+    showCustomTitleFormat();
     const profiles = extension_settings.connectionManager?.profiles?.filter(profile => ConnectionManagerRequestService.isProfileSupported(profile)) ?? [];
     for (const name of ['writer', 'consolidator', 'reviewer']) {
         const select = field(name);
@@ -274,6 +286,12 @@ function ownsChange(change, name) {
 
 async function writePrefs(session) {
     const prefs = preferences();
+    prefs.titleFormat = field('titleFormat').value;
+    prefs.customTitleFormat = field('customTitleFormat').value.trim();
+    if (prefs.titleFormat === 'custom' && !prefs.customTitleFormat) {
+        field('customTitleFormat').focus();
+        throw new Error('Enter a custom title format.');
+    }
     for (const name of ['writer', 'consolidator', 'reviewer']) prefs[name] = field(name).value;
     for (const name of ['maxTokens', 'first', 'rollover', 'persistentLimit']) {
         const value = Number(field(name).value);
@@ -428,7 +446,7 @@ async function action(name, node) {
     if (name === 'save') {
         const result = readDraft();
         if (draft.result.memberIds) result.memberIds = draft.result.memberIds;
-        const change = { ...draft.change, mode: field('mode').value, retireSources: field('retire').checked };
+        const change = { ...draft.change, mode: field('mode').value, retireSources: field('retire').checked, sceneTitleFormat: sceneTitleFormat(preferences()) };
         return await withJob(session, 'Saving memory…', async () => {
             const saved = await saveDraft(target, result, change, () => ownsChange(change, target));
             if (!ownsSession(session)) return;
@@ -504,7 +522,7 @@ async function runAuto() {
     const coverage = recoverSavedCoverage(data, session, session.metadata.STMemoryBooks?.highestMemoryProcessed);
     const range = nextCheckpoint(counts, coverage, prefs.first, prefs.rollover);
     if (!range) return;
-    const change = { ...sceneChange(session, range), milestone: range.milestone, mode: 'inactive' };
+    const change = { ...sceneChange(session, range), milestone: range.milestone, mode: 'inactive', sceneTitleFormat: sceneTitleFormat(prefs) };
     if (change.digest !== sourceDigest(source.filter(row => row.index >= range.start && row.index <= range.end))) return queueAuto();
     const options = sceneContextOptions(state(session).summaryContext);
     if (options.limit) change.previousSummaries = contextForScene(data, change, options);
@@ -567,6 +585,8 @@ function whenReady() {
                 showDraft(null);
                 void persist(session);
                 void refreshBook().then(queueAuto).catch(error => status(error.message));
+            } else if (input === field('titleFormat')) {
+                showCustomTitleFormat();
             } else if (input === field('tier')) {
                 selection.clear();
                 renderBook();

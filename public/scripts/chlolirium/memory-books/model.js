@@ -1,5 +1,6 @@
 export const MEMORY_MODES = Object.freeze(['inactive', 'keywords', 'vectorized', 'constant']);
 export const SCENE_TIER = 0;
+export const DEFAULT_SCENE_TITLE_FORMAT = '[000] - {{title}}';
 export const MAX_PREVIOUS_SUMMARIES = 7;
 const TIER_NAMES = ['scene', 'arc', 'chapter', 'book', 'legend', 'series', 'epic'];
 
@@ -45,22 +46,35 @@ function numberedTitle(title, tier) {
     return { sequence, prefix: match[0], title: text.slice(match[0].length).trim() };
 }
 
-export function memoryTitleForSave(entries, tier, title, existing = null) {
+function memorySequence(entry, tier) {
+    // The title can move, omit, or contain other numbers when a custom format is used.
+    const sequence = entry.chloMemory?.sequence;
+    return Number.isSafeInteger(sequence) && sequence > 0 ? sequence : numberedTitle(entry.comment, tier)?.sequence;
+}
+
+export function memoryTitleForSave(entries, tier, title, existing = null, sceneFormat = DEFAULT_SCENE_TITLE_FORMAT) {
     const proposed = numberedTitle(title, tier);
     if (existing) {
-        const saved = numberedTitle(existing.comment, tier);
+        const saved = existing.chloMemory?.customTitle ? null : numberedTitle(existing.comment, tier);
         if (!saved || title === existing.comment) return { title };
         const prefix = /\s$/.test(saved.prefix) ? saved.prefix : saved.prefix + ' ';
         return { title: prefix + (proposed?.title || title) };
     }
 
     const largest = entries.reduce((max, entry) => entryTier(entry) === tier
-        ? Math.max(max, numberedTitle(entry.comment, tier)?.sequence ?? 0) : max, 0);
+        ? Math.max(max, memorySequence(entry, tier) ?? 0) : max, 0);
     const sequence = largest + 1;
     if (!Number.isSafeInteger(sequence)) throw new Error('No memory number is available in this Lorebook.');
-    const number = String(sequence).padStart(3, '0');
-    const prefix = tier === SCENE_TIER ? number : '[' + (TIER_NAMES[tier] ?? 'summary').toUpperCase() + ' ' + number + ']';
-    return { title: prefix + ' - ' + (proposed?.title || title), sequence };
+    const number = String(sequence);
+    const baseTitle = proposed?.title || title;
+    if (tier === SCENE_TIER) {
+        const custom = sceneFormat !== DEFAULT_SCENE_TITLE_FORMAT;
+        const displayedTitle = sceneFormat.replace(/\[(0+)\]|\{\{title\}\}/g,
+            (_, zeros) => zeros ? number.padStart(zeros.length, '0') : custom ? title : baseTitle);
+        return { title: displayedTitle, sequence, ...(custom ? { customTitle: true } : {}) };
+    }
+    const prefix = '[' + (TIER_NAMES[tier] ?? 'summary').toUpperCase() + ' ' + number.padStart(3, '0') + ']';
+    return { title: prefix + ' - ' + baseTitle, sequence };
 }
 
 function sourceChat(entry) {
@@ -120,7 +134,7 @@ export function orderMemoryEntries(entries) {
     for (const entry of entries) {
         const tier = entryTier(entry);
         if (!tiers.has(tier)) tiers.set(tier, []);
-        tiers.get(tier).push({ entry, sequence: numberedTitle(entry.comment, tier)?.sequence });
+        tiers.get(tier).push({ entry, sequence: memorySequence(entry, tier) });
     }
     return [...tiers.keys()].sort((a, b) => a - b).flatMap(tier => orderOneTier(tiers.get(tier))).map(row => row.entry);
 }

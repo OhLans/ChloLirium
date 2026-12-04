@@ -95,3 +95,16 @@ test('a fresh sequence starts at one and leaves numbers intact when a memory is 
     expect(memoryTitleForSave([original], 1, 'The coast', original)).toEqual({ title: '[ARC 002] - The coast' });
     expect(memoryTitleForSave([original], 1, '[ARC 002] - The coast', original)).toEqual({ title: '[ARC 002] - The coast' });
 });
+
+test('a custom title can hide or move a number without affecting order or the next number', () => {
+    const first = { uid: 3, comment: '001 - Lantern' };
+    const custom = memoryTitleForSave([first], 0, 'Riverbank', null, '900 - {{title}}');
+    expect(custom).toEqual({ title: '900 - Riverbank', sequence: 2, customTitle: true });
+    const second = { uid: 0, comment: custom.title, chloMemory: { sequence: custom.sequence, customTitle: true } };
+    const book = [second, first];
+    expect(orderMemoryEntries(book).map(entry => entry.uid)).toEqual([3, 0]);
+    expect(memoryTitleForSave(book, 0, 'Forest')).toEqual({ title: '003 - Forest', sequence: 3 });
+    expect(memoryTitleForSave(book, 0, 'Forest', null, '{{title}} ([00])')).toEqual({ title: 'Forest (03)', sequence: 3, customTitle: true });
+    expect(memoryTitleForSave(book, 0, 'Quiet bank', second)).toEqual({ title: 'Quiet bank' });
+    expect(memoryTitleForSave(book, 1, 'The coast', null, '{{title}}')).toEqual({ title: '[ARC 001] - The coast', sequence: 1 });
+});

@@ -78,6 +78,18 @@
         </details>
         <details>
             <summary>Memory settings</summary>
+            <label>Memory title format
+                <select class="text_pole" name="titleFormat">
+                    <option value="numbered">[000] - {{title}}</option>
+                    <option value="custom">Custom title format…</option>
+                </select>
+            </label>
+            <div data-role="custom-title-format" hidden>
+                <label>Custom title format
+                    <input type="text" class="text_pole" name="customTitleFormat" aria-describedby="chlo-memory-title-format-hint">
+                </label>
+                <p class="chlo-memory-hint" id="chlo-memory-title-format-hint">For new scene memories. Use [000] for the number and {{title}} for the scene title.</p>
+            </div>
             <label>Write summaries <select class="text_pole" name="writer"></select></label>
             <label>Consolidate <select class="text_pole" name="consolidator"></select></label>
             <label>Discuss and review <select class="text_pole" name="reviewer"></select></label>
