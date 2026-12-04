@@ -119,8 +119,28 @@ async function openMemory(page) {
 
 const entries = async () => Object.values(JSON.parse(await readFile(bookFile, 'utf8')).entries);
 
+async function closeSavedMemory(panel, keyboard = false) {
+    const saved = await readFile(bookFile, 'utf8');
+    const open = panel.getByRole('button', { name: 'Open The well', exact: true });
+    const close = panel.getByRole('button', { name: 'Close memory', exact: true });
+    const title = panel.getByLabel('Title', { exact: true });
+    await expect(close).toBeHidden();
+    await open.click();
+    await expect(title).toHaveValue('The well');
+    await title.fill('Unsaved edit');
+    await panel.getByText('Usage receipts', { exact: true }).scrollIntoViewIfNeeded();
+    await expect(close).toBeInViewport({ ratio: 1 });
+    if (keyboard) await close.press('Enter');
+    else await close.click();
+    await expect(panel).toBeVisible();
+    await expect(title).toBeHidden();
+    await expect(open).toBeFocused();
+    expect(await readFile(bookFile, 'utf8')).toBe(saved);
+}
+
 test('create, discuss and consolidate memories with the supplied prompts and independent connections', async ({ page }) => {
     const panel = await openMemory(page);
+    await closeSavedMemory(panel, true);
     await expect(panel.getByText('Selected: messages 0–1')).toBeVisible();
     await panel.getByText('Memory settings', { exact: true }).click();
     await panel.getByText('Summary prompts', { exact: true }).click();
@@ -244,6 +264,7 @@ test('manual scene context follows scene order and ignores the old date setting'
 test('automatic drafts reference earlier inactive scenes and stay inactive after reload on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const panel = await openMemory(page);
+    await closeSavedMemory(panel);
     await panel.getByText('Memory settings', { exact: true }).click();
     await panel.getByText('Summary prompts', { exact: true }).click();
     await panel.getByText('Previous summaries', { exact: true }).click();

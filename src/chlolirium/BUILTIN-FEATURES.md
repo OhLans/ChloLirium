@@ -25,6 +25,9 @@ draft and choose how to save it: **Inactive**, **Keywords (Normal)**,
 keywords are kept with the entry in every mode. Link the book to the chat if
 you want World Info to use it there.
 
+Use **Close memory** in the drawer header to return to the list without
+applying edits to the saved entry.
+
 Use **Discuss summary** to revise an entry based on your correction, or
 **Check continuity** to get a separate review against its sources. Approved
 corrections travel with the entry. Select scene entries to consolidate them

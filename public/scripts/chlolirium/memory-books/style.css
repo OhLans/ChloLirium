@@ -31,6 +31,7 @@ body:not(.chlo-memory-markers) #chat .chlo-memory-marker {
 }
 
 .chlo-memory-drawer header,
+.chlo-memory-header-actions,
 .chlo-memory-controls,
 .chlo-memory-pair,
 .chlo-memory-row {
@@ -43,6 +44,14 @@ body:not(.chlo-memory-markers) #chat .chlo-memory-marker {
     padding: 12px 16px;
     justify-content: space-between;
     border-bottom: 1px solid var(--SmartThemeBorderColor);
+}
+
+.chlo-memory-header-actions > [data-action="discard"] {
+    width: auto;
+}
+
+.chlo-memory-header-actions > [hidden] {
+    display: none;
 }
 
 .chlo-memory-drawer h2,

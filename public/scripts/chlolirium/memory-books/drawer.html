@@ -1,7 +1,10 @@
 <dialog id="chlo-memory-drawer" class="chlo-memory-drawer" aria-labelledby="chlo-memory-title">
     <header>
         <h2 id="chlo-memory-title">Story Memory</h2>
-        <button type="button" class="menu_button" data-action="close" aria-label="Close Story Memory"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        <div class="chlo-memory-header-actions">
+            <button type="button" class="menu_button" data-action="discard" hidden>Discard draft</button>
+            <button type="button" class="menu_button" data-action="close" aria-label="Close Story Memory"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </div>
     </header>
     <div class="chlo-memory-scroll">
         <section>
@@ -59,7 +62,6 @@
             </details>
             <label data-role="retire"><input type="checkbox" name="retire" checked> Deactivate the source summaries when saving</label>
             <div class="chlo-memory-controls">
-                <button type="button" class="menu_button" data-action="discard">Discard draft</button>
                 <button type="button" class="menu_button" data-action="save">Save Memory</button>
             </div>
         </section>

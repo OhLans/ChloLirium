@@ -209,7 +209,10 @@ function fillSettings(session) {
 function showDraft(value) {
     draft = value;
     role('draft').hidden = !draft;
+    const discard = button('discard');
+    discard.hidden = !draft;
     if (!draft) return renderBook();
+    discard.textContent = draft.change.uid === undefined ? 'Discard draft' : 'Close memory';
     field('title').value = draft.result.title;
     field('content').value = draft.result.content;
     field('keywords').value = draft.result.keywords.join(', ');
@@ -372,7 +375,17 @@ async function action(name, node) {
         return;
     }
     if (name === 'discard') {
+        const change = draft?.change;
+        if (!change) return;
         showDraft(null);
+        if (change.uid !== undefined) {
+            const list = role('entries');
+            list.closest('details').open = true;
+            const original = [...list.querySelectorAll('button[data-entry]')].find(item => item.dataset.entry === String(change.uid));
+            original?.focus();
+            return status('Memory closed.');
+        }
+        button(change.tier ? 'consolidate' : 'capture').focus();
         return status('Draft closed.');
     }
     if (!target) throw new Error('Select a Lorebook first.');
