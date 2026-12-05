@@ -813,9 +813,10 @@ export function formatWorldInfo(value, { wiFormat = null } = {}) {
  *
  * @param {Prompt[]} prompts - Array containing injection prompts.
  * @param {Object[]} messages - Array containing all messages.
+ * @param {object} requestPrompts - Extension prompts for the current request.
  * @returns {Promise<Object[]>} - Array containing all messages with injections.
  */
-async function populationInjectionPrompts(prompts, messages) {
+async function populationInjectionPrompts(prompts, messages, requestPrompts) {
     let totalInsertedMessages = 0;
 
     const roleTypes = {
@@ -861,7 +862,7 @@ async function populationInjectionPrompts(prompts, messages) {
 
                 // Get extension prompt
                 const extensionPrompt = order === extensionPromptsOrder
-                    ? await getExtensionPrompt(extension_prompt_types.IN_CHAT, i, separator, roleTypes[role], wrap)
+                    ? await getExtensionPrompt(extension_prompt_types.IN_CHAT, i, separator, roleTypes[role], wrap, requestPrompts)
                     : '';
                 const jointPrompt = [rolePrompts, extensionPrompt].filter(x => x).map(x => x.trim()).join(separator);
 
@@ -1191,7 +1192,7 @@ export function getPromptRole(role) {
  * @param {object[]} options.messageExamples - Array containing all message examples.
  * @returns {Promise<void>}
  */
-async function populateChatCompletion(prompts, chatCompletion, { bias, quietPrompt, quietImage, type, cyclePrompt, messages, messageExamples, sceneCast }) {
+async function populateChatCompletion(prompts, chatCompletion, { bias, quietPrompt, quietImage, type, cyclePrompt, messages, messageExamples, sceneCast, requestPrompts }) {
     // Helper function for preparing a prompt, that already exists within the prompt collection, for completion
     const addToChatCompletion = async (source, target = null) => {
         // We need the prompts array to determine a position for the source.
@@ -1350,7 +1351,7 @@ async function populateChatCompletion(prompts, chatCompletion, { bias, quietProm
     }
 
     // Add in-chat injections
-    messages = await populationInjectionPrompts(absolutePrompts, messages);
+    messages = await populationInjectionPrompts(absolutePrompts, messages, requestPrompts);
 
     // Decide whether dialogue examples should always be added
     if (power_user.pin_examples) {
@@ -1555,7 +1556,8 @@ async function preparePromptsForChatCompletion({ scenario, charPersonality, name
  * @param {string} content.cyclePrompt - The last prompt used for chat message continuation.
  * @param {string} content.systemPromptOverride - The system prompt override.
  * @param {string} content.jailbreakPromptOverride - The jailbreak prompt override.
- * @param {object} content.extensionPrompts - An array of additional prompts.
+ * @param {object} content.extensionPrompts - Additional prompts.
+ * @param {object} [content.requestPrompts] - In-chat prompts scoped to this request.
  * @param {object[]} content.messages - An array of messages to be used as chat history.
  * @param {string[]} content.messageExamples - An array of messages to be used as dialogue examples.
  * @param {string[]} [content.sceneCast] Names of the cast for a scene reply
@@ -1574,6 +1576,7 @@ export async function prepareOpenAIMessages({
     quietPrompt,
     quietImage,
     extensionPrompts,
+    requestPrompts,
     cyclePrompt,
     systemPromptOverride,
     jailbreakPromptOverride,
@@ -1609,7 +1612,7 @@ export async function prepareOpenAIMessages({
         });
 
         // Fill the chat completion with as much context as the budget allows
-        await populateChatCompletion(prompts, chatCompletion, { bias, quietPrompt, quietImage, type, cyclePrompt, messages, messageExamples, sceneCast });
+        await populateChatCompletion(prompts, chatCompletion, { bias, quietPrompt, quietImage, type, cyclePrompt, messages, messageExamples, sceneCast, requestPrompts });
     } catch (error) {
         if (error instanceof TokenBudgetExceededError) {
             toastr.error(t`Mandatory prompts exceed the context size.`);

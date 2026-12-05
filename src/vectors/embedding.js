@@ -16,11 +16,13 @@ export async function getTransformersVector(text) {
 /**
  * Gets the vectorized texts in form of an array of arrays of numbers.
  * @param {string[]} texts - The texts to vectorize
+ * @param {AbortSignal} [signal] - Cancels between texts.
  * @returns {Promise<number[][]>} - The vectorized texts in form of an array of arrays of numbers
  */
-export async function getTransformersBatchVector(texts) {
+export async function getTransformersBatchVector(texts, signal) {
     const result = [];
     for (const text of texts) {
+        signal?.throwIfAborted();
         result.push(await getTransformersVector(text));
     }
     return result;

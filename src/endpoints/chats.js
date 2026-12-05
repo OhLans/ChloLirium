@@ -11,6 +11,7 @@ import _ from 'lodash';
 
 import { getChatInfo } from '../storage/chat-summary.js';
 import { findChatSummaries } from '../storage/chat-search.js';
+import { removeRecallVectors } from '../storage/recall-vectors.js';
 
 import validateAvatarUrlMiddleware from '../middleware/validateFileName.js';
 import {
@@ -532,6 +533,8 @@ router.post('/delete', validateAvatarUrlMiddleware, function (request, response)
         }
         //Return success if the file was deleted.
         if (tryDeleteFile(chatFilePath)) {
+            void removeRecallVectors(request.user.directories.vectors, path.basename(dirName), path.basename(chatFilePath))
+                .catch(error => console.warn('Could not clear the deleted chat’s Recall index:', error.code ?? error.name));
             return response.send({ ok: true });
         } else {
             console.error('The chat file was not deleted.');

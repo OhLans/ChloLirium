@@ -1,0 +1,62 @@
+<dialog id="chlo-recall-drawer" class="chlo-recall-drawer" aria-labelledby="chlo-recall-title">
+    <header>
+        <h2 id="chlo-recall-title">Recall</h2>
+        <button type="button" class="menu_button" data-action="close" aria-label="Close Recall"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    </header>
+    <div class="chlo-recall-scroll">
+        <p data-role="unavailable" hidden>Open a chat with one character to search their saved chats.</p>
+        <div data-role="available">
+            <section data-role="queued" hidden aria-label="Queued reference">
+                <p data-role="queued-label"></p>
+                <button class="menu_button" type="button" data-action="remove">Remove reference</button>
+            </section>
+            <form data-role="search">
+                <label>What do you remember?
+                    <input type="search" class="text_pole" name="query" maxlength="2000" placeholder="An object, a line of dialogue, a moment…" required>
+                </label>
+                <div class="chlo-recall-search-options">
+                    <label>Search in
+                        <select class="text_pole" name="where">
+                            <option value="all">All chats with this character</option>
+                            <option value="linked">Chats linked to this story</option>
+                        </select>
+                    </label>
+                    <label>Match by
+                        <select class="text_pole" name="match">
+                            <option value="words">Words and phrases</option>
+                            <option value="meaning">Words and meaning</option>
+                        </select>
+                    </label>
+                </div>
+                <p class="chlo-recall-hint" data-role="embedding-note" hidden></p>
+                <div class="chlo-recall-controls">
+                    <button class="menu_button" type="submit">Search</button>
+                    <button class="menu_button" type="button" data-action="cancel" hidden>Cancel search</button>
+                </div>
+                <p role="status" data-role="search-status"></p>
+            </form>
+            <ul data-role="results" class="chlo-recall-results" aria-label="Search results"></ul>
+            <details data-role="linked">
+                <summary>Linked chats &amp; automatic recall</summary>
+                <p class="chlo-recall-hint">Link earlier chapters of this story. Other timelines stay available in manual search.</p>
+                <div data-role="chats" class="chlo-recall-chats"></div>
+                <label>Automatic recall
+                    <select class="text_pole" name="automatic">
+                        <option value="off">Off</option>
+                        <option value="words">Find matching words and phrases</option>
+                        <option value="meaning">Also look for matches by meaning</option>
+                    </select>
+                </label>
+                <p class="chlo-recall-hint" data-role="auto-note">Automatic recall searches only the linked chats. It can add up to two passages to a reply.</p>
+                <div class="chlo-recall-controls">
+                    <button class="menu_button" type="button" data-action="save-links">Save linked chats</button>
+                </div>
+                <p role="status" data-role="link-status"></p>
+            </details>
+            <details data-role="last" hidden>
+                <summary>Last references sent</summary>
+                <ul data-role="last-list"></ul>
+            </details>
+        </div>
+    </div>
+</dialog>

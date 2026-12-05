@@ -639,6 +639,7 @@ async function addExtensionsButtonAndMenu() {
             });
             isDropdownVisible = true;
         }
+        button.attr('aria-expanded', String(isDropdownVisible));
         popper.update();
     });
 
@@ -649,6 +650,7 @@ async function addExtensionsButtonAndMenu() {
         if (!noCloseTargets.some(id => clickTarget.closest(id).length > 0)) {
             dropdown.fadeOut(animation_duration);
             isDropdownVisible = false;
+            button.attr('aria-expanded', 'false');
         }
     });
 }

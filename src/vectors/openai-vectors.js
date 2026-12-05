@@ -77,9 +77,10 @@ const SOURCES = {
  * @param {import('../users.js').UserDirectoryList} directories - The directories object for the user
  * @param {string} model - The model to use for the embedding
  * @param {string|null} urlOverride - Optional URL override for the API endpoint
+ * @param {AbortSignal} [signal] - Cancels the request
  * @returns {Promise<number[][]>} - The array of vectors for the texts
  */
-export async function getOpenAIBatchVector(texts, source, directories, model = '', urlOverride = null) {
+export async function getOpenAIBatchVector(texts, source, directories, model = '', urlOverride = null, signal = undefined) {
     const config = SOURCES[source];
 
     if (!config) {
@@ -112,6 +113,7 @@ export async function getOpenAIBatchVector(texts, source, directories, model = '
 
     const response = await fetch(`${url}/embeddings`, {
         method: 'POST',
+        signal,
         headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${key}`,

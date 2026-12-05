@@ -82,6 +82,37 @@ Entries saved as **Constant** follow the usual Lorebook settings for chat
 replies. **Usage receipts** shows provider counts after each completed memory
 call, separately from the chat reply.
 
+## Recall
+
+Open **Wand → Recall** in a chat with one character. Search all saved chats
+for that character, or just the chats linked to your current story. Results
+show the original passage, the chat, and the speaker. **View full message**
+opens the complete turn. **Use in next reply** or **Use full message** attaches
+one reference to one reply in the current chat. In Recall, you can remove a
+queued reference or see the last references included in a reply.
+
+**Words and phrases** works locally. **Words and meaning** adds semantic
+matches using the local model, OpenAI, or OpenRouter selected in Vector
+Storage. With an online provider the search sends it the cue and any
+passages that still need embeddings. Recall keeps the resulting vectors
+in its own index. Unchanged passages reuse their vectors. You don’t need
+to export anything to Data Bank.
+
+Automatic recall is off by default. Under **Linked chats & automatic
+recall**, choose the earlier chats that belong to this story, choose
+whether to look for matching words or also meaning, and use **Save
+linked chats**. With meaning enabled, Recall prepares linked chats in
+the background and uses the embedding provider selected when you saved
+those links. When a new reply starts, it can add up to two matching
+passages from those linked chats. It can skip a slow search or use word
+matches if meaning search isn’t ready. If a linked chat was renamed or
+replaced, select it again. Opening Recall or linking a chat with
+automatic recall off does not add memory to replies.
+
+Recall does not create, revise, or activate Story Memory summaries.
+An excerpt is labeled as a quote from a past chat, so it can provide
+context for a recollection without being treated as an event happening now.
+
 ## Settings and controls
 
 - ChloLirium's appearance is always active. Under **User Settings → Interface**,

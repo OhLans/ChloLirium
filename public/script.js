@@ -197,6 +197,7 @@ import { mountCharacterToolbar } from './scripts/chlolirium/courtyard/features/c
 import { mountCharacterEditor, closeCharacterDefinitions } from './scripts/chlolirium/courtyard/features/character-panels/editor.js';
 import { mountPersonaDrawer } from './scripts/chlolirium/personas/index.js';
 import { initChloLirium } from './scripts/chlolirium/index.js';
+import { prepareRecall, recordRecall, sameRecallSession } from './scripts/chlolirium/recall/generation.js';
 import { compactPagination } from './scripts/chlolirium/compact-pagination.js';
 import { displayPastChats, initChatHistory, isChatHistoryOpen, setChatHistoryOpen } from './scripts/chlolirium/chat-history/index.js';
 import { beginLoreCapture, recordLoreScan, registerLoreActivityCommand } from './scripts/chlolirium/lorebooks/activity.js';
@@ -3181,10 +3182,10 @@ function addPersonaDescriptionExtensionPrompt() {
  * Returns all extension prompts combined.
  * @returns {Promise<string>} Combined extension prompts
  */
-async function getAllExtensionPrompts() {
+async function getAllExtensionPrompts(prompts = extension_prompts) {
     const values = [];
 
-    for (const prompt of Object.values(extension_prompts)) {
+    for (const prompt of Object.values(prompts)) {
         const value = prompt?.value?.trim();
 
         if (!value) {
@@ -3249,9 +3250,10 @@ export function getExtensionPromptMaxDepth() {
  * @param {string} [separator] Separator for joining multiple prompts
  * @param {number} [role] Role of the prompt
  * @param {boolean} [wrap] Wrap start and end with a separator
+ * @param {object} [requestPrompts] Optional prompts scoped to the current request
  * @returns {Promise<string>} Extension prompt
  */
-export async function getExtensionPrompt(position = extension_prompt_types.IN_PROMPT, depth = undefined, separator = '\n', role = undefined, wrap = true) {
+export async function getExtensionPrompt(position = extension_prompt_types.IN_PROMPT, depth = undefined, separator = '\n', role = undefined, wrap = true, requestPrompts = extension_prompts) {
     const filterByFunction = async (prompt) => {
         const hasFilter = typeof prompt.filter === 'function';
         if (hasFilter && !await prompt.filter()) {
@@ -3259,9 +3261,9 @@ export async function getExtensionPrompt(position = extension_prompt_types.IN_PR
         }
         return true;
     };
-    const promptPromises = Object.keys(extension_prompts)
+    const promptPromises = Object.keys(requestPrompts)
         .sort()
-        .map((x) => extension_prompts[x])
+        .map((x) => requestPrompts[x])
         .filter(x => x.position == position && x.value)
         .filter(x => depth === undefined || x.depth === undefined || x.depth === depth)
         .filter(x => role === undefined || x.role === undefined || x.role === role)
@@ -4577,6 +4579,8 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         console.debug('Skipping extension interceptors for dry run');
     }
 
+    const recall = !dryRun && !depth ? await prepareRecall(type, abortController.signal, automatic_trigger) : null;
+
     // Adjust token limit for Horde
     let adjustedParams;
     if (main_api == 'koboldhorde' && (horde_settings.auto_adjust_context_length || horde_settings.auto_adjust_response_length)) {
@@ -4746,10 +4750,15 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         mesExamplesArray = [];
     }
 
+    const requestPrompts = recall ? {
+        ...extension_prompts,
+        chlo_recall: { value: recall.text, position: extension_prompt_types.IN_CHAT, depth: 1, role: extension_prompt_roles.SYSTEM },
+    } : undefined;
+
     // Inject all Depth prompts. Chat Completion does it separately
     let injectedIndices = [];
     if (main_api !== 'openai') {
-        injectedIndices = await doChatInject(coreChat, isContinue);
+        injectedIndices = await doChatInject(coreChat, isContinue, requestPrompts);
     }
 
     if (main_api !== 'openai' && power_user.sysprompt.enabled) {
@@ -5297,6 +5306,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 worldInfoBefore: worldInfoBefore,
                 worldInfoAfter: worldInfoAfter,
                 extensionPrompts: extension_prompts,
+                requestPrompts: requestPrompts,
                 bias: promptBias,
                 type: type,
                 quietPrompt: quiet_prompt,
@@ -5351,7 +5361,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             ...thisPromptBits[currentArrayEntry],
             rawPrompt: generate_data.prompt || generate_data.input,
             mesId: getNextMessageId(type),
-            allAnchors: await getAllExtensionPrompts(),
+            allAnchors: await getAllExtensionPrompts(requestPrompts),
             chatInjects: injectedIndices?.map(index => arrMes[arrMes.length - index - 1])?.join('') || '',
             summarizeString: (extension_prompts['1_memory']?.value || ''),
             authorsNoteString: (extension_prompts['2_floating_prompt']?.value || ''),
@@ -5381,6 +5391,11 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             examplesCount: main_api !== 'openai' ? (pinExmString ? mesExamplesArray.length : count_exm_add) : oaiMessageExamples.length,
         };
 
+        if (recall && !sameRecallSession(recall.session)) {
+            unblockGeneration(type);
+            return;
+        }
+
         //console.log(additionalPromptStuff);
         const itemizedIndex = itemizedPrompts.findIndex((item) => item.mesId === additionalPromptStuff.mesId);
 
@@ -5391,6 +5406,8 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         }
 
         console.debug(`pushed prompt bits to itemizedPrompts array. Length is now: ${itemizedPrompts.length}`);
+
+        recordRecall(recall, generate_data.prompt ?? generate_data.input);
 
         if (isStreamingEnabled() && type !== 'quiet') {
             continue_mag = promptReasoning.removePrefix(continue_mag);
@@ -5649,9 +5666,10 @@ export function stopGeneration() {
  * Injects extension prompts into chat messages.
  * @param {object[]} messages Array of chat messages
  * @param {boolean} isContinue Whether the generation is a continuation. If true, the extension prompts of depth 0 are injected at position 1.
+ * @param {object} [requestPrompts] Optional prompts scoped to the current request
  * @returns {Promise<number[]>} Array of indices where the extension prompts were injected
  */
-async function doChatInject(messages, isContinue) {
+async function doChatInject(messages, isContinue, requestPrompts) {
     const injectedMessages = [];
     let totalInsertedMessages = 0;
     messages.reverse();
@@ -5670,7 +5688,7 @@ async function doChatInject(messages, isContinue) {
         const wrap = false;
 
         for (const role of roles) {
-            const extensionPrompt = String(await getExtensionPrompt(extension_prompt_types.IN_CHAT, i, separator, role, wrap)).trimStart();
+            const extensionPrompt = String(await getExtensionPrompt(extension_prompt_types.IN_CHAT, i, separator, role, wrap, requestPrompts)).trimStart();
             const isNarrator = role === extension_prompt_roles.SYSTEM;
             const isUser = role === extension_prompt_roles.USER;
             const name = names[role];
@@ -7720,6 +7738,7 @@ async function loadCharacterChatFile({ switchTo } = {}) {
         eventSource.emit(event_types.CHAT_LOADED, { detail: { id: chid, character: characters[chid] } });
         delay(debounce_timeout.short).then(() => {
             if (!current() || document.activeElement?.closest('input, textarea, select, button, summary, dialog, [contenteditable=true], [role=button]')) return;
+            if (document.getElementById('extensionsMenuButton')?.getAttribute('aria-expanded') === 'true') return;
             $('#send_textarea').trigger('click').trigger('focus');
         });
         return true;
