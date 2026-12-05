@@ -126,7 +126,9 @@ Entire chat defaults to reviewing the character’s replies. The agent sees
 the editable text and nearby dialogue for context. It proposes exact
 replacements and can flag lines it couldn’t resolve. Choose the current
 connection or any supported saved Chat Completion profile under **Editing
-connection**.
+connection**. The editor uses its own response limit. When a model stops
+early, the editor retries with smaller batches or gives a single message
+more room. If that still fails, you can skip that batch and keep reviewing.
 
 Select the changes you want and choose **Save edited copy**. The copy
 includes the rest of the chat and its alternate replies; only the selected

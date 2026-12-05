@@ -20,8 +20,16 @@ export function makeEditingRequest(profile) {
     return { settings: { ...oai_settings, show_thoughts: false, enable_web_search: false, request_images: false } };
 }
 
-export async function reviewEditBatch(connection, input, targets, signal) {
-    const maxTokens = 4096;
+export const EDIT_BATCH_RESPONSE_TOKENS = 4096;
+export const EDIT_RETRY_RESPONSE_TOKENS = 8192;
+
+export class EditResponseLimitError extends Error {
+    constructor() {
+        super('The editing model stopped before it finished its answer.');
+    }
+}
+
+export async function reviewEditBatch(connection, input, targets, signal, maxTokens = EDIT_BATCH_RESPONSE_TOKENS) {
     const messages = [
         { role: 'system', content: instruction },
         { role: 'user', content: JSON.stringify(input) },
@@ -38,6 +46,6 @@ export async function reviewEditBatch(connection, input, targets, signal) {
         packet = await ChatCompletionService.sendRequest(payload, false, signal);
     }
     signal.throwIfAborted();
-    if (packet?.choices?.[0]?.finish_reason === 'length') throw new Error('The editing model ran out of room for this batch. Review a smaller selection or try another connection.');
+    if (packet?.choices?.[0]?.finish_reason === 'length') throw new EditResponseLimitError();
     return readProposedEdits(extractMessageFromData(packet, 'openai'), targets);
 }

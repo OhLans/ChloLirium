@@ -69,7 +69,14 @@ test.beforeEach(async ({ page }) => {
     await page.route('**/api/backends/chat-completions/generate', async route => {
         const payload = route.request().postDataJSON();
         const input = JSON.parse(payload.messages.find(message => message.role === 'user').content);
-        requests.push({ ...input, model: payload.model, messages: payload.messages });
+        requests.push({ ...input, model: payload.model, messages: payload.messages, limit: payload.max_tokens });
+        if ((input.instruction === 'Review my selection' && payload.max_tokens === 4096)
+            || (input.instruction === 'Review a dense chat' && (input.editable.length > 2 || input.editable.some(entry => entry.message === 6)))) {
+            // The provider may return valid looking JSON that is still incomplete.
+            const edits = [{ id: input.editable[0].id, before: line, after: 'Unfinished replacement.' }];
+            await route.fulfill({ json: { choices: [{ message: { content: JSON.stringify({ edits }) }, finish_reason: 'length' }] } });
+            return;
+        }
         if (input.instruction === 'Review this story' && input.editable[0]?.message > 7 && !rejectedBatch) {
             rejectedBatch = true;
             await route.fulfill({ json: { choices: [{ message: { content: 'I did not return JSON.' } }] } });
@@ -150,7 +157,10 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                 editable: [{ message: 1, text: line, precedingText: 'Past the closed window. ', followingText: ' The sky was still gray.' }],
             });
             expect(requests[0].messages).toHaveLength(2);
+            expect(requests.map(request => request.limit)).toEqual([4096, 8192]);
+            expect(requests[1].editable).toEqual(requests[0].editable);
             expect(JSON.stringify(requests[0].editable)).not.toContain('Unsent reasoning');
+            await expect(panel.getByText('Unfinished replacement.', { exact: true })).toHaveCount(0);
             expect(await readFile(chapter, 'utf8')).toBe(original);
             await expect(panel.getByRole('button', { name: 'Save edited copy' })).toBeDisabled();
             await panel.getByRole('checkbox', { name: /#1/ }).check();
@@ -202,4 +212,24 @@ test('whole-chat review batches only character replies, resumes after a failed b
     expect(await readdir(path.dirname(chapter))).not.toContain('Chapter 7 (edited).jsonl');
     await openChapter(page, 'Second story');
     await expect(panel).toBeHidden();
+});
+
+test('a length cutoff shrinks pending batches, keeps completed suggestions, and lets the user skip a stubborn reply', async ({ page }) => {
+    const panel = await editor(page);
+    await panel.getByRole('combobox', { name: 'Text to edit' }).selectOption('chat');
+    await panel.getByLabel('What should change?').fill('Review a dense chat');
+    await panel.getByRole('button', { name: 'Suggest edits' }).click();
+    await expect(panel.getByRole('status')).toContainText('couldn’t finish reviewing message #6');
+    await expect(panel.getByRole('status')).toContainText('2 suggested changes.');
+    expect(requests.map(request => [request.editable.map(entry => entry.message), request.limit])).toEqual([
+        [[1, 4, 6, 8], 4096], [[1, 4], 4096], [[6, 8], 4096], [[6], 4096], [[6], 8192],
+    ]);
+    await expect(panel.getByRole('button', { name: 'Continue review' })).toBeHidden();
+    await panel.getByRole('button', { name: 'Skip this batch' }).click();
+    await expect(panel.getByRole('status')).toContainText('5 suggested changes.');
+    expect(requests.slice(5).map(request => request.editable.map(entry => entry.message))).toEqual([[8], [10], [12]]);
+    await panel.getByText('Needs your judgment', { exact: true }).click();
+    await expect(panel.getByText(/#6 .*Review skipped/)).toBeVisible();
+    await expect(panel.getByText('Unfinished replacement.', { exact: true })).toHaveCount(0);
+    expect(await readFile(chapter, 'utf8')).toBe(original);
 });

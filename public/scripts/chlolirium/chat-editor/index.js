@@ -2,8 +2,8 @@ import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, getReq
 import { extension_settings, getContext } from '../../extensions.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { isEditableTurn, matchesEditSource } from '../../../shared/chat-edit-patches.js';
-import { makeEditingRequest, reviewEditBatch } from './agent.js';
-import { approvedChanges, editBatchInput, exactSelection, parseMessageNumbers, planReview } from './plan.js';
+import { EDIT_RETRY_RESPONSE_TOKENS, EditResponseLimitError, makeEditingRequest, reviewEditBatch } from './agent.js';
+import { approvedChanges, editBatchInput, exactSelection, parseMessageNumbers, planReview, splitPendingBatches } from './plan.js';
 
 const pageSize = 24;
 let drawer, mounting, session, review;
@@ -169,8 +169,10 @@ function drawReview() {
     progress.max = review.batches.length;
     progress.value = review.cursor;
     part('next').hidden = !!review.controller;
-    button('resume').hidden = review.cursor >= review.batches.length;
+    button('resume').hidden = !!review.blocked || review.cursor >= review.batches.length;
     button('resume').disabled = !!review.saving;
+    button('skip').hidden = !review.blocked;
+    button('skip').disabled = !!review.saving;
     button('restart').disabled = !!review.saving;
     const seeResults = !review.controller;
     part('changes').hidden = !seeResults || !review.edits.length;
@@ -185,7 +187,7 @@ function reviewStatus(job) {
     const pending = job.batches.length - job.cursor;
     const summary = job.edits.length
         ? job.edits.length + (job.edits.length === 1 ? ' suggested change.' : ' suggested changes.')
-        : pending ? 'No changes from the completed batches.' : 'No changes suggested.';
+        : pending ? (job.cursor ? 'The completed batches had no suggested changes.' : 'No batches completed yet.') : 'No changes suggested.';
     status([
         job.error || (pending ? 'Review paused. ' + pending + ' batches still to review.' : ''),
         summary,
@@ -194,9 +196,24 @@ function reviewStatus(job) {
     ].filter(Boolean).join(' '));
 }
 
+function retryAfterCutoff(job, targets) {
+    if (targets.length > 1) {
+        job.batches = splitPendingBatches(job.batches, job.cursor);
+        return 'The model stopped early. Trying smaller batches.';
+    }
+    const target = targets[0];
+    if (!job.extraRoom.has(target.id)) {
+        job.extraRoom.add(target.id);
+        return 'Giving the editor more room to finish this message.';
+    }
+    job.blocked = target;
+    throw new Error('The model couldn’t finish reviewing message #' + target.index
+        + '. Skip this batch to continue, or start a new review with a smaller selection or another editing connection.');
+}
+
 async function runReview() {
     const job = review;
-    if (!job || job.controller || !drawer.open || !ownsSession(session)) return;
+    if (!job || job.controller || job.blocked || !drawer.open || !ownsSession(session)) return;
     if (isGenerating()) {
         status('Wait for the current reply to finish before running the editor.');
         return;
@@ -207,15 +224,31 @@ async function runReview() {
     drawReview();
 
     try {
-        for (; job.cursor < job.batches.length; job.cursor++) {
+        let retryMessage = '';
+        while (job.cursor < job.batches.length) {
             const targets = job.batches[job.cursor];
-            status('Reviewing batch ' + (job.cursor + 1) + ' of ' + job.batches.length + '…');
-            part('progress').querySelector('progress').value = job.cursor;
-            const result = await reviewEditBatch(job.connection, editBatchInput(job.turns, targets, job.instruction), targets, signal);
+            const position = 'Reviewing batch ' + (job.cursor + 1) + ' of ' + job.batches.length + '…';
+            status(retryMessage ? retryMessage + ' ' + position : position);
+            retryMessage = '';
+            const progress = part('progress').querySelector('progress');
+            progress.max = job.batches.length;
+            progress.value = job.cursor;
+            const maxTokens = targets.length === 1 && job.extraRoom.has(targets[0].id) ? EDIT_RETRY_RESPONSE_TOKENS : undefined;
+            let result;
+            try {
+                result = await reviewEditBatch(job.connection, editBatchInput(job.turns, targets, job.instruction), targets, signal, maxTokens);
+            } catch (error) {
+                if (signal.aborted || job !== review || !ownsSession(session)) return;
+                if (!(error instanceof EditResponseLimitError)) throw error;
+                retryMessage = retryAfterCutoff(job, targets);
+                continue;
+            }
+
             if (signal.aborted || job !== review || !ownsSession(session)) return;
             job.edits.push(...result.edits);
             job.uncertain.push(...result.uncertain);
             job.rejected += result.rejected;
+            job.cursor++;
         }
     } catch (error) {
         if (!signal.aborted) job.error = error.message || 'The editing connection failed. Try the batch again.';
@@ -228,6 +261,18 @@ async function runReview() {
             }
         }
     }
+}
+
+function skipBlockedBatch() {
+    const job = review;
+    if (!job?.blocked || job.saving || job.controller || !ownsSession(session)) return;
+    job.uncertain.push({ index: job.blocked.index, reason: 'Review skipped because the model stopped before finishing this batch.' });
+    job.blocked = null;
+    job.error = '';
+    job.cursor++;
+    reviewStatus(job);
+    drawReview();
+    if (job.cursor < job.batches.length) void runReview();
 }
 
 function beginReview(event) {
@@ -249,7 +294,7 @@ function beginReview(event) {
         if (!plan.batches.length) throw new Error('There’s no editable text in that selection.');
         shown = pageSize;
         review = { ...plan, turns, instruction, connection: makeEditingRequest(field('connection').value),
-            cursor: 0, rejected: 0, edits: [], uncertain: [], checked: new Set() };
+            cursor: 0, rejected: 0, edits: [], uncertain: [], checked: new Set(), extraRoom: new Set(), blocked: null };
         void runReview();
     } catch (error) {
         status(error.message);
@@ -341,6 +386,7 @@ async function mount() {
         button('more').addEventListener('click', () => { shown += pageSize; drawEdits(); });
         button('pause').addEventListener('click', () => review?.controller?.abort());
         button('resume').addEventListener('click', () => void runReview());
+        button('skip').addEventListener('click', skipBlockedBatch);
         button('restart').addEventListener('click', () => { endReview(); status(); drawReview(); field('instruction').focus(); });
         button('save').addEventListener('click', () => void saveCopy());
         button('open').addEventListener('click', () => void openCopy());

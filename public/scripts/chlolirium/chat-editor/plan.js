@@ -59,6 +59,21 @@ export function planReview(turns, { indices, selection = null }) {
     return { batches, sources };
 }
 
+/** Keep completed reviews, but make the remaining requests smaller after a cutoff. */
+export function splitPendingBatches(batches, cursor) {
+    const width = Math.ceil(batches[cursor].length / 2);
+    const updated = batches.slice(0, cursor);
+    for (let i = cursor; i < batches.length; i++) {
+        const batch = batches[i];
+        if (batch.length <= width) {
+            updated.push(batch);
+        } else {
+            for (let offset = 0; offset < batch.length; offset += width) updated.push(batch.slice(offset, offset + width));
+        }
+    }
+    return updated;
+}
+
 function surroundingTurns(turns, targets) {
     const editable = new Set(targets.map(target => target.index));
     const context = new Map();
