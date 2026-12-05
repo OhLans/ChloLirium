@@ -133,7 +133,9 @@ stops early or returns an unreadable answer, the editor splits just the
 affected batch. It can ask for a readable answer again for a single message,
 and you can skip a batch that still fails and keep reviewing.
 
-Select the changes you want and choose **Save changes**. The open chat updates
+Select the changes you want and choose **Save changes**. Use **Select all**
+beside it to select every suggestion, including ones below **Show more changes**.
+The open chat updates
 immediately, and each edit affects only the version of the reply you reviewed.
 With chat backups enabled, the server backs up the previous version before
 applying the changes. If a reviewed message changed in the meantime, reopen

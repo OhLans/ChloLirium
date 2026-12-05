@@ -39,8 +39,15 @@
 
 .chlo-chat-editor footer {
     border-block-start: 1px solid var(--SmartThemeBorderColor);
+    flex-shrink: 0;
     flex-wrap: wrap;
     overflow-wrap: anywhere;
+}
+
+.chlo-chat-editor footer .chlo-chat-editor-save-actions {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    align-items: center;
 }
 
 .chlo-chat-editor h2 {

@@ -61,10 +61,6 @@
                 <button type="button" class="menu_button" data-action="restart">Start a new review</button>
             </div>
             <div data-part="changes" hidden>
-                <div class="chlo-chat-editor-controls">
-                    <button type="button" class="menu_button" data-action="all">Select all</button>
-                    <button type="button" class="menu_button" data-action="none">Clear selection</button>
-                </div>
                 <ul data-part="edits" class="chlo-chat-editor-edits" aria-label="Suggested changes"></ul>
                 <button type="button" class="menu_button" data-action="more" hidden>Show more changes</button>
             </div>
@@ -75,7 +71,13 @@
         </section>
     </div>
     <footer data-part="save" hidden>
-        <span data-part="selected"></span>
-        <button type="button" class="menu_button" data-action="save">Save changes</button>
+        <div class="chlo-chat-editor-controls" role="group" aria-label="Select suggested changes">
+            <button type="button" class="menu_button" data-action="all">Select all</button>
+            <button type="button" class="menu_button" data-action="none">Clear selection</button>
+        </div>
+        <div class="chlo-chat-editor-controls chlo-chat-editor-save-actions">
+            <span data-part="selected" aria-live="polite"></span>
+            <button type="button" class="menu_button" data-action="save">Save changes</button>
+        </div>
     </footer>
 </dialog>
