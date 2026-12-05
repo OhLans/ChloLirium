@@ -1,4 +1,5 @@
 export const MAX_EDIT_SPAN = 480;
+export const CHAT_EDIT_REVISION = 'chloChatEditRevision';
 
 export function isEditableTurn(turn) {
     return !turn?.is_system && typeof turn?.mes === 'string' && !!turn.mes.trim();

@@ -9329,36 +9329,45 @@ export async function saveMetadata() {
     return await saveChatConditional();
 }
 
+/** Keep a reviewed edit from racing a save of the open chat. */
+export async function withChatSave(operation) {
+    try {
+        await waitUntilCondition(() => {
+            if (isChatSaving) return false;
+            isChatSaving = true;
+            return true;
+        }, DEFAULT_SAVE_EDIT_TIMEOUT, 100);
+    } catch {
+        throw new Error(t`The chat is still saving. Try again in a moment.`);
+    }
+
+    try {
+        return await operation();
+    } finally {
+        isChatSaving = false;
+    }
+}
+
 /** @param {(() => boolean)?} [stillCurrent] Optional owner check after waiting for another save. */
 export async function saveChatConditional(stillCurrent = null) {
     try {
-        await waitUntilCondition(() => !isChatSaving, DEFAULT_SAVE_EDIT_TIMEOUT, 100);
-    } catch {
-        console.warn('Timeout waiting for chat to save');
-        return;
-    }
+        await withChatSave(async () => {
+            if (typeof stillCurrent === 'function' && !stillCurrent()) return;
+            cancelDebouncedChatSave();
 
-    if (typeof stillCurrent === 'function' && !stillCurrent()) return;
+            if (selected_group) {
+                await saveGroupChat(selected_group, true);
+            } else {
+                await saveChat();
+            }
 
-    try {
-        cancelDebouncedChatSave();
-
-        isChatSaving = true;
-
-        if (selected_group) {
-            await saveGroupChat(selected_group, true);
-        } else {
-            await saveChat();
-        }
-
-        if (typeof stillCurrent === 'function' && !stillCurrent()) return;
-        // Save token and prompts cache to IndexedDB storage
-        saveTokenCache();
-        saveItemizedPrompts(getCurrentChatId());
+            if (typeof stillCurrent === 'function' && !stillCurrent()) return;
+            // Save token and prompts cache to IndexedDB storage
+            saveTokenCache();
+            saveItemizedPrompts(getCurrentChatId());
+        });
     } catch (error) {
         console.error('Error saving chat', error);
-    } finally {
-        isChatSaving = false;
     }
 }
 

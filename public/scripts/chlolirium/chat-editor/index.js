@@ -1,7 +1,7 @@
-import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, getRequestHeaders, isGenerating, openCharacterChat, saveSettingsDebounced } from '../../../script.js';
+import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, getRequestHeaders, isGenerating, saveSettingsDebounced, updateMessageElement, withChatSave } from '../../../script.js';
 import { extension_settings, getContext } from '../../extensions.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
-import { isEditableTurn, matchesEditSource } from '../../../shared/chat-edit-patches.js';
+import { applyTextEdits, CHAT_EDIT_REVISION, editedTurn, isEditableTurn, matchesEditSource } from '../../../shared/chat-edit-patches.js';
 import { makeEditingRequest, reviewEditBatch } from './agent.js';
 import { approvedChanges, EditBatchResponseError, editBatchInput, exactSelection, parseMessageNumbers, planReview } from './plan.js';
 
@@ -155,14 +155,9 @@ function drawEdits() {
 
 function drawReview() {
     part('setup').hidden = !!review || !session;
-    part('review').hidden = !review || !!review.copy;
-    part('save').hidden = !review || !!review.copy || !!review.controller || !review.edits.length;
-    part('saved').hidden = !review?.copy;
-    if (!review) return;
-    if (review.copy) {
-        part('saved-name').textContent = 'Saved as “' + review.copy.name + '”.';
-        return;
-    }
+    part('review').hidden = !review || !!review.saved;
+    part('save').hidden = !review || !!review.saved || !!review.controller || !review.edits.length;
+    if (!review || review.saved) return;
 
     part('progress').hidden = !review.controller;
     const progress = part('progress').querySelector('progress');
@@ -309,35 +304,63 @@ function beginReview(event) {
     }
 }
 
-async function saveCopy() {
+function applyLocalEdits(owner, changes, revision) {
+    if (!ownsSession(owner)) return null;
+    const updated = [];
+    for (const { index, source, edits } of changes) {
+        const message = chat[index];
+        if (!matchesEditSource(message, source)) return null;
+        const text = applyTextEdits(message.mes, edits);
+        if (text === null) return null;
+        updated.push({ index, message, next: editedTurn(message, text) });
+    }
+
+    // Keep the open chat in sync before an autosave is allowed to run.
+    chat_metadata[CHAT_EDIT_REVISION] = revision;
+    chat_metadata.tainted = true;
+    for (const { message, next } of updated) {
+        message.mes = next.mes;
+        if (next.swipes !== message.swipes) message.swipes = next.swipes;
+        if (next.swipe_info !== message.swipe_info) message.swipe_info = next.swipe_info;
+        if (next.extra !== message.extra) message.extra = next.extra;
+    }
+    return updated;
+}
+
+async function saveChanges() {
     const job = review;
     const owner = session;
-    if (!job || job.controller || job.saving || !job.checked.size || !ownsSession(owner)) return;
+    if (!job || job.saved || job.controller || job.saving || !job.checked.size || !ownsSession(owner)) return;
     const changes = approvedChanges(job.edits.filter(edit => job.checked.has(edit)), job.sources);
-    if (isGenerating() || changes.some(change => !matchesEditSource(chat[change.index], change.source))) {
-        status('The chat changed during the review. Start a new review to use the current text.');
-        return;
-    }
     job.saving = true;
     button('close').disabled = true;
     drawReview();
-    status('Saving the edited copy…');
+    status('Saving changes to this chat…');
+    let updated = null;
     try {
-        const response = await fetch('/api/chats/edited-copy', {
-            method: 'POST',
-            cache: 'no-store',
-            headers: getRequestHeaders(),
-            body: JSON.stringify({ avatar: owner.avatar, file: owner.file, integrity: owner.metadata.integrity, changes }),
+        updated = await withChatSave(async () => {
+            if (!ownsSession(owner) || isGenerating() || document.getElementById('curEditTextarea')
+                || changes.some(change => !matchesEditSource(chat[change.index], change.source))) {
+                throw new Error('The chat changed during the review. Start a new review to use the current text.');
+            }
+            const response = await fetch('/api/chats/apply-reviewed-edits', {
+                method: 'POST',
+                cache: 'no-store',
+                headers: getRequestHeaders(),
+                body: JSON.stringify({ avatar: owner.avatar, file: owner.file, integrity: chat_metadata.integrity,
+                    editRevision: chat_metadata[CHAT_EDIT_REVISION], changes }),
+            });
+            if (!response.ok) {
+                const message = response.status === 409
+                    ? 'The saved chat changed or isn’t in sync. Reopen it and start a new review.'
+                    : response.status === 404 ? 'This chat isn’t available on disk.' : 'Couldn’t save changes to this chat. Try again.';
+                throw new Error(message);
+            }
+            const { editRevision } = await response.json();
+            return applyLocalEdits(owner, changes, editRevision);
         });
-        if (!response.ok) {
-            const message = response.status === 409
-                ? 'The saved chat changed or isn’t in sync. Reopen it and start a new review.'
-                : response.status === 404 ? 'The original chat isn’t available on disk.' : 'Couldn’t save the edited copy. Try again.';
-            throw new Error(message);
-        }
-        job.copy = await response.json();
-        if (job === review && drawer.open && ownsSession(owner)) status('Your original chat is still available.');
-        else toastr.success('Saved as “' + job.copy.name + '”.', 'Editing agent');
+        job.saved = true;
+        if (job === review && drawer.open && !updated) status('Changes saved. Reopen this chat to see them.');
     } catch (error) {
         if (job === review && drawer.open) status(error.message);
     } finally {
@@ -345,18 +368,26 @@ async function saveCopy() {
         button('close').disabled = false;
         if (job === review) drawReview();
     }
+
+    if (!job.saved) return;
+    if (updated && ownsSession(owner)) {
+        for (const { index, message } of updated) {
+            const messageElement = $('#chat .mes[mesid="' + index + '"]');
+            if (messageElement.length) updateMessageElement(message, { messageId: index, messageElement });
+        }
+        if (job === review && drawer.open) drawer.close();
+    }
+    toastr.success('Changes saved to the chat.', 'Editing agent');
+    for (const { index } of updated ?? []) {
+        if (!ownsSession(owner)) break;
+        await eventSource.emit(event_types.MESSAGE_EDITED, index);
+        if (ownsSession(owner)) await eventSource.emit(event_types.MESSAGE_UPDATED, index);
+    }
 }
 
 function endReview() {
     review?.controller?.abort();
     review = null;
-}
-
-async function openCopy() {
-    const name = review?.copy?.name;
-    if (!name || !ownsSession(session)) return;
-    drawer.close();
-    await openCharacterChat(name);
 }
 
 async function mount() {
@@ -396,8 +427,7 @@ async function mount() {
         button('resume').addEventListener('click', () => void runReview());
         button('skip').addEventListener('click', skipBlockedBatch);
         button('restart').addEventListener('click', () => { endReview(); status(); drawReview(); field('instruction').focus(); });
-        button('save').addEventListener('click', () => void saveCopy());
-        button('open').addEventListener('click', () => void openCopy());
+        button('save').addEventListener('click', () => void saveChanges());
         button('close').addEventListener('click', () => drawer.close());
         drawer.addEventListener('cancel', event => { if (review?.saving) event.preventDefault(); });
         drawer.addEventListener('close', () => { if (!drawer.open) endReview(); });

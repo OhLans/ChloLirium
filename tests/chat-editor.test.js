@@ -1,9 +1,9 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { applyTextEdits, textEditSource } from '../public/shared/chat-edit-patches.js';
+import { applyTextEdits, CHAT_EDIT_REVISION, textEditSource } from '../public/shared/chat-edit-patches.js';
 import { approvedChanges, editBatchInput, exactSelection, parseMessageNumbers, planReview, readProposedEdits } from '../public/scripts/chlolirium/chat-editor/plan.js';
-import { saveReviewedCopy } from '../src/storage/chat-edit.js';
+import { saveReviewedEdits } from '../src/storage/chat-edit.js';
 
 test('a passage review can anchor one occurrence while leaving the rest of the message and nearby turns as context', () => {
     const target = 'The keeper left. The keeper waited.';
@@ -55,7 +55,7 @@ test('the review batches long selected messages and rejects repeated, overlappin
     expect(() => readProposedEdits('Here is a partial reply…', [piece])).toThrow('complete list of changes');
 });
 
-test('saving approved edits creates a separate copy, preserves unedited lines and swipes, and rejects stale text', async () => {
+test('saving approved edits updates the chat once and preserves unedited lines, swipes and memory links', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'chlo-chat-editor-unit-'));
     try {
         const dirs = { characters: path.join(root, 'characters'), chats: path.join(root, 'chats') };
@@ -72,9 +72,15 @@ test('saving approved edits creates a separate copy, preserves unedited lines an
         await writeFile(file, original);
         const request = { avatar: 'keeper.png', file: 'Chapter 4.jsonl', integrity: 'unchanged',
             changes: [{ index: 1, source: textEditSource(turn), edits: [{ start: 0, before: 'Dad', after: 'I' }] }] };
-        const copies = await Promise.all([saveReviewedCopy(dirs, request), saveReviewedCopy(dirs, request)]);
-        expect(copies.map(copy => copy.name).sort()).toEqual(['Chapter 4 (edited 2)', 'Chapter 4 (edited)'].sort());
-        const output = await readFile(path.join(folder, 'Chapter 4 (edited).jsonl'), 'utf8');
+        const backups = [];
+        const save = () => saveReviewedEdits(dirs, request, data => backups.push(data));
+        const results = await Promise.allSettled([save(), save()]);
+        const [success] = results.filter(result => result.status === 'fulfilled');
+        expect(results.map(result => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+        expect(results.find(result => result.status === 'rejected').reason.status).toBe(409);
+        expect(success.value).toMatchObject({ messages: 1, editRevision: expect.any(String) });
+        expect(backups).toEqual([original]);
+        const output = await readFile(file, 'utf8');
         const lines = output.split('\n');
         expect(lines[1]).toBe(userLine);
         expect(lines[2]).toBe('');
@@ -85,16 +91,16 @@ test('saving approved edits creates a separate copy, preserves unedited lines an
         });
         expect(edited.extra.token_count).toBeUndefined();
         const meta = JSON.parse(lines[0]).chat_metadata;
-        expect(meta.world_info).toBe('Rules');
-        expect(meta.integrity).not.toBe('unchanged');
-        expect(meta.chloRecall).toBeUndefined();
-        expect(meta.chloMemoryBooks.auto).toBe(false);
-        expect(await readFile(file, 'utf8')).toBe(original);
+        expect(meta).toEqual({ ...header.chat_metadata, tainted: true, [CHAT_EDIT_REVISION]: success.value.editRevision });
+        expect(await readdir(folder)).toEqual(['Chapter 4.jsonl']);
 
-        await writeFile(file, original.replace('Dad would wait.', 'Dad would sing.'));
-        await expect(saveReviewedCopy(dirs, request)).rejects.toMatchObject({ status: 409 });
-        await expect(saveReviewedCopy(dirs, { ...request, file: '../Chapter 4.jsonl' })).rejects.toMatchObject({ status: 404 });
-        expect(await readdir(folder)).toHaveLength(3);
+        const changed = output.replace('I would wait.', 'I would sing.');
+        await writeFile(file, changed);
+        await expect(saveReviewedEdits(dirs, { ...request, editRevision: success.value.editRevision,
+            changes: [{ index: 1, source: textEditSource(edited), edits: [{ start: 0, before: 'I would wait.', after: 'I would go.' }] }],
+        })).rejects.toMatchObject({ status: 409 });
+        await expect(saveReviewedEdits(dirs, { ...request, file: '../Chapter 4.jsonl' })).rejects.toMatchObject({ status: 404 });
+        expect(await readFile(file, 'utf8')).toBe(changed);
     } finally {
         await rm(root, { recursive: true, force: true });
     }

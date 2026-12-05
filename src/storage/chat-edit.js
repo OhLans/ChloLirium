@@ -1,16 +1,33 @@
-import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
-import { constants } from 'node:fs';
-import { copyFile, link, lstat, open, unlink, writeFile } from 'node:fs/promises';
+import { constants, lstatSync } from 'node:fs';
+import { lstat, open } from 'node:fs/promises';
 import path from 'node:path';
-import sanitize from 'sanitize-filename';
-import { applyTextEdits, editedTurn, matchesEditSource } from '../../public/shared/chat-edit-patches.js';
+import { sync as writeFileAtomicSync } from 'write-file-atomic';
+import { applyTextEdits, CHAT_EDIT_REVISION, editedTurn, matchesEditSource } from '../../public/shared/chat-edit-patches.js';
 import { isRecallFile, recallDirectory } from './chat-recall.js';
 
 export class ChatEditError extends Error {
     constructor(status) {
-        super('Could not save an edited chat copy.');
+        super('Could not save changes to the chat.');
         this.status = status;
+    }
+}
+
+const chatWrites = new Map();
+
+/** Serialize the integrity check and write for edits and regular saves of the same chat. */
+export async function withChatFileWrite(file, write) {
+    const key = path.resolve(file);
+    const previous = chatWrites.get(key);
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    chatWrites.set(key, pending);
+    try {
+        await previous;
+        return await write();
+    } finally {
+        release();
+        if (chatWrites.get(key) === pending) chatWrites.delete(key);
     }
 }
 
@@ -58,77 +75,48 @@ function parseOriginal(data) {
     }
 }
 
-function shortenedStem(name) {
-    let stem = sanitize(name) || 'Chat';
-    while (Buffer.byteLength(stem, 'utf8') > 220) stem = Array.from(stem).slice(0, -1).join('');
-    return stem.trimEnd();
+function replaceRow(lines, entry, value) {
+    const old = lines[entry.line];
+    lines[entry.line] = (old.startsWith('\uFEFF') ? '\uFEFF' : '') + JSON.stringify(value) + (old.endsWith('\r') ? '\r' : '');
 }
 
-async function writeExclusiveCopy(directory, original, content) {
-    const temporary = path.join(directory, '.edit-copy-' + randomUUID() + '.tmp');
-    const stem = shortenedStem(original);
-    try {
-        await writeFile(temporary, content, { encoding: 'utf8', flag: 'wx' });
-        for (let number = 1; number <= 999; number++) {
-            const name = stem + (number === 1 ? ' (edited)' : ' (edited ' + number + ')');
-            const destination = path.join(directory, name + '.jsonl');
-            try {
-                try {
-                    // Atomic publication without replacing an existing chat.
-                    await link(temporary, destination);
-                } catch (error) {
-                    if (!['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS'].includes(error.code)) throw error;
-                    await copyFile(temporary, destination, constants.COPYFILE_EXCL);
-                }
-                return name;
-            } catch (error) {
-                if (error.code !== 'EEXIST') throw error;
-            }
-        }
-        throw new ChatEditError(409);
-    } finally {
-        await unlink(temporary).catch(() => {});
-    }
-}
-
-/** Put approved edits into a new saved transcript. The source path is read only. */
-export async function saveReviewedCopy(directories, { avatar, file, integrity, changes } = {}) {
+/** Apply approved changes atomically to the same transcript after verifying all reviewed text. */
+export async function saveReviewedEdits(directories, { avatar, file, integrity, editRevision, changes } = {}, backup = null) {
     const directory = await recallDirectory(directories, avatar);
     if (!directory || !isRecallFile(file)) throw new ChatEditError(404);
     if (!Array.isArray(changes) || !changes.length || changes.length > 50_000) throw new ChatEditError(422);
     const original = path.join(directory, file);
-    const { data, stat } = await readOriginal(original);
-    const { lines, rows } = parseOriginal(data);
-    const header = rows[0].value;
-    if (header.chat_metadata?.integrity && header.chat_metadata.integrity !== integrity) throw new ChatEditError(409);
+    return withChatFileWrite(original, async () => {
+        const { data, stat } = await readOriginal(original);
+        const { lines, rows } = parseOriginal(data);
+        const header = rows[0].value;
+        const metadata = header.chat_metadata;
+        if ((metadata?.integrity && metadata.integrity !== integrity) || metadata?.[CHAT_EDIT_REVISION] !== editRevision) {
+            throw new ChatEditError(409);
+        }
 
-    const affected = new Set();
-    for (const change of changes) {
-        if (!Number.isSafeInteger(change?.index) || change.index < 0 || affected.has(change.index)) throw new ChatEditError(422);
-        const entry = rows[change.index + 1];
-        if (!entry || !matchesEditSource(entry.value, change.source)) throw new ChatEditError(409);
-        const edited = applyTextEdits(entry.value.mes, change.edits);
-        if (edited === null) throw new ChatEditError(422);
-        lines[entry.line] = JSON.stringify(editedTurn(entry.value, edited));
-        affected.add(change.index);
-    }
+        const affected = new Set();
+        for (const change of changes) {
+            if (!Number.isSafeInteger(change?.index) || change.index < 0 || affected.has(change.index)) throw new ChatEditError(422);
+            const entry = rows[change.index + 1];
+            if (!entry || !matchesEditSource(entry.value, change.source)) throw new ChatEditError(409);
+            const edited = applyTextEdits(entry.value.mes, change.edits);
+            if (edited === null) throw new ChatEditError(422);
+            replaceRow(lines, entry, editedTurn(entry.value, edited));
+            affected.add(change.index);
+        }
 
-    const metadata = { ...header.chat_metadata, integrity: randomUUID(), tainted: true };
-    // A copy must not restart pending automation or inherit transient choices
-    // bound to its source chat. Normal chat preferences and Lorebook links stay.
-    delete metadata.chloRecall;
-    if (metadata.chloMemoryBooks && typeof metadata.chloMemoryBooks === 'object') {
-        metadata.chloMemoryBooks = { ...metadata.chloMemoryBooks, auto: false };
-    }
-    lines[rows[0].line] = JSON.stringify({ ...header, chat_metadata: metadata });
-
-    try {
-        if (!sameRevision(stat, await lstat(original))) throw new ChatEditError(409);
-    } catch (error) {
-        if (error.code === 'ENOENT') throw new ChatEditError(409);
-        throw error;
-    }
-
-    const name = await writeExclusiveCopy(directory, file.slice(0, -'.jsonl'.length), lines.join('\n'));
-    return { name, messages: affected.size };
+        const revision = randomUUID();
+        replaceRow(lines, rows[0], { ...header, chat_metadata: { ...metadata, tainted: true, [CHAT_EDIT_REVISION]: revision } });
+        const updated = lines.join('\n');
+        try {
+            if (!sameRevision(stat, lstatSync(original))) throw new ChatEditError(409);
+        } catch (error) {
+            if (error.code === 'ENOENT') throw new ChatEditError(409);
+            throw error;
+        }
+        backup?.(data, revision);
+        writeFileAtomicSync(original, updated, 'utf8');
+        return { editRevision: revision, messages: affected.size };
+    });
 }

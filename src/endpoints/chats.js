@@ -9,10 +9,11 @@ import sanitize from 'sanitize-filename';
 import { sync as writeFileAtomicSync } from 'write-file-atomic';
 import _ from 'lodash';
 
+import { CHAT_EDIT_REVISION } from '../../public/shared/chat-edit-patches.js';
 import { getChatInfo } from '../storage/chat-summary.js';
 import { findChatSummaries } from '../storage/chat-search.js';
 import { removeRecallVectors } from '../storage/recall-vectors.js';
-import { ChatEditError, saveReviewedCopy } from '../storage/chat-edit.js';
+import { ChatEditError, saveReviewedEdits, withChatFileWrite } from '../storage/chat-edit.js';
 
 import validateAvatarUrlMiddleware from '../middleware/validateFileName.js';
 import {
@@ -60,9 +61,10 @@ export function getBackupKey(name) {
  * @param {string} name The name of the chat.
  * @param {string} data The serialized chat to save.
  * @param {string} backupPrefix The file prefix. Typically CHAT_BACKUPS_PREFIX.
+ * @param {string} suffix Optional suffix to preserve the version before a reviewed edit.
  * @returns
  */
-function backupChat(directory, name, data, backupPrefix = CHAT_BACKUPS_PREFIX) {
+function backupChat(directory, name, data, backupPrefix = CHAT_BACKUPS_PREFIX, suffix = '') {
     try {
         if (!isBackupEnabled) { return; }
         if (!fs.existsSync(directory)) {
@@ -70,7 +72,7 @@ function backupChat(directory, name, data, backupPrefix = CHAT_BACKUPS_PREFIX) {
         }
         name = getBackupKey(name);
 
-        const backupFile = path.join(directory, `${backupPrefix}${name}_${generateTimestamp()}.jsonl`);
+        const backupFile = path.join(directory, `${backupPrefix}${name}_${generateTimestamp()}${suffix}.jsonl`);
 
         tryWriteFileSync(backupFile, data);
         removeOldBackups(directory, `${backupPrefix}${name}_`);
@@ -338,9 +340,10 @@ function importRisuChat(userName, characterName, jsonData) {
  * Checks if the chat being saved has the same integrity as the one being loaded.
  * @param {string} filePath Path to the chat file
  * @param {string} integritySlug Integrity slug
+ * @param {string} editRevision Revision after the last in-place review
  * @returns {Promise<boolean>} Whether the chat is intact
  */
-async function checkChatIntegrity(filePath, integritySlug) {
+async function checkChatIntegrity(filePath, integritySlug, editRevision) {
     // If the chat file doesn't exist, assume it's intact
     if (!fs.existsSync(filePath)) {
         return true;
@@ -358,11 +361,16 @@ async function checkChatIntegrity(filePath, integritySlug) {
     // If the first line of a non-empty file is not a JSON object, the file may be corrupted or truncated.
     // Fail the check so the client asks for an explicit overwrite confirmation instead of silently losing data.
     if (typeof jsonData !== 'object' || jsonData === null || Array.isArray(jsonData)) {
+        if (!integritySlug) return true;
         console.warn(`File "${filePath}" is not empty, but its first line could not be parsed as a chat header. Overwriting it requires an explicit confirmation.`);
         return false;
     }
 
-    const chatIntegrity = jsonData?.chat_metadata?.integrity;
+    const metadata = jsonData.chat_metadata;
+    // A tab open before an in-place review must reload before saving the whole chat.
+    if (metadata?.[CHAT_EDIT_REVISION] && metadata[CHAT_EDIT_REVISION] !== editRevision) return false;
+    if (!integritySlug) return true;
+    const chatIntegrity = metadata?.integrity;
 
     // If the chat has no integrity metadata, assume it's intact (legacy chats created before integrity checks existed)
     if (!chatIntegrity) {
@@ -400,26 +408,30 @@ class IntegrityMismatchError extends Error {
  */
 export async function trySaveChat(chatData, filePath, skipIntegrityCheck = false, handle, cardName, backupDirectory) {
     const jsonlData = chatData?.map(m => JSON.stringify(m)).join('\n');
-
     const doIntegrityCheck = (checkIntegrity && !skipIntegrityCheck);
-    const chatIntegritySlug = doIntegrityCheck ? chatData?.[0]?.chat_metadata?.integrity : undefined;
-
-    if (chatIntegritySlug && !await checkChatIntegrity(filePath, chatIntegritySlug)) {
-        throw new IntegrityMismatchError(`Chat integrity check failed for "${filePath}". The expected integrity slug was "${chatIntegritySlug}".`);
-    }
-    tryWriteFileSync(filePath, jsonlData);
-    getBackupFunction(handle, cardName)(backupDirectory, cardName, jsonlData);
+    const metadata = chatData?.[0]?.chat_metadata;
+    await withChatFileWrite(filePath, async () => {
+        if (doIntegrityCheck && !await checkChatIntegrity(filePath, metadata?.integrity, metadata?.[CHAT_EDIT_REVISION])) {
+            throw new IntegrityMismatchError(`Chat integrity check failed for "${filePath}". The chat has changed since it was opened.`);
+        }
+        tryWriteFileSync(filePath, jsonlData);
+        getBackupFunction(handle, cardName)(backupDirectory, cardName, jsonlData);
+    });
 }
 
-router.post('/edited-copy', async function (request, response) {
+router.post('/apply-reviewed-edits', async function (request, response) {
     response.set('Cache-Control', 'no-store');
     if (!request.body || typeof request.body !== 'object') return response.sendStatus(400);
     try {
-        const copy = await saveReviewedCopy(request.user.directories, request.body);
-        return response.json(copy);
+        const directories = request.user.directories;
+        const result = await saveReviewedEdits(directories, request.body, (data, revision) => {
+            const cardName = path.basename(request.body.avatar, '.png');
+            backupChat(directories.backups, cardName, data, CHAT_BACKUPS_PREFIX, '-before-edit-' + revision.slice(0, 8));
+        });
+        return response.json(result);
     } catch (error) {
         if (error instanceof ChatEditError) return response.sendStatus(error.status);
-        console.warn('Could not save an edited chat copy:', error.code ?? error.name);
+        console.warn('Could not apply reviewed edits:', error.code ?? error.name);
         return response.sendStatus(500);
     }
 });

@@ -146,7 +146,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     test.describe(phone ? 'phone' : 'desktop', () => {
         test.use({ viewport, hasTouch: phone, isMobile: phone });
 
-        test('edits a highlighted passage and saves only the approved replacement in a separate chat', async ({ page }) => {
+        test('edits a highlighted passage and saves only the approved replacement in the open chat', async ({ page }) => {
             await page.locator('#chat .mes[mesid="1"] .mes_text p').evaluate((p, text) => {
                 const node = [...p.childNodes].find(child => child.nodeType === Node.TEXT_NODE && child.textContent.includes(text));
                 const from = node.textContent.indexOf(text);
@@ -180,17 +180,39 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             expect(JSON.stringify(requests[0].messages)).not.toContain('This roleplay prompt should never go to the editor.');
             expect(JSON.stringify(requests[0].editable)).not.toContain('Unsent reasoning');
             expect(await readFile(chapter, 'utf8')).toBe(original);
-            await expect(panel.getByRole('button', { name: 'Save edited copy' })).toBeDisabled();
+            const existingChats = (await readdir(path.dirname(chapter))).sort();
+            await expect(panel.getByRole('button', { name: 'Save changes', exact: true })).toBeDisabled();
             await panel.getByRole('checkbox', { name: /#1/ }).check();
-            await panel.getByRole('button', { name: 'Save edited copy' }).click();
-            await expect(panel.getByText('Saved as “Chapter 7 (edited)”.')).toBeVisible();
-            const file = path.join(path.dirname(chapter), 'Chapter 7 (edited).jsonl');
-            const edited = (await readFile(file, 'utf8')).split('\n').map(line => JSON.parse(line));
-            expect(edited[2]).toMatchObject({ mes: firstText.replace(line, replacement), swipes: [originalAlternate, firstText.replace(line, replacement)] });
-            expect(await readFile(chapter, 'utf8')).toBe(original);
-            await panel.getByRole('button', { name: 'Open edited copy' }).click();
+            await panel.getByRole('button', { name: 'Save changes', exact: true }).click();
+            await expect(panel).toBeHidden();
             await expect(page.locator('#chat .mes[mesid="1"] .mes_text')).toContainText(replacement);
-            await expect(page.getByRole('combobox', { name: 'Switch chat' })).toHaveValue('Chapter 7 (edited)');
+            await expect(page.getByRole('combobox', { name: 'Switch chat' })).toHaveValue('Chapter 7');
+            const edited = (await readFile(chapter, 'utf8')).split('\n').map(line => JSON.parse(line));
+            expect(edited[2]).toMatchObject({ mes: firstText.replace(line, replacement), swipes: [originalAlternate, firstText.replace(line, replacement)] });
+            expect((await readdir(path.dirname(chapter))).sort()).toEqual(existingChats);
+            if (!phone) {
+                const backups = path.join(dataRoot, 'default-user', 'backups');
+                const priorVersion = (await readdir(backups)).find(file => file.includes('-before-edit-'));
+                expect(priorVersion).toBeTruthy();
+                expect(await readFile(path.join(backups, priorVersion), 'utf8')).toBe(original);
+                const stale = await page.evaluate(async chat => {
+                    const { getRequestHeaders } = await import('/script.js');
+                    const response = await fetch('/api/chats/save', {
+                        method: 'POST', headers: getRequestHeaders(),
+                        body: JSON.stringify({ avatar_url: 'keeper.png', file_name: 'Chapter 7', chat }),
+                    });
+                    return { status: response.status, error: (await response.json()).error };
+                }, original.split('\n').map(line => JSON.parse(line)));
+                expect(stale).toEqual({ status: 400, error: 'integrity' });
+                const saved = page.waitForResponse(response => response.url().endsWith('/api/chats/save') && response.request().method() === 'POST');
+                await page.evaluate(async () => {
+                    const { saveChatConditional } = await import('/script.js');
+                    await saveChatConditional();
+                });
+                expect((await saved).ok()).toBe(true);
+            }
+            await openChapter(page, 'Chapter 7');
+            await expect(page.locator('#chat .mes[mesid="1"] .mes_text')).toContainText(replacement);
         });
     });
 }
@@ -226,10 +248,11 @@ test('whole-chat review batches only character replies, resumes after a failed b
     await panel.getByRole('checkbox', { name: /#4/ }).uncheck();
     await expect(panel.getByText('5 of 6 changes selected')).toBeVisible();
 
-    await writeFile(chapter, original.replace('Past the closed window.', 'Past the open window.'));
-    await panel.getByRole('button', { name: 'Save edited copy' }).click();
+    const changed = original.replace('Day 9. ' + line, 'The next morning. ' + line);
+    await writeFile(chapter, changed);
+    await panel.getByRole('button', { name: 'Save changes', exact: true }).click();
     await expect(panel.getByText(/saved chat changed/)).toBeVisible();
-    expect(await readdir(path.dirname(chapter))).not.toContain('Chapter 7 (edited).jsonl');
+    expect(await readFile(chapter, 'utf8')).toBe(changed);
     await openChapter(page, 'Second story');
     await expect(panel).toBeHidden();
 });

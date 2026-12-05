@@ -133,11 +133,11 @@ stops early or returns an unreadable answer, the editor splits just the
 affected batch. It can ask for a readable answer again for a single message,
 and you can skip a batch that still fails and keep reviewing.
 
-Select the changes you want and choose **Save edited copy**. The copy
-includes the rest of the chat and its alternate replies; only the selected
-version of an edited reply changes. You can open the copy from the drawer or
-switch to it from the chat list. If the reviewed message changed in the
-meantime, reopen the chat and review it again.
+Select the changes you want and choose **Save changes**. The open chat updates
+immediately, and each edit affects only the version of the reply you reviewed.
+With chat backups enabled, the server backs up the previous version before
+applying the changes. If a reviewed message changed in the meantime, reopen
+the chat and review it again.
 
 ## Settings and controls
 
