@@ -4,6 +4,7 @@ import { addLocaleData, getCurrentLocale } from '../i18n.js';
 import { migrateNativeInterfaceSettings } from '../../shared/compat/integrated-extensions.js';
 import { initLoreActivity } from './lorebooks/activity.js';
 import { initRecallHistory } from './recall/generation.js';
+import { initChatEditor } from './chat-editor/launcher.js';
 
 let initialization;
 
@@ -57,6 +58,7 @@ export function initChloLirium() {
         chatToolbar.initChatToolbar();
         memoryBooks.initMemoryBooks();
         initRecallHistory();
+        initChatEditor();
         document.getElementById('chlo-recall-action')?.addEventListener('click', () => {
             void import('./recall/index.js').then(recall => recall.openRecall()).catch(() => toastr.error('Couldn’t open Recall.'));
         });

@@ -12,6 +12,7 @@ import _ from 'lodash';
 import { getChatInfo } from '../storage/chat-summary.js';
 import { findChatSummaries } from '../storage/chat-search.js';
 import { removeRecallVectors } from '../storage/recall-vectors.js';
+import { ChatEditError, saveReviewedCopy } from '../storage/chat-edit.js';
 
 import validateAvatarUrlMiddleware from '../middleware/validateFileName.js';
 import {
@@ -409,6 +410,19 @@ export async function trySaveChat(chatData, filePath, skipIntegrityCheck = false
     tryWriteFileSync(filePath, jsonlData);
     getBackupFunction(handle, cardName)(backupDirectory, cardName, jsonlData);
 }
+
+router.post('/edited-copy', async function (request, response) {
+    response.set('Cache-Control', 'no-store');
+    if (!request.body || typeof request.body !== 'object') return response.sendStatus(400);
+    try {
+        const copy = await saveReviewedCopy(request.user.directories, request.body);
+        return response.json(copy);
+    } catch (error) {
+        if (error instanceof ChatEditError) return response.sendStatus(error.status);
+        console.warn('Could not save an edited chat copy:', error.code ?? error.name);
+        return response.sendStatus(500);
+    }
+});
 
 router.post('/save', validateAvatarUrlMiddleware, async function (request, response) {
     try {

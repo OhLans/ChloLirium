@@ -1,0 +1,391 @@
+import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, getRequestHeaders, isGenerating, openCharacterChat, saveSettingsDebounced } from '../../../script.js';
+import { extension_settings, getContext } from '../../extensions.js';
+import { ConnectionManagerRequestService } from '../../extensions/shared.js';
+import { isEditableTurn, matchesEditSource } from '../../../shared/chat-edit-patches.js';
+import { makeEditingRequest, reviewEditBatch } from './agent.js';
+import { approvedChanges, editBatchInput, exactSelection, parseMessageNumbers, planReview } from './plan.js';
+
+const pageSize = 24;
+let drawer, mounting, session, review;
+let shown = pageSize;
+const part = name => drawer.querySelector('[data-part="' + name + '"]');
+const field = name => drawer.querySelector('[name="' + name + '"]');
+const button = name => drawer.querySelector('[data-action="' + name + '"]');
+
+function activeSession() {
+    const context = getContext();
+    const avatar = context.characters[context.characterId]?.avatar;
+    const chatId = getCurrentChatId();
+    return avatar && chatId && !context.groupId ? { avatar, file: String(chatId) + '.jsonl', metadata: chat_metadata } : null;
+}
+
+function ownsSession(expected) {
+    const current = activeSession();
+    return !!expected && current?.avatar === expected.avatar && current.file === expected.file
+        && (current.metadata === expected.metadata || current.metadata.integrity === expected.metadata.integrity && !!expected.metadata.integrity);
+}
+
+function status(message = '') {
+    part('status').textContent = message;
+}
+
+function create(tag, text, cls) {
+    const element = document.createElement(tag);
+    if (text) element.textContent = text;
+    if (cls) element.className = cls;
+    return element;
+}
+
+function connectionOptions() {
+    const available = !extension_settings.disabledExtensions?.includes('connection-manager');
+    const profiles = available ? extension_settings.connectionManager?.profiles?.filter(profile => ConnectionManagerRequestService.isProfileSupported(profile)) ?? [] : [];
+    field('connection').replaceChildren(new Option('Use current chat connection', ''), ...profiles.map(profile => new Option(profile.name, profile.id)));
+    field('connection').value = profiles.some(profile => profile.id === extension_settings.chloChatEditor?.connection) ? extension_settings.chloChatEditor.connection : '';
+}
+
+function updateScope() {
+    const scope = field('scope').value;
+    part('messages').hidden = scope !== 'messages';
+    part('passage').hidden = scope !== 'passage';
+    part('all').hidden = scope !== 'chat';
+    if (scope === 'passage') updateSelectionHint();
+}
+
+function loadPassage(selection = null) {
+    const source = field('source');
+    const turn = chat[field('message').valueAsNumber];
+    source.value = isEditableTurn(turn) ? turn.mes : '';
+    if (selection) {
+        const original = turn.mes;
+        const before = original.slice(0, selection.start).replace(/\r\n?/g, '\n').length;
+        const through = original.slice(0, selection.end).replace(/\r\n?/g, '\n').length;
+        source.setSelectionRange(before, through);
+    } else {
+        source.setSelectionRange(0, 0);
+    }
+    updateSelectionHint();
+}
+
+function updateSelectionHint() {
+    const source = field('source');
+    const length = source.selectionEnd - source.selectionStart;
+    part('selection').textContent = length
+        ? length + ' characters highlighted. The rest of the message is context.'
+        : 'Highlight the exact text to edit in the original message above.';
+}
+
+// Textareas normalize CRLF to LF. Translate the selection back to positions
+// in the saved message so a Windows-authored passage still targets exact text.
+function originalOffset(text, position) {
+    let index = 0;
+    for (let count = 0; count < position && index < text.length; count++, index++) {
+        if (text[index] === '\r' && text[index + 1] === '\n') index++;
+    }
+    return index;
+}
+
+function reviewScope(turns) {
+    const scope = field('scope').value;
+    if (scope === 'passage') {
+        const index = field('message').valueAsNumber;
+        const text = turns[index]?.mes;
+        const source = field('source');
+        if (typeof text !== 'string' || source.value !== text.replace(/\r\n?/g, '\n')) {
+            throw new Error('The message changed. Select the passage again.');
+        }
+        const start = originalOffset(text, source.selectionStart);
+        const end = originalOffset(text, source.selectionEnd);
+        if (start >= end || !text.slice(start, end).trim()) throw new Error('Highlight the text you want to edit.');
+        return { indices: [index], selection: { index, start, end } };
+    }
+    if (scope === 'messages') return { indices: parseMessageNumbers(field('numbers').value, turns.length) };
+    const by = field('speaker').value;
+    const indices = turns.flatMap((turn, index) => !isEditableTurn(turn)
+        || (by === 'character' && (turn.is_user || turn.extra?.type === 'narrator'))
+        || (by === 'user' && !turn.is_user) ? [] : [index]);
+    return { indices };
+}
+
+function snapshotTurns() {
+    // Capture only prose and identity; reasoning, attachments, and swipe
+    // alternatives never go to the editing connection.
+    return chat.map(turn => ({
+        mes: turn.mes, name: turn.name, send_date: turn.send_date, is_user: turn.is_user, is_system: turn.is_system,
+        swipe_id: turn.swipe_id, extra: { type: turn.extra?.type },
+    }));
+}
+
+function drawSelection() {
+    const size = review?.checked.size ?? 0;
+    part('selected').textContent = size + ' of ' + (review?.edits.length ?? 0) + ' changes selected';
+    button('save').disabled = !!review?.saving || size === 0;
+    button('all').disabled = !!review?.saving || size === review?.edits.length;
+    button('none').disabled = !!review?.saving || size === 0;
+}
+
+function drawEdits() {
+    const list = part('edits');
+    const rows = review.edits.slice(0, shown).map((edit, index) => {
+        const source = review.sources.get(edit.index).text;
+        const end = edit.start + edit.before.length;
+        const item = create('li');
+        const label = create('label');
+        const check = create('input');
+        check.type = 'checkbox';
+        check.checked = review.checked.has(edit);
+        check.disabled = !!review.saving;
+        check.dataset.editIndex = String(index);
+        label.append(check, create('span', '#' + edit.index + (edit.speaker ? ' · ' + edit.speaker : '')));
+        const line = create('p');
+        const before = create('del', edit.before);
+        before.setAttribute('aria-label', 'Original: ' + edit.before);
+        const after = create('ins', edit.after || '(remove)');
+        after.setAttribute('aria-label', edit.after ? 'Replacement: ' + edit.after : 'Remove these words');
+        const lead = (edit.start > 45 ? '…' : '') + source.slice(Math.max(0, edit.start - 45), edit.start);
+        const trail = source.slice(end, end + 45) + (end + 45 < source.length ? '…' : '');
+        line.append(create('span', lead, 'chlo-chat-edit-context'), before, document.createTextNode(' '), after,
+            create('span', trail, 'chlo-chat-edit-context'));
+        item.append(label, line);
+        return item;
+    });
+    list.replaceChildren(...rows);
+    button('more').hidden = shown >= review.edits.length;
+    drawSelection();
+}
+
+function drawReview() {
+    part('setup').hidden = !!review || !session;
+    part('review').hidden = !review || !!review.copy;
+    part('save').hidden = !review || !!review.copy || !!review.controller || !review.edits.length;
+    part('saved').hidden = !review?.copy;
+    if (!review) return;
+    if (review.copy) {
+        part('saved-name').textContent = 'Saved as “' + review.copy.name + '”.';
+        return;
+    }
+
+    part('progress').hidden = !review.controller;
+    const progress = part('progress').querySelector('progress');
+    progress.max = review.batches.length;
+    progress.value = review.cursor;
+    part('next').hidden = !!review.controller;
+    button('resume').hidden = review.cursor >= review.batches.length;
+    button('resume').disabled = !!review.saving;
+    button('restart').disabled = !!review.saving;
+    const seeResults = !review.controller;
+    part('changes').hidden = !seeResults || !review.edits.length;
+    part('uncertain').hidden = !seeResults || !review.uncertain.length;
+    if (seeResults) {
+        part('notes').replaceChildren(...review.uncertain.map(note => create('li', '#' + note.index + ' · ' + note.reason)));
+        drawEdits();
+    }
+}
+
+function reviewStatus(job) {
+    const pending = job.batches.length - job.cursor;
+    const summary = job.edits.length
+        ? job.edits.length + (job.edits.length === 1 ? ' suggested change.' : ' suggested changes.')
+        : pending ? 'No changes from the completed batches.' : 'No changes suggested.';
+    status([
+        job.error || (pending ? 'Review paused. ' + pending + ' batches still to review.' : ''),
+        summary,
+        job.rejected ? job.rejected + ' could not be matched exactly and were left out.' : '',
+        job.uncertain.length ? 'See “Needs your judgment” for lines the editor left alone.' : '',
+    ].filter(Boolean).join(' '));
+}
+
+async function runReview() {
+    const job = review;
+    if (!job || job.controller || !drawer.open || !ownsSession(session)) return;
+    if (isGenerating()) {
+        status('Wait for the current reply to finish before running the editor.');
+        return;
+    }
+    const controller = job.controller = new AbortController();
+    const { signal } = controller;
+    job.error = '';
+    drawReview();
+
+    try {
+        for (; job.cursor < job.batches.length; job.cursor++) {
+            const targets = job.batches[job.cursor];
+            status('Reviewing batch ' + (job.cursor + 1) + ' of ' + job.batches.length + '…');
+            part('progress').querySelector('progress').value = job.cursor;
+            const result = await reviewEditBatch(job.connection, editBatchInput(job.turns, targets, job.instruction), targets, signal);
+            if (signal.aborted || job !== review || !ownsSession(session)) return;
+            job.edits.push(...result.edits);
+            job.uncertain.push(...result.uncertain);
+            job.rejected += result.rejected;
+        }
+    } catch (error) {
+        if (!signal.aborted) job.error = error.message || 'The editing connection failed. Try the batch again.';
+    } finally {
+        if (job === review) {
+            job.controller = null;
+            if (drawer.open && ownsSession(session)) {
+                reviewStatus(job);
+                drawReview();
+            }
+        }
+    }
+}
+
+function beginReview(event) {
+    event.preventDefault();
+    if (review || !ownsSession(session)) return;
+    if (isGenerating() || document.getElementById('curEditTextarea')) {
+        status('Finish the current reply or manual edit before starting a review.');
+        return;
+    }
+    const instruction = field('instruction').value.trim();
+    if (!instruction) {
+        status('Tell the agent what you want to change.');
+        field('instruction').focus();
+        return;
+    }
+    try {
+        const turns = snapshotTurns();
+        const plan = planReview(turns, reviewScope(turns));
+        if (!plan.batches.length) throw new Error('There’s no editable text in that selection.');
+        shown = pageSize;
+        review = { ...plan, turns, instruction, connection: makeEditingRequest(field('connection').value),
+            cursor: 0, rejected: 0, edits: [], uncertain: [], checked: new Set() };
+        void runReview();
+    } catch (error) {
+        status(error.message);
+    }
+}
+
+async function saveCopy() {
+    const job = review;
+    const owner = session;
+    if (!job || job.controller || job.saving || !job.checked.size || !ownsSession(owner)) return;
+    const changes = approvedChanges(job.edits.filter(edit => job.checked.has(edit)), job.sources);
+    if (isGenerating() || changes.some(change => !matchesEditSource(chat[change.index], change.source))) {
+        status('The chat changed during the review. Start a new review to use the current text.');
+        return;
+    }
+    job.saving = true;
+    button('close').disabled = true;
+    drawReview();
+    status('Saving the edited copy…');
+    try {
+        const response = await fetch('/api/chats/edited-copy', {
+            method: 'POST',
+            cache: 'no-store',
+            headers: getRequestHeaders(),
+            body: JSON.stringify({ avatar: owner.avatar, file: owner.file, integrity: owner.metadata.integrity, changes }),
+        });
+        if (!response.ok) {
+            const message = response.status === 409
+                ? 'The saved chat changed or isn’t in sync. Reopen it and start a new review.'
+                : response.status === 404 ? 'The original chat isn’t available on disk.' : 'Couldn’t save the edited copy. Try again.';
+            throw new Error(message);
+        }
+        job.copy = await response.json();
+        if (job === review && drawer.open && ownsSession(owner)) status('Your original chat is still available.');
+        else toastr.success('Saved as “' + job.copy.name + '”.', 'Editing agent');
+    } catch (error) {
+        if (job === review && drawer.open) status(error.message);
+    } finally {
+        job.saving = false;
+        button('close').disabled = false;
+        if (job === review) drawReview();
+    }
+}
+
+function endReview() {
+    review?.controller?.abort();
+    review = null;
+}
+
+async function openCopy() {
+    const name = review?.copy?.name;
+    if (!name || !ownsSession(session)) return;
+    drawer.close();
+    await openCharacterChat(name);
+}
+
+async function mount() {
+    mounting ??= (async () => {
+        const style = create('link');
+        style.rel = 'stylesheet';
+        style.href = new URL('./style.css', import.meta.url).href;
+        const loaded = new Promise((resolve, reject) => {
+            style.addEventListener('load', resolve, { once: true });
+            style.addEventListener('error', () => reject(new Error('Couldn’t load the editing agent.')), { once: true });
+        });
+        document.head.append(style);
+        const [response] = await Promise.all([fetch(new URL('./drawer.html', import.meta.url)), loaded]);
+        if (!response.ok) throw new Error('Couldn’t load the editing agent.');
+        drawer = new DOMParser().parseFromString(await response.text(), 'text/html').getElementById('chlo-chat-editor');
+        document.body.append(drawer);
+
+        part('setup').addEventListener('submit', beginReview);
+        field('scope').addEventListener('change', updateScope);
+        field('message').addEventListener('input', () => loadPassage());
+        field('source').addEventListener('select', updateSelectionHint);
+        field('connection').addEventListener('change', () => {
+            extension_settings.chloChatEditor = { connection: field('connection').value };
+            saveSettingsDebounced();
+        });
+        part('edits').addEventListener('change', event => {
+            const edit = review?.edits[Number(event.target.dataset.editIndex)];
+            if (!edit) return;
+            if (event.target.checked) review.checked.add(edit);
+            else review.checked.delete(edit);
+            drawSelection();
+        });
+        button('all').addEventListener('click', () => { review.checked = new Set(review.edits); drawEdits(); });
+        button('none').addEventListener('click', () => { review.checked.clear(); drawEdits(); });
+        button('more').addEventListener('click', () => { shown += pageSize; drawEdits(); });
+        button('pause').addEventListener('click', () => review?.controller?.abort());
+        button('resume').addEventListener('click', () => void runReview());
+        button('restart').addEventListener('click', () => { endReview(); status(); drawReview(); field('instruction').focus(); });
+        button('save').addEventListener('click', () => void saveCopy());
+        button('open').addEventListener('click', () => void openCopy());
+        button('close').addEventListener('click', () => drawer.close());
+        drawer.addEventListener('cancel', event => { if (review?.saving) event.preventDefault(); });
+        drawer.addEventListener('close', () => { if (!drawer.open) endReview(); });
+        eventSource.on(event_types.CHAT_CHANGED, () => {
+            if (drawer.open && !ownsSession(session)) {
+                endReview();
+                drawer.close();
+            }
+        });
+    })().catch(error => {
+        mounting = undefined;
+        throw error;
+    });
+    return mounting;
+}
+
+export async function openChatEditor({ index, selection } = {}) {
+    const expected = activeSession();
+    await mount();
+    if (drawer.open) return;
+    if (expected && !ownsSession(expected)) return;
+    session = expected;
+    endReview();
+    status();
+    const setup = part('setup');
+    setup.reset();
+    part('unavailable').hidden = !!session;
+    drawReview();
+    drawer.showModal();
+    if (!session) return;
+
+    connectionOptions();
+    const fallback = chat.findLastIndex(turn => isEditableTurn(turn) && !turn.is_user);
+    const message = selection?.index ?? index ?? (fallback >= 0 ? fallback : chat.findLastIndex(isEditableTurn));
+    field('message').max = String(Math.max(chat.length - 1, 0));
+    field('message').value = message >= 0 ? String(message) : '';
+    field('numbers').value = field('message').value;
+    field('scope').value = selection ? 'passage' : 'messages';
+    updateScope();
+    const selected = selection && exactSelection(chat[message]?.mes, selection.text);
+    loadPassage(selected);
+    if (selection && !selected) status('Select the passage again in the original message below. Formatted chat text can look different from the saved text.');
+    if (selection && !selected) field('source').focus();
+    else field('instruction').focus();
+}

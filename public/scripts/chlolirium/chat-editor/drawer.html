@@ -1,0 +1,83 @@
+<dialog id="chlo-chat-editor" class="chlo-chat-editor" aria-labelledby="chlo-chat-editor-title">
+    <header>
+        <h2 id="chlo-chat-editor-title">Edit with instructions</h2>
+        <button type="button" class="menu_button" data-action="close" aria-label="Close editing agent"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    </header>
+    <div class="chlo-chat-editor-scroll">
+        <p data-part="unavailable" hidden>Open a chat with one character to use the editing agent.</p>
+        <form data-part="setup" hidden>
+            <label>What should change?
+                <textarea class="text_pole" name="instruction" rows="3" maxlength="4000" placeholder="Fix how he refers to himself in dialogue. Leave the narration alone." required></textarea>
+            </label>
+            <div class="chlo-chat-editor-controls">
+                <label>Text to edit
+                    <select class="text_pole" name="scope">
+                        <option value="messages">Messages</option>
+                        <option value="passage">Highlighted text</option>
+                        <option value="chat">Entire chat</option>
+                    </select>
+                </label>
+                <label>Editing connection
+                    <select class="text_pole" name="connection"></select>
+                </label>
+            </div>
+            <div data-part="messages">
+                <label>Message numbers
+                    <input type="text" class="text_pole" name="numbers" placeholder="12, 14–18" maxlength="1000">
+                </label>
+                <p class="chlo-chat-editor-hint">Use the numbers shown on the messages. You can enter one number, a range, or a few separate numbers.</p>
+            </div>
+            <div data-part="passage" hidden>
+                <label>Message number
+                    <input type="number" class="text_pole" name="message" min="0" step="1">
+                </label>
+                <label>Original message
+                    <textarea class="text_pole" name="source" rows="6" readonly aria-describedby="chlo-chat-editor-selection"></textarea>
+                </label>
+                <p id="chlo-chat-editor-selection" class="chlo-chat-editor-hint" data-part="selection" aria-live="polite"></p>
+            </div>
+            <div data-part="all" hidden>
+                <label>Whose messages?
+                    <select class="text_pole" name="speaker">
+                        <option value="character">Character replies</option>
+                        <option value="all">Everyone</option>
+                        <option value="user">My messages</option>
+                    </select>
+                </label>
+                <p class="chlo-chat-editor-hint">The editor reviews the chat in batches. You’ll see the proposed changes before saving a copy.</p>
+            </div>
+            <button type="submit" class="menu_button">Suggest edits</button>
+        </form>
+        <p role="status" data-part="status"></p>
+        <section data-part="review" hidden>
+            <div data-part="progress" hidden>
+                <progress aria-label="Editing review progress" value="0" max="1"></progress>
+                <button type="button" class="menu_button" data-action="pause">Pause review</button>
+            </div>
+            <div class="chlo-chat-editor-controls" data-part="next" hidden>
+                <button type="button" class="menu_button" data-action="resume" hidden>Continue review</button>
+                <button type="button" class="menu_button" data-action="restart">Start a new review</button>
+            </div>
+            <div data-part="changes" hidden>
+                <div class="chlo-chat-editor-controls">
+                    <button type="button" class="menu_button" data-action="all">Select all</button>
+                    <button type="button" class="menu_button" data-action="none">Clear selection</button>
+                </div>
+                <ul data-part="edits" class="chlo-chat-editor-edits" aria-label="Suggested changes"></ul>
+                <button type="button" class="menu_button" data-action="more" hidden>Show more changes</button>
+            </div>
+            <details data-part="uncertain" hidden>
+                <summary>Needs your judgment</summary>
+                <ul data-part="notes"></ul>
+            </details>
+        </section>
+    </div>
+    <footer data-part="save" hidden>
+        <span data-part="selected"></span>
+        <button type="button" class="menu_button" data-action="save">Save edited copy</button>
+    </footer>
+    <footer data-part="saved" hidden>
+        <span data-part="saved-name"></span>
+        <button type="button" class="menu_button" data-action="open">Open edited copy</button>
+    </footer>
+</dialog>

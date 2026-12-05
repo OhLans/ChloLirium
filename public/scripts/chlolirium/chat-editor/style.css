@@ -1,0 +1,130 @@
+.chlo-chat-editor {
+    position: fixed;
+    inset: var(--topBarBlockSize, 48px) 12px 12px auto;
+    margin: 0;
+    padding: 0;
+    width: min(460px, calc(100vw - 24px));
+    max-height: calc(100dvh - var(--topBarBlockSize, 48px) - 24px);
+    color: var(--SmartThemeBodyColor);
+    background: var(--SmartThemeBlurTintColor);
+    backdrop-filter: blur(var(--SmartThemeBlurStrength, 16px));
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 12px;
+}
+
+.chlo-chat-editor[open] {
+    display: flex;
+    flex-direction: column;
+}
+
+.chlo-chat-editor::backdrop {
+    background: rgb(0 0 0 / 24%);
+}
+
+.chlo-chat-editor :is(header, footer),
+.chlo-chat-editor-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.chlo-chat-editor :is(header, footer) {
+    justify-content: space-between;
+    padding: 10px 14px;
+}
+
+.chlo-chat-editor header {
+    border-block-end: 1px solid var(--SmartThemeBorderColor);
+}
+
+.chlo-chat-editor footer {
+    border-block-start: 1px solid var(--SmartThemeBorderColor);
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+}
+
+.chlo-chat-editor h2 {
+    margin: 0;
+    font-size: 1.1em;
+}
+
+.chlo-chat-editor-scroll {
+    padding: 12px 14px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+}
+
+.chlo-chat-editor-controls {
+    flex-wrap: wrap;
+    align-items: start;
+}
+
+.chlo-chat-editor-controls > label {
+    flex: 1 1 9rem;
+    min-width: 0;
+}
+
+.chlo-chat-editor label {
+    display: block;
+    margin: 0 0 7px;
+}
+
+.chlo-chat-editor :is(textarea, select, input:not([type="checkbox"])) {
+    width: 100%;
+    margin-inline: 0;
+}
+
+.chlo-chat-editor .menu_button {
+    width: auto;
+    min-height: 28px;
+}
+
+.chlo-chat-editor :is([hidden], [role="status"]:empty) {
+    display: none;
+}
+
+.chlo-chat-editor-hint,
+.chlo-chat-editor summary {
+    opacity: .85;
+}
+
+.chlo-chat-editor progress {
+    width: min(160px, 100%);
+    accent-color: var(--SmartThemeQuoteColor);
+}
+
+.chlo-chat-editor-edits {
+    list-style: none;
+    padding: 0;
+    margin-block: 8px;
+}
+
+.chlo-chat-editor-edits > li {
+    padding-block: 8px;
+    border-block-start: 1px solid var(--SmartThemeBorderColor);
+}
+
+.chlo-chat-editor-edits label {
+    display: flex;
+    gap: 6px;
+    align-items: start;
+}
+
+.chlo-chat-editor-edits p {
+    margin: 3px 0;
+    white-space: pre-wrap;
+}
+
+.chlo-chat-editor-edits del {
+    background: rgb(175 82 96 / 24%);
+}
+
+.chlo-chat-editor-edits ins {
+    background: rgb(93 150 113 / 25%);
+    text-decoration: none;
+}
+
+.chlo-chat-editor-edits .chlo-chat-edit-context {
+    opacity: .72;
+}

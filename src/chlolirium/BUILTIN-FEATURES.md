@@ -113,6 +113,27 @@ Recall does not create, revise, or activate Story Memory summaries.
 An excerpt is labeled as a quote from a past chat, so it can provide
 context for a recollection without being treated as an event happening now.
 
+## Edit with instructions
+
+Open **Wand → Edit with instructions** in a chat with one character, or
+choose it in a message’s actions. If you highlighted text in one message,
+the editor starts with that passage. If the formatting makes it ambiguous,
+select the passage again in the original text shown in the drawer.
+
+Enter what should change, choose **Highlighted text**, **Messages** (one
+number or a list or range), or **Entire chat**, and choose **Suggest edits**.
+Entire chat defaults to reviewing the character’s replies. The agent sees
+the editable text and nearby dialogue for context. It proposes exact
+replacements and can flag lines it couldn’t resolve. Choose the current
+connection or any supported saved Chat Completion profile under **Editing
+connection**.
+
+Select the changes you want and choose **Save edited copy**. The copy
+includes the rest of the chat and its alternate replies; only the selected
+version of an edited reply changes. You can open the copy from the drawer or
+switch to it from the chat list. If the reviewed message changed in the
+meantime, reopen the chat and review it again.
+
 ## Settings and controls
 
 - ChloLirium's appearance is always active. Under **User Settings → Interface**,

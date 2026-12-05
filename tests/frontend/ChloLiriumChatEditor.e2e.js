@@ -1,0 +1,205 @@
+import { test, expect } from '@playwright/test';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const line = 'The keeper said that he would wait.';
+const replacement = 'I said that I would wait.';
+const firstText = 'Past the closed window. ' + line + ' The sky was still gray.';
+const originalAlternate = 'This is another reply, not the one being edited.';
+const toJsonl = rows => rows.map(row => JSON.stringify(row)).join('\n');
+
+let dataRoot, server, url, requests, chapter, original, rejectedBatch;
+
+test.beforeEach(async ({ page }) => {
+    test.setTimeout(75_000);
+    page.setDefaultTimeout(9000);
+    dataRoot = await mkdtemp(path.join(tmpdir(), 'chlo-chat-editor-'));
+    const user = path.join(dataRoot, 'default-user');
+    for (const dir of ['characters', 'chats/keeper']) await mkdir(path.join(user, dir), { recursive: true });
+    await copyFile(path.join(root, 'default/content/default_Seraphina.png'), path.join(user, 'characters', 'keeper.png'));
+    const settings = JSON.parse(await readFile(path.join(root, 'default/content/settings.json'), 'utf8'));
+    settings.firstRun = false;
+    settings.main_api = 'openai';
+    settings.extension_settings.connectionManager = {
+        selectedProfile: '',
+        profiles: [{ id: 'editor-qa', name: 'Editing model', mode: 'cc', api: 'openrouter', model: 'qa/editor' }],
+    };
+    await writeFile(path.join(user, 'settings.json'), JSON.stringify(settings));
+    chapter = path.join(user, 'chats/keeper/Chapter 7.jsonl');
+    const turns = [
+        { chat_metadata: { integrity: 'chapter-seven' }, user_name: 'Author', character_name: 'Keeper' },
+        { name: 'Author', is_user: true, mes: 'You once said: ' + line },
+        { name: 'Keeper', is_user: false, mes: firstText, swipe_id: 1, swipes: [originalAlternate, firstText],
+            extra: { reasoning: 'Unsent reasoning' }, swipe_info: [{ extra: {} }, { extra: { reasoning: 'Unsent reasoning' } }] },
+        { name: 'System', is_system: true, mes: 'Hidden helper text.' },
+        ...Array.from({ length: 10 }, (_, n) => n % 2 === 0
+            ? { name: 'Author', is_user: true, mes: 'I heard that before. ' + line }
+            : { name: 'Keeper', is_user: false, mes: 'Day ' + n + '. ' + line }),
+    ];
+    original = toJsonl(turns);
+    await writeFile(chapter, original);
+    await writeFile(path.join(path.dirname(chapter), 'Second story.jsonl'), toJsonl([
+        { chat_metadata: { integrity: 'different-story' } }, { name: 'Keeper', mes: 'A new story.' },
+    ]));
+
+    const config = path.join(dataRoot, 'config.yaml');
+    await copyFile(path.join(root, 'default/config.yaml'), config);
+    const socket = createServer().listen(0, '127.0.0.1');
+    await once(socket, 'listening');
+    url = 'http://127.0.0.1:' + socket.address().port;
+    await new Promise(resolve => socket.close(resolve));
+    server = spawn(process.execPath, ['server.js', '--configPath', config, '--dataRoot', dataRoot, '--port', new URL(url).port, '--listen', 'false', '--browserLaunchEnabled', 'false'], { cwd: root });
+    let log = '';
+    for (const pipe of [server.stdout, server.stderr]) pipe.on('data', chunk => { log = (log + chunk).slice(-6000); });
+    for (let i = 0; ; i++) {
+        if (i === 400 || server.exitCode !== null) throw new Error(log);
+        try { if ((await fetch(url + '/csrf-token')).ok) break; } catch { /* Starting. */ }
+        await delay(100);
+    }
+
+    requests = [];
+    rejectedBatch = false;
+    await page.route('**/api/backends/chat-completions/generate', async route => {
+        const payload = route.request().postDataJSON();
+        const input = JSON.parse(payload.messages.find(message => message.role === 'user').content);
+        requests.push({ ...input, model: payload.model, messages: payload.messages });
+        if (input.instruction === 'Review this story' && input.editable[0]?.message > 7 && !rejectedBatch) {
+            rejectedBatch = true;
+            await route.fulfill({ json: { choices: [{ message: { content: 'I did not return JSON.' } }] } });
+            return;
+        }
+        const edits = input.editable.map(entry => ({ id: entry.id, before: line, after: replacement }));
+        if (input.instruction === 'Review my selection') {
+            edits.push({ id: input.editable[0].id, before: 'The sky was still gray.', after: 'Outside the highlight.' });
+        }
+        await route.fulfill({ json: { choices: [{ message: { content: JSON.stringify({ edits, uncertain: [] }) }, finish_reason: 'stop' }] } });
+    });
+    await page.goto(url);
+    await openChapter(page, 'Chapter 7');
+});
+
+test.afterEach(async () => {
+    if (server?.exitCode === null && server.signalCode === null) {
+        const done = once(server, 'exit');
+        server.kill('SIGTERM');
+        await done;
+    }
+    if (dataRoot) await rm(dataRoot, { recursive: true, force: true });
+});
+
+async function openChapter(page, name) {
+    await page.evaluate(async name => {
+        const { eventSource, event_types } = await import('/scripts/events.js');
+        if (!eventSource.autoFireLastArgs.has(event_types.APP_READY)) await new Promise(resolve => eventSource.once(event_types.APP_READY, resolve));
+        const ctx = SillyTavern.getContext();
+        await ctx.getCharacters();
+        const index = ctx.characters.findIndex(card => card.avatar === 'keeper.png');
+        if (ctx.characterId !== index) await ctx.selectCharacterById(index, { switchMenu: false });
+        await ctx.openCharacterChat(name);
+        const { oai_settings } = await import('/scripts/openai.js');
+        oai_settings.chat_completion_source = 'openrouter';
+        oai_settings.openrouter_model = 'qa/chat';
+    }, name);
+    await expect(page.locator('.splash-screen')).toBeHidden();
+}
+
+async function editor(page) {
+    await page.locator('#extensionsMenuButton').click();
+    await page.locator('#extensionsMenu').getByRole('button', { name: 'Edit with instructions', exact: true }).click();
+    const drawer = page.getByRole('dialog', { name: 'Edit with instructions', exact: true });
+    await expect(drawer).toBeVisible();
+    return drawer;
+}
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    const phone = viewport.width === 390;
+    test.describe(phone ? 'phone' : 'desktop', () => {
+        test.use({ viewport, hasTouch: phone, isMobile: phone });
+
+        test('edits a highlighted passage and saves only the approved replacement in a separate chat', async ({ page }) => {
+            await page.locator('#chat .mes[mesid="1"] .mes_text p').evaluate((p, text) => {
+                const node = [...p.childNodes].find(child => child.nodeType === Node.TEXT_NODE && child.textContent.includes(text));
+                const from = node.textContent.indexOf(text);
+                const range = document.createRange();
+                range.setStart(node, from);
+                range.setEnd(node, from + text.length);
+                const selection = document.getSelection();
+                selection.removeAllRanges();
+                selection.addRange(range);
+            }, line);
+            const panel = await editor(page);
+            const box = await panel.boundingBox();
+            expect(box.x).toBeGreaterThanOrEqual(0);
+            expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+            expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+            await expect(panel.getByRole('combobox', { name: 'Text to edit' })).toHaveValue('passage');
+            await expect(panel.getByText(/\d+ characters highlighted\./)).toBeVisible();
+            await panel.getByLabel('What should change?').fill('Review my selection');
+            if (!phone) await panel.getByRole('combobox', { name: 'Editing connection' }).selectOption('editor-qa');
+            await panel.getByRole('button', { name: 'Suggest edits' }).click();
+            await expect(panel.getByText(/1 suggested change\. 1 could not be matched/)).toBeVisible();
+            expect(requests[0]).toMatchObject({
+                model: phone ? 'qa/chat' : 'qa/editor',
+                editable: [{ message: 1, text: line, precedingText: 'Past the closed window. ', followingText: ' The sky was still gray.' }],
+            });
+            expect(requests[0].messages).toHaveLength(2);
+            expect(JSON.stringify(requests[0].editable)).not.toContain('Unsent reasoning');
+            expect(await readFile(chapter, 'utf8')).toBe(original);
+            await expect(panel.getByRole('button', { name: 'Save edited copy' })).toBeDisabled();
+            await panel.getByRole('checkbox', { name: /#1/ }).check();
+            await panel.getByRole('button', { name: 'Save edited copy' }).click();
+            await expect(panel.getByText('Saved as “Chapter 7 (edited)”.')).toBeVisible();
+            const file = path.join(path.dirname(chapter), 'Chapter 7 (edited).jsonl');
+            const edited = (await readFile(file, 'utf8')).split('\n').map(line => JSON.parse(line));
+            expect(edited[2]).toMatchObject({ mes: firstText.replace(line, replacement), swipes: [originalAlternate, firstText.replace(line, replacement)] });
+            expect(await readFile(chapter, 'utf8')).toBe(original);
+            await panel.getByRole('button', { name: 'Open edited copy' }).click();
+            await expect(page.locator('#chat .mes[mesid="1"] .mes_text')).toContainText(replacement);
+            await expect(page.getByRole('combobox', { name: 'Switch chat' })).toHaveValue('Chapter 7 (edited)');
+        });
+    });
+}
+
+test('whole-chat review batches only character replies, resumes after a failed batch, and refuses stale approved text', async ({ page }) => {
+    const message = page.locator('#chat .mes[mesid="1"]');
+    await message.locator('.extraMesButtonsHint').click();
+    await message.getByRole('button', { name: 'Edit with instructions' }).click();
+    const panel = page.getByRole('dialog', { name: 'Edit with instructions' });
+    await expect(panel.getByLabel('Message numbers')).toHaveValue('1');
+    await panel.getByLabel('Message numbers').fill('0, 4–6');
+    await panel.getByLabel('What should change?').fill('Review these messages');
+    await panel.getByRole('button', { name: 'Suggest edits' }).click();
+    await expect(panel.getByText('4 suggested changes.')).toBeVisible();
+    expect(requests[0].editable.map(item => item.message)).toEqual([0, 4, 5, 6]);
+    await panel.getByRole('button', { name: 'Start a new review' }).click();
+    requests = [];
+    await panel.getByRole('combobox', { name: 'Text to edit' }).selectOption('chat');
+    await expect(panel.getByRole('combobox', { name: 'Whose messages?' })).toHaveValue('character');
+    await panel.getByLabel('What should change?').fill('Review this story');
+    await panel.getByRole('button', { name: 'Suggest edits' }).click();
+    await expect(panel.getByText(/didn’t return a complete list/)).toBeVisible();
+    expect(requests).toHaveLength(2);
+    expect(requests[0].editable.map(item => item.message)).toEqual([1, 4, 6, 8]);
+    expect(requests[1].editable.map(item => item.message)).toEqual([10, 12]);
+    await panel.getByRole('button', { name: 'Continue review' }).click();
+    await expect(panel.getByText('6 suggested changes.')).toBeVisible();
+    expect(requests[2].editable).toEqual(requests[1].editable);
+    await panel.getByRole('button', { name: 'Select all' }).click();
+    await expect(panel.getByText('6 of 6 changes selected')).toBeVisible();
+    await panel.getByRole('checkbox', { name: /#4/ }).uncheck();
+    await expect(panel.getByText('5 of 6 changes selected')).toBeVisible();
+
+    await writeFile(chapter, original.replace('Past the closed window.', 'Past the open window.'));
+    await panel.getByRole('button', { name: 'Save edited copy' }).click();
+    await expect(panel.getByText(/saved chat changed/)).toBeVisible();
+    expect(await readdir(path.dirname(chapter))).not.toContain('Chapter 7 (edited).jsonl');
+    await openChapter(page, 'Second story');
+    await expect(panel).toBeHidden();
+});
