@@ -80,6 +80,11 @@ test.beforeEach(async ({ page }) => {
         const input = JSON.parse(payload.messages.find(message => message.role === 'user').content);
         requests.push({ ...input, model: payload.model, provider: payload.chat_completion_source, messages: payload.messages,
             limit: payload.max_tokens, temperature: payload.temperature });
+        if (input.instruction === 'Review this reply without changes'
+            || (input.instruction === 'Review both batches' && input.editable[0].message === 1)) {
+            await route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: '{"edits":[],"uncertain":[]}' } }] } });
+            return;
+        }
         if (input.instruction === 'Review a dense chat' && input.editable.length > 2) {
             // The provider may return valid looking JSON that is still incomplete.
             const edits = [{ id: input.editable[0].id, before: line, after: 'Unfinished replacement.' }];
@@ -343,4 +348,33 @@ test('keeps two batches moving, then resumes only unfinished batches in order af
     expect(starts.slice(0, 2).sort((a, b) => a - b)).toEqual([0, 4]);
     expect(starts.slice(2)).toEqual([8, 8, 12, 16]);
     expect(peak).toBe(2);
+});
+
+test('an empty batch leaves later batches in review and the wand remembers the scope when reopened', async ({ page }) => {
+    const panel = await editor(page);
+    await panel.getByRole('combobox', { name: 'Text to edit' }).selectOption('chat');
+    await panel.getByLabel('What should change?').fill('Review both batches');
+    await panel.getByRole('button', { name: 'Suggest edits' }).click();
+    await expect(panel.getByRole('status')).toContainText('2 suggested changes.');
+    expect(requests.map(request => request.editable[0].message).sort((a, b) => a - b)).toEqual([1, 10]);
+    const completed = await panel.getByRole('status').textContent();
+    const close = panel.getByRole('button', { name: 'Close editing agent' });
+    await close.click();
+    await editor(page);
+    await expect(panel.getByRole('combobox', { name: 'Text to edit' })).toHaveValue('chat');
+    expect(completed).toContain('Reviewed 6 messages in 2 batches.');
+    await close.click();
+
+    const message = page.locator('#chat .mes[mesid="1"]');
+    await message.locator('.extraMesButtonsHint').click();
+    await message.getByRole('button', { name: 'Edit with instructions' }).click();
+    await expect(panel.getByRole('combobox', { name: 'Text to edit' })).toHaveValue('messages');
+    await expect(panel.getByLabel('Message numbers')).toHaveValue('1');
+    await panel.getByLabel('What should change?').fill('Review this reply without changes');
+    await panel.getByRole('button', { name: 'Suggest edits' }).click();
+    await expect(panel.getByRole('status')).toContainText('No changes suggested. Reviewed message #1 in 1 batch.');
+    expect(requests.slice(2).map(request => request.editable.map(entry => entry.message))).toEqual([[1]]);
+    await close.click();
+    await editor(page);
+    await expect(panel.getByRole('combobox', { name: 'Text to edit' })).toHaveValue('chat');
 });

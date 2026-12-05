@@ -122,8 +122,10 @@ select the passage again in the original text shown in the drawer.
 
 Enter what should change, choose **Highlighted text**, **Messages** (one
 number or a list or range), or **Entire chat**, and choose **Suggest edits**.
-Entire chat defaults to reviewing the character’s replies. The agent sees
-the editable text and nearby dialogue for context. It proposes exact
+The wand remembers your last choice of **Messages** or **Entire chat**.
+Opening from a message or highlight starts there. **Entire chat** defaults
+to the character’s replies and remembers your **Whose messages?** choice.
+The agent sees the editable text and nearby dialogue for context. It proposes exact
 replacements and can flag lines it couldn’t resolve. Choose the current
 connection or any supported saved Chat Completion profile under **Editing
 connection**. The editor uses **Max Response Length** and the generation
@@ -131,10 +133,12 @@ parameters from the chosen profile’s preset, with current **Parameters** as
 the default. It always sends its own editing instructions.
 
 The editor reviews up to two batches at once and shows the suggestions in
-message order. If a request fails, an already running batch can finish
-before the review pauses. **Continue review** processes the unfinished batches
-one at a time, keeping suggestions from completed batches. If the model stops
-early or returns an unreadable answer, the editor splits just that batch.
+message order. The results show how many messages and batches were reviewed,
+even when the model finds no changes. If a request fails, an already running
+batch can finish before the review pauses. **Continue review** processes the
+unfinished batches one at a time, keeping suggestions from completed batches.
+If the model stops early or returns an unreadable answer, the editor splits
+just that batch.
 You can skip a batch that still fails and keep reviewing.
 
 Select the changes you want and choose **Save changes**. Use **Select all**

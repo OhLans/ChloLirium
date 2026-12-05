@@ -44,6 +44,11 @@ function connectionOptions() {
     field('connection').value = profiles.some(profile => profile.id === extension_settings.chloChatEditor?.connection) ? extension_settings.chloChatEditor.connection : '';
 }
 
+function saveEditorSettings(values) {
+    extension_settings.chloChatEditor = { ...extension_settings.chloChatEditor, ...values };
+    saveSettingsDebounced();
+}
+
 function updateScope() {
     const scope = field('scope').value;
     part('messages').hidden = scope !== 'messages';
@@ -179,7 +184,7 @@ function drawReview() {
 }
 
 function makeBatch(targets) {
-    return { targets, result: null, issue: null, retryFormat: false };
+    return { targets, result: null, issue: null, retryFormat: false, skipped: false };
 }
 
 function reviewIssue(job) {
@@ -204,15 +209,27 @@ function collectReviewResults(job) {
 }
 
 function reviewStatus(job) {
-    const finished = job.batches.filter(batch => batch.result).length;
-    const pending = job.batches.length - finished;
+    const total = job.batches.length;
+    const skipped = job.batches.filter(batch => batch.skipped).length;
+    const reviewed = job.batches.filter(batch => batch.result && !batch.skipped).length;
+    const pending = total - reviewed - skipped;
+    const partial = pending || skipped;
     const summary = job.edits.length
         ? job.edits.length + (job.edits.length === 1 ? ' suggested change.' : ' suggested changes.')
-        : pending ? (finished ? 'The completed batches had no suggested changes.' : 'No batches completed yet.') : 'No changes suggested.';
+        : job.rejected ? 'No usable changes found.'
+            : reviewed ? (partial ? 'No changes suggested in the completed batches.' : 'No changes suggested.') : '';
+    const batchLabel = total === 1 ? ' batch' : ' batches';
+    const selection = job.sources.size === 1
+        ? (job.scope === 'passage' ? 'the highlighted text of message #' : 'message #') + job.sources.keys().next().value
+        : job.sources.size + ' messages';
+    const coverage = partial ? 'Reviewed ' + reviewed + ' of ' + total + batchLabel + '.'
+        : 'Reviewed ' + selection + ' in ' + total + batchLabel + '.';
     status([
-        job.error || reviewIssue(job)?.issue.message || (pending ? 'Review paused. ' + pending + ' batches still to review.' : ''),
+        job.error || reviewIssue(job)?.issue.message || (pending ? 'Review paused.' : ''),
         summary,
         job.rejected ? job.rejected + ' could not be matched exactly and were left out.' : '',
+        coverage,
+        skipped ? skipped + (skipped === 1 ? ' batch skipped.' : ' batches skipped.') : '',
         job.uncertain.length ? 'See “Needs your judgment” for lines the editor left alone.' : '',
     ].filter(Boolean).join(' '));
 }
@@ -325,6 +342,7 @@ function skipFailedBatch() {
         request: 'Review skipped because the request failed.',
     }[batch.issue.reason];
     batch.result = { edits: [], uncertain: [...new Set(batch.targets.map(target => target.index))].map(index => ({ index, reason })), rejected: 0 };
+    batch.skipped = true;
     batch.issue = null;
     job.error = '';
     collectReviewResults(job);
@@ -351,7 +369,8 @@ function beginReview(event) {
         const plan = planReview(turns, reviewScope(turns));
         if (!plan.batches.length) throw new Error('There’s no editable text in that selection.');
         shown = pageSize;
-        review = { ...plan, batches: plan.batches.map(makeBatch), turns, instruction, connection: makeEditingRequest(field('connection').value),
+        review = { ...plan, batches: plan.batches.map(makeBatch), turns, instruction, scope: field('scope').value,
+            connection: makeEditingRequest(field('connection').value),
             rejected: 0, edits: [], uncertain: [], checked: new Set(), oneAtATime: false };
         void runReview();
     } catch (error) {
@@ -461,13 +480,15 @@ async function mount() {
         document.body.append(drawer);
 
         part('setup').addEventListener('submit', beginReview);
-        field('scope').addEventListener('change', updateScope);
+        field('scope').addEventListener('change', () => {
+            updateScope();
+            const scope = field('scope').value;
+            if (scope === 'chat' || scope === 'messages') saveEditorSettings({ scope });
+        });
+        field('speaker').addEventListener('change', () => saveEditorSettings({ speaker: field('speaker').value }));
         field('message').addEventListener('input', () => loadPassage());
         field('source').addEventListener('select', updateSelectionHint);
-        field('connection').addEventListener('change', () => {
-            extension_settings.chloChatEditor = { connection: field('connection').value };
-            saveSettingsDebounced();
-        });
+        field('connection').addEventListener('change', () => saveEditorSettings({ connection: field('connection').value }));
         part('edits').addEventListener('change', event => {
             const edit = review?.edits[Number(event.target.dataset.editIndex)];
             if (!edit) return;
@@ -520,7 +541,9 @@ export async function openChatEditor({ index, selection } = {}) {
     field('message').max = String(Math.max(chat.length - 1, 0));
     field('message').value = message >= 0 ? String(message) : '';
     field('numbers').value = field('message').value;
-    field('scope').value = selection ? 'passage' : 'messages';
+    const settings = extension_settings.chloChatEditor;
+    field('scope').value = selection ? 'passage' : index === undefined && settings?.scope === 'chat' ? 'chat' : 'messages';
+    field('speaker').value = settings?.speaker === 'all' || settings?.speaker === 'user' ? settings.speaker : 'character';
     updateScope();
     const selected = selection && exactSelection(chat[message]?.mes, selection.text);
     loadPassage(selected);
