@@ -1,7 +1,7 @@
 import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, getRequestHeaders, isGenerating, saveSettingsDebounced, updateMessageElement, withChatSave } from '../../../script.js';
 import { extension_settings, getContext } from '../../extensions.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
-import { applyTextEdits, CHAT_EDIT_REVISION, editedTurn, isEditableTurn, matchesEditSource } from '../../../shared/chat-edit-patches.js';
+import { applyTextEdits, CHAT_EDIT_REVISION, editedTurn, getEditTurnRole, isEditableTurn, matchesEditSource } from '../../../shared/chat-edit-patches.js';
 import { makeEditingRequest, reviewEditBatch } from './agent.js';
 import { approvedChanges, EditBatchResponseError, editBatchInput, exactSelection, parseMessageNumbers, planReview } from './plan.js';
 
@@ -55,6 +55,25 @@ function updateScope() {
     part('passage').hidden = scope !== 'passage';
     part('all').hidden = scope !== 'chat';
     if (scope === 'passage') updateSelectionHint();
+    if (scope === 'chat') updateChatScopeHint();
+}
+
+function chatReviewIndices(turns, by) {
+    return turns.flatMap((turn, index) => {
+        const role = getEditTurnRole(turn);
+        return role && (by === 'all' || by === role) ? [index] : [];
+    });
+}
+
+function updateChatScopeHint() {
+    const by = field('speaker').value;
+    const indices = chatReviewIndices(chat, by);
+    const { length } = indices;
+    const label = by === 'character' ? (length === 1 ? 'character reply' : 'character replies')
+        : (length === 1 ? 'message' : 'messages');
+    const hidden = indices.filter(index => chat[index].is_system).length;
+    part('chat-scope').textContent = length + ' ' + label + ' selected'
+        + (hidden ? ' (' + hidden + ' hidden from normal replies)' : '') + '.';
 }
 
 function loadPassage(selection = null) {
@@ -105,20 +124,19 @@ function reviewScope(turns) {
         return { indices: [index], selection: { index, start, end } };
     }
     if (scope === 'messages') return { indices: parseMessageNumbers(field('numbers').value, turns.length) };
-    const by = field('speaker').value;
-    const indices = turns.flatMap((turn, index) => !isEditableTurn(turn)
-        || (by === 'character' && (turn.is_user || turn.extra?.type === 'narrator'))
-        || (by === 'user' && !turn.is_user) ? [] : [index]);
-    return { indices };
+    return { indices: chatReviewIndices(turns, field('speaker').value) };
 }
 
 function snapshotTurns() {
     // Capture only prose and identity; reasoning, attachments, and swipe
     // alternatives never go to the editing connection.
-    return chat.map(turn => ({
-        mes: turn.mes, name: turn.name, send_date: turn.send_date, is_user: turn.is_user, is_system: turn.is_system,
-        swipe_id: turn.swipe_id, extra: { type: turn.extra?.type },
-    }));
+    return chat.map(turn => {
+        const role = getEditTurnRole(turn);
+        return role ? {
+            mes: turn.mes, name: turn.name, send_date: turn.send_date, is_system: turn.is_system,
+            swipe_id: turn.swipe_id, role,
+        } : null;
+    });
 }
 
 function drawSelection() {
@@ -485,7 +503,10 @@ async function mount() {
             const scope = field('scope').value;
             if (scope === 'chat' || scope === 'messages') saveEditorSettings({ scope });
         });
-        field('speaker').addEventListener('change', () => saveEditorSettings({ speaker: field('speaker').value }));
+        field('speaker').addEventListener('change', () => {
+            updateChatScopeHint();
+            saveEditorSettings({ speaker: field('speaker').value });
+        });
         field('message').addEventListener('input', () => loadPassage());
         field('source').addEventListener('select', updateSelectionHint);
         field('connection').addEventListener('change', () => saveEditorSettings({ connection: field('connection').value }));
@@ -536,7 +557,7 @@ export async function openChatEditor({ index, selection } = {}) {
     if (!session) return;
 
     connectionOptions();
-    const fallback = chat.findLastIndex(turn => isEditableTurn(turn) && !turn.is_user);
+    const fallback = chat.findLastIndex(turn => getEditTurnRole(turn) === 'character');
     const message = selection?.index ?? index ?? (fallback >= 0 ? fallback : chat.findLastIndex(isEditableTurn));
     field('message').max = String(Math.max(chat.length - 1, 0));
     field('message').value = message >= 0 ? String(message) : '';

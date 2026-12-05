@@ -1,4 +1,4 @@
-import { isEditableTurn, textEditSource, validEditPair } from '../../../shared/chat-edit-patches.js';
+import { getEditTurnRole, textEditSource, validEditPair } from '../../../shared/chat-edit-patches.js';
 
 const MAX_BATCH_CHARS = 15_000;
 const MAX_TARGET_CHARS = 10_000;
@@ -35,7 +35,8 @@ export function planReview(turns, { indices, selection = null }) {
     let batch = { targets: [], size: 0 };
     for (const index of indices) {
         const turn = turns[index];
-        if (!isEditableTurn(turn)) continue;
+        const role = getEditTurnRole(turn);
+        if (!role) continue;
         const source = textEditSource(turn);
         const first = selection?.start ?? 0;
         const last = selection?.end ?? source.text.length;
@@ -50,7 +51,7 @@ export function planReview(turns, { indices, selection = null }) {
                 batches.push(batch.targets);
                 batch = { targets: [], size: 0 };
             }
-            batch.targets.push({ id: String(index) + ':' + start, index, start, end, text, speaker: source.speaker, role: source.user ? 'user' : 'character' });
+            batch.targets.push({ id: String(index) + ':' + start, index, start, end, text, speaker: source.speaker, role });
             batch.size += text.length;
             start = end;
         }
@@ -64,11 +65,15 @@ function surroundingTurns(turns, targets) {
     const context = new Map();
     for (const target of targets) {
         for (const index of [target.index - 1, target.index + 1]) {
-            if (editable.has(index) || context.has(index) || !isEditableTurn(turns[index])) continue;
-            const source = textEditSource(turns[index]);
+            const turn = turns[index];
+            // Hidden story text is eligible when selected, not as incidental context.
+            if (editable.has(index) || context.has(index) || turn?.is_system) continue;
+            const role = getEditTurnRole(turn);
+            if (!role) continue;
+            const source = textEditSource(turn);
             const clipped = source.text.length > MAX_CONTEXT_CHARS;
             const text = index < target.index ? source.text.slice(-MAX_CONTEXT_CHARS) : source.text.slice(0, MAX_CONTEXT_CHARS);
-            context.set(index, { message: index, text, speaker: source.speaker, role: source.user ? 'user' : 'character', clipped });
+            context.set(index, { message: index, text, speaker: source.speaker, role, clipped });
         }
     }
     return [...context.values()].sort((a, b) => a.message - b.message);

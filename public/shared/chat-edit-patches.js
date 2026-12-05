@@ -1,15 +1,40 @@
 export const MAX_EDIT_SPAN = 480;
 export const CHAT_EDIT_REVISION = 'chloChatEditRevision';
 
+const systemRoles = new Set(['system', 'developer', 'tool', 'function']);
+// These types identify SillyTavern's generated UI messages in saved chats.
+const systemTypes = new Set(['help', 'welcome', 'empty', 'generic', 'slash_commands', 'formatting',
+    'hotkeys', 'macros', 'welcome_prompt', 'assistant_note', 'assistant_message']);
+
+export function getEditTurnRole(turn) {
+    if (typeof turn?.mes !== 'string' || !turn.mes.trim()) return null;
+    const { extra, is_system: hidden } = turn;
+    const role = typeof turn.role === 'string' ? turn.role.trim().toLowerCase() : '';
+    const name = typeof turn.name === 'string' ? turn.name.trim().toLowerCase() : '';
+    if (systemRoles.has(role) || systemTypes.has(extra?.type) || extra?.uses_system_ui || Array.isArray(extra?.tool_invocations)
+        || name === 'sillytavern system' || turn.force_avatar === 'img/quill.png') return null;
+    if (extra?.type === 'narrator' || role === 'narrator') return 'narrator';
+    if (hidden && (name === 'system' || turn.force_avatar === 'img/five.png' || (extra?.type === 'comment' && name === 'note'))) return null;
+
+    const explicitRole = role === 'user' ? 'user' : role === 'assistant' || role === 'character' ? 'character' : null;
+    const flag = typeof turn.is_user === 'string' ? turn.is_user.trim().toLowerCase() : turn.is_user;
+    const authorRole = [true, 1, 'true', '1'].includes(flag) ? 'user'
+        : [false, 0, 'false', '0'].includes(flag) ? 'character' : null;
+    // /hide sets is_system on ordinary replies without changing who wrote them.
+    // An untyped hidden row still needs evidence that it is authored story text.
+    if (hidden && !explicitRole && (!name || !authorRole)) return null;
+    return explicitRole ?? authorRole ?? 'character';
+}
+
 export function isEditableTurn(turn) {
-    return !turn?.is_system && typeof turn?.mes === 'string' && !!turn.mes.trim();
+    return getEditTurnRole(turn) !== null;
 }
 
 export function textEditSource(turn) {
     return {
         text: turn.mes,
         speaker: typeof turn.name === 'string' ? turn.name : '',
-        user: !!turn.is_user,
+        user: getEditTurnRole(turn) === 'user',
         swipe: Number.isSafeInteger(turn.swipe_id) ? turn.swipe_id : null,
         date: typeof turn.send_date === 'string' || typeof turn.send_date === 'number' ? turn.send_date : null,
     };

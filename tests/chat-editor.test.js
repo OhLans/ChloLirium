@@ -55,6 +55,28 @@ test('the review batches long selected messages and rejects repeated, overlappin
     expect(() => readProposedEdits('Here is a partial reply…', [piece])).toThrow('complete list of changes');
 });
 
+test('reviewing hidden story text does not send system notices, tool results, or unselected hidden text', () => {
+    const turns = [
+        { name: 'Author', is_user: true, is_system: true, mes: 'A hidden question.' },
+        { name: 'Keeper', is_user: 'false', is_system: true, mes: 'A hidden answer.' },
+        { name: 'Narrator', is_system: true, extra: { type: 'narrator' }, mes: 'A story aside.' },
+        { name: 'Keeper', is_user: false, extra: { type: 'help' }, mes: 'Application help' },
+        { name: 'Assistant', is_user: false, role: 'tool', mes: 'Tool result' },
+        { name: 'Keeper', is_user: false, is_system: true, extra: { tool_invocations: [{}] }, mes: 'Tool log' },
+        { name: 'Note', force_avatar: 'img/quill.png', is_user: false, is_system: true, mes: 'Private note' },
+        { name: 'System', is_user: false, is_system: true, mes: 'Legacy system notice' },
+    ];
+    const { sources, batches } = planReview(turns, { indices: turns.map((_, index) => index) });
+    expect([...sources.keys()]).toEqual([0, 1, 2]);
+    expect(batches.flat().map(piece => piece.role)).toEqual(['user', 'character', 'narrator']);
+    const { batches: [[answer]] } = planReview(turns, { indices: [1] });
+    expect(editBatchInput(turns, [answer], 'Review this reply.')).toEqual({
+        instruction: 'Review this reply.',
+        editable: [{ id: answer.id, message: 1, speaker: 'Keeper', role: 'character', text: 'A hidden answer.' }],
+        nearbyMessages: [],
+    });
+});
+
 test('saving approved edits updates the chat once and preserves unedited lines, swipes and memory links', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'chlo-chat-editor-unit-'));
     try {

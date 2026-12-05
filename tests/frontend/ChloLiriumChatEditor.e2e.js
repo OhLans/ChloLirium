@@ -378,3 +378,36 @@ test('an empty batch leaves later batches in review and the wand remembers the s
     await editor(page);
     await expect(panel.getByRole('combobox', { name: 'Text to edit' })).toHaveValue('chat');
 });
+
+test('Entire chat includes story replies hidden from normal generation and saves them without unhiding', async ({ page }) => {
+    await page.evaluate(async () => {
+        const { hideChatMessageRange } = await import('/scripts/chats.js');
+        await hideChatMessageRange(0, 11, false);
+    });
+    const hidden = (await readFile(chapter, 'utf8')).split('\n').map(line => JSON.parse(line));
+    expect(hidden[2].is_system).toBe(true);
+    expect(hidden[13].is_system).not.toBe(true);
+
+    const panel = await editor(page);
+    await panel.getByRole('combobox', { name: 'Text to edit' }).selectOption('chat');
+    await expect(panel.getByRole('combobox', { name: 'Whose messages?' })).toHaveValue('character');
+    await expect(panel.getByText('6 character replies selected (5 hidden from normal replies).')).toBeVisible();
+    const speaker = panel.getByRole('combobox', { name: 'Whose messages?' });
+    await speaker.selectOption('all');
+    await expect(panel.getByText('12 messages selected (11 hidden from normal replies).')).toBeVisible();
+    await speaker.selectOption('character');
+    await panel.getByLabel('What should change?').fill('Review the older replies too');
+    await panel.getByRole('button', { name: 'Suggest edits' }).click();
+    await expect(panel.getByRole('status')).toContainText('6 suggested changes. Reviewed 6 messages in 2 batches.');
+    expect(requests.flatMap(request => request.editable.map(entry => entry.message)).sort((a, b) => a - b))
+        .toEqual([1, 4, 6, 8, 10, 12]);
+    expect(JSON.stringify(requests)).not.toContain('Hidden helper text.');
+
+    await panel.getByRole('checkbox', { name: /^#1\b/ }).check();
+    await panel.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await expect(panel).toBeHidden();
+    const edited = (await readFile(chapter, 'utf8')).split('\n').map(line => JSON.parse(line));
+    expect(edited[2]).toMatchObject({ is_system: true, mes: firstText.replace(line, replacement),
+        swipes: [originalAlternate, firstText.replace(line, replacement)] });
+    expect(edited.slice(3)).toEqual(hidden.slice(3));
+});

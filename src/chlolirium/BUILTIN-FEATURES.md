@@ -125,6 +125,9 @@ number or a list or range), or **Entire chat**, and choose **Suggest edits**.
 The wand remembers your last choice of **Messages** or **Entire chat**.
 Opening from a message or highlight starts there. **Entire chat** defaults
 to the character’s replies and remembers your **Whose messages?** choice.
+The selection count includes story messages hidden from normal replies.
+Reviewing or editing them does not unhide them. System notices and tool
+messages are excluded.
 The agent sees the editable text and nearby dialogue for context. It proposes exact
 replacements and can flag lines it couldn’t resolve. Choose the current
 connection or any supported saved Chat Completion profile under **Editing
