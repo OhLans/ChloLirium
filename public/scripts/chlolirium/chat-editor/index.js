@@ -2,8 +2,8 @@ import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, getReq
 import { extension_settings, getContext } from '../../extensions.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { isEditableTurn, matchesEditSource } from '../../../shared/chat-edit-patches.js';
-import { EDIT_RETRY_RESPONSE_TOKENS, EditResponseLimitError, makeEditingRequest, reviewEditBatch } from './agent.js';
-import { approvedChanges, editBatchInput, exactSelection, parseMessageNumbers, planReview, splitPendingBatches } from './plan.js';
+import { makeEditingRequest, reviewEditBatch } from './agent.js';
+import { approvedChanges, EditBatchResponseError, editBatchInput, exactSelection, parseMessageNumbers, planReview } from './plan.js';
 
 const pageSize = 24;
 let drawer, mounting, session, review;
@@ -196,19 +196,24 @@ function reviewStatus(job) {
     ].filter(Boolean).join(' '));
 }
 
-function retryAfterCutoff(job, targets) {
+function retryBatchResponse(job, targets, error) {
+    const format = error.reason === 'format';
     if (targets.length > 1) {
-        job.batches = splitPendingBatches(job.batches, job.cursor);
-        return 'The model stopped early. Trying smaller batches.';
+        const middle = Math.ceil(targets.length / 2);
+        job.batches.splice(job.cursor, 1, targets.slice(0, middle), targets.slice(middle));
+        return format ? 'The model’s answer couldn’t be read. Trying a smaller batch.'
+            : 'The model stopped early. Trying a smaller batch.';
     }
     const target = targets[0];
-    if (!job.extraRoom.has(target.id)) {
-        job.extraRoom.add(target.id);
-        return 'Giving the editor more room to finish this message.';
+    if (format && !job.formatRetries.has(target.id)) {
+        job.formatRetries.add(target.id);
+        return 'Asking the model for a readable list of changes.';
     }
-    job.blocked = target;
-    throw new Error('The model couldn’t finish reviewing message #' + target.index
-        + '. Skip this batch to continue, or start a new review with a smaller selection or another editing connection.');
+    job.blocked = { target, reason: error.reason };
+    const problem = format ? 'The model didn’t give usable changes for message #'
+        : 'The model ran out of room on message #';
+    const alternative = format ? 'another editing connection' : 'a smaller selection or a higher Max Response Length';
+    throw new Error(problem + target.index + '. Skip this batch to continue, or start a new review with ' + alternative + '.');
 }
 
 async function runReview() {
@@ -233,14 +238,14 @@ async function runReview() {
             const progress = part('progress').querySelector('progress');
             progress.max = job.batches.length;
             progress.value = job.cursor;
-            const maxTokens = targets.length === 1 && job.extraRoom.has(targets[0].id) ? EDIT_RETRY_RESPONSE_TOKENS : undefined;
+            const retryFormat = targets.length === 1 && job.formatRetries.has(targets[0].id);
             let result;
             try {
-                result = await reviewEditBatch(job.connection, editBatchInput(job.turns, targets, job.instruction), targets, signal, maxTokens);
+                result = await reviewEditBatch(job.connection, editBatchInput(job.turns, targets, job.instruction), targets, signal, retryFormat);
             } catch (error) {
                 if (signal.aborted || job !== review || !ownsSession(session)) return;
-                if (!(error instanceof EditResponseLimitError)) throw error;
-                retryMessage = retryAfterCutoff(job, targets);
+                if (!(error instanceof EditBatchResponseError)) throw error;
+                retryMessage = retryBatchResponse(job, targets, error);
                 continue;
             }
 
@@ -266,7 +271,10 @@ async function runReview() {
 function skipBlockedBatch() {
     const job = review;
     if (!job?.blocked || job.saving || job.controller || !ownsSession(session)) return;
-    job.uncertain.push({ index: job.blocked.index, reason: 'Review skipped because the model stopped before finishing this batch.' });
+    const { target, reason } = job.blocked;
+    job.uncertain.push({ index: target.index, reason: reason === 'format'
+        ? 'Review skipped because the model’s answer couldn’t be read.'
+        : 'Review skipped because the model stopped before finishing this batch.' });
     job.blocked = null;
     job.error = '';
     job.cursor++;
@@ -294,7 +302,7 @@ function beginReview(event) {
         if (!plan.batches.length) throw new Error('There’s no editable text in that selection.');
         shown = pageSize;
         review = { ...plan, turns, instruction, connection: makeEditingRequest(field('connection').value),
-            cursor: 0, rejected: 0, edits: [], uncertain: [], checked: new Set(), extraRoom: new Set(), blocked: null };
+            cursor: 0, rejected: 0, edits: [], uncertain: [], checked: new Set(), formatRetries: new Set(), blocked: null };
         void runReview();
     } catch (error) {
         status(error.message);

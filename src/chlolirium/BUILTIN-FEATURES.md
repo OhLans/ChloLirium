@@ -126,9 +126,12 @@ Entire chat defaults to reviewing the character’s replies. The agent sees
 the editable text and nearby dialogue for context. It proposes exact
 replacements and can flag lines it couldn’t resolve. Choose the current
 connection or any supported saved Chat Completion profile under **Editing
-connection**. The editor uses its own response limit. When a model stops
-early, the editor retries with smaller batches or gives a single message
-more room. If that still fails, you can skip that batch and keep reviewing.
+connection**. The editor uses **Max Response Length** and the generation
+parameters from the chosen profile’s preset, with current **Parameters** as
+the default. It always sends its own editing instructions. If the model
+stops early or returns an unreadable answer, the editor splits just the
+affected batch. It can ask for a readable answer again for a single message,
+and you can skip a batch that still fails and keep reviewing.
 
 Select the changes you want and choose **Save edited copy**. The copy
 includes the rest of the chat and its alternate replies; only the selected

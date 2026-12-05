@@ -59,21 +59,6 @@ export function planReview(turns, { indices, selection = null }) {
     return { batches, sources };
 }
 
-/** Keep completed reviews, but make the remaining requests smaller after a cutoff. */
-export function splitPendingBatches(batches, cursor) {
-    const width = Math.ceil(batches[cursor].length / 2);
-    const updated = batches.slice(0, cursor);
-    for (let i = cursor; i < batches.length; i++) {
-        const batch = batches[i];
-        if (batch.length <= width) {
-            updated.push(batch);
-        } else {
-            for (let offset = 0; offset < batch.length; offset += width) updated.push(batch.slice(offset, offset + width));
-        }
-    }
-    return updated;
-}
-
 function surroundingTurns(turns, targets) {
     const editable = new Set(targets.map(target => target.index));
     const context = new Map();
@@ -106,18 +91,36 @@ function conflicting(edits, candidate) {
     return edits.some(edit => edit.index === candidate.index && edit.start < end && candidate.start < edit.start + edit.before.length);
 }
 
+export class EditBatchResponseError extends Error {
+    constructor(reason, message) {
+        super(message);
+        this.reason = reason;
+    }
+}
+
 /** Interpret the model's output as untrusted literal substitutions inside this batch only. */
 export function readProposedEdits(raw, targets) {
     let output;
     try {
-        const text = typeof raw === 'string' ? raw.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1') : '';
+        let text = typeof raw === 'string' ? raw.trim() : '';
+        if (!text.startsWith('{')) {
+            // A complete fenced JSON block is also usable when the model adds
+            // a short introduction. Never recover edits from partial JSON.
+            const fence = /^\x60{3}(?:json)?\s*([\s\S]*?)\s*\x60{3}$/i.exec(text);
+            if (fence) {
+                text = fence[1];
+            } else {
+                const blocks = [...text.matchAll(/^[ \t]*\x60{3}(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*\x60{3}[ \t]*$/gim)];
+                if (blocks.length === 1) text = blocks[0][1];
+            }
+        }
         output = JSON.parse(text);
     } catch {
-        throw new Error('The editing model didn’t return a complete list of changes. Try this batch again.');
+        throw new EditBatchResponseError('format', 'The editing model didn’t return a complete list of changes.');
     }
 
     if (!Array.isArray(output?.edits) || (output.uncertain !== undefined && !Array.isArray(output.uncertain))) {
-        throw new Error('The editing model returned an unexpected answer. Try this batch again.');
+        throw new EditBatchResponseError('format', 'The editing model returned an unexpected answer.');
     }
 
     const batch = new Map(targets.map(target => [target.id, target]));

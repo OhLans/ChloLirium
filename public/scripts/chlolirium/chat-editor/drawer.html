@@ -18,9 +18,10 @@
                     </select>
                 </label>
                 <label>Editing connection
-                    <select class="text_pole" name="connection"></select>
+                    <select class="text_pole" name="connection" aria-describedby="chlo-chat-editor-parameters"></select>
                 </label>
             </div>
+            <p id="chlo-chat-editor-parameters" class="chlo-chat-editor-hint">Uses the response length and generation settings from the connection’s preset, or your current Parameters.</p>
             <div data-part="messages">
                 <label>Message numbers
                     <input type="text" class="text_pole" name="numbers" placeholder="12, 14–18" maxlength="1000">

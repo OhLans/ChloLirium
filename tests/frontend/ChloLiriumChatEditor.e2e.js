@@ -22,16 +22,25 @@ test.beforeEach(async ({ page }) => {
     page.setDefaultTimeout(9000);
     dataRoot = await mkdtemp(path.join(tmpdir(), 'chlo-chat-editor-'));
     const user = path.join(dataRoot, 'default-user');
-    for (const dir of ['characters', 'chats/keeper']) await mkdir(path.join(user, dir), { recursive: true });
+    for (const dir of ['characters', 'chats/keeper', 'OpenAI Settings']) await mkdir(path.join(user, dir), { recursive: true });
     await copyFile(path.join(root, 'default/content/default_Seraphina.png'), path.join(user, 'characters', 'keeper.png'));
     const settings = JSON.parse(await readFile(path.join(root, 'default/content/settings.json'), 'utf8'));
     settings.firstRun = false;
     settings.main_api = 'openai';
+    settings.oai_settings.openai_max_tokens = 18_000;
+    settings.oai_settings.temp_openai = 0.9;
     settings.extension_settings.connectionManager = {
         selectedProfile: '',
-        profiles: [{ id: 'editor-qa', name: 'Editing model', mode: 'cc', api: 'openrouter', model: 'qa/editor' }],
+        profiles: [
+            { id: 'editor-qa', name: 'Editing model', mode: 'cc', api: 'openrouter', model: 'qa/editor', preset: 'Editing parameters' },
+            { id: 'editor-no-preset', name: 'Editing model without a preset', mode: 'cc', api: 'openrouter', model: 'qa/editor' },
+        ],
     };
     await writeFile(path.join(user, 'settings.json'), JSON.stringify(settings));
+    await writeFile(path.join(user, 'OpenAI Settings', 'Editing parameters.json'), JSON.stringify({
+        openai_max_tokens: 12_000, temperature: 0.25, openrouter_model: 'wrong-model', chat_completion_source: 'wrong-provider',
+        prompts: [{ identifier: 'main', role: 'system', content: 'This roleplay prompt should never go to the editor.' }],
+    }));
     chapter = path.join(user, 'chats/keeper/Chapter 7.jsonl');
     const turns = [
         { chat_metadata: { integrity: 'chapter-seven' }, user_name: 'Author', character_name: 'Keeper' },
@@ -69,24 +78,31 @@ test.beforeEach(async ({ page }) => {
     await page.route('**/api/backends/chat-completions/generate', async route => {
         const payload = route.request().postDataJSON();
         const input = JSON.parse(payload.messages.find(message => message.role === 'user').content);
-        requests.push({ ...input, model: payload.model, messages: payload.messages, limit: payload.max_tokens });
-        if ((input.instruction === 'Review my selection' && payload.max_tokens === 4096)
-            || (input.instruction === 'Review a dense chat' && (input.editable.length > 2 || input.editable.some(entry => entry.message === 6)))) {
+        requests.push({ ...input, model: payload.model, provider: payload.chat_completion_source, messages: payload.messages,
+            limit: payload.max_tokens, temperature: payload.temperature });
+        if (input.instruction === 'Review a dense chat' && input.editable.length > 2) {
             // The provider may return valid looking JSON that is still incomplete.
             const edits = [{ id: input.editable[0].id, before: line, after: 'Unfinished replacement.' }];
             await route.fulfill({ json: { choices: [{ message: { content: JSON.stringify({ edits }) }, finish_reason: 'length' }] } });
             return;
         }
+        if (input.instruction === 'Review a dense chat' && input.editable.some(entry => entry.message === 6)) {
+            await route.fulfill({ json: { choices: [{ message: { content: '{"edits": [' }, finish_reason: 'stop' }] } });
+            return;
+        }
         if (input.instruction === 'Review this story' && input.editable[0]?.message > 7 && !rejectedBatch) {
             rejectedBatch = true;
-            await route.fulfill({ json: { choices: [{ message: { content: 'I did not return JSON.' } }] } });
+            await route.fulfill({ status: 503, json: { error: { message: 'The editing connection is temporarily unavailable.' } } });
             return;
         }
         const edits = input.editable.map(entry => ({ id: entry.id, before: line, after: replacement }));
         if (input.instruction === 'Review my selection') {
             edits.push({ id: input.editable[0].id, before: 'The sky was still gray.', after: 'Outside the highlight.' });
         }
-        await route.fulfill({ json: { choices: [{ message: { content: JSON.stringify({ edits, uncertain: [] }) }, finish_reason: 'stop' }] } });
+        const answer = JSON.stringify({ edits, uncertain: [] });
+        const fence = '```';
+        const content = input.instruction === 'Review my selection' ? 'Here are the changes.\n' + fence + 'json\n' + answer + '\n' + fence : answer;
+        await route.fulfill({ json: { choices: [{ message: { content }, finish_reason: 'stop' }] } });
     });
     await page.goto(url);
     await openChapter(page, 'Chapter 7');
@@ -154,13 +170,15 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await expect(panel.getByText(/1 suggested change\. 1 could not be matched/)).toBeVisible();
             expect(requests[0]).toMatchObject({
                 model: phone ? 'qa/chat' : 'qa/editor',
+                provider: 'openrouter',
+                limit: phone ? 18_000 : 12_000,
+                temperature: phone ? 0.9 : 0.25,
                 editable: [{ message: 1, text: line, precedingText: 'Past the closed window. ', followingText: ' The sky was still gray.' }],
             });
             expect(requests[0].messages).toHaveLength(2);
-            expect(requests.map(request => request.limit)).toEqual([4096, 8192]);
-            expect(requests[1].editable).toEqual(requests[0].editable);
+            expect(requests).toHaveLength(1);
+            expect(JSON.stringify(requests[0].messages)).not.toContain('This roleplay prompt should never go to the editor.');
             expect(JSON.stringify(requests[0].editable)).not.toContain('Unsent reasoning');
-            await expect(panel.getByText('Unfinished replacement.', { exact: true })).toHaveCount(0);
             expect(await readFile(chapter, 'utf8')).toBe(original);
             await expect(panel.getByRole('button', { name: 'Save edited copy' })).toBeDisabled();
             await panel.getByRole('checkbox', { name: /#1/ }).check();
@@ -184,17 +202,19 @@ test('whole-chat review batches only character replies, resumes after a failed b
     const panel = page.getByRole('dialog', { name: 'Edit with instructions' });
     await expect(panel.getByLabel('Message numbers')).toHaveValue('1');
     await panel.getByLabel('Message numbers').fill('0, 4–6');
+    await panel.getByRole('combobox', { name: 'Editing connection' }).selectOption('editor-no-preset');
     await panel.getByLabel('What should change?').fill('Review these messages');
     await panel.getByRole('button', { name: 'Suggest edits' }).click();
     await expect(panel.getByText('4 suggested changes.')).toBeVisible();
     expect(requests[0].editable.map(item => item.message)).toEqual([0, 4, 5, 6]);
+    expect(requests[0]).toMatchObject({ model: 'qa/editor', limit: 18_000, temperature: 0.9 });
     await panel.getByRole('button', { name: 'Start a new review' }).click();
     requests = [];
     await panel.getByRole('combobox', { name: 'Text to edit' }).selectOption('chat');
     await expect(panel.getByRole('combobox', { name: 'Whose messages?' })).toHaveValue('character');
     await panel.getByLabel('What should change?').fill('Review this story');
     await panel.getByRole('button', { name: 'Suggest edits' }).click();
-    await expect(panel.getByText(/didn’t return a complete list/)).toBeVisible();
+    await expect(panel.getByText(/request failed|temporarily unavailable/i)).toBeVisible();
     expect(requests).toHaveLength(2);
     expect(requests[0].editable.map(item => item.message)).toEqual([1, 4, 6, 8]);
     expect(requests[1].editable.map(item => item.message)).toEqual([10, 12]);
@@ -214,20 +234,21 @@ test('whole-chat review batches only character replies, resumes after a failed b
     await expect(panel).toBeHidden();
 });
 
-test('a length cutoff shrinks pending batches, keeps completed suggestions, and lets the user skip a stubborn reply', async ({ page }) => {
+test('a cutoff or unreadable answer splits only its batch, and skipping keeps completed suggestions', async ({ page }) => {
     const panel = await editor(page);
     await panel.getByRole('combobox', { name: 'Text to edit' }).selectOption('chat');
     await panel.getByLabel('What should change?').fill('Review a dense chat');
     await panel.getByRole('button', { name: 'Suggest edits' }).click();
-    await expect(panel.getByRole('status')).toContainText('couldn’t finish reviewing message #6');
+    await expect(panel.getByRole('status')).toContainText('didn’t give usable changes for message #6');
     await expect(panel.getByRole('status')).toContainText('2 suggested changes.');
     expect(requests.map(request => [request.editable.map(entry => entry.message), request.limit])).toEqual([
-        [[1, 4, 6, 8], 4096], [[1, 4], 4096], [[6, 8], 4096], [[6], 4096], [[6], 8192],
+        [[1, 4, 6, 8], 18_000], [[1, 4], 18_000], [[6, 8], 18_000], [[6], 18_000], [[6], 18_000],
     ]);
+    expect(requests[4].messages[0].content).toContain('Your previous answer could not be read.');
     await expect(panel.getByRole('button', { name: 'Continue review' })).toBeHidden();
     await panel.getByRole('button', { name: 'Skip this batch' }).click();
     await expect(panel.getByRole('status')).toContainText('5 suggested changes.');
-    expect(requests.slice(5).map(request => request.editable.map(entry => entry.message))).toEqual([[8], [10], [12]]);
+    expect(requests.slice(5).map(request => request.editable.map(entry => entry.message))).toEqual([[8], [10, 12]]);
     await panel.getByText('Needs your judgment', { exact: true }).click();
     await expect(panel.getByText(/#6 .*Review skipped/)).toBeVisible();
     await expect(panel.getByText('Unfinished replacement.', { exact: true })).toHaveCount(0);
