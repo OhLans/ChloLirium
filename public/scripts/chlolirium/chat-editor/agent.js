@@ -63,7 +63,7 @@ export async function reviewEditBatch(connection, input, targets, signal, retryF
         throw new EditBatchResponseError('length', 'The editing model stopped before it finished its answer.');
     }
     if (choice?.finish_reason === 'content_filter' || choice?.message?.refusal || packet?.stop_reason === 'refusal') {
-        throw new Error('The editing connection declined this batch. Try another selection.');
+        throw new EditBatchResponseError('declined', 'The editing connection declined this batch.');
     }
     return readProposedEdits(extractMessageFromData(packet, 'openai'), targets);
 }

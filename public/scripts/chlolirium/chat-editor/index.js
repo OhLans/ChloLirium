@@ -6,6 +6,7 @@ import { makeEditingRequest, reviewEditBatch } from './agent.js';
 import { approvedChanges, EditBatchResponseError, editBatchInput, exactSelection, parseMessageNumbers, planReview } from './plan.js';
 
 const pageSize = 24;
+const parallelBatches = 2;
 let drawer, mounting, session, review;
 let shown = pageSize;
 const part = name => drawer.querySelector('[data-part="' + name + '"]');
@@ -160,13 +161,12 @@ function drawReview() {
     if (!review || review.saved) return;
 
     part('progress').hidden = !review.controller;
-    const progress = part('progress').querySelector('progress');
-    progress.max = review.batches.length;
-    progress.value = review.cursor;
+    const finished = updateReviewProgress(review);
+    const issue = reviewIssue(review);
     part('next').hidden = !!review.controller;
-    button('resume').hidden = !!review.blocked || review.cursor >= review.batches.length;
+    button('resume').hidden = finished === review.batches.length || (!!issue && issue.issue.reason !== 'request');
     button('resume').disabled = !!review.saving;
-    button('skip').hidden = !review.blocked;
+    button('skip').hidden = !issue;
     button('skip').disabled = !!review.saving;
     button('restart').disabled = !!review.saving;
     const seeResults = !review.controller;
@@ -178,84 +178,134 @@ function drawReview() {
     }
 }
 
+function makeBatch(targets) {
+    return { targets, result: null, issue: null, retryFormat: false };
+}
+
+function reviewIssue(job) {
+    return job.batches.find(batch => batch.issue && batch.issue.reason !== 'request')
+        ?? job.batches.find(batch => batch.issue);
+}
+
+function updateReviewProgress(job) {
+    const finished = job.batches.reduce((count, batch) => count + Number(!!batch.result), 0);
+    const progress = part('progress').querySelector('progress');
+    progress.max = job.batches.length;
+    progress.value = finished;
+    return finished;
+}
+
+function collectReviewResults(job) {
+    // The plan stays in chat order even when the requests finish out of order.
+    const results = job.batches.flatMap(batch => batch.result ? [batch.result] : []);
+    job.edits = results.flatMap(result => result.edits);
+    job.uncertain = results.flatMap(result => result.uncertain);
+    job.rejected = results.reduce((count, result) => count + result.rejected, 0);
+}
+
 function reviewStatus(job) {
-    const pending = job.batches.length - job.cursor;
+    const finished = job.batches.filter(batch => batch.result).length;
+    const pending = job.batches.length - finished;
     const summary = job.edits.length
         ? job.edits.length + (job.edits.length === 1 ? ' suggested change.' : ' suggested changes.')
-        : pending ? (job.cursor ? 'The completed batches had no suggested changes.' : 'No batches completed yet.') : 'No changes suggested.';
+        : pending ? (finished ? 'The completed batches had no suggested changes.' : 'No batches completed yet.') : 'No changes suggested.';
     status([
-        job.error || (pending ? 'Review paused. ' + pending + ' batches still to review.' : ''),
+        job.error || reviewIssue(job)?.issue.message || (pending ? 'Review paused. ' + pending + ' batches still to review.' : ''),
         summary,
         job.rejected ? job.rejected + ' could not be matched exactly and were left out.' : '',
         job.uncertain.length ? 'See “Needs your judgment” for lines the editor left alone.' : '',
     ].filter(Boolean).join(' '));
 }
 
-function retryBatchResponse(job, targets, error) {
+function retryBatchResponse(job, batch, error) {
+    if (error.reason === 'declined') {
+        batch.issue = { reason: error.reason, message: 'The editing connection declined this batch. Skip it to continue.' };
+        return '';
+    }
+
+    const { targets } = batch;
     const format = error.reason === 'format';
     if (targets.length > 1) {
         const middle = Math.ceil(targets.length / 2);
-        job.batches.splice(job.cursor, 1, targets.slice(0, middle), targets.slice(middle));
+        job.batches.splice(job.batches.indexOf(batch), 1, makeBatch(targets.slice(0, middle)), makeBatch(targets.slice(middle)));
         return format ? 'The model’s answer couldn’t be read. Trying a smaller batch.'
             : 'The model stopped early. Trying a smaller batch.';
     }
-    const target = targets[0];
-    if (format && !job.formatRetries.has(target.id)) {
-        job.formatRetries.add(target.id);
+    if (format && !batch.retryFormat) {
+        batch.retryFormat = true;
         return 'Asking the model for a readable list of changes.';
     }
-    job.blocked = { target, reason: error.reason };
     const problem = format ? 'The model didn’t give usable changes for message #'
         : 'The model ran out of room on message #';
     const alternative = format ? 'another editing connection' : 'a smaller selection or a higher Max Response Length';
-    throw new Error(problem + target.index + '. Skip this batch to continue, or start a new review with ' + alternative + '.');
+    batch.issue = { reason: error.reason,
+        message: problem + targets[0].index + '. Skip this batch to continue, or start a new review with ' + alternative + '.' };
+    return '';
 }
 
 async function runReview() {
     const job = review;
-    if (!job || job.controller || job.blocked || !drawer.open || !ownsSession(session)) return;
+    const owner = session;
+    if (!job || job.controller || job.saving || job.saved || !drawer.open || !ownsSession(owner)) return;
+    const issue = reviewIssue(job);
+    if (issue && issue.issue.reason !== 'request') return;
     if (isGenerating()) {
         status('Wait for the current reply to finish before running the editor.');
         return;
     }
+    for (const batch of job.batches) if (batch.issue?.reason === 'request') batch.issue = null;
     const controller = job.controller = new AbortController();
     const { signal } = controller;
+    const isActive = () => !signal.aborted && job === review && drawer.open && ownsSession(owner);
+    const requests = new Map();
+    let retryMessage = '';
     job.error = '';
     drawReview();
 
-    try {
-        let retryMessage = '';
-        while (job.cursor < job.batches.length) {
-            const targets = job.batches[job.cursor];
-            const position = 'Reviewing batch ' + (job.cursor + 1) + ' of ' + job.batches.length + '…';
-            status(retryMessage ? retryMessage + ' ' + position : position);
-            retryMessage = '';
-            const progress = part('progress').querySelector('progress');
-            progress.max = job.batches.length;
-            progress.value = job.cursor;
-            const retryFormat = targets.length === 1 && job.formatRetries.has(targets[0].id);
-            let result;
-            try {
-                result = await reviewEditBatch(job.connection, editBatchInput(job.turns, targets, job.instruction), targets, signal, retryFormat);
-            } catch (error) {
-                if (signal.aborted || job !== review || !ownsSession(session)) return;
-                if (!(error instanceof EditBatchResponseError)) throw error;
-                retryMessage = retryBatchResponse(job, targets, error);
-                continue;
+    async function reviewBatch(batch) {
+        const { targets, retryFormat } = batch;
+        try {
+            const result = await reviewEditBatch(job.connection, editBatchInput(job.turns, targets, job.instruction), targets, signal, retryFormat);
+            if (isActive()) batch.result = result;
+        } catch (error) {
+            if (!isActive()) return;
+            if (error instanceof EditBatchResponseError) {
+                retryMessage = retryBatchResponse(job, batch, error);
+            } else {
+                const messages = [...new Set(targets.map(target => '#' + target.index))].join(', ');
+                batch.issue = { reason: 'request',
+                    message: 'A request failed while reviewing ' + messages + '. Continue review to finish one batch at a time, or skip this batch.' };
+                job.oneAtATime = true;
             }
+        }
+    }
 
-            if (signal.aborted || job !== review || !ownsSession(session)) return;
-            job.edits.push(...result.edits);
-            job.uncertain.push(...result.uncertain);
-            job.rejected += result.rejected;
-            job.cursor++;
+    try {
+        while (isActive()) {
+            const limit = job.oneAtATime ? 1 : parallelBatches;
+            while (requests.size < limit && !reviewIssue(job)) {
+                const next = job.batches.find(batch => !batch.result && !requests.has(batch));
+                if (!next) break;
+                requests.set(next, reviewBatch(next).finally(() => requests.delete(next)));
+            }
+            if (!requests.size) break;
+            const finished = updateReviewProgress(job);
+            const progress = 'Batches finished: ' + finished + ' of ' + job.batches.length + '.';
+            const active = reviewIssue(job) ? 'Waiting for the active batch to finish before pausing.'
+                : 'Reviewing ' + requests.size + (requests.size === 1 ? ' batch…' : ' batches…');
+            status([retryMessage, active, progress].filter(Boolean).join(' '));
+            retryMessage = '';
+            await Promise.race(requests.values());
         }
     } catch (error) {
         if (!signal.aborted) job.error = error.message || 'The editing connection failed. Try the batch again.';
+        controller.abort();
     } finally {
+        await Promise.allSettled(requests.values());
         if (job === review) {
             job.controller = null;
-            if (drawer.open && ownsSession(session)) {
+            if (drawer.open && ownsSession(owner)) {
+                collectReviewResults(job);
                 reviewStatus(job);
                 drawReview();
             }
@@ -263,19 +313,24 @@ async function runReview() {
     }
 }
 
-function skipBlockedBatch() {
+function skipFailedBatch() {
     const job = review;
-    if (!job?.blocked || job.saving || job.controller || !ownsSession(session)) return;
-    const { target, reason } = job.blocked;
-    job.uncertain.push({ index: target.index, reason: reason === 'format'
-        ? 'Review skipped because the model’s answer couldn’t be read.'
-        : 'Review skipped because the model stopped before finishing this batch.' });
-    job.blocked = null;
+    if (!job || job.saving || job.controller || !ownsSession(session)) return;
+    const batch = reviewIssue(job);
+    if (!batch) return;
+    const reason = {
+        format: 'Review skipped because the model’s answer couldn’t be read.',
+        length: 'Review skipped because the model stopped before finishing this batch.',
+        declined: 'Review skipped because the editing connection declined this batch.',
+        request: 'Review skipped because the request failed.',
+    }[batch.issue.reason];
+    batch.result = { edits: [], uncertain: [...new Set(batch.targets.map(target => target.index))].map(index => ({ index, reason })), rejected: 0 };
+    batch.issue = null;
     job.error = '';
-    job.cursor++;
+    collectReviewResults(job);
     reviewStatus(job);
     drawReview();
-    if (job.cursor < job.batches.length) void runReview();
+    if (!reviewIssue(job) && job.batches.some(batch => !batch.result)) void runReview();
 }
 
 function beginReview(event) {
@@ -296,8 +351,8 @@ function beginReview(event) {
         const plan = planReview(turns, reviewScope(turns));
         if (!plan.batches.length) throw new Error('There’s no editable text in that selection.');
         shown = pageSize;
-        review = { ...plan, turns, instruction, connection: makeEditingRequest(field('connection').value),
-            cursor: 0, rejected: 0, edits: [], uncertain: [], checked: new Set(), formatRetries: new Set(), blocked: null };
+        review = { ...plan, batches: plan.batches.map(makeBatch), turns, instruction, connection: makeEditingRequest(field('connection').value),
+            rejected: 0, edits: [], uncertain: [], checked: new Set(), oneAtATime: false };
         void runReview();
     } catch (error) {
         status(error.message);
@@ -425,7 +480,7 @@ async function mount() {
         button('more').addEventListener('click', () => { shown += pageSize; drawEdits(); });
         button('pause').addEventListener('click', () => review?.controller?.abort());
         button('resume').addEventListener('click', () => void runReview());
-        button('skip').addEventListener('click', skipBlockedBatch);
+        button('skip').addEventListener('click', skipFailedBatch);
         button('restart').addEventListener('click', () => { endReview(); status(); drawReview(); field('instruction').focus(); });
         button('save').addEventListener('click', () => void saveChanges());
         button('close').addEventListener('click', () => drawer.close());

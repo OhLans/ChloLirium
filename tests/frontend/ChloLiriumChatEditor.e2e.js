@@ -238,11 +238,11 @@ test('whole-chat review batches only character replies, resumes after a failed b
     await panel.getByRole('button', { name: 'Suggest edits' }).click();
     await expect(panel.getByText(/request failed|temporarily unavailable/i)).toBeVisible();
     expect(requests).toHaveLength(2);
-    expect(requests[0].editable.map(item => item.message)).toEqual([1, 4, 6, 8]);
-    expect(requests[1].editable.map(item => item.message)).toEqual([10, 12]);
+    expect(requests.map(request => request.editable.map(item => item.message).join(',')).sort()).toEqual(['1,4,6,8', '10,12']);
+    const failed = requests.find(request => request.editable[0].message === 10);
     await panel.getByRole('button', { name: 'Continue review' }).click();
     await expect(panel.getByText('6 suggested changes.')).toBeVisible();
-    expect(requests[2].editable).toEqual(requests[1].editable);
+    expect(requests.slice(2).map(request => request.editable)).toEqual([failed.editable]);
     await panel.getByRole('button', { name: 'Select all' }).click();
     await expect(panel.getByText('6 of 6 changes selected')).toBeVisible();
     await panel.getByRole('checkbox', { name: /#4/ }).uncheck();
@@ -263,17 +263,84 @@ test('a cutoff or unreadable answer splits only its batch, and skipping keeps co
     await panel.getByLabel('What should change?').fill('Review a dense chat');
     await panel.getByRole('button', { name: 'Suggest edits' }).click();
     await expect(panel.getByRole('status')).toContainText('didn’t give usable changes for message #6');
-    await expect(panel.getByRole('status')).toContainText('2 suggested changes.');
-    expect(requests.map(request => [request.editable.map(entry => entry.message), request.limit])).toEqual([
-        [[1, 4, 6, 8], 18_000], [[1, 4], 18_000], [[6, 8], 18_000], [[6], 18_000], [[6], 18_000],
-    ]);
-    expect(requests[4].messages[0].content).toContain('Your previous answer could not be read.');
+    await expect(panel.getByRole('checkbox', { name: /^#1\b/ })).toBeVisible();
+    await expect(panel.getByRole('checkbox', { name: /^#10\b/ })).toBeVisible();
     await expect(panel.getByRole('button', { name: 'Continue review' })).toBeHidden();
     await panel.getByRole('button', { name: 'Skip this batch' }).click();
     await expect(panel.getByRole('status')).toContainText('5 suggested changes.');
-    expect(requests.slice(5).map(request => request.editable.map(entry => entry.message))).toEqual([[8], [10, 12]]);
+    expect(requests.map(request => request.editable.map(entry => entry.message).join(',')).sort())
+        .toEqual(['1,4', '1,4,6,8', '10,12', '6', '6', '6,8', '8']);
+    expect(requests.every(request => request.limit === 18_000)).toBe(true);
+    const retried = requests.filter(request => request.editable.length === 1 && request.editable[0].message === 6).at(-1);
+    expect(retried.messages[0].content).toContain('Your previous answer could not be read.');
     await panel.getByText('Needs your judgment', { exact: true }).click();
     await expect(panel.getByText(/#6 .*Review skipped/)).toBeVisible();
     await expect(panel.getByText('Unfinished replacement.', { exact: true })).toHaveCount(0);
     expect(await readFile(chapter, 'utf8')).toBe(original);
+});
+
+test('keeps two batches moving, then resumes only unfinished batches in order after a request fails', async ({ page }) => {
+    const name = 'Long review';
+    const count = 17;
+    await writeFile(path.join(path.dirname(chapter), name + '.jsonl'), toJsonl([
+        { chat_metadata: { integrity: 'long-review' }, user_name: 'Author', character_name: 'Keeper' },
+        ...Array.from({ length: count }, (_, n) => ({ name: 'Keeper', is_user: false, mes: 'Day ' + n + '. ' + line })),
+    ]));
+    await openChapter(page, name);
+
+    const pending = new Map();
+    const starts = [];
+    let peak = 0;
+    await page.route('**/api/backends/chat-completions/generate', route => {
+        const { messages } = route.request().postDataJSON();
+        const { editable } = JSON.parse(messages.find(message => message.role === 'user').content);
+        const first = editable[0].message;
+        starts.push(first);
+        pending.set(first, { route, editable });
+        peak = Math.max(peak, pending.size);
+    });
+    const inFlight = () => [...pending.keys()].sort((a, b) => a - b);
+    async function finish(first, fail = false) {
+        const { route, editable } = pending.get(first);
+        pending.delete(first);
+        if (fail) {
+            await route.fulfill({ status: 503, json: { error: { message: 'The service is temporarily unavailable.' } } });
+        } else {
+            const edits = editable.map(({ id }) => ({ id, before: line, after: replacement }));
+            await route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ edits }) } }] } });
+        }
+    }
+
+    const panel = await editor(page);
+    await panel.getByRole('combobox', { name: 'Text to edit' }).selectOption('chat');
+    await panel.getByRole('combobox', { name: 'Editing connection' }).selectOption('editor-qa');
+    await panel.getByLabel('What should change?').fill('Review the long story');
+    await panel.getByRole('button', { name: 'Suggest edits' }).click();
+    await expect.poll(inFlight).toEqual([0, 4]);
+    await expect(panel.getByRole('status')).toContainText('Reviewing 2 batches');
+    // Let the later batch finish first; its slot should refill without waiting for #0.
+    await finish(4);
+    await expect.poll(inFlight).toEqual([0, 8]);
+    await finish(8, true);
+    await expect(panel.getByRole('status')).toContainText('Waiting for the active batch to finish before pausing.');
+    expect(inFlight()).toEqual([0]);
+    await finish(0);
+    await expect(panel.getByRole('status')).toContainText('8 suggested changes.');
+    const suggestions = panel.getByRole('list', { name: 'Suggested changes' }).locator('label');
+    await expect(suggestions.first()).toHaveText('#0 · Keeper');
+    await expect(suggestions.last()).toHaveText('#7 · Keeper');
+    await panel.getByRole('checkbox', { name: /^#0\b/ }).check();
+
+    await panel.getByRole('button', { name: 'Continue review' }).click();
+    for (const first of [8, 12, 16]) {
+        await expect.poll(inFlight).toEqual([first]);
+        await expect(panel.getByRole('status')).toContainText('Reviewing 1 batch');
+        await finish(first);
+    }
+    await expect(panel.getByRole('status')).toContainText('17 suggested changes.');
+    await expect(panel.getByText('1 of 17 changes selected')).toBeVisible();
+    expect(await suggestions.allTextContents()).toEqual(Array.from({ length: count }, (_, n) => '#' + n + ' · Keeper'));
+    expect(starts.slice(0, 2).sort((a, b) => a - b)).toEqual([0, 4]);
+    expect(starts.slice(2)).toEqual([8, 8, 12, 16]);
+    expect(peak).toBe(2);
 });
