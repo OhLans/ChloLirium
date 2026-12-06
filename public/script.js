@@ -198,6 +198,7 @@ import { mountCharacterEditor, closeCharacterDefinitions } from './scripts/chlol
 import { mountPersonaDrawer } from './scripts/chlolirium/personas/index.js';
 import { initChloLirium } from './scripts/chlolirium/index.js';
 import { prepareRecall, recordRecall, sameRecallSession } from './scripts/chlolirium/recall/generation.js';
+import { prepareTracker, recordTracker } from './scripts/chlolirium/story-tracker/chronicle.js';
 import { compactPagination } from './scripts/chlolirium/compact-pagination.js';
 import { displayPastChats, initChatHistory, isChatHistoryOpen, setChatHistoryOpen } from './scripts/chlolirium/chat-history/index.js';
 import { beginLoreCapture, recordLoreScan, registerLoreActivityCommand } from './scripts/chlolirium/lorebooks/activity.js';
@@ -4579,7 +4580,10 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         console.debug('Skipping extension interceptors for dry run');
     }
 
-    const recall = !dryRun && !depth ? await prepareRecall(type, abortController.signal, automatic_trigger) : null;
+    const [recall, tracker] = !dryRun && !depth ? await Promise.all([
+        prepareRecall(type, abortController.signal, automatic_trigger),
+        prepareTracker(type, abortController.signal, automatic_trigger).catch(() => null),
+    ]) : [null, null];
 
     // Adjust token limit for Horde
     let adjustedParams;
@@ -4750,9 +4754,10 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         mesExamplesArray = [];
     }
 
-    const requestPrompts = recall ? {
+    const requestPrompts = recall || tracker ? {
         ...extension_prompts,
-        chlo_recall: { value: recall.text, position: extension_prompt_types.IN_CHAT, depth: 1, role: extension_prompt_roles.SYSTEM },
+        ...(recall ? { chlo_recall: { value: recall.text, position: extension_prompt_types.IN_CHAT, depth: 1, role: extension_prompt_roles.SYSTEM } } : {}),
+        ...(tracker ? { chlo_story_tracker: { value: tracker.text, position: extension_prompt_types.IN_CHAT, depth: 1, role: extension_prompt_roles.SYSTEM } } : {}),
     } : undefined;
 
     // Inject all Depth prompts. Chat Completion does it separately
@@ -5391,7 +5396,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             examplesCount: main_api !== 'openai' ? (pinExmString ? mesExamplesArray.length : count_exm_add) : oaiMessageExamples.length,
         };
 
-        if (recall && !sameRecallSession(recall.session)) {
+        if ((recall && !sameRecallSession(recall.session)) || (tracker && !tracker.valid())) {
             unblockGeneration(type);
             return;
         }
@@ -5408,6 +5413,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         console.debug(`pushed prompt bits to itemizedPrompts array. Length is now: ${itemizedPrompts.length}`);
 
         recordRecall(recall, generate_data.prompt ?? generate_data.input);
+        recordTracker(tracker, generate_data.prompt ?? generate_data.input);
 
         if (isStreamingEnabled() && type !== 'quiet') {
             continue_mag = promptReasoning.removePrefix(continue_mag);

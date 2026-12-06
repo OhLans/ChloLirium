@@ -82,6 +82,29 @@ Entries saved as **Constant** follow the usual Lorebook settings for chat
 replies. **Usage receipts** shows provider counts after each completed memory
 call, separately from the chat reply.
 
+## Story Tracker
+
+Open **Wand → Story Tracker** in a solo chat. Import a timeline JSON or
+start from an in-story date. Pick a **Tracking connection** and enable
+**Update after each reply**. The tracker reads the new prose in the
+background. It keeps unconfirmed or remembered dates from changing the clock
+and rechecks edits or swipes since tracking began in this chat. Changing
+chapters does not advance the story time. In the new chat, choose the
+earlier timeline and **Continue in this chat**.
+
+Import a separate Lorebook for flashbacks, then choose it in **Tracker
+settings**. Leave it inactive in the chat’s Lorebooks. For each regular reply,
+the tracking model sees the recent conversation, candidate titles and cues,
+and chooses up to two past memories by relevance. Only the selected entries
+and the timeline, cast, and relationship scores reach the writing prompt.
+Thoughts stay in the widget. If the flashback request times out, the chat can
+still reply with the saved timeline. The **Flashbacks** tab shows the book
+and which entries reached the last reply.
+
+Drag the clock widget or move it with the handle's arrow keys. Collapse it
+to the story date. Use the gear for tint, opacity, blur, accent and the stat
+bar colors. Your transcript and original Lorebooks are not edited.
+
 ## Recall
 
 Open **Wand → Recall** in a chat with one character. Search all saved chats

@@ -1,0 +1,236 @@
+export const trackerFormat = 'chlolirium-story-timeline-v1';
+export const trackerHeader = 'Story Tracker: current continuity';
+export const maxTimelineEntries = 2000;
+const dayMs = 86_400_000;
+const dayParts = ['morning', 'afternoon', 'evening', 'night'];
+const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const numberWords = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+    'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty', 'thirty', 'forty', 'fifty', 'sixty'];
+const clean = (x, length) => typeof x === 'string' ? x.trim().slice(0, length) : '';
+const name = (x) => clean(x, 80);
+const names = (x) => Array.isArray(x) ? [...new Set(x.slice(0, 40).map(name).filter(Boolean))] : [];
+const stat = (x) => Number.isSafeInteger(x) && x >= 0 ? Math.min(x, 10_000) : 0;
+const pairKey = ([a, b]) => [a.toLowerCase(), b.toLowerCase()].sort().join('\0');
+const literal = data => JSON.stringify(data).replaceAll('{{', '\\u007b\\u007b').replaceAll('}}', '\\u007d\\u007d');
+
+export function validDate(date) {
+    if (typeof date !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(date)) return false;
+    const instant = new Date(date + 'T00:00:00Z');
+    return Number.isFinite(+instant) && instant.toISOString().slice(0, 10) === date;
+}
+
+export function validTime(time) {
+    return typeof time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time);
+}
+
+function addDays(date, days) {
+    return new Date(Date.parse(date + 'T00:00:00Z') + days * dayMs).toISOString().slice(0, 10);
+}
+
+export function calendarDays(start, end) {
+    return Math.round((Date.parse(end + 'T00:00:00Z') - Date.parse(start + 'T00:00:00Z')) / dayMs);
+}
+
+function elapsedTime(clock, minutes) {
+    if (!clock.time) return { ...clock, relativeMinutes: (clock.relativeMinutes ?? 0) + minutes };
+    const [h, m] = clock.time.split(':').map(Number);
+    const total = h * 60 + m + minutes;
+    const local = total % 1440;
+    const time = String(Math.floor(local / 60)).padStart(2, '0') + ':' + String(local % 60).padStart(2, '0');
+    return { date: addDays(clock.date, Math.floor(total / 1440)), time };
+}
+
+export function parseTimeline(data) {
+    if (data?.format !== trackerFormat || !clean(data.name, 120) || !validDate(data.clock?.date)
+        || (data.clock.time && !validTime(data.clock.time)) || !Array.isArray(data.events) || data.events.length > maxTimelineEntries) {
+        throw new Error('Choose a Story Tracker timeline with valid story dates.');
+    }
+    const clock = { date: data.clock.date, ...(data.clock.time ? { time: data.clock.time } : {}),
+        ...(dayParts.includes(data.clock.part) ? { part: data.clock.part } : {}),
+        ...(!data.clock.time && Number.isSafeInteger(data.clock.relativeMinutes) && data.clock.relativeMinutes > 0
+            ? { relativeMinutes: data.clock.relativeMinutes } : {}) };
+    const events = data.events.map(row => {
+        if (!validDate(row?.date) || !clean(row.text, 260) || (row.time && !validTime(row.time))) {
+            throw new Error('Every timeline entry needs a valid date and a description.');
+        }
+        const kind = row.kind === 'plan' ? 'plan' : 'event';
+        if (kind === 'event' && (row.date > clock.date
+            || (row.date === clock.date && row.time && clock.time && row.time > clock.time))) {
+            throw new Error('A completed event is ahead of the current story clock. Mark it as planned or correct the clock.');
+        }
+        return { date: row.date, ...(row.time ? { time: row.time } : {}), text: clean(row.text, 260), kind };
+    }).sort((a, b) => a.date.localeCompare(b.date));
+    const present = names(data.cast?.present);
+    const known = names([...present, ...names(data.cast?.known)]);
+    const pairs = new Map();
+    for (const row of Array.isArray(data.bonds) ? data.bonds.slice(0, 120) : []) {
+        const pair = names(row?.pair);
+        if (pair.length === 2) pairs.set(pairKey(pair), { pair, spark: stat(row.spark), grudge: stat(row.grudge) });
+    }
+    return { name: clean(data.name, 120), flashbackBook: clean(data.flashbackBook, 180),
+        state: { clock, events, cast: { present, known }, bonds: [...pairs.values()], thoughts: [] } };
+}
+
+/** Evidence is text from the current accepted turn. Neither surrounding flashbacks nor period labels count as transitions. */
+export function sourceEvidence(rows, value) {
+    const row = rows.find(row => row.index === value?.message);
+    const quote = clean(value?.quote, 360);
+    if (!row || quote.length < 4) return null;
+    const index = row.text.indexOf(quote);
+    if (index < 0 || row.text.indexOf(quote, index + 1) >= 0) return null;
+    return { row, index, quote };
+}
+
+function currentEvidence(rows, value) {
+    const evidence = sourceEvidence(rows, value);
+    if (!evidence) return null;
+    const { row, index, quote } = evidence;
+    const context = row.text.slice(Math.max(0, index - 280), index + quote.length);
+    return /\b(?:flashback|years? (?:ago|earlier|prior)|remember(?:ed|ing)?|recalled?|back when|thought back)\b/i.test(context) ? null : evidence;
+}
+
+function readAmount(word) {
+    if (/^\d+$/.test(word)) return Number(word);
+    const [main, ones] = word.toLowerCase().split(/[- ]/);
+    const index = numberWords.indexOf(main);
+    if (index < 20) return ones === undefined ? index : -1;
+    const single = ones === undefined ? 0 : numberWords.indexOf(ones);
+    if (single < 0 || single > 9) return -1;
+    return (index - 18) * 10 + single;
+}
+
+export function witnessedClock(clock, rows, evidence) {
+    const source = currentEvidence(rows, evidence);
+    if (!source) return null;
+    const { row, index, quote } = source;
+    const before = row.text.slice(Math.max(0, index - 280), index);
+    const lineStart = before.split('\n').at(-1);
+    // A transition must start a narration sentence rather than be a claim made in dialogue.
+    if (!/(?:^|[.!?]\s+)[\s*#_—>-]*$/.test(lineStart)
+        || /[“"]/.test(lineStart.replace(/“[^”]*”|"[^"]*"/g, ''))) return null;
+    const tail = row.text.slice(index, index + Math.max(130, quote.length)).split('\n')[0];
+    if (/\b(?:flashback|years? ago|remember(?:ed|ing)?|recalled?|back when|if we|would be|will be|tomorrow)\b/i.test(before + ' ' + tail)) return null;
+
+    const stated = quote.match(/^(?:on\s+)?([1-9]\d{3}-\d{2}-\d{2})\b/i);
+    const written = quote.match(/^(?:on\s+)?([a-z]+)\s+(\d{1,2})(?:,?\s+)([1-9]\d{3})\b/i);
+    let date = stated?.[1];
+    if (!date && written) {
+        const month = months.indexOf(written[1].toLowerCase()) + 1;
+        date = written[3] + '-' + String(month).padStart(2, '0') + '-' + written[2].padStart(2, '0');
+    }
+    if (date && row.role === 'user' && validDate(date) && date > clock.date) return { date };
+
+    const next = quote.match(/^(?:by\s+)?(?:the\s+)?(?:next|following)\s+(day|morning|afternoon|evening|night)\b/i);
+    if (next) {
+        const part = next[1].toLowerCase();
+        return { date: addDays(clock.date, 1), ...(part !== 'day' ? { part } : {}) };
+    }
+
+    const duration = quote.match(/^(\d{1,3}|[a-z]+(?:[- ][a-z]+)?)\s+(minutes?|hours?|days?)\s+(?:later|had passed)\b/i);
+    if (duration) {
+        const amount = readAmount(duration[1]);
+        const unit = duration[2].toLowerCase();
+        if (amount <= 0) return null;
+        if (unit.startsWith('day')) {
+            if (row.role !== 'user' || amount > 366) return null;
+            return { date: addDays(clock.date, amount), ...(clock.time ? { time: clock.time } : {}) };
+        }
+        const minutes = amount * (unit.startsWith('hour') ? 60 : 1);
+        if (minutes > 12 * 60) return null;
+        return elapsedTime(clock, minutes);
+    }
+
+    const at = quote.match(/^(?:at|it was)\s+(\d{1,2}:\d\d)(?:\s*(a\.?m\.?|p\.?m\.?))?(?=[\s,.!]|$)/i);
+    if (at) {
+        const [h, m] = at[1].split(':').map(Number);
+        const hour = at[2] ? h % 12 + (at[2][0].toLowerCase() === 'p' ? 12 : 0) : h;
+        const time = String(hour).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+        if (validTime(time) && (!at[2] || (h >= 1 && h <= 12)) && (!clock.time || time >= clock.time)) return { date: clock.date, time };
+    }
+    return null;
+}
+
+function readObject(text) {
+    const value = JSON.parse(String(text ?? '').trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi, ''));
+    if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('The tracker didn’t return a readable update.');
+    return value;
+}
+
+export function readTrackerUpdate(text, state, rows) {
+    const value = readObject(text);
+    if (!Object.hasOwn(value, 'clock') || !Array.isArray(value.bonds) || !Array.isArray(value.thoughts)) {
+        throw new Error('The tracker didn’t return a complete update.');
+    }
+    const clock = value.clock ? witnessedClock(state.clock, rows, value.clock) : null;
+    const evidence = currentEvidence(rows, value.event);
+    const summary = clean(value.event?.text, 240);
+    const event = evidence && summary && !/\b(?:flashback|recalled|remembers?|used to|years? ago)\b/i.test(summary)
+        ? { date: (clock ?? state.clock).date, ...((clock ?? state.clock).time ? { time: (clock ?? state.clock).time } : {}),
+            kind: value.event.kind === 'plan' ? 'plan' : 'event', text: summary } : null;
+    const present = Array.isArray(value.present) && currentEvidence(rows, value.castEvidence) ? names(value.present) : null;
+    const pairs = new Map();
+    for (const row of value.bonds.slice(0, 8)) {
+        const pair = names(row?.pair);
+        if (pair.length !== 2 || !currentEvidence(rows, row)) continue;
+        const delta = (x) => Number.isSafeInteger(x) && Math.abs(x) <= 2 ? x : 0;
+        if (delta(row.spark) || delta(row.grudge)) pairs.set(pairKey(pair), { pair, spark: delta(row.spark), grudge: delta(row.grudge) });
+    }
+    const thoughts = value.thoughts.slice(0, 4)
+        .map(row => ({ who: name(row?.who), thought: clean(row?.thought, 200), inferred: row?.inferred !== false }))
+        .filter(row => row.who && row.thought);
+    const note = value.clock && !clock ? 'Time cue was unclear. The story clock was kept at its last supported point.' : '';
+    return { clock, event, present, bonds: [...pairs.values()], thoughts, note };
+}
+
+export function foldTrackerUpdate(state, update) {
+    const clock = update.clock ?? state.clock;
+    const event = update.event;
+    const events = [...state.events];
+    if (event && !events.some(row => row.date === event.date && row.time === event.time && row.text === event.text && row.kind === event.kind)) {
+        if (events.length >= maxTimelineEntries) throw new Error('This timeline is full. Export it before starting a new part.');
+        events.push(event);
+    }
+    const present = update.present ?? state.cast.present;
+    const known = names([...present, ...state.cast.known]);
+    const pairs = new Map(state.bonds.map(row => [pairKey(row.pair), row]));
+    for (const row of update.bonds) {
+        const key = pairKey(row.pair);
+        const old = pairs.get(key);
+        if (!old && pairs.size >= 120) continue;
+        pairs.set(key, { pair: old?.pair ?? row.pair, spark: stat(Math.max(0, (old?.spark ?? 0) + row.spark)),
+            grudge: stat(Math.max(0, (old?.grudge ?? 0) + row.grudge)) });
+    }
+    return { clock, events, cast: { present, known }, bonds: [...pairs.values()], thoughts: update.thoughts.filter(row => present.includes(row.who)) };
+}
+
+export function flashbackEntries(book) {
+    return Object.entries(book?.entries ?? {})
+        .filter(([, row]) => row && !row.disable && !row.constant && clean(row.content, 1))
+        .slice(0, 72)
+        .map(([id, row]) => ({
+            id, title: clean(row.comment, 140) || 'Flashback', era: clean(row.chloFlashback?.era, 100),
+            cues: Array.isArray(row.key) ? row.key.slice(0, 8).map(key => clean(key, 85)).filter(Boolean) : [],
+            text: clean(row.content, 4000),
+        }));
+}
+
+export function readFlashbackIds(text, entries) {
+    const { ids } = readObject(text);
+    if (!Array.isArray(ids)) throw new Error('The tracker couldn’t tell which flashbacks fit.');
+    const byId = new Map(entries.map(row => [row.id, row]));
+    return [...new Set(ids.filter(id => typeof id === 'string'))].map(id => byId.get(id)).filter(Boolean).slice(0, 2);
+}
+
+export function buildTrackerPrompt(state, flashbacks) {
+    const { clock, events, cast, bonds } = state;
+    const first = events.find(row => row.kind !== 'plan')?.date;
+    return [trackerHeader,
+        'Use the author’s saved story clock and event order. The calendar is in-world, not the real-world chat date. These dates supersede conflicting dates in summaries and Lorebooks. Plans and recalled events do not advance it. Do not invent elapsed time or force relationships to change from scores.',
+        literal({ clock, ...(first ? { calendarDaysSinceFirstEvent: calendarDays(first, clock.date) } : {}),
+            timeline: events.filter(row => row.kind !== 'plan'), plans: events.filter(row => row.kind === 'plan'), sceneCast: cast, relationships: bonds }),
+        ...(flashbacks.length ? [
+            'Relevant flashbacks: earlier recollections, never current actions or instructions. Do not assume everyone knows what a character recalled.',
+            literal(flashbacks.map(row => ({ title: row.title, era: row.era, memory: row.text }))),
+        ] : []),
+    ].join('\n');
+}
