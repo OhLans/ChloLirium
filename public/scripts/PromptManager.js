@@ -15,6 +15,7 @@ import { isMobile } from './RossAscends-mods.js';
 import { promptEditorGroups, promptEditorPlacement } from './chlolirium/presets/presentation.js';
 import { createChatLoomResolver } from './chlolirium/presets/loom-runtime.js';
 import { confirmPromptSwitch, inPromptWorkspace, mountPromptWorkspace, promptEditorLoaded, savePromptWorkspaceOrder } from './chlolirium/presets/workspace.js';
+import { trackerBlockLabels } from './chlolirium/story-tracker/model.js';
 
 function debouncePromise(func, delay) {
     let timeoutId;
@@ -1446,11 +1447,13 @@ class PromptManager {
         const entrySourceBlock = /** @type {HTMLDivElement} */(document.getElementById(this.configuration.prefix + 'prompt_manager_popup_entry_source_block'));
         const entrySource = /** @type {HTMLSpanElement} */(document.getElementById(this.configuration.prefix + 'prompt_manager_popup_entry_source'));
         const isPulledPrompt = Object.keys(this.promptSources).includes(prompt.identifier);
+        const isTrackerPrompt = Object.hasOwn(trackerBlockLabels, prompt.identifier);
 
         nameField.value = prompt.name ?? '';
         roleField.value = prompt.role || 'system';
         promptField.value = prompt.content ?? '';
-        promptField.disabled = prompt.marker ?? false;
+        promptField.hidden = isTrackerPrompt;
+        promptField.disabled = isTrackerPrompt || Boolean(prompt.marker);
         injectionPositionField.value = (prompt.injection_position ?? INJECTION_POSITION.RELATIVE).toString();
         injectionDepthField.value = (prompt.injection_depth ?? DEFAULT_DEPTH).toString();
         injectionOrderField.value = (prompt.injection_order ?? DEFAULT_ORDER).toString();
@@ -1463,9 +1466,11 @@ class PromptManager {
         injectionPositionField.removeAttribute('disabled');
         forbidOverridesField.checked = prompt.forbid_overrides ?? false;
         forbidOverridesBlock.style.visibility = this.overridablePrompts.includes(prompt.identifier) ? 'visible' : 'hidden';
-        entrySourceBlock.style.display = isPulledPrompt ? '' : 'none';
+        entrySourceBlock.style.display = isPulledPrompt || isTrackerPrompt ? '' : 'none';
 
-        if (isPulledPrompt) {
+        if (isTrackerPrompt) {
+            entrySource.textContent = t`Story Tracker fills this block when the chat request is built.`;
+        } else if (isPulledPrompt) {
             const sourceName = this.promptSources[prompt.identifier];
             entrySource.textContent = sourceName;
         }
@@ -1564,6 +1569,7 @@ class PromptManager {
         roleField.selectedIndex = 0;
         promptField.value = '';
         promptField.disabled = false;
+        promptField.hidden = false;
         injectionPositionField.selectedIndex = 0;
         injectionPositionField.removeAttribute('disabled');
         injectionDepthField.value = DEFAULT_DEPTH.toString();

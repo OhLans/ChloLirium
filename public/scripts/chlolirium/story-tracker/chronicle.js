@@ -89,7 +89,7 @@ export function addTimeline(session, seed) {
     const { name, state, flashbackBook } = parseTimeline(seed);
     const story = {
         id: crypto.randomUUID(), name, avatar: session.avatar, chat: session.id, integrity: session.integrity,
-        start: chat.length, base: state, records: [], profile: '', book: world_names?.includes(flashbackBook) ? flashbackBook : '', automatic: true,
+        ...reviewBoundary(), base: state, records: [], profile: '', book: world_names?.includes(flashbackBook) ? flashbackBook : '', automatic: true,
     };
     settings().stories.push(story);
     resetRuntime();
@@ -102,7 +102,7 @@ export function continueTimeline(session, id) {
     const story = availableTimelines(session).find(story => story.id === id);
     if (!story) throw new Error('Choose a timeline for this character.');
     const base = projectStory(story);
-    Object.assign(story, { base, chat: session.id, integrity: session.integrity, start: chat.length, records: [] });
+    Object.assign(story, { base, chat: session.id, integrity: session.integrity, ...reviewBoundary(), records: [] });
     resetRuntime();
     save();
 }
@@ -110,7 +110,7 @@ export function continueTimeline(session, id) {
 export function detachTimeline(session, story) {
     if (!owns(session, story)) return;
     reconcile(story);
-    Object.assign(story, { base: projectStory(story), chat: '', integrity: '', start: 0, records: [] });
+    Object.assign(story, { base: projectStory(story), chat: '', integrity: '', start: 0, anchor: null, records: [] });
     resetRuntime();
     save();
 }
@@ -130,13 +130,13 @@ export function correctTimelineClock(session, story, clock) {
     const latest = state.events.filter(row => row.kind !== 'plan').at(-1)?.date;
     if (latest && clock.date < latest) throw new Error('The clock can’t precede events already on this timeline.');
     const { state: validated } = parseTimeline({ ...state, format: trackerFormat, name: story.name, clock });
-    Object.assign(story, { base: { ...state, clock: validated.clock }, records: [], start: chat.length });
+    Object.assign(story, { base: { ...state, clock: validated.clock }, records: [], ...reviewBoundary() });
     resetRuntime();
     save();
 }
 
-export function projectStory(story) {
-    return story.records.reduce((state, row) => foldTrackerUpdate(state, row.update), story.base);
+export function projectStory(story, records = story.records) {
+    return records.reduce((state, row) => foldTrackerUpdate(state, row.update), story.base);
 }
 
 export function trackerFeedback(story) {
@@ -150,12 +150,38 @@ function isProse(turn) {
     return !!turn && !turn.is_system && turn.extra?.type !== 'comment' && typeof turn.mes === 'string' && !!turn.mes.trim();
 }
 
-function sourceRows(from, to, stop) {
+function reviewAnchor(start) {
+    const turn = chat[start - 1];
+    return isProse(turn) && !turn.is_user ? { length: turn.mes.length, hash: getStringHash(turn.mes) } : null;
+}
+
+function reviewBoundary() {
+    const start = chat.length;
+    return { start, anchor: reviewAnchor(start) };
+}
+
+function initializeReviewAnchor(story) {
+    if (story.anchor !== undefined) return;
+    // Older timelines do not record which version was selected at attachment.
+    story.anchor = reviewAnchor(story.start);
+    saveSettingsDebounced();
+}
+
+/** The saved timeline covers the original reply, but a different swipe at that index still needs review. */
+function changedAnchorText(story) {
+    const turn = chat[story.start - 1];
+    const anchor = story.anchor;
+    if (!anchor || !isProse(turn) || turn.is_user) return '';
+    const prefix = turn.mes.slice(0, anchor.length);
+    return getStringHash(prefix) === anchor.hash ? turn.mes.slice(anchor.length).trim() : turn.mes;
+}
+
+function sourceRows(from, to, stop, fromText) {
     const out = [];
     for (let index = from; index <= to; index++) {
         const turn = chat[index];
         if (!isProse(turn)) continue;
-        const text = turn.mes;
+        const text = index === from ? fromText ?? turn.mes : turn.mes;
         const bounded = stop && text.length > 18000 ? text.slice(0, 9000) + '\n…\n' + text.slice(-9000) : text;
         out.push({ index, speaker: turn.name ?? '', role: turn.is_user ? 'user' : 'character', text: bounded });
     }
@@ -163,25 +189,35 @@ function sourceRows(from, to, stop) {
 }
 
 const digest = (from, to) => getStringHash(JSON.stringify(sourceRows(from, to, false)));
-const cursor = story => (story.records.at(-1)?.end ?? (story.start - 1)) + 1;
+
+function cursor(story, anchorText = changedAnchorText(story)) {
+    const lastReview = story.records.at(-1);
+    return lastReview ? lastReview.end + 1 : story.start - (anchorText ? 1 : 0);
+}
 
 function reconcile(story) {
+    initializeReviewAnchor(story);
+    const first = changedAnchorText(story) ? story.start - 1 : story.start;
     // Drop a revised swipe or edited suffix before either agent or writer uses it.
-    const changed = story.records.findIndex(row => row.end >= chat.length || digest(row.start, row.end) !== row.digest);
+    const changed = story.records.findIndex((row, index) => (index === 0 && row.start !== first)
+        || row.end >= chat.length || digest(row.start, row.end) !== row.digest);
     if (changed >= 0) {
+        const restoredAnchor = story.records[changed].start < first;
         story.records.splice(changed);
         error = '';
         failedRevision = undefined;
-        lastRead = null;
+        lastRead = restoredAnchor ? { story, note: 'Showing the saved timeline for this reply.' } : null;
         save();
     }
 }
 
 function nextReview(story) {
-    const start = cursor(story);
+    const anchorText = changedAnchorText(story);
+    const start = cursor(story, anchorText);
     for (let end = start; end < chat.length; end++) {
         if (!isProse(chat[end]) || chat[end].is_user) continue;
-        return { start, end, rows: sourceRows(Math.max(start, end - maxRowsPerReview + 1), end, true), digest: digest(start, end) };
+        return { start, end, rows: sourceRows(Math.max(start, end - maxRowsPerReview + 1), end, true,
+            start < story.start ? anchorText : undefined), digest: digest(start, end) };
     }
     return null;
 }
@@ -207,7 +243,11 @@ async function runUpdates(session, story, manual) {
             foldTrackerUpdate(state, update); // Validate capacity before saving a delta.
             story.records.push({ start: review.start, end: review.end, digest: review.digest, update });
             failedRevision = undefined;
-            lastRead = { story, note: update.note || 'Reviewed through message #' + review.end + '.' };
+            const reply = chat[review.end];
+            const note = reply.swipes?.length > 1 && Number.isInteger(reply.swipe_id)
+                ? 'Reviewed swipe ' + (reply.swipe_id + 1) + ' of message #' + review.end + '.'
+                : 'Reviewed through message #' + review.end + '.';
+            lastRead = { story, note: [note, update.note].filter(Boolean).join(' ') };
             save();
         }
     } catch (e) {
@@ -238,6 +278,7 @@ function queueUpdate() {
     if (timer || active || failedRevision === reviewRevision) return;
     const session = trackerSession();
     const story = trackerStory(session);
+    if (story) initializeReviewAnchor(story);
     if (!trackerAutoEnabled(story)) return;
     function reviewWhenIdle() {
         timer = null;
@@ -286,13 +327,17 @@ export async function prepareTracker(type, signal, skipRecall = false) {
     const scope = AbortSignal.any([signal, preparation.signal]);
     const placement = presetTrackerBlocks(type);
     reconcile(story);
+    // A generation swipe replaces the last reply. Compose from the tracker state preceding that version.
+    const last = chat.length - 1;
+    const replacing = type === 'swipe' && isProse(chat[last]) && !chat[last].is_user;
     let flashbacks = [];
     let note = '';
     if (story.book && !skipRecall && (!placement || placement.has('chlo-tracker-flashbacks'))) {
         try {
             const limit = AbortSignal.any([scope, AbortSignal.timeout(9500)]);
             const entries = await readFlashbackBook(story.book, limit);
-            const turns = sourceRows(Math.max(0, chat.length - 7), chat.length - 1, true).slice(-3)
+            const lastTurn = replacing ? last - 1 : last;
+            const turns = sourceRows(Math.max(0, lastTurn - 6), lastTurn, true).slice(-3)
                 .map(turn => ({ ...turn, text: turn.text.slice(-4200) }));
             if (entries.length && turns.length && owns(session, story)) {
                 const candidates = entries.map(({ text: _text, ...card }) => card);
@@ -309,10 +354,12 @@ export async function prepareTracker(type, signal, skipRecall = false) {
     const valid = () => owns(session, story);
     const current = () => valid() && !scope.aborted;
     if (!current()) return null;
-    const blocks = Object.fromEntries(Object.entries(buildTrackerBlocks(projectStory(story), flashbacks, options.sendThoughts))
+    const records = replacing ? story.records.filter(row => row.end < last) : story.records;
+    const state = projectStory(story, records);
+    const blocks = Object.fromEntries(Object.entries(buildTrackerBlocks(state, flashbacks, options.sendThoughts))
         .filter(([id, content]) => content && (!placement || placement.has(id))));
     return { valid, current, story, blocks, presetBlocks: placement ? blocks : null,
-        text: placement ? '' : Object.values(blocks).join('\n\n'), reviewedThrough: story.records.at(-1)?.end, flashbacks, note };
+        text: placement ? '' : Object.values(blocks).join('\n\n'), reviewedThrough: records.at(-1)?.end, flashbacks, note };
 }
 
 export function trackerPresetContent(prepared) {

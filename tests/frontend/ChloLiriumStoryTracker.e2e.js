@@ -85,7 +85,8 @@ test.beforeEach(async ({ page }) => {
             if (turn.text === changedReply) content = 'Here is the update.\n\x60\x60\x60json\n' + content + '\n\x60\x60\x60';
         } else {
             expect(payload.model).toBe('qa/writer');
-            content = all.includes('stolen lunch') && !all.includes('Other scene') ? firstReply : 'Nothing changes.';
+            const secondSwipe = payload.type === 'swipe' && requests.filter(request => request.model === 'qa/writer' && request.type === 'swipe').length > 1;
+            content = secondSwipe ? changedReply : (all.includes('stolen lunch') && !all.includes('Other scene') ? firstReply : 'Nothing changes.');
         }
         if (payload.stream) {
             await route.fulfill({
@@ -205,6 +206,14 @@ test('sends the preset blocks and confirms their delivery from the accepted chat
         await saveChatCompletionPromptPreset('Tracker QA', preset, { select: true, apply: true });
     }, { names, presetContext });
 
+    const config = page.locator('#rn-left-rail [data-rn-key="aiconfig"]');
+    await config.click();
+    await page.locator('#openai-tab-btn-prompts').click();
+    await page.locator('[data-pm-identifier="chlo-tracker-timeline"] .prompt-manager-edit-action').click();
+    await expect(page.locator('#completion_prompt_manager_popup_entry_source')).toHaveText('Story Tracker fills this block when the chat request is built.');
+    await expect(page.locator('#completion_prompt_manager_popup_entry_form_prompt')).toBeHidden();
+    await config.click();
+
     const panel = await tracker(page);
     const check = panel.locator('[data-part=delivery]');
     await panel.locator('[name=import]').setInputFiles({ name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(seed)) });
@@ -265,6 +274,77 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     const phone = viewport.width === 390;
     test.describe(phone ? 'phone' : 'desktop', () => {
         test.use({ viewport, hasTouch: phone, isMobile: phone });
+        test('reviews generated and selected swipes of the reply already present when a timeline was attached', async ({ page }) => {
+            const file = 'Swipe story';
+            const original = 'The archivist reaches for the bell.';
+            await writeFile(path.join(userRoot, 'chats/archivist', file + '.jsonl'), [
+                { user_name: 'Reader', character_name: 'Archivist', chat_metadata: { integrity: file } },
+                { name: 'Archivist', is_user: false, mes: 'We are here.' },
+                { name: 'Reader', is_user: true, mes: 'Tell me about the stolen lunch.' },
+                { name: 'Archivist', is_user: false, mes: original },
+            ].map(value => JSON.stringify(value)).join('\n'));
+            await openChat(page, file);
+            const panel = await tracker(page);
+            await panel.locator('[name=import]').setInputFiles({ name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(seed)) });
+            await panel.getByRole('button', { name: 'Close Story Tracker' }).click();
+            const settings = await trackerSettings(page);
+            await settings.getByLabel('Tracking connection').selectOption('tracker-qa');
+            await settings.getByRole('button', { name: 'Open Tracker' }).click();
+            if (phone) {
+                // Exercise an already-linked timeline saved before the reply anchor existed.
+                await page.evaluate(async () => {
+                    const { trackerStory } = await import('/scripts/chlolirium/story-tracker/chronicle.js');
+                    const { saveSettings } = await import('/script.js');
+                    delete trackerStory().anchor;
+                    await saveSettings();
+                });
+                await page.reload();
+                await openChat(page, file);
+                await tracker(page);
+            }
+            await panel.getByRole('button', { name: 'Collapse Story Tracker' }).click();
+            await page.evaluate(async () => {
+                const script = await import('/script.js');
+                const { oai_settings } = await import('/scripts/openai.js');
+                oai_settings.stream_openai = true;
+                oai_settings.chat_completion_source = 'openrouter';
+                oai_settings.openrouter_model = 'qa/writer';
+                script.setOnlineStatus('Connected');
+            });
+            const last = page.locator('#chat .last_mes');
+            const clock = panel.locator('[data-part=clock]');
+            const indicator = panel.locator('[data-part=delivery]');
+            const swipe = async direction => {
+                await page.waitForFunction(async () => (await import('/script.js')).isSwipingAllowed());
+                await last.locator('.swipe_' + direction).click();
+            };
+            await expect(last.locator('.mes_text')).toContainText(original);
+            await swipe('right');
+            await expect(last.locator('.mes_text')).toContainText(firstReply);
+            await expect(indicator).toHaveClass(/is-sent/);
+            await expect(clock).toContainText('09:10');
+
+            await swipe('left');
+            await expect(last.locator('.mes_text')).toContainText(original);
+            await expect(clock).toContainText('09:00');
+            await expect(panel.getByText('The bell rang.', { exact: true })).toHaveCount(0);
+
+            await swipe('right');
+            await expect(last.locator('.mes_text')).toContainText(firstReply);
+            await expect(clock).toContainText('09:10');
+            await expect(panel.getByText('The bell rang.', { exact: true })).toHaveCount(1);
+            expect(requests.filter(request => request.model === 'qa/writer')).toHaveLength(1);
+
+            await swipe('right');
+            await expect(last.locator('.mes_text')).toContainText(changedReply);
+            expect(latestWriter()).toContain('"time":"09:00"');
+            expect(latestWriter()).not.toContain('"time":"09:10"');
+            await expect(clock).toContainText('09:20');
+            await expect(panel.getByText('The bell rang.', { exact: true })).toHaveCount(1);
+            await panel.getByRole('button', { name: 'Expand Story Tracker' }).click();
+            await expect(panel.getByRole('status')).toContainText('Reviewed swipe 3 of message #2.');
+        });
+
         test('keeps the empty tracker usable after dragging and reopening', async ({ page }) => {
             const panel = await tracker(page);
             await expect(panel).toHaveCSS('position', 'fixed');

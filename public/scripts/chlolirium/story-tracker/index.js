@@ -224,7 +224,7 @@ function render() {
 
     const recalled = feedback.delivery?.recalled;
     part('recalled').textContent = recalled?.length ? 'Used in the last reply: ' + recalled.join(', ') : feedback.delivery?.note ?? '';
-    part('status').textContent = feedback.busy ? 'Updating the timeline…' : feedback.error || feedback.note || '';
+    part('status').textContent = feedback.busy ? 'Reviewing the selected reply…' : feedback.error || feedback.note || '';
 }
 
 function installDrag() {
@@ -347,7 +347,7 @@ function renderSettings() {
     settingsField('automatic').checked = story.automatic !== false;
     const feedback = trackerFeedback(story);
     settingsPanel.querySelector('[data-action="update"]').disabled = feedback.busy || !options.enabled;
-    settingsPart('status').textContent = feedback.busy ? 'Updating the timeline…' : feedback.error || feedback.note || '';
+    settingsPart('status').textContent = feedback.busy ? 'Reviewing the selected reply…' : feedback.error || feedback.note || '';
 }
 
 function bindSettings() {
