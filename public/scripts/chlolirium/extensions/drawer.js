@@ -21,6 +21,7 @@ export function initExtensionsDrawer(onManage) {
 
     const slots = new Map([
         ['summarize_container', { name: t`Summarize`, icon: 'fa-align-left', rank: 1, flat: true, popout: true }],
+        ['story_tracker_container', { name: t`Story Tracker`, icon: 'fa-clock-rotate-left', rank: 1, flat: true }],
         ['vectors_container', { name: t`Vector Storage`, icon: 'fa-database', rank: 2, flat: true }],
         ['assets_container', { name: t`Download Extensions & Assets`, icon: 'fa-box-open', managed: true, flat: true }],
         ['expressions_container', { name: t`Character Expressions`, icon: 'fa-face-smile', managed: true }],

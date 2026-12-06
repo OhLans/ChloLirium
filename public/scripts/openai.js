@@ -1385,7 +1385,7 @@ async function populateChatCompletion(prompts, chatCompletion, { bias, quietProm
  * @param {boolean} [options.sceneReply] Whether the normal group nudge should be omitted
  * @returns {Promise<Object>} prompts - The prepared and merged system and user-defined prompts.
  */
-async function preparePromptsForChatCompletion({ scenario, charPersonality, name2, worldInfoBefore, worldInfoAfter, charDescription, quietPrompt, bias, extensionPrompts, systemPromptOverride, jailbreakPromptOverride, type, sceneReply }) {
+async function preparePromptsForChatCompletion({ scenario, charPersonality, name2, worldInfoBefore, worldInfoAfter, charDescription, quietPrompt, bias, extensionPrompts, systemPromptOverride, jailbreakPromptOverride, type, sceneReply, requestPresetContent }) {
     const scenarioText = scenario && oai_settings.scenario_format ? substituteParams(oai_settings.scenario_format) : (scenario || '');
     const charPersonalityText = charPersonality && oai_settings.personality_format ? substituteParams(oai_settings.personality_format) : (charPersonality || '');
     const groupNudge = sceneReply ? '' : (oai_settings.chlo_preset?.loom_compat === 1
@@ -1490,7 +1490,7 @@ async function preparePromptsForChatCompletion({ scenario, charPersonality, name
     }
 
     // This is the prompt order defined by the user
-    const prompts = promptManager.getPromptCollection(type);
+    const prompts = promptManager.getPromptCollection(type, requestPresetContent);
 
     // Merge system prompts with prompt manager prompts
     systemPrompts.forEach(prompt => {
@@ -1558,6 +1558,7 @@ async function preparePromptsForChatCompletion({ scenario, charPersonality, name
  * @param {string} content.jailbreakPromptOverride - The jailbreak prompt override.
  * @param {object} content.extensionPrompts - Additional prompts.
  * @param {object} [content.requestPrompts] - In-chat prompts scoped to this request.
+ * @param {Record<string, string>} [content.requestPresetContent] - Literal content for preset blocks, scoped to this request.
  * @param {object[]} content.messages - An array of messages to be used as chat history.
  * @param {string[]} content.messageExamples - An array of messages to be used as dialogue examples.
  * @param {string[]} [content.sceneCast] Names of the cast for a scene reply
@@ -1577,6 +1578,7 @@ export async function prepareOpenAIMessages({
     quietImage,
     extensionPrompts,
     requestPrompts,
+    requestPresetContent,
     cyclePrompt,
     systemPromptOverride,
     jailbreakPromptOverride,
@@ -1609,6 +1611,7 @@ export async function prepareOpenAIMessages({
             jailbreakPromptOverride,
             type,
             sceneReply: Boolean(sceneCast?.length),
+            requestPresetContent,
         });
 
         // Fill the chat completion with as much context as the budget allows
@@ -3149,7 +3152,7 @@ export async function createGenerationParameters(settings, model, type, messages
  * @returns {Promise<unknown>}
  * @throws {Error}
  */
-async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null } = {}) {
+async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null, onChatCompletionAccepted } = {}) {
     // Provide default abort signal
     if (!signal) {
         signal = new AbortController().signal;
@@ -3158,6 +3161,7 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null } =
     const model = getChatCompletionModel(oai_settings);
     const { generate_data, stream, canMultiSwipe } = await createGenerationParameters(oai_settings, model, type, messages, { jsonSchema });
     await eventSource.emit(event_types.CHAT_COMPLETION_SETTINGS_READY, generate_data);
+    const submitted = onChatCompletionAccepted ? structuredClone(generate_data.messages) : null;
 
     const generate_url = '/api/backends/chat-completions/generate';
     const response = await fetch(generate_url, {
@@ -3188,6 +3192,10 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null } =
                     if (rawData === '[DONE]') return;
                     tryParseStreamingError(response, rawData);
                     const parsed = JSON.parse(rawData);
+                    if (onChatCompletionAccepted) {
+                        onChatCompletionAccepted(submitted);
+                        onChatCompletionAccepted = undefined;
+                    }
 
                     if (canMultiSwipe && Array.isArray(parsed?.choices) && parsed?.choices?.[0]?.index > 0) {
                         const swipeIndex = parsed.choices[0].index - 1;
@@ -3218,6 +3226,7 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null } =
             toastr.error(message, t`API returned an error`);
             throw new Error(message);
         }
+        onChatCompletionAccepted?.(submitted);
 
         if (type !== 'quiet') {
             const logprobs = parseChatCompletionLogprobs(data);

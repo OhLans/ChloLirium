@@ -198,7 +198,7 @@ import { mountCharacterEditor, closeCharacterDefinitions } from './scripts/chlol
 import { mountPersonaDrawer } from './scripts/chlolirium/personas/index.js';
 import { initChloLirium } from './scripts/chlolirium/index.js';
 import { prepareRecall, recordRecall, sameRecallSession } from './scripts/chlolirium/recall/generation.js';
-import { prepareTracker, recordTracker } from './scripts/chlolirium/story-tracker/chronicle.js';
+import { prepareTracker, recordTracker, trackerPresetContent } from './scripts/chlolirium/story-tracker/chronicle.js';
 import { compactPagination } from './scripts/chlolirium/compact-pagination.js';
 import { displayPastChats, initChatHistory, isChatHistoryOpen, setChatHistoryOpen } from './scripts/chlolirium/chat-history/index.js';
 import { beginLoreCapture, recordLoreScan, registerLoreActivityCommand } from './scripts/chlolirium/lorebooks/activity.js';
@@ -4580,9 +4580,9 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         console.debug('Skipping extension interceptors for dry run');
     }
 
-    const [recall, tracker] = !dryRun && !depth ? await Promise.all([
-        prepareRecall(type, abortController.signal, automatic_trigger),
-        prepareTracker(type, abortController.signal, automatic_trigger).catch(() => null),
+    const [recall, tracker] = !dryRun ? await Promise.all([
+        !depth ? prepareRecall(type, abortController.signal, automatic_trigger) : null,
+        prepareTracker(type, abortController.signal, automatic_trigger || Boolean(depth)).catch(() => null),
     ]) : [null, null];
 
     // Adjust token limit for Horde
@@ -4754,10 +4754,11 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         mesExamplesArray = [];
     }
 
-    const requestPrompts = recall || tracker ? {
+    const trackerText = tracker?.current() ? tracker.text : '';
+    const requestPrompts = recall || trackerText ? {
         ...extension_prompts,
         ...(recall ? { chlo_recall: { value: recall.text, position: extension_prompt_types.IN_CHAT, depth: 1, role: extension_prompt_roles.SYSTEM } } : {}),
-        ...(tracker ? { chlo_story_tracker: { value: tracker.text, position: extension_prompt_types.IN_CHAT, depth: 1, role: extension_prompt_roles.SYSTEM } } : {}),
+        ...(trackerText ? { chlo_story_tracker: { value: trackerText, position: extension_prompt_types.IN_CHAT, depth: 1, role: extension_prompt_roles.SYSTEM } } : {}),
     } : undefined;
 
     // Inject all Depth prompts. Chat Completion does it separately
@@ -5312,6 +5313,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 worldInfoAfter: worldInfoAfter,
                 extensionPrompts: extension_prompts,
                 requestPrompts: requestPrompts,
+                requestPresetContent: trackerPresetContent(tracker),
                 bias: promptBias,
                 type: type,
                 quietPrompt: quiet_prompt,
@@ -5413,7 +5415,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         console.debug(`pushed prompt bits to itemizedPrompts array. Length is now: ${itemizedPrompts.length}`);
 
         recordRecall(recall, generate_data.prompt ?? generate_data.input);
-        recordTracker(tracker, generate_data.prompt ?? generate_data.input);
+        const requestOptions = { jsonSchema, onChatCompletionAccepted: tracker ? messages => recordTracker(tracker, messages) : undefined };
 
         if (isStreamingEnabled() && type !== 'quiet') {
             continue_mag = promptReasoning.removePrefix(continue_mag);
@@ -5426,7 +5428,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 processor.firstMessageText = '';
             }
 
-            processor.generator = await sendStreamingRequest(type, generate_data, { jsonSchema });
+            processor.generator = await sendStreamingRequest(type, generate_data, requestOptions);
 
             hideSwipeButtons();
             let getMessage = await processor.generate();
@@ -5434,6 +5436,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 processor.abandon();
                 return;
             }
+            if (main_api !== 'openai') recordTracker(tracker, generate_data.prompt ?? generate_data.input);
             let messageChunk = cleanUpMessage({
                 getMessage: getMessage,
                 isImpersonate: isImpersonate,
@@ -5488,7 +5491,9 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 'fromStream': { value: true },
             });
         } else {
-            return await sendGenerationRequest(type, generate_data, { jsonSchema });
+            const data = await sendGenerationRequest(type, generate_data, requestOptions);
+            if (data && !data.error && main_api !== 'openai') recordTracker(tracker, generate_data.prompt ?? generate_data.input);
+            return data;
         }
     }
 
@@ -6153,6 +6158,7 @@ function setInContextMessages(msgInContextCount, type) {
 /**
  * @typedef {object} AdditionalRequestOptions
  * @property {JsonSchema} [jsonSchema]
+ * @property {(messages: object[]) => void} [onChatCompletionAccepted]
  */
 
 /**

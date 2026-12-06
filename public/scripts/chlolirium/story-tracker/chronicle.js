@@ -1,16 +1,21 @@
-import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, getRequestHeaders, isGenerating, saveSettingsDebounced } from '../../../script.js';
+import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, getRequestHeaders, isGenerating, main_api, saveSettingsDebounced } from '../../../script.js';
 import { extension_settings, getContext } from '../../extensions.js';
+import { oai_settings, promptManager } from '../../openai.js';
 import { getStringHash } from '../../utils.js';
 import { world_names } from '../../world-info.js';
 import { chooseFlashbacks, observeStory } from './agent.js';
-import { buildTrackerPrompt, flashbackEntries, foldTrackerUpdate, parseTimeline, readFlashbackIds, readTrackerUpdate, trackerFormat } from './model.js';
+import { buildTrackerBlocks, flashbackEntries, foldTrackerUpdate, parseTimeline, readFlashbackIds, readTrackerUpdate, trackerBlockLabels, trackerFormat } from './model.js';
 
 const key = 'chloStoryTracker';
 const supported = new Set(['normal', 'regenerate', 'swipe', 'continue']);
 const maxRowsPerReview = 24;
+const emptyTrackerBlocks = Object.fromEntries(Object.keys(trackerBlockLabels).map(id => [id, '']));
+const defaultAppearance = { theme: true, tint: '#262633', ink: '#f0edf3', accent: '#e7cb8f', spark: '#d8ae5d', grudge: '#c68e9e',
+    sent: '#70cb91', opacity: 65, blur: 18 };
 export const trackerEvents = new EventTarget();
-let active, timer, error, lastRead, lastRecall;
+let active, timer, error, lastRead, lastDelivery;
 let preparedQuery;
+let preparation = new AbortController();
 let reviewRevision = 0;
 let failedRevision;
 
@@ -39,27 +44,42 @@ export function trackerStory(session = trackerSession()) {
 }
 
 export function trackerAppearance() {
-    return extension_settings[key]?.appearance ?? {};
+    return { ...defaultAppearance, ...extension_settings[key]?.appearance };
 }
 
-export function trackerAutoEnabled(story) {
-    return !!story && story.automatic !== false;
+export function trackerOptions() {
+    const saved = extension_settings[key];
+    return { enabled: saved?.enabled !== false, includePreset: saved?.includePreset !== false, sendThoughts: saved?.sendThoughts === true };
+}
+
+export function changeTrackerOptions(change) {
+    resetRuntime();
+    Object.assign(settings(), change);
+    save();
+    queueUpdate();
+}
+
+function trackerAutoEnabled(story) {
+    return !!story && story.automatic !== false && trackerOptions().enabled;
 }
 
 export function changeTrackerAppearance(change) {
     Object.assign(settings().appearance, change);
     saveSettingsDebounced();
+    trackerEvents.dispatchEvent(new Event('appearance'));
 }
 
 function resetRuntime() {
     clearTimeout(timer);
     timer = null;
+    preparation.abort();
+    preparation = new AbortController();
     active?.controller.abort();
     active = null;
     error = '';
     failedRevision = undefined;
     preparedQuery = null;
-    lastRecall = null;
+    lastDelivery = null;
     lastRead = null;
 }
 
@@ -122,8 +142,7 @@ export function projectStory(story) {
 export function trackerFeedback(story) {
     return { busy: active?.story === story, error,
         note: lastRead?.story === story ? lastRead.note : story?.records.at(-1)?.update.note,
-        recalled: lastRecall?.story === story ? lastRecall.titles : [],
-        recallNote: lastRecall?.story === story ? lastRecall.note : '',
+        delivery: story && lastDelivery?.story === story ? lastDelivery : null,
     };
 }
 
@@ -181,7 +200,7 @@ async function runUpdates(session, story, manual) {
             revision = reviewRevision;
             const state = projectStory(story);
             const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(90_000)]);
-            const text = await observeStory(story.profile, state, review.rows, signal);
+            const text = await observeStory(story.profile, state, review.rows, signal, trackerOptions().includePreset);
             if (active !== job || !owns(session, story) || cursor(story) !== review.start
                 || digest(review.start, review.end) !== review.digest) return;
             const update = readTrackerUpdate(text, state, review.rows);
@@ -194,7 +213,7 @@ async function runUpdates(session, story, manual) {
     } catch (e) {
         if (active === job && owns(session, story) && !controller.signal.aborted) {
             failedRevision = revision;
-            emitJob((e.name === 'TimeoutError' ? 'The tracking model took too long.' : (e.message || 'The tracking model didn’t answer.')) + ' Use Update now in Settings to retry.');
+            emitJob((e.name === 'TimeoutError' ? 'The tracking model took too long.' : (e.message || 'The tracking model didn’t answer.')) + ' Use Update now in Extensions to retry.');
         }
     } finally {
         if (active === job) {
@@ -208,7 +227,7 @@ async function runUpdates(session, story, manual) {
 export function updateStoryNow() {
     const session = trackerSession();
     const story = trackerStory(session);
-    if (!story || active) return;
+    if (!story || active || !trackerOptions().enabled) return;
     if (isGenerating()) { emitJob('Wait for the current reply to finish.'); return; }
     reconcile(story);
     if (!nextReview(story)) { error = ''; lastRead = { story, note: 'The timeline is up to date.' }; notify(); return; }
@@ -219,7 +238,7 @@ function queueUpdate() {
     if (timer || active || failedRevision === reviewRevision) return;
     const session = trackerSession();
     const story = trackerStory(session);
-    if (!story) return;
+    if (!trackerAutoEnabled(story)) return;
     function reviewWhenIdle() {
         timer = null;
         if (!owns(session, story) || active) return;
@@ -249,18 +268,29 @@ export function exportTimeline(story) {
     return { format: trackerFormat, name: story.name, flashbackBook: story.book, clock, events, cast, bonds };
 }
 
+/** Use this preset's placement whenever it defines tracker blocks, even when they are unchecked. */
+function presetTrackerBlocks(type) {
+    if (main_api !== 'openai' || !oai_settings.prompts?.some(prompt => prompt && Object.hasOwn(trackerBlockLabels, prompt.identifier))) return null;
+    const order = promptManager?.getPromptOrderForCharacter(promptManager.activeCharacter) ?? [];
+    return new Set(order.filter(({ identifier, enabled }) => enabled && Object.hasOwn(trackerBlockLabels, identifier)
+        && promptManager.shouldTrigger(promptManager.getPromptById(identifier), type)).map(row => row.identifier));
+}
+
 /** Facts are returned for a single writer request, never registered as a global extension prompt. */
 export async function prepareTracker(type, signal, skipRecall = false) {
-    if (!supported.has(type) || !stories().length) return null;
+    const options = trackerOptions();
+    if (!options.enabled || !supported.has(type) || !stories().length) return null;
     const session = trackerSession();
     const story = trackerStory(session);
     if (!story) return null;
+    const scope = AbortSignal.any([signal, preparation.signal]);
+    const placement = presetTrackerBlocks(type);
     reconcile(story);
     let flashbacks = [];
     let note = '';
-    if (story.book && !skipRecall) {
+    if (story.book && !skipRecall && (!placement || placement.has('chlo-tracker-flashbacks'))) {
         try {
-            const limit = AbortSignal.any([signal, AbortSignal.timeout(9500)]);
+            const limit = AbortSignal.any([scope, AbortSignal.timeout(9500)]);
             const entries = await readFlashbackBook(story.book, limit);
             const turns = sourceRows(Math.max(0, chat.length - 7), chat.length - 1, true).slice(-3)
                 .map(turn => ({ ...turn, text: turn.text.slice(-4200) }));
@@ -276,16 +306,27 @@ export async function prepareTracker(type, signal, skipRecall = false) {
             note = e.name === 'TimeoutError' ? 'Flashback search timed out for this reply.' : 'Flashback search wasn’t available for this reply.';
         }
     }
-    if (signal.aborted || !owns(session, story)) return null;
-    return { valid: () => owns(session, story), story, text: buildTrackerPrompt(projectStory(story), flashbacks), flashbacks, note };
+    const valid = () => owns(session, story);
+    const current = () => valid() && !scope.aborted;
+    if (!current()) return null;
+    const blocks = Object.fromEntries(Object.entries(buildTrackerBlocks(projectStory(story), flashbacks, options.sendThoughts))
+        .filter(([id, content]) => content && (!placement || placement.has(id))));
+    return { valid, current, story, blocks, presetBlocks: placement ? blocks : null,
+        text: placement ? '' : Object.values(blocks).join('\n\n'), reviewedThrough: story.records.at(-1)?.end, flashbacks, note };
 }
 
+export function trackerPresetContent(prepared) {
+    return prepared?.current() && prepared.presetBlocks ? { ...emptyTrackerBlocks, ...prepared.presetBlocks } : emptyTrackerBlocks;
+}
+
+/** Called after a successful writer request with its submitted message content. */
 export function recordTracker(prepared, prompt) {
-    if (!prepared?.valid()) return;
-    const found = typeof prompt === 'string' ? prompt.includes(prepared.text)
-        : Array.isArray(prompt) && prompt.some(message => typeof message.content === 'string' && message.content.includes(prepared.text));
-    lastRecall = { story: prepared.story, titles: found ? prepared.flashbacks.map(row => row.title) : [],
-        note: !found ? 'The timeline didn’t fit in this reply’s prompt.' : prepared.note };
+    if (!prepared?.current()) return;
+    const texts = Array.isArray(prompt) ? prompt.flatMap(({ content } = {}) =>
+        Array.isArray(content) ? content.map(part => part?.text) : [content]) : [prompt];
+    const sent = Object.keys(prepared.blocks).filter(id => texts.some(text => typeof text === 'string' && text.includes(prepared.blocks[id])));
+    lastDelivery = { story: prepared.story, labels: sent.map(id => trackerBlockLabels[id]), reviewedThrough: prepared.reviewedThrough,
+        recalled: sent.includes('chlo-tracker-flashbacks') ? prepared.flashbacks.map(row => row.title) : [], note: prepared.note };
     notify();
 }
 

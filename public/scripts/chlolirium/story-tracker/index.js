@@ -3,12 +3,12 @@ import { extension_settings } from '../../extensions.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { download } from '../../utils.js';
 import { world_names } from '../../world-info.js';
-import { addTimeline, availableTimelines, changeTrackerAppearance, continueTimeline, correctTimelineClock, detachTimeline, exportTimeline,
-    projectStory, readFlashbackBook, trackerAppearance, trackerAutoEnabled, trackerEvents, trackerFeedback, trackerSession, trackerStory,
+import { addTimeline, availableTimelines, changeTrackerAppearance, changeTrackerOptions, continueTimeline, correctTimelineClock, detachTimeline, exportTimeline,
+    projectStory, readFlashbackBook, trackerAppearance, trackerEvents, trackerFeedback, trackerOptions, trackerSession, trackerStory,
     updateStoryNow, updateTimelineSettings } from './chronicle.js';
 import { calendarDays, trackerFormat } from './model.js';
 
-let widget, mounting, activeView = 'tracker', shownStory, bookView, frame;
+let widget, mounting, settingsPanel, stylesheet, shownStory, settingsStory, bookView, frame;
 let drag;
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
 const displayDate = date => dateFormat.format(new Date(date + 'T00:00:00Z'));
@@ -46,22 +46,33 @@ function clampPosition() {
     else Object.assign(widget.style, { left: '', top: '', right: '' });
 }
 
-function applyAppearance() {
-    for (const key of ['accent', 'spark', 'grudge']) widget.style.setProperty('--tracker-' + key, field(key).value);
-    const theme = field('theme').checked;
-    field('tint').disabled = field('ink').disabled = theme;
-    const rgb = field('tint').value.slice(1).match(/../g).map(x => parseInt(x, 16)).join(' ');
-    const opacity = Number(field('opacity').value) / 100;
-    widget.style.setProperty('--tracker-tint', theme
-        ? 'color-mix(in srgb, color-mix(in srgb, var(--chlo-panel-tint, #27252d) 85%, var(--SmartThemeChatTintColor, #25232c)) ' + field('opacity').value + '%, transparent)'
-        : 'rgb(' + rgb + ' / ' + opacity + ')');
-    widget.style.setProperty('--tracker-ink', theme ? 'var(--SmartThemeBodyColor, #f0edf3)' : field('ink').value);
-    widget.style.setProperty('--tracker-filter', document.body.classList.contains('no-blur') ? 'none' : 'blur(' + field('blur').value + 'px)');
-    const ink = getComputedStyle(widget).color.match(/^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/);
+function syncColorScheme(root) {
+    const ink = getComputedStyle(root).color.match(/^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/);
     if (ink) {
         const [, red, green, blue] = ink.map(Number);
-        widget.style.colorScheme = red * .2126 + green * .7152 + blue * .0722 < 128 ? 'light' : 'dark';
+        root.style.colorScheme = red * .2126 + green * .7152 + blue * .0722 < 128 ? 'light' : 'dark';
     }
+}
+
+function applyAppearance() {
+    const appearance = trackerAppearance();
+    if (settingsPanel) {
+        for (const input of settingsPanel.querySelectorAll('[data-appearance]')) {
+            if (input.type === 'checkbox') input.checked = appearance[input.name];
+            else input.value = appearance[input.name];
+            if (input.name === 'tint' || input.name === 'ink') input.disabled = appearance.theme;
+        }
+        syncColorScheme(settingsPanel);
+    }
+    if (!widget) return;
+    for (const key of ['accent', 'spark', 'grudge', 'sent']) widget.style.setProperty('--tracker-' + key, appearance[key]);
+    const rgb = String(appearance.tint).slice(1).match(/../g)?.map(x => parseInt(x, 16)).join(' ') || '38 38 51';
+    widget.style.setProperty('--tracker-tint', appearance.theme
+        ? 'color-mix(in srgb, color-mix(in srgb, var(--chlo-panel-tint, #27252d) 85%, var(--SmartThemeChatTintColor, #25232c)) ' + appearance.opacity + '%, transparent)'
+        : 'rgb(' + rgb + ' / ' + Number(appearance.opacity) / 100 + ')');
+    widget.style.setProperty('--tracker-ink', appearance.theme ? 'var(--SmartThemeBodyColor, #f0edf3)' : appearance.ink);
+    widget.style.setProperty('--tracker-filter', document.body.classList.contains('no-blur') ? 'none' : 'blur(' + appearance.blur + 'px)');
+    syncColorScheme(widget);
 }
 
 function setCollapsed(folded) {
@@ -73,25 +84,25 @@ function setCollapsed(folded) {
 
 function closeTracker() {
     widget.hidden = true;
-    setView('tracker');
-    part('appearance').open = false;
     if (drag) {
         widget.querySelector('header').releasePointerCapture(drag.id);
         drag = null;
     }
 }
 
-function setView(view, focus = false) {
-    activeView = view;
-    let selected;
-    for (const tab of widget.querySelectorAll('[data-view]')) {
-        const active = tab.dataset.view === view;
-        tab.setAttribute('aria-selected', String(active));
-        tab.tabIndex = active ? 0 : -1;
-        if (active) selected = tab;
-    }
-    for (const panel of widget.querySelectorAll('[data-view-panel]')) panel.hidden = panel.dataset.viewPanel !== view;
-    if (focus) selected?.focus();
+function renderDelivery(story, delivery) {
+    const indicator = part('delivery');
+    const enabled = trackerOptions().enabled;
+    const sent = enabled && !!delivery?.labels.length;
+    let label = 'Waiting for a chat request with tracker data';
+    if (!enabled) label = 'Story Tracker paused';
+    else if (!story) label = 'Attach a timeline to send tracker data';
+    else if (sent) label = 'Sent to chat: ' + delivery.labels.join(', ') + (Number.isInteger(delivery.reviewedThrough)
+        ? ' · Reviewed through message #' + delivery.reviewedThrough : ' · Saved timeline');
+    else if (delivery) label = 'No tracker data in the last chat request';
+    indicator.classList.toggle('is-sent', sent);
+    indicator.title = label;
+    indicator.setAttribute('aria-label', label);
 }
 
 function renderTimeline(state) {
@@ -138,11 +149,11 @@ function renderBonds(state) {
 }
 
 function renderFlashbacks(story) {
-    if (!story || activeView !== 'tracker' || !part('flashback-section').open || widget.classList.contains('is-folded')) return;
+    if (!story || !part('flashback-section').open || widget.classList.contains('is-folded')) return;
     if (!story.book) {
         bookView?.controller.abort();
         bookView = null;
-        part('flashbacks').textContent = 'Choose a Flashback Lorebook in Settings.';
+        part('flashbacks').textContent = 'Choose a Flashback Lorebook in Extensions → Story Tracker.';
         return;
     }
     if (bookView?.story === story && bookView.book === story.book) return;
@@ -174,19 +185,17 @@ function render() {
     const available = availableTimelines(session);
     part('empty').hidden = !!story;
     part('story').hidden = !story;
-    part('story-settings').hidden = !story;
     part('install').hidden = !session;
     if (shownStory !== story) {
         shownStory = story;
         bookView?.controller.abort();
         bookView = null;
-        setView('tracker');
         for (const section of part('story').querySelectorAll('details[data-section]')) section.open = section.dataset.section === 'timeline';
-        widget.querySelector('[data-view-panel="tracker"]').scrollTop = 0;
+        widget.querySelector('.chlo-tracker-page').scrollTop = 0;
         part('status').textContent = '';
-        const form = widget.querySelector('[data-form="clock"]');
-        form.reset();
     }
+    const feedback = trackerFeedback(story);
+    renderDelivery(story, feedback.delivery);
     if (!story) {
         part('clock').textContent = 'Choose a timeline';
         part('elapsed').textContent = '';
@@ -213,19 +222,9 @@ function render() {
     const rows = state.thoughts.map(row => make('p', row.who + (row.inferred ? ' (inferred): ' : ': ') + row.thought));
     part('thoughts').replaceChildren(...(rows.length ? rows : [make('p', 'No thoughts for this scene.')]));
 
-    const profiles = extension_settings.connectionManager?.profiles?.filter(profile => ConnectionManagerRequestService.isProfileSupported(profile)) ?? [];
-    const choices = [['', 'Use current chat connection'], ...profiles.map(profile => [profile.id, profile.name])];
-    if (story.profile && !profiles.some(profile => profile.id === story.profile)) choices.push([story.profile, 'Missing tracking connection']);
-    populate(field('profile'), choices, story.profile);
-    const books = world_names ?? [];
-    const bookChoices = [['', 'None'], ...books.map(book => [book, book])];
-    if (story.book && !books.includes(story.book)) bookChoices.push([story.book, 'Missing: ' + story.book]);
-    populate(field('book'), bookChoices, story.book);
-    field('automatic').checked = trackerAutoEnabled(story);
-    const feedback = trackerFeedback(story);
-    part('recalled').textContent = feedback.recalled.length ? 'Used in the last reply: ' + feedback.recalled.join(', ') : feedback.recallNote;
+    const recalled = feedback.delivery?.recalled;
+    part('recalled').textContent = recalled?.length ? 'Used in the last reply: ' + recalled.join(', ') : feedback.delivery?.note ?? '';
     part('status').textContent = feedback.busy ? 'Updating the timeline…' : feedback.error || feedback.note || '';
-    button('update').disabled = feedback.busy;
 }
 
 function installDrag() {
@@ -267,17 +266,7 @@ function installDrag() {
 }
 
 function bind() {
-    const appearance = trackerAppearance();
-    for (const name of ['tint', 'ink', 'accent', 'spark', 'grudge', 'opacity', 'blur']) {
-        if (appearance[name] !== undefined) field(name).value = appearance[name];
-    }
-    field('theme').checked = appearance.theme !== false;
     applyAppearance();
-    part('appearance').addEventListener('input', applyAppearance);
-    part('appearance').addEventListener('change', e => {
-        const input = e.target;
-        if (input instanceof HTMLInputElement) changeTrackerAppearance({ [input.name]: input.type === 'checkbox' ? input.checked : input.value });
-    });
     installDrag();
     part('flashback-section').addEventListener('toggle', () => {
         if (!widget.hidden) renderFlashbacks(trackerStory());
@@ -287,9 +276,7 @@ function bind() {
         const target = e.target.closest('button');
         if (!target) return;
         const session = trackerSession();
-        const story = trackerStory(session);
         try {
-            if (target.dataset.view) { setView(target.dataset.view); render(); }
             switch (target.dataset.action) {
                 case 'close': closeTracker(); break;
                 case 'collapse': {
@@ -301,23 +288,10 @@ function bind() {
                 }
                 case 'import': field('import').click(); break;
                 case 'continue': continueTimeline(session, field('existing').value); break;
-                case 'update': updateStoryNow(); break;
-                case 'detach': detachTimeline(session, story); break;
-                case 'export':
-                    if (story) download(JSON.stringify(exportTimeline(story), null, 2), 'Story-Timeline.json', 'application/json');
-                    break;
             }
         } catch (error) {
             part('status').textContent = error.message;
         }
-    });
-    widget.querySelector('[role="tablist"]').addEventListener('keydown', e => {
-        const otherView = activeView === 'tracker' ? 'settings' : 'tracker';
-        const view = { Home: 'tracker', End: 'settings', ArrowLeft: otherView, ArrowRight: otherView }[e.key];
-        if (!view) return;
-        e.preventDefault();
-        setView(view, true);
-        render();
     });
     widget.addEventListener('keydown', e => {
         if (e.key === 'Escape') closeTracker();
@@ -334,52 +308,126 @@ function bind() {
             part('status').textContent = error instanceof SyntaxError ? 'Choose a valid timeline JSON file.' : error.message;
         }
     });
-    widget.addEventListener('change', e => {
-        if (!['book', 'profile', 'automatic'].includes(e.target.name)) return;
-        const session = trackerSession();
-        const story = trackerStory(session);
-        if (!story) return;
-        updateTimelineSettings(session, story, { [e.target.name]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
-    });
     widget.addEventListener('submit', e => {
         e.preventDefault();
         const data = new FormData(e.target);
         const session = trackerSession();
         const date = data.get('date');
-        const time = data.get('time');
         try {
             if (e.target.dataset.form === 'new') addTimeline(session, {
                 format: trackerFormat, name: data.get('title'), clock: { date }, events: [{ date, text: 'Start of tracking.' }],
             });
-            if (e.target.dataset.form === 'clock') correctTimelineClock(session, trackerStory(session), { date, time });
         } catch (error) { part('status').textContent = error.message; }
     });
     trackerEvents.addEventListener('change', render);
+}
+
+const settingsField = name => settingsPanel.querySelector('[name="' + name + '"]');
+const settingsPart = name => settingsPanel.querySelector('[data-part="' + name + '"]');
+
+function renderSettings() {
+    const options = trackerOptions();
+    for (const input of settingsPanel.querySelectorAll('[data-option]')) input.checked = options[input.name];
+    const story = trackerStory();
+    settingsPart('story').hidden = !story;
+    if (settingsStory !== story) {
+        settingsStory = story;
+        settingsPanel.querySelector('form').reset();
+        settingsPart('status').textContent = '';
+    }
+    if (!story) return;
+    const profiles = extension_settings.connectionManager?.profiles?.filter(profile => ConnectionManagerRequestService.isProfileSupported(profile)) ?? [];
+    const choices = [['', 'Use current chat connection'], ...profiles.map(profile => [profile.id, profile.name])];
+    if (story.profile && !profiles.some(profile => profile.id === story.profile)) choices.push([story.profile, 'Missing tracking connection']);
+    populate(settingsField('profile'), choices, story.profile);
+    const books = world_names ?? [];
+    const bookChoices = [['', 'None'], ...books.map(book => [book, book])];
+    if (story.book && !books.includes(story.book)) bookChoices.push([story.book, 'Missing: ' + story.book]);
+    populate(settingsField('book'), bookChoices, story.book);
+    settingsField('automatic').checked = story.automatic !== false;
+    const feedback = trackerFeedback(story);
+    settingsPanel.querySelector('[data-action="update"]').disabled = feedback.busy || !options.enabled;
+    settingsPart('status').textContent = feedback.busy ? 'Updating the timeline…' : feedback.error || feedback.note || '';
+}
+
+function bindSettings() {
+    const showError = error => { settingsPart('status').textContent = error.message; };
+    settingsPanel.addEventListener('input', ({ target }) => {
+        if (target.matches('[data-appearance]')) changeTrackerAppearance({ [target.name]: target.type === 'checkbox' ? target.checked : target.value });
+    });
+    settingsPanel.addEventListener('change', ({ target }) => {
+        if (target.matches('[data-option]')) changeTrackerOptions({ [target.name]: target.checked });
+        if (!target.matches('[data-story-option]')) return;
+        const session = trackerSession();
+        const story = trackerStory(session);
+        if (story) updateTimelineSettings(session, story, { [target.name]: target.type === 'checkbox' ? target.checked : target.value });
+    });
+    settingsPanel.addEventListener('click', ({ target }) => {
+        const action = target.closest('button')?.dataset.action;
+        if (action === 'open') {
+            void openTracker().then(() => {
+                if (settingsPanel.closest('.openDrawer')) document.getElementById('chlo-extensions-close')?.click();
+            }).catch(showError);
+        }
+        if (action === 'update') updateStoryNow();
+        if (action === 'export' || action === 'detach') {
+            const session = trackerSession();
+            const story = trackerStory(session);
+            if (!story) return;
+            if (action === 'detach') detachTimeline(session, story);
+            else download(JSON.stringify(exportTimeline(story), null, 2), 'Story-Timeline.json', 'application/json');
+        }
+    });
+    settingsPanel.querySelector('form').addEventListener('submit', event => {
+        event.preventDefault();
+        const data = new FormData(event.target);
+        const session = trackerSession();
+        try {
+            correctTimelineClock(session, trackerStory(session), { date: data.get('date'), time: data.get('time') });
+        } catch (error) { showError(error); }
+    });
+    trackerEvents.addEventListener('change', renderSettings);
+    trackerEvents.addEventListener('appearance', applyAppearance);
     for (const event of [event_types.WORLDINFO_UPDATED, event_types.WORLDINFO_SETTINGS_UPDATED, event_types.CONNECTION_PROFILE_UPDATED, event_types.CONNECTION_PROFILE_CREATED, event_types.CONNECTION_PROFILE_DELETED]) {
         eventSource.on(event, () => {
             bookView?.controller.abort();
             bookView = null;
             render();
+            renderSettings();
         });
     }
     eventSource.on(event_types.UI_THEME_CHANGED, applyAppearance);
+    applyAppearance();
+    renderSettings();
 }
 
-async function mount() {
-    const response = await fetch(new URL('./widget.html', import.meta.url));
+async function loadView(filename, id) {
+    const response = await fetch(new URL(filename, import.meta.url));
     if (!response.ok) throw new Error('Couldn’t open Story Tracker.');
-    const element = new DOMParser().parseFromString(await response.text(), 'text/html').getElementById('chlo-tracker');
+    const element = new DOMParser().parseFromString(await response.text(), 'text/html').getElementById(id);
     if (!element) throw new Error('Couldn’t open Story Tracker.');
-    const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('./style.css', import.meta.url).href });
-    await new Promise((resolve, reject) => {
+    stylesheet ??= new Promise((resolve, reject) => {
+        const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('./style.css', import.meta.url).href });
         css.addEventListener('load', resolve, { once: true });
         css.addEventListener('error', () => {
             css.remove();
+            stylesheet = undefined;
             reject(new Error('Couldn’t load the Story Tracker styles.'));
         }, { once: true });
         document.head.append(css);
     });
-    widget = element;
+    await stylesheet;
+    return element;
+}
+
+export async function initTrackerSettings() {
+    settingsPanel = await loadView('./settings.html', 'chlo-tracker-settings');
+    document.getElementById('story_tracker_container').append(settingsPanel);
+    bindSettings();
+}
+
+async function mount() {
+    widget = await loadView('./widget.html', 'chlo-tracker');
     document.body.append(widget);
     bind();
 }

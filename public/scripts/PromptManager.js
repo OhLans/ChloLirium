@@ -1589,9 +1589,10 @@ class PromptManager {
     /**
      * Returns a full list of prompts whose content markers have been substituted.
      * @param {string} generationType - The type of generation, e.g., 'continue' or 'quiet'.
+     * @param {Record<string, string>} [requestContent] - Literal block content scoped to this request.
      * @returns {PromptCollection} A PromptCollection object
      */
-    getPromptCollection(generationType) {
+    getPromptCollection(generationType, requestContent) {
         generationType = String(generationType || 'normal').toLowerCase().trim();
         const promptCollection = new PromptCollection();
         const promptOrder = this.getPromptOrderForCharacter(this.activeCharacter);
@@ -1609,7 +1610,9 @@ class PromptManager {
             }
 
             if (allowedTrigger) {
-                promptCollection.add(this.preparePrompt(prompt, null, resolve));
+                promptCollection.add(requestContent && Object.hasOwn(requestContent, entry.identifier)
+                    ? new Prompt({ ...prompt, content: requestContent[entry.identifier] })
+                    : this.preparePrompt(prompt, null, resolve));
             } else if (entry.identifier === 'main') {
                 // Some extensions require main prompt to be present for relative inserts.
                 // So we make a GMO-free vegan replacement.

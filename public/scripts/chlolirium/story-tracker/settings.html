@@ -1,0 +1,47 @@
+<div id="chlo-tracker-settings" class="chlo-tracker-settings chlo-tracker-sections" aria-label="Story Tracker settings">
+    <div class="chlo-tracker-actions">
+        <button type="button" class="menu_button" data-action="open" aria-controls="chlo-tracker"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Open Tracker</button>
+    </div>
+    <section class="chlo-tracker-settings-group">
+        <h4>Tracking</h4>
+        <label class="chlo-tracker-check"><input type="checkbox" name="enabled" data-option> Enable Story Tracker</label>
+        <label class="chlo-tracker-check"><input type="checkbox" name="includePreset" data-option> Share the full preset with the tracking model</label>
+        <label class="chlo-tracker-check"><input type="checkbox" name="sendThoughts" data-option> Include character thoughts in chat prompts</label>
+    </section>
+    <section class="chlo-tracker-settings-group" data-part="story" hidden>
+        <h4>This timeline</h4>
+        <label class="chlo-tracker-field">Tracking connection <select name="profile" data-story-option></select></label>
+        <label class="chlo-tracker-field">Flashback Lorebook <select name="book" data-story-option aria-describedby="chlo-tracker-book-help"></select></label>
+        <small id="chlo-tracker-book-help">This book can stay inactive in the chat’s Lorebooks.</small>
+        <label class="chlo-tracker-check"><input type="checkbox" name="automatic" data-story-option> Update after each reply</label>
+        <button type="button" class="menu_button" data-action="update">Update now</button>
+        <form class="chlo-tracker-settings-group">
+            <div class="chlo-tracker-clock-fields">
+                <label class="chlo-tracker-field">Correct story date <input type="date" name="date" required></label>
+                <label class="chlo-tracker-field">Time (optional) <input type="time" name="time"></label>
+            </div>
+            <button class="menu_button" type="submit">Set story clock</button>
+        </form>
+        <div class="chlo-tracker-actions">
+            <button class="menu_button" type="button" data-action="export">Export timeline</button>
+            <button class="menu_button" type="button" data-action="detach">Detach from this chat</button>
+        </div>
+    </section>
+    <details class="chlo-tracker-box" data-part="appearance">
+        <summary>Appearance</summary>
+        <div class="chlo-tracker-section-body chlo-tracker-settings-group">
+            <label class="chlo-tracker-check"><input type="checkbox" name="theme" data-appearance> Match chat theme</label>
+            <div class="chlo-tracker-colors">
+                <label>Glass tint <input type="color" name="tint" data-appearance></label>
+                <label>Text <input type="color" name="ink" data-appearance></label>
+                <label>Accent <input type="color" name="accent" data-appearance></label>
+                <label>Spark <input type="color" name="spark" data-appearance></label>
+                <label>Grudge <input type="color" name="grudge" data-appearance></label>
+                <label>Sent checkmark <input type="color" name="sent" data-appearance></label>
+            </div>
+            <label class="chlo-tracker-field">Opacity <input type="range" name="opacity" data-appearance min="25" max="100"></label>
+            <label class="chlo-tracker-field">Blur <input type="range" name="blur" data-appearance min="0" max="36"></label>
+        </div>
+    </details>
+    <p class="chlo-tracker-status" data-part="status" role="status"></p>
+</div>

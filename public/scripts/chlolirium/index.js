@@ -35,7 +35,7 @@ export function initChloLirium() {
         await loadInterfaceLocale();
         // Theme definitions translate their labels at module evaluation. Import
         // after core localization is ready, avoiding the core module cycles.
-        const [theme, tabs, courtyard, identity, emoji, persona, presets, settings, chatToolbar, memoryBooks] = await Promise.all([
+        const [theme, tabs, courtyard, identity, emoji, persona, presets, settings, chatToolbar, memoryBooks, storyTracker] = await Promise.all([
             import('./moonlit-echoes/index.js'),
             import('./chat-completion-tabs/index.js'),
             import('./courtyard/index.js'),
@@ -46,6 +46,7 @@ export function initChloLirium() {
             import('./user-settings/index.js'),
             import('./chat-toolbar/index.js'),
             import('./memory-books/index.js'),
+            import('./story-tracker/index.js'),
         ]);
         await theme.initMoonlitTheme();
         presets.initPresetPanel();
@@ -61,8 +62,9 @@ export function initChloLirium() {
         initRecallHistory();
         initChatEditor();
         initTrackerHistory();
+        void storyTracker.initTrackerSettings().catch(error => console.warn('Could not load Story Tracker settings.', error));
         document.getElementById('chlo-tracker-action')?.addEventListener('click', () => {
-            void import('./story-tracker/index.js').then(tracker => tracker.openTracker()).catch(() => toastr.error('Couldn’t open Story Tracker.'));
+            void storyTracker.openTracker().catch(() => toastr.error('Couldn’t open Story Tracker.'));
         });
         document.getElementById('chlo-recall-action')?.addEventListener('click', () => {
             void import('./recall/index.js').then(recall => recall.openRecall()).catch(() => toastr.error('Couldn’t open Recall.'));

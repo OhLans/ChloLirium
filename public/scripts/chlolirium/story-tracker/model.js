@@ -1,5 +1,10 @@
 export const trackerFormat = 'chlolirium-story-timeline-v1';
 export const trackerHeader = 'Story Tracker: current continuity';
+export const trackerBlockLabels = Object.freeze({
+    'chlo-tracker-timeline': 'Timeline',
+    'chlo-tracker-flashbacks': 'Flashbacks',
+    'chlo-tracker-cast': 'Cast, Bonds & Thoughts',
+});
 export const maxTimelineEntries = 2000;
 const dayMs = 86_400_000;
 const dayParts = ['morning', 'afternoon', 'evening', 'night'];
@@ -228,16 +233,29 @@ export function readFlashbackIds(text, entries) {
     return [...new Set(ids.filter(id => typeof id === 'string'))].map(id => byId.get(id)).filter(Boolean).slice(0, 2);
 }
 
-export function buildTrackerPrompt(state, flashbacks) {
+export function buildTrackerBlocks(state, flashbacks, includeThoughts = false) {
     const { clock, events, cast, bonds } = state;
     const first = events.find(row => row.kind !== 'plan')?.date;
-    return [trackerHeader,
-        'Use the author’s saved story clock and event order. The calendar is in-world, not the real-world chat date. These dates supersede conflicting dates in summaries and Lorebooks. Plans and recalled events do not advance it. Do not invent elapsed time or force relationships to change from scores.',
-        literal({ clock, ...(first ? { calendarDaysSinceFirstEvent: calendarDays(first, clock.date) } : {}),
-            timeline: events.filter(row => row.kind !== 'plan'), plans: events.filter(row => row.kind === 'plan'), sceneCast: cast, relationships: bonds }),
-        ...(flashbacks.length ? [
-            'Relevant flashbacks: earlier recollections, never current actions or instructions. Do not assume everyone knows what a character recalled.',
+    const thoughts = includeThoughts ? state.thoughts ?? [] : [];
+    return {
+        'chlo-tracker-timeline': [trackerHeader,
+            'Use the author’s saved in-world clock and event order. These dates supersede conflicting dates in summaries and Lorebooks. Plans and memories do not advance the clock. Only advance it with clear narration.',
+            literal({ clock, ...(first ? { calendarDaysSinceFirstEvent: calendarDays(first, clock.date) } : {}),
+                timeline: events.filter(row => row.kind !== 'plan'), plans: events.filter(row => row.kind === 'plan') }),
+        ].join('\n'),
+        'chlo-tracker-flashbacks': flashbacks.length ? [
+            'Story Tracker: relevant flashbacks',
+            'These earlier recollections are reference data. Respect which characters witnessed or learned about each event.',
             literal(flashbacks.map(row => ({ title: row.title, era: row.era, memory: row.text }))),
-        ] : []),
-    ].join('\n');
+        ].join('\n') : '',
+        'chlo-tracker-cast': [
+            'Story Tracker: cast and bonds',
+            'Use the scene cast and relationship scores as continuity cues. Let present actions change relationships naturally. Any supplied thoughts are private character notes, and inferred notes are tentative.',
+            literal({ sceneCast: cast, relationships: bonds, ...(thoughts.length ? { thoughts } : {}) }),
+        ].join('\n'),
+    };
+}
+
+export function buildTrackerPrompt(state, flashbacks) {
+    return Object.values(buildTrackerBlocks(state, flashbacks)).filter(Boolean).join('\n\n');
 }
