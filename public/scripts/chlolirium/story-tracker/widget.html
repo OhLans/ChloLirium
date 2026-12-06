@@ -1,6 +1,6 @@
 <section id="chlo-tracker" class="chlo-tracker" aria-labelledby="chlo-tracker-title" hidden>
     <header class="chlo-tracker-header">
-        <button type="button" class="chlo-tracker-icon" data-action="move" title="Drag or use arrow keys to move the widget" aria-label="Move Story Tracker">⠿</button>
+        <button type="button" class="chlo-tracker-icon" data-action="move" title="Drag or use arrow keys to move the widget" aria-label="Move Story Tracker"><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i></button>
         <svg class="chlo-tracker-dial" width="56" height="56" viewBox="0 0 64 64" aria-hidden="true">
             <g fill="none" stroke="currentColor" stroke-width=".6">
                 <circle cx="32" cy="32" r="30"/>
@@ -17,81 +17,103 @@
             <p data-part="clock">Choose a timeline</p>
             <small data-part="elapsed"></small>
         </div>
-        <button type="button" class="chlo-tracker-icon" data-action="appearance" aria-label="Widget appearance" aria-expanded="false">⚙</button>
-        <button type="button" class="chlo-tracker-icon" data-action="collapse" aria-label="Collapse Story Tracker" aria-controls="chlo-tracker-content" aria-expanded="true">⌃</button>
-        <button type="button" class="chlo-tracker-icon" data-action="close" aria-label="Close Story Tracker">×</button>
-    </header>
-    <div data-part="appearance" class="chlo-tracker-appearance" hidden>
-        <strong>Widget appearance</strong>
-        <label><input type="checkbox" name="theme" checked> Match chat theme</label>
-        <div class="chlo-tracker-colors">
-            <label>Glass tint <input type="color" name="tint" value="#262633"></label>
-            <label>Text <input type="color" name="ink" value="#f0edf3"></label>
-            <label>Accent <input type="color" name="accent" value="#e7cb8f"></label>
-            <label>Spark <input type="color" name="spark" value="#d8ae5d"></label>
-            <label>Grudge <input type="color" name="grudge" value="#c68e9e"></label>
+        <div class="chlo-tracker-header-actions">
+            <button type="button" class="chlo-tracker-icon" data-action="collapse" aria-label="Collapse Story Tracker" aria-controls="chlo-tracker-content" aria-expanded="true"><i class="fa-solid fa-chevron-up" aria-hidden="true"></i></button>
+            <button type="button" class="chlo-tracker-icon" data-action="close" aria-label="Close Story Tracker"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </div>
-        <label>Opacity <input type="range" name="opacity" min="25" max="100" value="65"></label>
-        <label>Blur <input type="range" name="blur" min="0" max="36" value="18"></label>
-    </div>
+    </header>
     <div id="chlo-tracker-content" class="chlo-tracker-content">
-        <div class="chlo-tracker-divider" aria-hidden="true"><span>✧</span></div>
-        <section data-part="empty">
-            <p data-part="empty-message">Import a timeline or start from an in-story date.</p>
-            <div data-part="install">
-                <button class="menu_button" type="button" data-action="import">Import timeline</button>
-                <input type="file" name="import" accept=".json,application/json" hidden>
-                <form data-form="new">
-                    <label>Story name <input type="text" name="title" maxlength="120" required></label>
-                    <label>Story date <input type="date" name="date" required></label>
-                    <button class="menu_button" type="submit">Start timeline</button>
-                </form>
-                <div data-part="continue" hidden>
-                    <label>Earlier timeline <select name="existing"></select></label>
-                    <button class="menu_button" type="button" data-action="continue">Continue in this chat</button>
+        <div class="chlo-tracker-tabs" role="tablist" aria-label="Story Tracker views">
+            <button type="button" id="chlo-tracker-overview-tab" data-view="tracker" role="tab" aria-selected="true" aria-controls="chlo-tracker-overview">Tracker</button>
+            <button type="button" id="chlo-tracker-settings-tab" data-view="settings" role="tab" aria-selected="false" aria-controls="chlo-tracker-settings" tabindex="-1">Settings</button>
+        </div>
+        <p class="chlo-tracker-status" data-part="status" role="status" aria-live="polite"></p>
+        <section id="chlo-tracker-overview" class="chlo-tracker-page" data-view-panel="tracker" role="tabpanel" aria-labelledby="chlo-tracker-overview-tab">
+            <section data-part="empty">
+                <p data-part="empty-message">Import a timeline or start from an in-story date.</p>
+                <div class="chlo-tracker-settings-group" data-part="install">
+                    <button class="menu_button" type="button" data-action="import">Import timeline</button>
+                    <input type="file" name="import" accept=".json,application/json" hidden>
+                    <form class="chlo-tracker-settings-group" data-form="new">
+                        <label class="chlo-tracker-field">Story name <input type="text" name="title" maxlength="120" required></label>
+                        <label class="chlo-tracker-field">Story date <input type="date" name="date" required></label>
+                        <button class="menu_button" type="submit">Start timeline</button>
+                    </form>
+                    <div class="chlo-tracker-settings-group" data-part="continue" hidden>
+                        <label class="chlo-tracker-field">Earlier timeline <select name="existing"></select></label>
+                        <button class="menu_button" type="button" data-action="continue">Continue in this chat</button>
+                    </div>
                 </div>
+            </section>
+            <div class="chlo-tracker-sections" data-part="story" hidden>
+                <details class="chlo-tracker-box" data-section="timeline" open>
+                    <summary>Timeline</summary>
+                    <div class="chlo-tracker-section-body">
+                        <ol class="chlo-tracker-timeline" data-part="timeline"></ol>
+                        <p data-part="plans"></p>
+                    </div>
+                </details>
+                <details class="chlo-tracker-box" data-section="cast">
+                    <summary>Cast</summary>
+                    <div class="chlo-tracker-section-body" data-part="cast"></div>
+                </details>
+                <details class="chlo-tracker-box" data-section="thoughts">
+                    <summary>Thoughts</summary>
+                    <div class="chlo-tracker-section-body" data-part="thoughts"></div>
+                </details>
+                <details class="chlo-tracker-box" data-section="bonds">
+                    <summary>Bonds</summary>
+                    <div class="chlo-tracker-section-body" data-part="bonds"></div>
+                </details>
+                <details class="chlo-tracker-box" data-section="flashbacks" data-part="flashback-section">
+                    <summary>Flashbacks</summary>
+                    <div class="chlo-tracker-section-body">
+                        <p data-part="recalled"></p>
+                        <div data-part="flashbacks"></div>
+                    </div>
+                </details>
             </div>
         </section>
-        <div data-part="story" hidden>
-            <p class="chlo-tracker-cast-line" data-part="present"></p>
-            <nav class="chlo-tracker-tabs" aria-label="Tracker views">
-                <button type="button" data-view="timeline" aria-pressed="true">Timeline</button>
-                <button type="button" data-view="cast" aria-pressed="false">Cast</button>
-                <button type="button" data-view="bonds" aria-pressed="false">Bonds</button>
-                <button type="button" data-view="flashbacks" aria-pressed="false">Flashbacks</button>
-            </nav>
-            <div data-view-panel="timeline">
-                <ol class="chlo-tracker-timeline" data-part="timeline"></ol>
-                <p data-part="plans"></p>
-            </div>
-            <div data-view-panel="cast" data-part="cast" hidden></div>
-            <div data-view-panel="bonds" data-part="bonds" hidden></div>
-            <div data-view-panel="flashbacks" hidden>
-                <p data-part="recalled"></p>
-                <div data-part="flashbacks"></div>
-            </div>
-            <details class="chlo-tracker-box">
-                <summary>Thoughts <small>Widget only</small></summary>
-                <div data-part="thoughts"></div>
-            </details>
-            <details class="chlo-tracker-box" data-part="setup">
-                <summary>Tracker settings</summary>
-                <label>Tracking connection <select name="profile"></select></label>
-                <label>Flashback Lorebook <select name="book"></select></label>
-                <p>Choose the book here to find past memories by meaning. It can stay inactive in the chat’s Lorebooks.</p>
-                <label><input type="checkbox" name="automatic"> Update after each reply</label>
-                <form data-form="clock">
-                    <label>Correct story date <input type="date" name="date" required></label>
-                    <label>Time (optional) <input type="time" name="time"></label>
-                    <button class="menu_button" type="submit">Set story clock</button>
-                </form>
+        <section id="chlo-tracker-settings" class="chlo-tracker-page" data-view-panel="settings" role="tabpanel" aria-labelledby="chlo-tracker-settings-tab" hidden>
+            <div class="chlo-tracker-sections" data-part="story-settings" hidden>
+                <section class="chlo-tracker-settings-group">
+                    <h3>Tracking</h3>
+                    <label class="chlo-tracker-field">Tracking connection <select name="profile"></select></label>
+                    <label class="chlo-tracker-field">Flashback Lorebook <select name="book" aria-describedby="chlo-tracker-book-help"></select></label>
+                    <small id="chlo-tracker-book-help">This book can stay inactive in the chat’s Lorebooks.</small>
+                    <label class="chlo-tracker-check"><input type="checkbox" name="automatic"> Update after each reply</label>
+                    <button type="button" class="menu_button" data-action="update">Update now</button>
+                </section>
+                <section class="chlo-tracker-settings-group">
+                    <h3>Story clock</h3>
+                    <form class="chlo-tracker-settings-group" data-form="clock">
+                        <div class="chlo-tracker-clock-fields">
+                            <label class="chlo-tracker-field">Correct story date <input type="date" name="date" required></label>
+                            <label class="chlo-tracker-field">Time (optional) <input type="time" name="time"></label>
+                        </div>
+                        <button class="menu_button" type="submit">Set story clock</button>
+                    </form>
+                </section>
                 <div class="chlo-tracker-actions">
                     <button class="menu_button" type="button" data-action="export">Export timeline</button>
                     <button class="menu_button" type="button" data-action="detach">Detach from this chat</button>
                 </div>
+            </div>
+            <details class="chlo-tracker-box" data-part="appearance">
+                <summary>Appearance</summary>
+                <div class="chlo-tracker-section-body chlo-tracker-settings-group">
+                    <label class="chlo-tracker-check"><input type="checkbox" name="theme" checked> Match chat theme</label>
+                    <div class="chlo-tracker-colors">
+                        <label>Glass tint <input type="color" name="tint" value="#262633"></label>
+                        <label>Text <input type="color" name="ink" value="#f0edf3"></label>
+                        <label>Accent <input type="color" name="accent" value="#e7cb8f"></label>
+                        <label>Spark <input type="color" name="spark" value="#d8ae5d"></label>
+                        <label>Grudge <input type="color" name="grudge" value="#c68e9e"></label>
+                    </div>
+                    <label class="chlo-tracker-field">Opacity <input type="range" name="opacity" min="25" max="100" value="65"></label>
+                    <label class="chlo-tracker-field">Blur <input type="range" name="blur" min="0" max="36" value="18"></label>
+                </div>
             </details>
-            <button type="button" class="menu_button" data-action="update">Update now</button>
-        </div>
-        <p data-part="status" role="status" aria-live="polite"></p>
+        </section>
     </div>
 </section>

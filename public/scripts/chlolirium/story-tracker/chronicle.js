@@ -11,6 +11,8 @@ const maxRowsPerReview = 24;
 export const trackerEvents = new EventTarget();
 let active, timer, error, lastRead, lastRecall;
 let preparedQuery;
+let reviewRevision = 0;
+let failedRevision;
 
 const notify = () => trackerEvents.dispatchEvent(new Event('change'));
 const save = () => { saveSettingsDebounced(); notify(); };
@@ -40,15 +42,22 @@ export function trackerAppearance() {
     return extension_settings[key]?.appearance ?? {};
 }
 
+export function trackerAutoEnabled(story) {
+    return !!story && story.automatic !== false;
+}
+
 export function changeTrackerAppearance(change) {
     Object.assign(settings().appearance, change);
     saveSettingsDebounced();
 }
 
 function resetRuntime() {
+    clearTimeout(timer);
+    timer = null;
     active?.controller.abort();
     active = null;
     error = '';
+    failedRevision = undefined;
     preparedQuery = null;
     lastRecall = null;
     lastRead = null;
@@ -60,7 +69,7 @@ export function addTimeline(session, seed) {
     const { name, state, flashbackBook } = parseTimeline(seed);
     const story = {
         id: crypto.randomUUID(), name, avatar: session.avatar, chat: session.id, integrity: session.integrity,
-        start: chat.length, base: state, records: [], profile: '', book: world_names?.includes(flashbackBook) ? flashbackBook : '', automatic: false,
+        start: chat.length, base: state, records: [], profile: '', book: world_names?.includes(flashbackBook) ? flashbackBook : '', automatic: true,
     };
     settings().stories.push(story);
     resetRuntime();
@@ -143,6 +152,7 @@ function reconcile(story) {
     if (changed >= 0) {
         story.records.splice(changed);
         error = '';
+        failedRevision = undefined;
         lastRead = null;
         save();
     }
@@ -161,12 +171,14 @@ async function runUpdates(session, story, manual) {
     const controller = new AbortController();
     const job = active = { session, story, controller };
     error = '';
+    let revision = reviewRevision;
     notify();
     try {
-        while (active === job && owns(session, story) && (manual || story.automatic) && !isGenerating()) {
+        while (active === job && owns(session, story) && (manual || trackerAutoEnabled(story)) && !isGenerating()) {
             reconcile(story);
             const review = nextReview(story);
             if (!review) break;
+            revision = reviewRevision;
             const state = projectStory(story);
             const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(90_000)]);
             const text = await observeStory(story.profile, state, review.rows, signal);
@@ -175,18 +187,20 @@ async function runUpdates(session, story, manual) {
             const update = readTrackerUpdate(text, state, review.rows);
             foldTrackerUpdate(state, update); // Validate capacity before saving a delta.
             story.records.push({ start: review.start, end: review.end, digest: review.digest, update });
+            failedRevision = undefined;
             lastRead = { story, note: update.note || 'Reviewed through message #' + review.end + '.' };
             save();
         }
     } catch (e) {
         if (active === job && owns(session, story) && !controller.signal.aborted) {
-            emitJob((e.name === 'TimeoutError' ? 'The tracking model took too long.' : (e.message || 'The tracking model didn’t answer.')) + ' Use Update now to try again.');
+            failedRevision = revision;
+            emitJob((e.name === 'TimeoutError' ? 'The tracking model took too long.' : (e.message || 'The tracking model didn’t answer.')) + ' Use Update now in Settings to retry.');
         }
     } finally {
         if (active === job) {
             active = null;
             notify();
-            if (!error && owns(session, story) && story.automatic && !isGenerating()) queueUpdate();
+            if (owns(session, story) && trackerAutoEnabled(story)) queueUpdate();
         }
     }
 }
@@ -202,16 +216,22 @@ export function updateStoryNow() {
 }
 
 function queueUpdate() {
-    if (timer || active || error) return;
+    if (timer || active || failedRevision === reviewRevision) return;
     const session = trackerSession();
     const story = trackerStory(session);
     if (!story) return;
-    timer = setTimeout(() => {
+    function reviewWhenIdle() {
         timer = null;
-        if (!owns(session, story) || isGenerating()) return;
+        if (!owns(session, story) || active) return;
+        // A reply can be received before generation releases the chat.
+        if (isGenerating()) {
+            timer = setTimeout(reviewWhenIdle, 120);
+            return;
+        }
         reconcile(story);
-        if (story.automatic && nextReview(story)) void runUpdates(session, story, false);
-    }, 0);
+        if (trackerAutoEnabled(story) && nextReview(story)) void runUpdates(session, story, false);
+    }
+    timer = setTimeout(reviewWhenIdle, 0);
 }
 
 export async function readFlashbackBook(book, signal) {
@@ -271,15 +291,18 @@ export function recordTracker(prepared, prompt) {
 
 export function initTrackerHistory() {
     eventSource.on(event_types.CHAT_CHANGED, () => {
-        clearTimeout(timer);
-        timer = null;
         resetRuntime();
         notify();
         queueUpdate();
     });
     eventSource.on(event_types.APP_READY, queueUpdate);
-    for (const event of [event_types.GENERATION_ENDED, event_types.MESSAGE_SWIPED,
+    eventSource.on(event_types.GENERATION_ENDED, queueUpdate);
+    for (const event of [event_types.MESSAGE_RECEIVED, event_types.MESSAGE_SWIPED,
         event_types.MESSAGE_EDITED, event_types.MESSAGE_DELETED, event_types.MESSAGE_UPDATED]) {
-        eventSource.on(event, queueUpdate);
+        eventSource.on(event, () => {
+            // Retry failed reviews after the transcript changes, once per revision.
+            reviewRevision++;
+            queueUpdate();
+        });
     }
 }

@@ -151,7 +151,14 @@ export function witnessedClock(clock, rows, evidence) {
 }
 
 function readObject(text) {
-    const value = JSON.parse(String(text ?? '').trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi, ''));
+    const raw = String(text ?? '').trim();
+    const fenced = raw.startsWith('{') ? null : raw.match(/\x60{3}(?:json)?\s*(\{[\s\S]*?\})\s*\x60{3}/i);
+    let value;
+    try {
+        value = JSON.parse(fenced?.[1] ?? raw);
+    } catch {
+        throw new Error('The tracking model returned unreadable JSON.');
+    }
     if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('The tracker didn’t return a readable update.');
     return value;
 }

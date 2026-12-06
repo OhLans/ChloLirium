@@ -4,11 +4,11 @@ import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { download } from '../../utils.js';
 import { world_names } from '../../world-info.js';
 import { addTimeline, availableTimelines, changeTrackerAppearance, continueTimeline, correctTimelineClock, detachTimeline, exportTimeline,
-    projectStory, readFlashbackBook, trackerAppearance, trackerEvents, trackerFeedback, trackerSession, trackerStory,
+    projectStory, readFlashbackBook, trackerAppearance, trackerAutoEnabled, trackerEvents, trackerFeedback, trackerSession, trackerStory,
     updateStoryNow, updateTimelineSettings } from './chronicle.js';
 import { calendarDays, trackerFormat } from './model.js';
 
-let widget, mounting, activeView = 'timeline', shownStory, bookView, frame;
+let widget, mounting, activeView = 'tracker', shownStory, bookView, frame;
 let drag;
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
 const displayDate = date => dateFormat.format(new Date(date + 'T00:00:00Z'));
@@ -57,6 +57,11 @@ function applyAppearance() {
         : 'rgb(' + rgb + ' / ' + opacity + ')');
     widget.style.setProperty('--tracker-ink', theme ? 'var(--SmartThemeBodyColor, #f0edf3)' : field('ink').value);
     widget.style.setProperty('--tracker-filter', document.body.classList.contains('no-blur') ? 'none' : 'blur(' + field('blur').value + 'px)');
+    const ink = getComputedStyle(widget).color.match(/^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/);
+    if (ink) {
+        const [, red, green, blue] = ink.map(Number);
+        widget.style.colorScheme = red * .2126 + green * .7152 + blue * .0722 < 128 ? 'light' : 'dark';
+    }
 }
 
 function setCollapsed(folded) {
@@ -64,27 +69,29 @@ function setCollapsed(folded) {
     widget.querySelector('#chlo-tracker-content').hidden = folded;
     button('collapse').setAttribute('aria-expanded', String(!folded));
     button('collapse').setAttribute('aria-label', (folded ? 'Expand' : 'Collapse') + ' Story Tracker');
-    button('collapse').textContent = folded ? '⌄' : '⌃';
-}
-
-function setAppearanceOpen(open) {
-    part('appearance').hidden = !open;
-    button('appearance').setAttribute('aria-expanded', String(open));
 }
 
 function closeTracker() {
     widget.hidden = true;
-    setAppearanceOpen(false);
+    setView('tracker');
+    part('appearance').open = false;
     if (drag) {
         widget.querySelector('header').releasePointerCapture(drag.id);
         drag = null;
     }
 }
 
-function setView(view) {
+function setView(view, focus = false) {
     activeView = view;
-    for (const tab of widget.querySelectorAll('[data-view]')) tab.setAttribute('aria-pressed', String(tab.dataset.view === view));
+    let selected;
+    for (const tab of widget.querySelectorAll('[data-view]')) {
+        const active = tab.dataset.view === view;
+        tab.setAttribute('aria-selected', String(active));
+        tab.tabIndex = active ? 0 : -1;
+        if (active) selected = tab;
+    }
     for (const panel of widget.querySelectorAll('[data-view-panel]')) panel.hidden = panel.dataset.viewPanel !== view;
+    if (focus) selected?.focus();
 }
 
 function renderTimeline(state) {
@@ -131,9 +138,11 @@ function renderBonds(state) {
 }
 
 function renderFlashbacks(story) {
-    if (activeView !== 'flashbacks') return;
+    if (!story || activeView !== 'tracker' || !part('flashback-section').open || widget.classList.contains('is-folded')) return;
     if (!story.book) {
-        part('flashbacks').textContent = 'Choose a Flashback Lorebook in Tracker settings.';
+        bookView?.controller.abort();
+        bookView = null;
+        part('flashbacks').textContent = 'Choose a Flashback Lorebook in Settings.';
         return;
     }
     if (bookView?.story === story && bookView.book === story.book) return;
@@ -145,9 +154,10 @@ function renderFlashbacks(story) {
         if (bookView !== view || trackerStory() !== story) return;
         const list = entries.map(row => {
             const details = make('details', undefined, 'chlo-tracker-box');
-            details.append(make('summary', row.title));
-            if (row.era) details.append(make('small', row.era));
-            details.append(make('p', row.text));
+            const body = make('div', undefined, 'chlo-tracker-section-body');
+            if (row.era) body.append(make('small', row.era));
+            body.append(make('p', row.text));
+            details.append(make('summary', row.title), body);
             return details;
         });
         part('flashbacks').replaceChildren(...list);
@@ -164,14 +174,16 @@ function render() {
     const available = availableTimelines(session);
     part('empty').hidden = !!story;
     part('story').hidden = !story;
+    part('story-settings').hidden = !story;
     part('install').hidden = !session;
     if (shownStory !== story) {
         shownStory = story;
         bookView?.controller.abort();
         bookView = null;
-        setView('timeline');
+        setView('tracker');
+        for (const section of part('story').querySelectorAll('details[data-section]')) section.open = section.dataset.section === 'timeline';
+        widget.querySelector('[data-view-panel="tracker"]').scrollTop = 0;
         part('status').textContent = '';
-        if (story) part('setup').open = !story.automatic && !story.book;
         const form = widget.querySelector('[data-form="clock"]');
         form.reset();
     }
@@ -194,11 +206,10 @@ function render() {
         clock.relativeMinutes ? '+' + clock.relativeMinutes + ' min since last time cue' : ''].filter(Boolean).join(' · ');
     const present = state.cast.present.join(', ') || 'Unknown';
     const away = state.cast.known.filter(name => !state.cast.present.includes(name)).join(', ');
-    part('present').textContent = 'Present: ' + present + (away ? ' · Offscreen: ' + away : '');
-    if (activeView === 'timeline') renderTimeline(state);
-    if (activeView === 'cast') part('cast').replaceChildren(make('p', 'Present: ' + present), make('p', 'Offscreen: ' + (away || '—')));
-    if (activeView === 'bonds') renderBonds(state);
-    if (activeView === 'flashbacks') renderFlashbacks(story);
+    renderTimeline(state);
+    part('cast').replaceChildren(make('p', 'Present: ' + present), make('p', 'Offscreen: ' + (away || '—')));
+    renderBonds(state);
+    renderFlashbacks(story);
     const rows = state.thoughts.map(row => make('p', row.who + (row.inferred ? ' (inferred): ' : ': ') + row.thought));
     part('thoughts').replaceChildren(...(rows.length ? rows : [make('p', 'No thoughts for this scene.')]));
 
@@ -210,7 +221,7 @@ function render() {
     const bookChoices = [['', 'None'], ...books.map(book => [book, book])];
     if (story.book && !books.includes(story.book)) bookChoices.push([story.book, 'Missing: ' + story.book]);
     populate(field('book'), bookChoices, story.book);
-    field('automatic').checked = story.automatic;
+    field('automatic').checked = trackerAutoEnabled(story);
     const feedback = trackerFeedback(story);
     part('recalled').textContent = feedback.recalled.length ? 'Used in the last reply: ' + feedback.recalled.join(', ') : feedback.recallNote;
     part('status').textContent = feedback.busy ? 'Updating the timeline…' : feedback.error || feedback.note || '';
@@ -268,6 +279,9 @@ function bind() {
         if (input instanceof HTMLInputElement) changeTrackerAppearance({ [input.name]: input.type === 'checkbox' ? input.checked : input.value });
     });
     installDrag();
+    part('flashback-section').addEventListener('toggle', () => {
+        if (!widget.hidden) renderFlashbacks(trackerStory());
+    });
 
     widget.addEventListener('click', e => {
         const target = e.target.closest('button');
@@ -277,12 +291,12 @@ function bind() {
         try {
             if (target.dataset.view) { setView(target.dataset.view); render(); }
             switch (target.dataset.action) {
-                case 'appearance': setAppearanceOpen(part('appearance').hidden); break;
                 case 'close': closeTracker(); break;
                 case 'collapse': {
                     const folded = !widget.classList.contains('is-folded');
                     setCollapsed(folded);
                     changeTrackerAppearance({ folded });
+                    if (!folded) render();
                     break;
                 }
                 case 'import': field('import').click(); break;
@@ -297,11 +311,16 @@ function bind() {
             part('status').textContent = error.message;
         }
     });
+    widget.querySelector('[role="tablist"]').addEventListener('keydown', e => {
+        const otherView = activeView === 'tracker' ? 'settings' : 'tracker';
+        const view = { Home: 'tracker', End: 'settings', ArrowLeft: otherView, ArrowRight: otherView }[e.key];
+        if (!view) return;
+        e.preventDefault();
+        setView(view, true);
+        render();
+    });
     widget.addEventListener('keydown', e => {
-        if (e.key === 'Escape') {
-            if (!part('appearance').hidden) setAppearanceOpen(false);
-            else closeTracker();
-        }
+        if (e.key === 'Escape') closeTracker();
     });
     field('import').addEventListener('change', async e => {
         const file = e.target.files[0];

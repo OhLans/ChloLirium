@@ -82,11 +82,19 @@ test.beforeEach(async ({ page }) => {
                 present: null, bonds: [],
                 thoughts: [{ who: 'Archivist', thought: privateThought, inferred: true }],
             });
+            if (turn.text === changedReply) content = 'Here is the update.\n\x60\x60\x60json\n' + content + '\n\x60\x60\x60';
         } else {
             expect(payload.model).toBe('qa/writer');
             content = all.includes('stolen lunch') && !all.includes('Other scene') ? firstReply : 'Nothing changes.';
         }
-        await route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { role: 'assistant', content } }] } });
+        if (payload.stream) {
+            await route.fulfill({
+                contentType: 'text/event-stream',
+                body: `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content } }] })}\n\ndata: [DONE]\n\n`,
+            });
+        } else {
+            await route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { role: 'assistant', content } }] } });
+        }
     });
     await page.goto(url);
     await openChat(page, 'Current story');
@@ -114,17 +122,17 @@ async function openChat(page, file) {
     await expect(page.locator('.splash-screen')).toBeHidden();
 }
 
-async function reply(page, text) {
-    await page.evaluate(async message => {
+async function reply(page, text, stream = false) {
+    await page.evaluate(async ({ message, stream }) => {
         const script = await import('/script.js');
         const { oai_settings } = await import('/scripts/openai.js');
-        oai_settings.stream_openai = false;
+        oai_settings.stream_openai = stream;
         oai_settings.chat_completion_source = 'openrouter';
         oai_settings.openrouter_model = 'qa/writer';
         script.setOnlineStatus('Connected');
         document.getElementById('send_textarea').value = message;
         await script.Generate('normal');
-    }, text);
+    }, { message: text, stream });
 }
 
 async function tracker(page) {
@@ -136,6 +144,40 @@ async function tracker(page) {
 }
 
 const latestWriter = () => requests.findLast(req => req.model === 'qa/writer')?.all ?? '';
+
+test('resumes automatic tracking on a later streamed reply while the panel is closed', async ({ page }) => {
+    const panel = await tracker(page);
+    await panel.locator('[name=import]').setInputFiles({ name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(seed)) });
+    await panel.getByRole('tab', { name: 'Settings' }).click();
+    await panel.getByLabel('Tracking connection').selectOption('tracker-qa');
+    const automatic = panel.getByLabel('Update after each reply');
+    await expect(automatic).toBeChecked();
+    await automatic.uncheck();
+    await automatic.check();
+    let failed = false;
+    await page.route('**/api/backends/chat-completions/generate', async route => {
+        const request = route.request().postDataJSON();
+        if (!failed && request.messages[0]?.content.includes('Track what actually changed in the current scene')) {
+            failed = true;
+            await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: 'Please try again.' } }] } });
+            return;
+        }
+        if (request.stream && request.model === 'qa/writer') {
+            // The Stop button can disappear before a reply is committed.
+            await page.locator('#mes_stop').evaluate(button => { button.style.display = 'none'; });
+        }
+        await route.fallback();
+    });
+
+    await reply(page, 'Tell me about the stolen lunch.');
+    await expect(panel.getByRole('status')).toContainText('Update now');
+    await panel.getByRole('button', { name: 'Close Story Tracker' }).click();
+    await reply(page, 'Other scene: read the schedule.', true);
+    await expect.poll(async () => JSON.parse(await readFile(path.join(userRoot, 'settings.json'), 'utf8'))
+        .extension_settings.chloStoryTracker?.stories?.[0]?.records?.length).toBe(2);
+    await tracker(page);
+    await expect(panel.locator('[data-part=clock]')).toContainText('09:10');
+});
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     const phone = viewport.width === 390;
@@ -167,13 +209,19 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             expect(moved.height).toBe(original.height);
             expect(moved.y + moved.height).toBeLessThanOrEqual(viewport.height);
 
-            const appearance = panel.getByRole('button', { name: 'Widget appearance' });
+            const settings = panel.getByRole('tab', { name: 'Settings' });
+            const appearance = panel.locator('[data-part=appearance]');
             const close = panel.getByRole('button', { name: 'Close Story Tracker' });
-            await appearance.click();
-            await expect(appearance).toHaveAttribute('aria-expanded', 'true');
+            const collapse = panel.getByRole('button', { name: 'Collapse Story Tracker' });
+            const [closeIcon, collapseIcon] = await Promise.all([close.locator('i').boundingBox(), collapse.locator('i').boundingBox()]);
+            expect(closeIcon.y + closeIcon.height / 2).toBeCloseTo(collapseIcon.y + collapseIcon.height / 2);
+            await settings.click();
+            await appearance.getByText('Appearance', { exact: true }).click();
+            await expect(appearance).toHaveAttribute('open', '');
             await close.click();
             await tracker(page);
-            await expect(appearance).toHaveAttribute('aria-expanded', 'false');
+            await expect(panel.getByRole('tab', { name: 'Tracker' })).toHaveAttribute('aria-selected', 'true');
+            await expect(appearance).not.toHaveAttribute('open', '');
             expect(await panel.boundingBox()).toEqual(moved);
 
             const chooser = page.waitForEvent('filechooser');
@@ -201,10 +249,29 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await panel.locator('[name=import]').setInputFiles({ name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(seed)) });
             await expect(panel.locator('[data-part=clock]')).toContainText('09:00');
             await expect(panel.getByText('First meeting.')).toBeVisible();
-            await panel.getByText('Tracker settings', { exact: true }).click();
-            await expect(panel.getByLabel('Flashback Lorebook')).toHaveValue(book);
-            await panel.getByLabel('Tracking connection').selectOption('tracker-qa');
-            await panel.getByLabel('Update after each reply').check();
+            await expect(panel.getByRole('tab')).toHaveText(['Tracker', 'Settings']);
+            const overview = panel.getByRole('tabpanel', { name: 'Tracker', exact: true });
+            await expect(overview.locator('details[data-section] > summary')).toHaveText(['Timeline', 'Cast', 'Thoughts', 'Bonds', 'Flashbacks']);
+
+            const trackerTab = panel.getByRole('tab', { name: 'Tracker' });
+            const settingsTab = panel.getByRole('tab', { name: 'Settings' });
+            await trackerTab.press('End');
+            await expect(settingsTab).toBeFocused();
+            await expect(panel.getByText('First meeting.')).toBeHidden();
+            const settings = panel.getByRole('tabpanel', { name: 'Settings' });
+            await expect(settings.getByLabel('Flashback Lorebook')).toHaveValue(book);
+            await settings.getByLabel('Tracking connection').selectOption('tracker-qa');
+            await expect(settings.getByLabel('Update after each reply')).toBeChecked();
+            const date = settings.getByLabel('Correct story date');
+            const time = settings.getByLabel('Time (optional)');
+            await expect(date).toHaveCSS('color-scheme', 'dark');
+            await expect(time).toHaveCSS('color-scheme', 'dark');
+            const [dateBox, timeBox] = await Promise.all([date.boundingBox(), time.boundingBox()]);
+            expect(dateBox.y).toBeCloseTo(timeBox.y);
+            expect(dateBox.width).toBeCloseTo(timeBox.width, 0);
+
+            await settingsTab.press('Home');
+            await expect(trackerTab).toBeFocused();
             await panel.getByRole('button', { name: 'Collapse Story Tracker' }).click();
             await expect(panel.getByText('First meeting.')).toBeHidden();
             await panel.getByRole('button', { name: 'Expand Story Tracker' }).click();
@@ -217,8 +284,17 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             expect(selection?.all).toContain('The old picnic');
             expect(selection?.all).not.toContain(memoryText);
             await expect(panel.locator('[data-part=clock]')).toContainText('09:10');
-            await panel.getByText('Thoughts', { exact: false }).click();
-            await expect(panel.getByText(privateThought, { exact: false })).toBeVisible();
+            for (const name of ['Cast', 'Thoughts', 'Bonds', 'Flashbacks']) await overview.getByText(name, { exact: true }).click();
+            await expect(overview.getByText('Present: Archivist')).toBeVisible();
+            await expect(overview.getByText(privateThought, { exact: false })).toBeVisible();
+            await expect(overview.getByText('No relationship changes are recorded yet.')).toBeVisible();
+            await expect(overview.getByText('Used in the last reply: The old picnic')).toBeVisible();
+            await overview.getByText('The old picnic', { exact: true }).click();
+            await expect(overview.getByText(memoryText)).toBeVisible();
+            await overview.getByText('Timeline', { exact: true }).click();
+            await expect(overview.getByText('First meeting.')).toBeHidden();
+            await expect(overview.getByText(memoryText)).toBeVisible();
+            await overview.getByText('Timeline', { exact: true }).click();
 
             await page.evaluate(async message => {
                 const { chat, eventSource, event_types, saveChatConditional } = await import('/script.js');
@@ -243,6 +319,11 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await expect(panel.getByRole('button', { name: 'Continue in this chat' })).toBeVisible();
             await panel.getByRole('button', { name: 'Continue in this chat' }).click();
             await expect(panel.locator('[data-part=clock]')).toContainText('09:20');
+            await settingsTab.click();
+            await date.fill('2017-08-30');
+            await time.fill('10:45');
+            await settings.getByRole('button', { name: 'Set story clock' }).click();
+            await expect(panel.locator('[data-part=clock]')).toContainText('10:45');
         });
     });
 }

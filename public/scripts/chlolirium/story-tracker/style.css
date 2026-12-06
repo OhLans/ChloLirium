@@ -7,6 +7,7 @@
     --tracker-filter: var(--chlo-panel-filter, blur(18px));
     --tracker-edge: color-mix(in srgb, var(--tracker-ink) 24%, transparent);
     --tracker-seam: color-mix(in srgb, var(--tracker-ink) 11%, transparent);
+    --tracker-field: color-mix(in srgb, var(--tracker-ink) 7%, transparent);
     position: fixed;
     z-index: 2100;
     right: 12px;
@@ -20,6 +21,7 @@
     border: 1px solid var(--tracker-edge);
     background-color: var(--tracker-tint);
     color: var(--tracker-ink);
+    color-scheme: dark;
     box-shadow: inset 0 1px 1px rgba(255,255,255,.25), inset 0 -1px 1px rgba(255,255,255,.11), 0 9px 28px rgba(0,0,0,.24);
     backdrop-filter: var(--tracker-filter);
     -webkit-backdrop-filter: var(--tracker-filter);
@@ -30,7 +32,7 @@
     display: none !important;
 }
 
-.chlo-tracker.is-folded:not(:has([data-part="appearance"]:not([hidden]))) {
+.chlo-tracker.is-folded {
     width: min(290px, calc(100vw - 20px));
     border-radius: 28px;
 }
@@ -43,6 +45,8 @@
 .chlo-tracker.is-folded :is(h2, [data-part="elapsed"]) {
     display: none;
 }
+
+.chlo-tracker.is-folded [data-action="collapse"] i { rotate: 180deg; }
 
 .chlo-tracker-header {
     display: flex;
@@ -63,7 +67,7 @@
     font: 600 1.12em Georgia, serif;
 }
 
-.chlo-tracker h2 + p {
+.chlo-tracker .chlo-tracker-heading p {
     margin: 2px 0;
     font-weight: 600;
 }
@@ -73,21 +77,36 @@
 }
 
 .chlo-tracker-dial,
-.chlo-tracker-divider,
 .chlo-tracker [data-part="plans"] {
     flex: none;
     color: var(--tracker-accent);
 }
 
+.chlo-tracker-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
 .chlo-tracker-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: 32px;
+    block-size: 32px;
     border: 0;
+    border-radius: 7px;
     background: transparent;
     color: inherit;
-    min-width: 25px;
-    min-height: 32px;
-    padding: 0 3px;
+    font-size: .82em;
+    line-height: 1;
+    padding: 0;
     cursor: pointer;
 }
+
+.chlo-tracker-icon:hover { background-color: var(--tracker-field); }
+
+.chlo-tracker [data-action="move"] { inline-size: 22px; }
 
 .chlo-tracker-header,
 .chlo-tracker [data-action="move"] {
@@ -100,59 +119,59 @@
 .chlo-tracker [data-action="move"]:active { cursor: grabbing; }
 
 .chlo-tracker-content {
-    padding: 0 12px 10px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
     min-height: 0;
     overflow-wrap: anywhere;
 }
 
-.chlo-tracker-divider {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    padding: 0 3px 4px;
-}
-
-.chlo-tracker-divider::before,
-.chlo-tracker-divider::after {
-    content: "";
-    height: 1px;
-    flex: 1;
-    background: linear-gradient(90deg, transparent, var(--tracker-accent));
-}
-
-.chlo-tracker-divider::after { transform: scaleX(-1); }
-
-.chlo-tracker-cast-line,
-.chlo-tracker-tabs button,
-.chlo-tracker-box {
+.chlo-tracker-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex: none;
+    gap: 3px;
+    margin: 0 12px 9px;
+    padding: 3px;
     border: 1px solid var(--tracker-seam);
-    background: color-mix(in srgb, var(--tracker-ink) 4%, transparent);
-    border-radius: 8px;
-}
-
-.chlo-tracker-cast-line {
-    padding: 5px 8px;
-    text-align: center;
-}
-
-.chlo-tracker-tabs,
-.chlo-tracker-actions {
-    display: flex;
-    gap: 4px;
-    flex-wrap: wrap;
-    margin: 8px 0;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--tracker-ink) 3%, transparent);
 }
 
 .chlo-tracker-tabs button {
-    flex: 1;
+    min-height: 32px;
     color: inherit;
+    font: inherit;
     cursor: pointer;
-    padding: 5px;
+    padding: 4px 8px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
 }
 
-.chlo-tracker-tabs button[aria-pressed="true"] { border-color: var(--tracker-accent); }
+.chlo-tracker-tabs button[aria-selected="true"] {
+    border-color: color-mix(in srgb, var(--tracker-accent) 46%, transparent);
+    background: color-mix(in srgb, var(--tracker-accent) 12%, transparent);
+}
+
+.chlo-tracker .chlo-tracker-status {
+    flex: none;
+    margin: 0 12px 9px;
+    padding: 0 1px;
+    font-size: .88em;
+}
+
+.chlo-tracker-page {
+    min-height: 0;
+    padding: 0 12px 12px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.chlo-tracker-sections,
+.chlo-tracker [data-part="flashbacks"] {
+    display: grid;
+    gap: 7px;
+}
 
 .chlo-tracker-timeline {
     list-style: none;
@@ -180,44 +199,124 @@
 }
 
 .chlo-tracker-box {
-    padding: 6px 8px;
-    margin: 7px 0;
+    border: 1px solid var(--tracker-seam);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--tracker-ink) 4%, transparent);
 }
 
-.chlo-tracker-box summary { cursor: pointer; }
-.chlo-tracker-box summary small { margin-inline-start: 6px; }
-
-.chlo-tracker p {
-    margin-block: 5px;
+.chlo-tracker-box > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 33px;
+    padding: 4px 10px;
+    border-radius: 7px;
+    list-style: none;
+    cursor: pointer;
 }
 
-.chlo-tracker label {
+.chlo-tracker-box > summary::-webkit-details-marker { display: none; }
+
+.chlo-tracker-box > summary::after {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-inline-end: 2px;
+    border: solid currentColor;
+    border-width: 0 1px 1px 0;
+    opacity: .8;
+    rotate: -45deg;
+}
+
+.chlo-tracker-box[open] > summary::after { rotate: 45deg; }
+
+.chlo-tracker-box > summary:hover { background-color: var(--tracker-field); }
+
+.chlo-tracker-section-body { padding: 0 10px 9px; }
+
+.chlo-tracker p { margin-block: 5px; }
+
+.chlo-tracker :is(button, summary, select, input):focus-visible {
+    outline: 1px solid var(--tracker-accent);
+    outline-offset: -2px;
+}
+
+.chlo-tracker-settings-group {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+}
+
+.chlo-tracker-settings-group h3 {
+    margin: 0 !important;
+    padding: 0;
+    border: 0;
+    font-size: .94em;
+    font-weight: 600;
+    letter-spacing: normal;
+}
+
+.chlo-tracker :is([data-part="install"], [data-part="story-settings"]) > :not(:first-child) {
+    padding-block-start: 9px;
+    border-block-start: 1px solid var(--tracker-seam);
+}
+
+.chlo-tracker [data-part="story-settings"]:not([hidden]) + [data-part="appearance"] { margin-block-start: 9px; }
+
+.chlo-tracker-field {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    line-height: 1.25;
+}
+
+.chlo-tracker-clock-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: 8px;
+}
+
+.chlo-tracker-check,
+.chlo-tracker-actions,
+.chlo-tracker-colors label {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    margin-block: 5px;
 }
 
-.chlo-tracker select,
-.chlo-tracker input:is([type="date"], [type="time"], [type="text"]) {
-    max-width: 100%;
-    flex: 1 1 auto;
+.chlo-tracker .chlo-tracker-check input { margin-inline: 1px; }
+
+.chlo-tracker :is(select, input:is([type="date"], [type="time"], [type="text"])) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 32px;
+    margin: 0;
+    padding: 4px 7px;
+    border: 1px solid var(--tracker-seam);
+    border-radius: 6px;
+    background-color: var(--tracker-field);
+    color: inherit;
+    font: inherit;
+    color-scheme: inherit;
 }
 
-.chlo-tracker form {
-    padding-block: 4px;
-    border-block-start: 1px solid var(--tracker-seam);
-    margin-block: 8px 4px;
-}
+.chlo-tracker select { padding-inline-end: 22px; }
 
-.chlo-tracker-appearance {
-    gap: 6px;
-    padding: 7px 12px;
-    border-top: 1px solid var(--tracker-seam);
-    overflow-y: auto;
-    flex-shrink: 0;
-    max-height: 32dvh;
+.chlo-tracker .menu_button {
+    justify-self: start;
+    width: auto;
+    min-height: 30px;
+    margin: 0;
+    padding-inline: 8px;
+    border-color: var(--tracker-seam);
+    background-color: var(--tracker-field);
+    color: inherit;
+    font: inherit;
 }
 
 .chlo-tracker-colors {
