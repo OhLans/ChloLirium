@@ -39,7 +39,8 @@
         <section data-part="empty">
             <p data-part="empty-message">Import a timeline or start from an in-story date.</p>
             <div data-part="install">
-                <label class="chlo-tracker-import">Import timeline <input type="file" name="import" accept=".json,application/json"></label>
+                <button class="menu_button" type="button" data-action="import">Import timeline</button>
+                <input type="file" name="import" accept=".json,application/json" hidden>
                 <form data-form="new">
                     <label>Story name <input type="text" name="title" maxlength="120" required></label>
                     <label>Story date <input type="date" name="date" required></label>

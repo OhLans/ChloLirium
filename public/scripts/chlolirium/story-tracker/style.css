@@ -46,6 +46,7 @@
 
 .chlo-tracker-header {
     display: flex;
+    flex: none;
     align-items: center;
     gap: 7px;
     padding: 9px 10px;
@@ -88,11 +89,14 @@
     cursor: pointer;
 }
 
+.chlo-tracker-header,
 .chlo-tracker [data-action="move"] {
     cursor: grab;
     touch-action: none;
+    user-select: none;
 }
 
+.chlo-tracker-header:active,
 .chlo-tracker [data-action="move"]:active { cursor: grabbing; }
 
 .chlo-tracker-content {

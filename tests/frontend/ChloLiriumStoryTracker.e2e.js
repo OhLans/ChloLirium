@@ -141,6 +141,58 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     const phone = viewport.width === 390;
     test.describe(phone ? 'phone' : 'desktop', () => {
         test.use({ viewport, hasTouch: phone, isMobile: phone });
+        test('keeps the empty tracker usable after dragging and reopening', async ({ page }) => {
+            const panel = await tracker(page);
+            await expect(panel).toHaveCSS('position', 'fixed');
+            const original = await panel.boundingBox();
+            const title = await panel.getByRole('heading', { name: 'Story Tracker' }).boundingBox();
+            const start = { x: title.x + title.width / 2, y: title.y + title.height / 2 };
+            const end = { x: 2, y: viewport.height - 2 };
+            if (phone) {
+                const session = await page.context().newCDPSession(page);
+                await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+                await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] });
+                await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+                await session.detach();
+            } else {
+                await page.mouse.move(start.x, start.y);
+                await page.mouse.down();
+                await page.mouse.move(end.x, end.y, { steps: 6 });
+                await page.mouse.up();
+            }
+            const moved = await panel.boundingBox();
+            const rail = await page.locator('#rn-left-rail').boundingBox();
+            expect(moved.x).toBeGreaterThanOrEqual(rail ? rail.x + rail.width : 0);
+            expect(moved.y).toBeGreaterThan(original.y);
+            expect(moved.height).toBe(original.height);
+            expect(moved.y + moved.height).toBeLessThanOrEqual(viewport.height);
+
+            const appearance = panel.getByRole('button', { name: 'Widget appearance' });
+            const close = panel.getByRole('button', { name: 'Close Story Tracker' });
+            await appearance.click();
+            await expect(appearance).toHaveAttribute('aria-expanded', 'true');
+            await close.click();
+            await tracker(page);
+            await expect(appearance).toHaveAttribute('aria-expanded', 'false');
+            expect(await panel.boundingBox()).toEqual(moved);
+
+            const chooser = page.waitForEvent('filechooser');
+            await panel.getByRole('button', { name: 'Import timeline' }).press('Enter');
+            await chooser;
+
+            await expect.poll(async () => JSON.parse(await readFile(path.join(userRoot, 'settings.json'), 'utf8'))
+                .extension_settings.chloStoryTracker?.appearance?.y).toBe(moved.y);
+            await page.route('**/story-tracker/style.css', async route => {
+                await delay(400);
+                await route.continue();
+            });
+            await page.reload();
+            await openChat(page, 'Current story');
+            await tracker(page);
+            await expect(panel).toHaveCSS('position', 'fixed');
+            expect(await panel.boundingBox()).toEqual(moved);
+        });
+
         test('imports a pinned clock, rechecks edited replies, and injects only relevant flashbacks in the linked chat', async ({ page }) => {
             const panel = await tracker(page);
             const box = await panel.boundingBox();

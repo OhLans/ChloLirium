@@ -28,16 +28,22 @@ function populate(select, choices, value) {
 }
 
 function position(x, y) {
-    const topBar = document.getElementById('top-bar')?.getBoundingClientRect()?.bottom || 0;
-    const px = Math.max(6, Math.min(x, window.innerWidth - widget.offsetWidth - 6));
-    const py = Math.max(topBar + 4, Math.min(y, window.innerHeight - Math.max(widget.querySelector('header').offsetHeight, 48) - 6));
-    Object.assign(widget.style, { left: px + 'px', top: py + 'px', right: 'auto',
-        maxHeight: Math.max(widget.querySelector('header').offsetHeight, window.innerHeight - py - 8) + 'px' });
+    const edge = 6;
+    const { clientWidth, clientHeight } = document.documentElement;
+    const leftRail = document.getElementById('rn-left-rail')?.getBoundingClientRect().right ?? 0;
+    const topBar = document.getElementById('top-bar')?.getBoundingClientRect().bottom ?? 0;
+    const navigatorBar = document.getElementById('rn-top-bar')?.getBoundingClientRect().bottom ?? 0;
+    const px = Math.max(Math.max(0, leftRail) + edge, Math.min(x, clientWidth - widget.offsetWidth - edge));
+    const py = Math.max(Math.max(topBar, navigatorBar) + edge, Math.min(y, clientHeight - widget.offsetHeight - edge));
+    Object.assign(widget.style, { left: px + 'px', top: py + 'px', right: 'auto' });
     return { x: px, y: py };
 }
 
 function clampPosition() {
-    if (!widget.hidden && widget.style.left) position(parseFloat(widget.style.left), parseFloat(widget.style.top));
+    if (widget.hidden) return;
+    const { x, y } = drag?.point ?? trackerAppearance();
+    if (Number.isFinite(x) && Number.isFinite(y)) position(x, y);
+    else Object.assign(widget.style, { left: '', top: '', right: '' });
 }
 
 function applyAppearance() {
@@ -59,7 +65,20 @@ function setCollapsed(folded) {
     button('collapse').setAttribute('aria-expanded', String(!folded));
     button('collapse').setAttribute('aria-label', (folded ? 'Expand' : 'Collapse') + ' Story Tracker');
     button('collapse').textContent = folded ? '⌄' : '⌃';
-    clampPosition();
+}
+
+function setAppearanceOpen(open) {
+    part('appearance').hidden = !open;
+    button('appearance').setAttribute('aria-expanded', String(open));
+}
+
+function closeTracker() {
+    widget.hidden = true;
+    setAppearanceOpen(false);
+    if (drag) {
+        widget.querySelector('header').releasePointerCapture(drag.id);
+        drag = null;
+    }
 }
 
 function setView(view) {
@@ -199,25 +218,29 @@ function render() {
 }
 
 function installDrag() {
+    const header = widget.querySelector('header');
     const handle = button('move');
-    handle.addEventListener('pointerdown', e => {
-        if (!e.isPrimary || e.button !== 0) return;
+    header.addEventListener('pointerdown', e => {
+        if (drag || !e.isPrimary || e.button !== 0) return;
+        const control = e.target.closest('button');
+        if (control && control !== handle) return;
         const rect = widget.getBoundingClientRect();
-        drag = { id: e.pointerId, x: e.clientX - rect.x, y: e.clientY - rect.y, moved: false };
-        handle.setPointerCapture(e.pointerId);
+        drag = { id: e.pointerId, x: e.clientX - rect.x, y: e.clientY - rect.y };
+        header.setPointerCapture(e.pointerId);
     });
-    handle.addEventListener('pointermove', e => {
+    header.addEventListener('pointermove', e => {
         if (drag?.id !== e.pointerId) return;
-        const point = position(e.clientX - drag.x, e.clientY - drag.y);
-        Object.assign(drag, { moved: true, point });
+        drag.point = position(e.clientX - drag.x, e.clientY - drag.y);
     });
     const finish = e => {
         if (drag?.id !== e.pointerId) return;
-        if (drag.moved) changeTrackerAppearance(drag.point);
+        const { point } = drag;
         drag = null;
+        if (point) changeTrackerAppearance(point);
     };
-    handle.addEventListener('pointerup', finish);
-    handle.addEventListener('pointercancel', finish);
+    header.addEventListener('pointerup', finish);
+    header.addEventListener('pointercancel', finish);
+    header.addEventListener('lostpointercapture', finish);
     handle.addEventListener('keydown', e => {
         const step = e.shiftKey ? 30 : 8;
         const shift = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
@@ -229,6 +252,7 @@ function installDrag() {
     window.addEventListener('resize', () => {
         if (!frame) frame = requestAnimationFrame(() => { frame = null; clampPosition(); });
     });
+    new ResizeObserver(clampPosition).observe(widget);
 }
 
 function bind() {
@@ -253,18 +277,15 @@ function bind() {
         try {
             if (target.dataset.view) { setView(target.dataset.view); render(); }
             switch (target.dataset.action) {
-                case 'appearance':
-                    part('appearance').hidden = !part('appearance').hidden;
-                    target.setAttribute('aria-expanded', String(!part('appearance').hidden));
-                    clampPosition();
-                    break;
-                case 'close': widget.hidden = true; break;
+                case 'appearance': setAppearanceOpen(part('appearance').hidden); break;
+                case 'close': closeTracker(); break;
                 case 'collapse': {
                     const folded = !widget.classList.contains('is-folded');
                     setCollapsed(folded);
                     changeTrackerAppearance({ folded });
                     break;
                 }
+                case 'import': field('import').click(); break;
                 case 'continue': continueTimeline(session, field('existing').value); break;
                 case 'update': updateStoryNow(); break;
                 case 'detach': detachTimeline(session, story); break;
@@ -278,8 +299,8 @@ function bind() {
     });
     widget.addEventListener('keydown', e => {
         if (e.key === 'Escape') {
-            if (!part('appearance').hidden) button('appearance').click();
-            else widget.hidden = true;
+            if (!part('appearance').hidden) setAppearanceOpen(false);
+            else closeTracker();
         }
     });
     field('import').addEventListener('change', async e => {
@@ -328,10 +349,18 @@ function bind() {
 async function mount() {
     const response = await fetch(new URL('./widget.html', import.meta.url));
     if (!response.ok) throw new Error('Couldn’t open Story Tracker.');
-    widget = new DOMParser().parseFromString(await response.text(), 'text/html').getElementById('chlo-tracker');
-    if (!widget) throw new Error('Couldn’t open Story Tracker.');
+    const element = new DOMParser().parseFromString(await response.text(), 'text/html').getElementById('chlo-tracker');
+    if (!element) throw new Error('Couldn’t open Story Tracker.');
     const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('./style.css', import.meta.url).href });
-    document.head.append(css);
+    await new Promise((resolve, reject) => {
+        css.addEventListener('load', resolve, { once: true });
+        css.addEventListener('error', () => {
+            css.remove();
+            reject(new Error('Couldn’t load the Story Tracker styles.'));
+        }, { once: true });
+        document.head.append(css);
+    });
+    widget = element;
     document.body.append(widget);
     bind();
 }
@@ -340,8 +369,7 @@ export async function openTracker() {
     mounting ??= mount().catch(err => { mounting = undefined; throw err; });
     await mounting;
     widget.hidden = false;
-    const { x, y, folded } = trackerAppearance();
-    setCollapsed(!!folded);
-    if (Number.isFinite(x) && Number.isFinite(y)) position(x, y);
+    setCollapsed(!!trackerAppearance().folded);
     render();
+    clampPosition();
 }
