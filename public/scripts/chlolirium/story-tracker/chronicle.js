@@ -4,7 +4,7 @@ import { oai_settings, promptManager } from '../../openai.js';
 import { getStringHash } from '../../utils.js';
 import { world_names } from '../../world-info.js';
 import { chooseFlashbacks, observeBondHistory, observeStory } from './agent.js';
-import { applyBondUpdates, buildTrackerBlocks, flashbackEntries, foldTrackerUpdate, normalizeBonds, parseTimeline, readBondHistory, readFlashbackIds, readTrackerUpdate, trackerBlockLabels, trackerFormat } from './model.js';
+import { applyBondUpdates, buildTrackerBlocks, defaultTrackerFeatures, flashbackEntries, foldTrackerUpdate, normalizeBonds, parseTimeline, readBondHistory, readFlashbackIds, readTrackerUpdate, trackerBlockLabels, trackerFormat } from './model.js';
 
 const key = 'chloStoryTracker';
 const supported = new Set(['normal', 'regenerate', 'swipe', 'continue']);
@@ -52,18 +52,26 @@ export function trackerAppearance() {
 
 export function trackerOptions() {
     const saved = extension_settings[key];
-    return { enabled: saved?.enabled !== false, includePreset: saved?.includePreset !== false, sendThoughts: saved?.sendThoughts === true };
+    const features = Object.fromEntries(Object.keys(defaultTrackerFeatures).map(feature => [feature, saved?.features?.[feature] !== false]));
+    return { enabled: saved?.enabled !== false, includePreset: saved?.includePreset !== false, sendThoughts: saved?.sendThoughts === true, features };
 }
 
-export function changeTrackerOptions(change) {
+export function changeTrackerOptions({ features, ...change }) {
     resetRuntime();
-    Object.assign(settings(), change);
+    const saved = settings();
+    if (features) saved.features = { ...saved.features, ...features };
+    Object.assign(saved, change);
     save();
     queueUpdate();
 }
 
-function trackerAutoEnabled(story) {
-    return !!story && story.automatic !== false && trackerOptions().enabled;
+export function trackerReviewEnabled(options = trackerOptions()) {
+    const { timeline, cast, thoughts, bonds } = options.features;
+    return options.enabled && (timeline || cast || thoughts || bonds);
+}
+
+function trackerAutoEnabled(story, options) {
+    return !!story && story.automatic !== false && trackerReviewEnabled(options);
 }
 
 export function changeTrackerAppearance(change) {
@@ -285,16 +293,16 @@ function nextReview(story, records = story.records) {
     return null;
 }
 
-function hasUnreviewedBonds(story) {
-    return !story.bondHistoryReviewed || story.records.some(record => !record.bondsReviewed);
+function hasUnreviewedBonds(story, features) {
+    return features.bonds && (!story.bondHistoryReviewed || story.records.some(record => !record.bondsReviewed));
 }
 
-function needsBondHistory(story) {
-    return hasUnreviewedBonds(story) && failedHistoryRevision !== reviewRevision;
+function needsBondHistory(story, features) {
+    return hasUnreviewedBonds(story, features) && failedHistoryRevision !== reviewRevision;
 }
 
 /** Review earlier sources and credit older, already-reviewed replies to their own version. */
-async function reviewEarlierBonds(job) {
+async function reviewEarlierBonds(job, features) {
     const { session, story, controller } = job;
     const records = [...story.records];
     const legacy = records.filter(record => !record.bondsReviewed);
@@ -307,7 +315,7 @@ async function reviewEarlierBonds(job) {
         const batchSources = pending.splice(0);
         if (!batchSources.length) return;
         const batch = batchSources.map(({ record: _record, ...row }, index) => ({ ...row, index }));
-        const response = await observeBondHistory(story.profile, story.base.cast, bonds, batch, signal());
+        const response = await observeBondHistory(story.profile, features.cast ? story.base.cast : undefined, bonds, batch, signal());
         const updates = readBondHistory(response, batch);
         for (const update of updates) byReview.get(batchSources[update.message]?.record)?.push(update);
         bonds = applyBondUpdates(bonds, updates);
@@ -324,8 +332,8 @@ async function reviewEarlierBonds(job) {
     };
 
     if (!story.bondHistoryReviewed) {
-        const notes = story.base.events.filter(row => row.kind !== 'plan').map(row => ({ source: 'timeline', text: row.date + ' · ' + row.text }));
-        const memories = story.book && world_names?.includes(story.book) ? await readFlashbackBook(story.book, signal()) : [];
+        const notes = features.timeline ? story.base.events.filter(row => row.kind !== 'plan').map(row => ({ source: 'timeline', text: row.date + ' · ' + row.text })) : [];
+        const memories = features.flashbacks && story.book && world_names?.includes(story.book) ? await readFlashbackBook(story.book, signal()) : [];
         const archive = memories.map(row => ({ source: 'memory', title: row.title, era: row.era, text: row.text }));
         const last = story.start - 1;
         const earlier = sourceRows(0, story.anchor ? last - 1 : last, true);
@@ -355,17 +363,19 @@ async function reviewEarlierBonds(job) {
 }
 
 async function runUpdates(session, story, manual) {
+    const options = trackerOptions();
+    const { features } = options;
     const controller = new AbortController();
     const job = active = { session, story, controller };
     error = '';
     let revision = reviewRevision;
     notify();
     try {
-        if ((manual && hasUnreviewedBonds(story)) || needsBondHistory(story)) {
+        if (hasUnreviewedBonds(story, features) && (manual || failedHistoryRevision !== reviewRevision)) {
             job.reviewingBonds = true;
             notify();
             try {
-                await reviewEarlierBonds(job);
+                await reviewEarlierBonds(job, features);
             } catch (e) {
                 if (active === job && owns(session, story) && !controller.signal.aborted) {
                     failedHistoryRevision = reviewRevision;
@@ -376,17 +386,17 @@ async function runUpdates(session, story, manual) {
                 if (active === job) notify();
             }
         }
-        while (active === job && owns(session, story) && (manual || trackerAutoEnabled(story)) && !isGenerating()) {
+        while (active === job && owns(session, story) && (manual || trackerAutoEnabled(story, options)) && !isGenerating()) {
             reconcile(story);
             const review = nextReview(story);
             if (!review) break;
             revision = reviewRevision;
             const state = projectStory(story);
             const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(90_000)]);
-            const text = await observeStory(story.profile, state, review.rows, signal, trackerOptions().includePreset);
+            const text = await observeStory(story.profile, state, review.rows, signal, options.includePreset, features);
             if (active !== job || !owns(session, story) || !sameReviews(selectedReviews(story), story.records)
                 || !matchesReview(review, reviewCursor(story, story.records.at(-1)).start)) return;
-            const update = readTrackerUpdate(text, state, review.rows);
+            const update = readTrackerUpdate(text, state, review.rows, features);
             foldTrackerUpdate(state, update); // Validate capacity before saving a delta.
             const record = { id: crypto.randomUUID(), previous: story.records.at(-1)?.id ?? '', bondsReviewed: true, start: review.start, end: review.end,
                 length: review.length, digest: review.digest, update };
@@ -415,10 +425,11 @@ async function runUpdates(session, story, manual) {
 export function updateStoryNow() {
     const session = trackerSession();
     const story = trackerStory(session);
-    if (!story || active || !trackerOptions().enabled) return;
+    const options = trackerOptions();
+    if (!story || active || !trackerReviewEnabled(options)) return;
     if (isGenerating()) { emitJob('Wait for the current reply to finish.'); return; }
     reconcile(story);
-    if (!hasUnreviewedBonds(story) && !nextReview(story)) { error = ''; lastRead = { story, note: 'The timeline is up to date.' }; notify(); return; }
+    if (!hasUnreviewedBonds(story, options.features) && !nextReview(story)) { error = ''; lastRead = { story, note: 'Story Tracker is up to date.' }; notify(); return; }
     void runUpdates(session, story, true);
 }
 
@@ -426,8 +437,9 @@ function queueUpdate() {
     if (timer || active || failedRevision === reviewRevision) return;
     const session = trackerSession();
     const story = trackerStory(session);
+    const options = trackerOptions();
     if (story) initializeReviewAnchor(story);
-    if (!trackerAutoEnabled(story)) return;
+    if (!trackerAutoEnabled(story, options)) return;
     function reviewWhenIdle() {
         timer = null;
         if (!owns(session, story) || active) return;
@@ -437,7 +449,7 @@ function queueUpdate() {
             return;
         }
         reconcile(story);
-        if (trackerAutoEnabled(story) && (needsBondHistory(story) || nextReview(story))) void runUpdates(session, story, false);
+        if (trackerAutoEnabled(story, options) && (needsBondHistory(story, options.features) || nextReview(story))) void runUpdates(session, story, false);
     }
     timer = setTimeout(reviewWhenIdle, 0);
 }
@@ -468,7 +480,8 @@ function presetTrackerBlocks(type) {
 /** Facts are returned for a single writer request, never registered as a global extension prompt. */
 export async function prepareTracker(type, signal, skipRecall = false) {
     const options = trackerOptions();
-    if (!options.enabled || !supported.has(type) || !stories().length) return null;
+    const { features } = options;
+    if (!options.enabled || !Object.values(features).some(Boolean) || !supported.has(type) || !stories().length) return null;
     const session = trackerSession();
     const story = trackerStory(session);
     if (!story) return null;
@@ -479,7 +492,7 @@ export async function prepareTracker(type, signal, skipRecall = false) {
     const replacing = type === 'swipe' && isProse(chat[last]) && !chat[last].is_user;
     let flashbacks = [];
     let note = '';
-    if (story.book && !skipRecall && (!placement || placement.has('chlo-tracker-flashbacks'))) {
+    if (features.flashbacks && story.book && !skipRecall && (!placement || placement.has('chlo-tracker-flashbacks'))) {
         try {
             const limit = AbortSignal.any([scope, AbortSignal.timeout(9500)]);
             const entries = await readFlashbackBook(story.book, limit);
@@ -504,9 +517,9 @@ export async function prepareTracker(type, signal, skipRecall = false) {
     const selected = selectedReviews(story);
     const records = replacing ? selected.filter(row => row.end < last) : selected;
     const state = projectStory(story, records);
-    const blocks = Object.fromEntries(Object.entries(buildTrackerBlocks(state, flashbacks, options.sendThoughts))
+    const blocks = Object.fromEntries(Object.entries(buildTrackerBlocks(state, flashbacks, options.sendThoughts, features))
         .filter(([id, content]) => content && (!placement || placement.has(id))));
-    return { valid, current, story, blocks, presetBlocks: placement ? blocks : null,
+    return { valid, current, story, blocks, features, presetBlocks: placement ? blocks : null,
         text: placement ? '' : Object.values(blocks).join('\n\n'), reviewedThrough: records.at(-1)?.end, flashbacks, note };
 }
 
@@ -520,7 +533,10 @@ export function recordTracker(prepared, prompt) {
     const texts = Array.isArray(prompt) ? prompt.flatMap(({ content } = {}) =>
         Array.isArray(content) ? content.map(part => part?.text) : [content]) : [prompt];
     const sent = Object.keys(prepared.blocks).filter(id => texts.some(text => typeof text === 'string' && text.includes(prepared.blocks[id])));
-    lastDelivery = { story: prepared.story, labels: sent.map(id => trackerBlockLabels[id]), reviewedThrough: prepared.reviewedThrough,
+    const groupLabels = Object.entries({ cast: 'Cast', bonds: 'Bonds', thoughts: 'Thoughts' })
+        .filter(([id]) => prepared.features[id]).map(([, label]) => label);
+    const labels = sent.map(id => id === 'chlo-tracker-cast' && groupLabels.length < 3 ? groupLabels.join(' & ') : trackerBlockLabels[id]);
+    lastDelivery = { story: prepared.story, labels, reviewedThrough: prepared.reviewedThrough,
         recalled: sent.includes('chlo-tracker-flashbacks') ? prepared.flashbacks.map(row => row.title) : [], note: prepared.note };
     notify();
 }

@@ -4,7 +4,7 @@ import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { download } from '../../utils.js';
 import { world_names } from '../../world-info.js';
 import { addTimeline, availableTimelines, changeTrackerAppearance, changeTrackerOptions, continueTimeline, correctTimelineClock, detachTimeline, exportTimeline,
-    projectStory, readFlashbackBook, trackerAppearance, trackerEvents, trackerFeedback, trackerOptions, trackerSession, trackerStory,
+    projectStory, readFlashbackBook, trackerAppearance, trackerEvents, trackerFeedback, trackerOptions, trackerReviewEnabled, trackerSession, trackerStory,
     updateStoryNow, updateTimelineSettings } from './chronicle.js';
 import { calendarDays, maxBondScore, trackerFormat } from './model.js';
 
@@ -90,13 +90,13 @@ function closeTracker() {
     }
 }
 
-function renderDelivery(story, delivery) {
+function renderDelivery(story, delivery, enabled, hasFeatures) {
     const indicator = part('delivery');
-    const enabled = trackerOptions().enabled;
-    const sent = enabled && !!delivery?.labels.length;
+    const sent = enabled && hasFeatures && !!delivery?.labels.length;
     let label = 'Waiting for a chat request with tracker data';
     if (!enabled) label = 'Story Tracker paused';
     else if (!story) label = 'Attach a timeline to send tracker data';
+    else if (!hasFeatures) label = 'All tracker features are off';
     else if (sent) label = 'Sent to chat: ' + delivery.labels.join(', ') + (Number.isInteger(delivery.reviewedThrough)
         ? ' · Reviewed through message #' + delivery.reviewedThrough : ' · Saved timeline');
     else if (delivery) label = 'No tracker data in the last chat request';
@@ -154,7 +154,8 @@ function renderBonds(state) {
 }
 
 function renderFlashbacks(story) {
-    if (!story || !part('flashback-section').open || widget.classList.contains('is-folded')) return;
+    const section = part('flashback-section');
+    if (!story || section.hidden || !section.open || widget.classList.contains('is-folded')) return;
     if (!story.book) {
         bookView?.controller.abort();
         bookView = null;
@@ -184,12 +185,19 @@ function renderFlashbacks(story) {
 }
 
 function render() {
-    if (!widget || widget.hidden) return;
+    if (!widget) return;
+    const { enabled, features } = trackerOptions();
+    if (!features.flashbacks && bookView) {
+        bookView.controller.abort();
+        bookView = null;
+    }
+    if (widget.hidden) return;
     const session = trackerSession();
     const story = trackerStory(session);
     const available = availableTimelines(session);
+    const hasFeatures = Object.values(features).some(Boolean);
     part('empty').hidden = !!story;
-    part('story').hidden = !story;
+    part('story').hidden = !story || !hasFeatures;
     part('install').hidden = !session;
     if (shownStory !== story) {
         shownStory = story;
@@ -200,7 +208,7 @@ function render() {
         part('status').textContent = '';
     }
     const feedback = trackerFeedback(story);
-    renderDelivery(story, feedback.delivery);
+    renderDelivery(story, feedback.delivery, enabled, hasFeatures);
     if (!story) {
         part('clock').textContent = 'Choose a timeline';
         part('elapsed').textContent = '';
@@ -211,24 +219,41 @@ function render() {
         return;
     }
 
+    for (const section of part('story').querySelectorAll('details[data-section]')) section.hidden = !features[section.dataset.section];
+    if (!features.timeline) {
+        part('clock').textContent = story.name;
+        part('elapsed').textContent = '';
+    }
+    if (!hasFeatures) {
+        part('status').textContent = 'All tracker features are off.';
+        return;
+    }
     const state = projectStory(story);
-    const { clock } = state;
-    part('clock').textContent = [displayDate(clock.date), clock.time ?? clock.part].filter(Boolean).join(' · ');
-    const first = state.events.find(row => row.kind !== 'plan')?.date;
-    const days = first ? calendarDays(first, clock.date) : 0;
-    part('elapsed').textContent = [story.name, days ? days + (days === 1 ? ' day since first event' : ' days since first event') : '',
-        clock.relativeMinutes ? '+' + clock.relativeMinutes + ' min since last time cue' : ''].filter(Boolean).join(' · ');
-    const present = state.cast.present.join(', ') || 'Unknown';
-    const away = state.cast.known.filter(name => !state.cast.present.includes(name)).join(', ');
-    renderTimeline(state);
-    part('cast').replaceChildren(make('p', 'Present: ' + present), make('p', 'Offscreen: ' + (away || '—')));
-    renderBonds(state);
-    renderFlashbacks(story);
-    const rows = state.thoughts.map(row => make('p', row.who + (row.inferred ? ' (inferred): ' : ': ') + row.thought));
-    part('thoughts').replaceChildren(...(rows.length ? rows : [make('p', 'No thoughts for this scene.')]));
+    if (features.timeline) {
+        const { clock } = state;
+        part('clock').textContent = [displayDate(clock.date), clock.time ?? clock.part].filter(Boolean).join(' · ');
+        const first = state.events.find(row => row.kind !== 'plan')?.date;
+        const days = first ? calendarDays(first, clock.date) : 0;
+        part('elapsed').textContent = [story.name, days ? days + (days === 1 ? ' day since first event' : ' days since first event') : '',
+            clock.relativeMinutes ? '+' + clock.relativeMinutes + ' min since last time cue' : ''].filter(Boolean).join(' · ');
+        renderTimeline(state);
+    }
+    if (features.cast) {
+        const present = state.cast.present.join(', ') || 'Unknown';
+        const away = state.cast.known.filter(name => !state.cast.present.includes(name)).join(', ');
+        part('cast').replaceChildren(make('p', 'Present: ' + present), make('p', 'Offscreen: ' + (away || '—')));
+    }
+    if (features.bonds) renderBonds(state);
+    if (features.thoughts) {
+        const rows = state.thoughts.map(row => make('p', row.who + (row.inferred ? ' (inferred): ' : ': ') + row.thought));
+        part('thoughts').replaceChildren(...(rows.length ? rows : [make('p', 'No thoughts for this scene.')]));
+    }
 
-    const recalled = feedback.delivery?.recalled;
-    part('recalled').textContent = recalled?.length ? 'Used in the last reply: ' + recalled.join(', ') : feedback.delivery?.note ?? '';
+    if (features.flashbacks) {
+        renderFlashbacks(story);
+        const recalled = feedback.delivery?.recalled;
+        part('recalled').textContent = recalled?.length ? 'Used in the last reply: ' + recalled.join(', ') : feedback.delivery?.note ?? '';
+    }
     part('status').textContent = feedback.busy ? (feedback.reviewingBonds ? 'Reviewing earlier relationships…' : 'Reviewing the selected reply…') : feedback.error || feedback.note || '';
 }
 
@@ -333,6 +358,8 @@ const settingsPart = name => settingsPanel.querySelector('[data-part="' + name +
 function renderSettings() {
     const options = trackerOptions();
     for (const input of settingsPanel.querySelectorAll('[data-option]')) input.checked = options[input.name];
+    for (const input of settingsPanel.querySelectorAll('[data-feature]')) input.checked = options.features[input.name];
+    settingsField('sendThoughts').disabled = !options.features.thoughts;
     const story = trackerStory();
     settingsPart('story').hidden = !story;
     if (settingsStory !== story) {
@@ -351,7 +378,7 @@ function renderSettings() {
     populate(settingsField('book'), bookChoices, story.book);
     settingsField('automatic').checked = story.automatic !== false;
     const feedback = trackerFeedback(story);
-    settingsPanel.querySelector('[data-action="update"]').disabled = feedback.busy || !options.enabled;
+    settingsPanel.querySelector('[data-action="update"]').disabled = feedback.busy || !trackerReviewEnabled(options);
     settingsPart('status').textContent = feedback.busy ? (feedback.reviewingBonds ? 'Reviewing earlier relationships…' : 'Reviewing the selected reply…') : feedback.error || feedback.note || '';
 }
 
@@ -362,6 +389,7 @@ function bindSettings() {
     });
     settingsPanel.addEventListener('change', ({ target }) => {
         if (target.matches('[data-option]')) changeTrackerOptions({ [target.name]: target.checked });
+        if (target.matches('[data-feature]')) changeTrackerOptions({ features: { [target.name]: target.checked } });
         if (!target.matches('[data-story-option]')) return;
         const session = trackerSession();
         const story = trackerStory(session);

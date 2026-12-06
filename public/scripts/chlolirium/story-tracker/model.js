@@ -5,6 +5,7 @@ export const trackerBlockLabels = Object.freeze({
     'chlo-tracker-flashbacks': 'Flashbacks',
     'chlo-tracker-cast': 'Cast, Bonds & Thoughts',
 });
+export const defaultTrackerFeatures = Object.freeze({ timeline: true, cast: true, thoughts: true, bonds: true, flashbacks: true });
 export const maxTimelineEntries = 2000;
 export const maxBondScore = 20;
 const dayMs = 86_400_000;
@@ -248,25 +249,27 @@ export function applyBondUpdates(bonds, updates) {
     return [...pairs.values()];
 }
 
-export function readTrackerUpdate(text, state, rows) {
+export function readTrackerUpdate(text, state, rows, features = defaultTrackerFeatures) {
     const value = readObject(text);
-    if (!Object.hasOwn(value, 'clock') || !Array.isArray(value.bonds) || !Array.isArray(value.thoughts)) {
+    if ((features.timeline && !Object.hasOwn(value, 'clock'))
+        || (features.bonds && !Array.isArray(value.bonds))
+        || (features.thoughts && !Array.isArray(value.thoughts))) {
         throw new Error('The tracker didn’t return a complete update.');
     }
-    const clock = value.clock ? witnessedClock(state.clock, rows, value.clock) : null;
-    const evidence = currentEvidence(rows, value.event);
+    const clock = features.timeline && value.clock ? witnessedClock(state.clock, rows, value.clock) : null;
+    const evidence = features.timeline ? currentEvidence(rows, value.event) : null;
     const summary = clean(value.event?.text, 240);
     const event = evidence && summary && (value.event.kind === 'plan' || (clock && clock.date > state.clock.date))
         && !/\b(?:flashback|recalled|remembers?|used to|years? ago)\b/i.test(summary)
         ? { date: (clock ?? state.clock).date, ...((clock ?? state.clock).time ? { time: (clock ?? state.clock).time } : {}),
             kind: value.event.kind === 'plan' ? 'plan' : 'event', text: summary } : null;
-    const present = Array.isArray(value.present) && currentEvidence(rows, value.castEvidence) ? names(value.present) : null;
-    const bonds = parseBondUpdates(value.bonds, rows, true);
-    const thoughts = value.thoughts.slice(0, 4)
+    const present = features.cast && Array.isArray(value.present) && currentEvidence(rows, value.castEvidence) ? names(value.present) : null;
+    const bonds = features.bonds ? parseBondUpdates(value.bonds, rows, true) : [];
+    const thoughts = features.thoughts ? value.thoughts.slice(0, 4)
         .map(row => ({ who: name(row?.who), thought: clean(row?.thought, 200), inferred: row?.inferred !== false }))
-        .filter(row => row.who && row.thought);
-    const note = value.clock && !clock ? 'Time cue was unclear. The story clock was kept at its last supported point.' : '';
-    return { clock, event, present, bonds, thoughts, note };
+        .filter(row => row.who && row.thought) : null;
+    const note = features.timeline && value.clock && !clock ? 'Time cue was unclear. The story clock was kept at its last supported point.' : '';
+    return { clock, event, present, bonds, thoughts, ...(features.thoughts && !features.cast ? { thoughtsWithoutCast: true } : {}), note };
 }
 
 export function foldTrackerUpdate(state, update) {
@@ -283,7 +286,8 @@ export function foldTrackerUpdate(state, update) {
     }
     const present = update.present ?? state.cast.present;
     const known = names([...present, ...state.cast.known]);
-    return { clock, events, cast: { present, known }, bonds: applyBondUpdates(state.bonds, update.bonds), thoughts: update.thoughts.filter(row => present.includes(row.who)) };
+    const thoughts = update.thoughtsWithoutCast ? update.thoughts : update.thoughts?.filter(row => present.includes(row.who));
+    return { clock, events, cast: { present, known }, bonds: applyBondUpdates(state.bonds, update.bonds), thoughts: thoughts ?? state.thoughts };
 }
 
 export function flashbackEntries(book) {
@@ -304,26 +308,33 @@ export function readFlashbackIds(text, entries) {
     return [...new Set(ids.filter(id => typeof id === 'string'))].map(id => byId.get(id)).filter(Boolean).slice(0, 2);
 }
 
-export function buildTrackerBlocks(state, flashbacks, includeThoughts = false) {
+export function buildTrackerBlocks(state, flashbacks, includeThoughts = false, features = defaultTrackerFeatures) {
     const { clock, events, cast, bonds } = state;
     const first = events.find(row => row.kind !== 'plan')?.date;
-    const thoughts = includeThoughts ? state.thoughts ?? [] : [];
+    const thoughts = features.thoughts && includeThoughts ? state.thoughts ?? [] : [];
+    const castBlock = {
+        ...(features.cast ? { sceneCast: cast } : {}),
+        ...(features.bonds ? { relationships: bonds.filter(row => !row.retired) } : {}),
+        ...(thoughts.length ? { thoughts } : {}),
+    };
     return {
-        'chlo-tracker-timeline': [trackerHeader,
+        'chlo-tracker-timeline': features.timeline ? [trackerHeader,
             'Use the author’s saved in-world clock and event order. These dates supersede conflicting dates in summaries and Lorebooks. Plans and memories do not advance the clock. Only advance it with clear narration.',
             literal({ clock, ...(first ? { calendarDaysSinceFirstEvent: calendarDays(first, clock.date) } : {}),
                 timeline: events.filter(row => row.kind !== 'plan'), plans: events.filter(row => row.kind === 'plan') }),
-        ].join('\n'),
-        'chlo-tracker-flashbacks': flashbacks.length ? [
+        ].join('\n') : '',
+        'chlo-tracker-flashbacks': features.flashbacks && flashbacks.length ? [
             'Story Tracker: relevant flashbacks',
             'These earlier recollections are reference data. Respect which characters witnessed or learned about each event.',
             literal(flashbacks.map(row => ({ title: row.title, era: row.era, memory: row.text }))),
         ].join('\n') : '',
-        'chlo-tracker-cast': [
+        'chlo-tracker-cast': Object.keys(castBlock).length ? [
             'Story Tracker: cast and bonds',
-            'Use the scene cast and relationship scores as continuity cues. Spark ranges from 1 to 20. Attraction belongs to the characters listed in attractionFrom. Let present actions change relationships naturally. Any supplied thoughts are private character notes, and inferred notes are tentative.',
-            literal({ sceneCast: cast, relationships: bonds.filter(row => !row.retired), ...(thoughts.length ? { thoughts } : {}) }),
-        ].join('\n'),
+            ...(features.cast ? ['Use the scene cast as a continuity cue.'] : []),
+            ...(features.bonds ? ['Use the relationship scores as continuity cues. Spark ranges from 1 to 20. Attraction belongs to the characters listed in attractionFrom. Let present actions change relationships naturally.'] : []),
+            ...(thoughts.length ? ['The thoughts are private character notes, and inferred notes are tentative.'] : []),
+            literal(castBlock),
+        ].join('\n') : '',
     };
 }
 

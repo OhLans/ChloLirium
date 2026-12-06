@@ -248,6 +248,12 @@
     letter-spacing: normal;
 }
 
+.chlo-tracker-feature-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px 12px;
+}
+
 .chlo-tracker [data-part="install"] > :not(:first-child),
 .chlo-tracker-settings > section,
 .chlo-tracker-settings form {

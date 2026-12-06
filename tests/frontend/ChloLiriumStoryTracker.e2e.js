@@ -344,6 +344,72 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     const phone = viewport.width === 390;
     test.describe(phone ? 'phone' : 'desktop', () => {
         test.use({ viewport, hasTouch: phone, isMobile: phone });
+        test('switches tracker sections independently and keeps the saved data for disabled sections', async ({ page }) => {
+            let settings = await trackerSettings(page);
+            const feature = name => settings.getByRole('checkbox', { name, exact: true });
+            const sharing = () => settings.getByLabel('Include character thoughts in chat prompts');
+            for (const name of ['Timeline', 'Cast', 'Thoughts', 'Bonds', 'Flashbacks']) {
+                await expect(feature(name)).toBeChecked();
+                await feature(name).uncheck();
+            }
+            await expect(sharing()).toBeDisabled();
+            await settings.getByRole('button', { name: 'Open Tracker' }).click();
+            const panel = page.getByRole('region', { name: 'Story Tracker' });
+            const sections = panel.locator('details[data-section]:visible > summary');
+            const close = panel.getByRole('button', { name: 'Close Story Tracker' });
+            const delivery = panel.locator('[data-part=delivery]');
+            const tracked = { ...seed, bonds: [{ pair: ['Archivist', 'Visitor'], spark: 7 }] };
+            await panel.locator('[name=import]').setInputFiles({ name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(tracked)) });
+            await expect(panel.getByRole('status')).toHaveText('All tracker features are off.');
+            await expect(sections).toHaveCount(0);
+            await expect(delivery).toHaveAttribute('title', 'All tracker features are off');
+
+            await close.click();
+            settings = await trackerSettings(page);
+            await expect(settings.getByRole('button', { name: 'Update now' })).toBeDisabled();
+            await settings.getByLabel('Tracking connection').selectOption('tracker-qa');
+            await feature('Bonds').check();
+            await settings.getByRole('button', { name: 'Open Tracker' }).click();
+            await expect(sections).toHaveText(['Bonds']);
+            await expect(panel.locator('[data-part=clock]')).toHaveText(seed.name);
+            await reply(page, 'Tell me about the stolen lunch.');
+            await expect(panel.getByRole('status')).toContainText('Reviewed through message #');
+            await expect(delivery).toHaveAttribute('title', /^Sent to chat: Bonds ·/);
+            expect(latestWriter()).toContain('"pair":["Archivist","Visitor"],"spark":7');
+            for (const excluded of ['Story Tracker: current continuity', '"sceneCast":', privateThought, memoryText]) {
+                expect(latestWriter()).not.toContain(excluded);
+            }
+            const review = requests.find(req => req.all.includes('Track what actually changed in the current scene'));
+            const input = JSON.parse(review.messages.find(message => message.role === 'user').content);
+            expect(input.bonds).toEqual([{ pair: ['Archivist', 'Visitor'], spark: 7, grudge: 0 }]);
+            expect(input).not.toHaveProperty('clock');
+            expect(input).not.toHaveProperty('cast');
+
+            await close.click();
+            settings = await trackerSettings(page);
+            await feature('Bonds').uncheck();
+            await feature('Flashbacks').check();
+            await expect(settings.getByRole('button', { name: 'Update now' })).toBeDisabled();
+            await expect.poll(async () => JSON.parse(await readFile(path.join(userRoot, 'settings.json'), 'utf8'))
+                .extension_settings.chloStoryTracker.features).toEqual({ timeline: false, cast: false, thoughts: false, bonds: false, flashbacks: true });
+            await settings.getByRole('button', { name: 'Open Tracker' }).click();
+            await expect(sections).toHaveText(['Flashbacks']);
+            const requestCount = requests.length;
+            await reply(page, 'What else do you remember about the stolen lunch?');
+            await expect(delivery).toHaveAttribute('title', /^Sent to chat: Flashbacks ·/);
+            expect(latestWriter()).toContain(memoryText);
+            expect(latestWriter()).not.toContain('"relationships":');
+            expect(requests.slice(requestCount).map(request => request.model)).toEqual(['qa/tracker', 'qa/writer']);
+
+            await close.click();
+            settings = await trackerSettings(page);
+            await feature('Bonds').check();
+            await settings.getByRole('button', { name: 'Open Tracker' }).click();
+            await expect(sections).toHaveText(['Bonds', 'Flashbacks']);
+            await panel.getByText('Bonds', { exact: true }).click();
+            await expect(panel.getByRole('meter', { name: 'Archivist / Visitor Spark' })).toHaveAttribute('value', '7');
+        });
+
         test('reviews generated and selected swipes of the reply already present when a timeline was attached', async ({ page }) => {
             const file = 'Swipe story';
             const original = 'The archivist reaches for the bell.';

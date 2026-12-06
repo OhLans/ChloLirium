@@ -1,5 +1,5 @@
-import { applyBondUpdates, buildTrackerPrompt, calendarDays, flashbackEntries, foldTrackerUpdate, parseTimeline, readBondHistory, readFlashbackIds,
-    readTrackerUpdate, trackerFormat, witnessedClock } from '../public/scripts/chlolirium/story-tracker/model.js';
+import { applyBondUpdates, buildTrackerBlocks, buildTrackerPrompt, calendarDays, defaultTrackerFeatures, flashbackEntries, foldTrackerUpdate,
+    parseTimeline, readBondHistory, readFlashbackIds, readTrackerUpdate, trackerFormat, witnessedClock } from '../public/scripts/chlolirium/story-tracker/model.js';
 
 const row = (text, role = 'character') => [{ index: 4, role, text }];
 const clock = { date: '2017-08-30', time: '23:50' };
@@ -61,6 +61,40 @@ test('selects only enabled non-constant flashbacks and never places widget thoug
     expect(writer).toContain('The bell rang.');
     expect(writer).not.toContain('Private thought.');
     expect(writer).not.toContain('Different memory.');
+});
+
+test('omits each disabled feature while keeping the other tracker sections in the writing prompt', () => {
+    const { state } = parseTimeline({ format: trackerFormat, name: 'Story', clock, events: [],
+        cast: { present: ['Reader', 'Visitor'] }, bonds: [{ pair: ['Reader', 'Visitor'], spark: 7 }] });
+    state.thoughts = [{ who: 'Visitor', thought: 'Keep looking.', inferred: true }];
+    const flashbacks = [{ title: 'The orchard', text: 'An old memory.' }];
+    const fields = { timeline: '"clock":', flashbacks: 'An old memory.', cast: '"sceneCast":', thoughts: '"thoughts":', bonds: '"relationships":' };
+    for (const [feature, field] of Object.entries(fields)) {
+        const filtered = buildTrackerBlocks(state, flashbacks, true, { ...defaultTrackerFeatures, [feature]: false });
+        const blocks = Object.values(filtered).join('\n');
+        expect(blocks).not.toContain(field);
+        for (const other of Object.values(fields).filter(name => name !== field)) expect(blocks).toContain(other);
+    }
+});
+
+test('preserves disabled tracker data and reviews thoughts independently of the cast', () => {
+    const { state } = parseTimeline({ format: trackerFormat, name: 'Story', clock, events: [],
+        cast: { present: ['Reader', 'Visitor'] }, bonds: [{ pair: ['Reader', 'Visitor'], spark: 7 }] });
+    state.thoughts = [{ who: 'Visitor', thought: 'Keep looking.', inferred: true }];
+    const line = 'The next morning, the Guide arrived.';
+    const features = { timeline: false, cast: false, thoughts: true, bonds: false, flashbacks: false };
+    const snapshot = {
+        clock: cue('The next morning'), event: { ...cue(line), text: 'The Guide arrived.' },
+        present: ['Guide'], castEvidence: cue(line), bonds: [{ ...cue(line), pair: ['Reader', 'Visitor'], spark: 9 }],
+        thoughts: [{ who: 'Guide', thought: 'I can help.', inferred: true }],
+    };
+    const update = readTrackerUpdate(JSON.stringify(snapshot), state, row(line), features);
+    expect(foldTrackerUpdate(state, update)).toEqual({ ...state, thoughts: snapshot.thoughts });
+    expect(readTrackerUpdate(JSON.stringify({ thoughts: snapshot.thoughts }), state, row(line), features)).toEqual(update);
+
+    const withoutThoughts = readTrackerUpdate(JSON.stringify(snapshot), state, row(line), { ...defaultTrackerFeatures, thoughts: false });
+    expect(foldTrackerUpdate(state, withoutThoughts).thoughts).toEqual(state.thoughts);
+    expect(buildTrackerBlocks(state, [], false, features)['chlo-tracker-cast']).toBe('');
 });
 
 test('logs a new calendar day once and keeps plans separate from same-day scene events', () => {
