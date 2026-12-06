@@ -6,6 +6,7 @@ export const trackerBlockLabels = Object.freeze({
     'chlo-tracker-cast': 'Cast, Bonds & Thoughts',
 });
 export const maxTimelineEntries = 2000;
+export const maxBondScore = 20;
 const dayMs = 86_400_000;
 const dayParts = ['morning', 'afternoon', 'evening', 'night'];
 const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -14,9 +15,32 @@ const numberWords = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seve
 const clean = (x, length) => typeof x === 'string' ? x.trim().slice(0, length) : '';
 const name = (x) => clean(x, 80);
 const names = (x) => Array.isArray(x) ? [...new Set(x.slice(0, 40).map(name).filter(Boolean))] : [];
-const stat = (x) => Number.isSafeInteger(x) && x >= 0 ? Math.min(x, 10_000) : 0;
+const bondScore = (value, min) => Number.isSafeInteger(value) ? Math.min(maxBondScore, Math.max(min, value)) : undefined;
 const pairKey = ([a, b]) => [a.toLowerCase(), b.toLowerCase()].sort().join('\0');
 const literal = data => JSON.stringify(data).replaceAll('{{', '\\u007b\\u007b').replaceAll('}}', '\\u007d\\u007d');
+
+function bondPair(value) {
+    const pair = names(value);
+    return pair.length === 2 && pair[0].toLowerCase() !== pair[1].toLowerCase() ? pair : null;
+}
+
+function attractionFrom(value, pair) {
+    if (!Array.isArray(value)) return undefined;
+    const actors = names(value).map(actor => actor.toLowerCase());
+    return pair.filter(member => actors.includes(member.toLowerCase()));
+}
+
+export function normalizeBonds(rows) {
+    const pairs = new Map();
+    for (const row of Array.isArray(rows) ? rows.slice(0, 120) : []) {
+        const pair = bondPair(row?.pair);
+        if (!pair) continue;
+        const from = attractionFrom(row.attractionFrom, pair);
+        pairs.set(pairKey(pair), { pair, spark: bondScore(row.spark, 1) ?? 1, grudge: bondScore(row.grudge, 0) ?? 0,
+            ...(from?.length ? { attractionFrom: from } : {}), ...(row.retired === true ? { retired: true } : {}) });
+    }
+    return [...pairs.values()];
+}
 
 export function validDate(date) {
     if (typeof date !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(date)) return false;
@@ -67,13 +91,8 @@ export function parseTimeline(data) {
     }).sort((a, b) => a.date.localeCompare(b.date));
     const present = names(data.cast?.present);
     const known = names([...present, ...names(data.cast?.known)]);
-    const pairs = new Map();
-    for (const row of Array.isArray(data.bonds) ? data.bonds.slice(0, 120) : []) {
-        const pair = names(row?.pair);
-        if (pair.length === 2) pairs.set(pairKey(pair), { pair, spark: stat(row.spark), grudge: stat(row.grudge) });
-    }
     return { name: clean(data.name, 120), flashbackBook: clean(data.flashbackBook, 180),
-        state: { clock, events, cast: { present, known }, bonds: [...pairs.values()], thoughts: [] } };
+        state: { clock, events, cast: { present, known }, bonds: normalizeBonds(data.bonds), thoughts: [] } };
 }
 
 /** Evidence is text from the current accepted turn. Neither surrounding flashbacks nor period labels count as transitions. */
@@ -168,6 +187,67 @@ function readObject(text) {
     return value;
 }
 
+function confirmsPermanentSeparation(evidence) {
+    const { row, index, quote } = evidence;
+    const before = row.text.slice(Math.max(0, index - 280), index).split(/[.!?\n]/).at(-1);
+    const after = /[.!?]$/.test(quote) ? '' : row.text.slice(index + quote.length, index + quote.length + 160).match(/^[^.!?\n]*[.!?]?/)?.[0] ?? '';
+    const sentence = before + quote + after;
+    const permanent = /\b(?:will|would|shall)\s+(?:never|not(?:\s+ever)?)\b[^.!?\n]{0,80}\b(?:meet|see|cross\s+paths|encounter)\b[^.!?\n]{0,80}\bagain\b/i;
+    return permanent.test(quote) && !/[“”"?]/.test(sentence)
+        && !/\b(?:if|maybe|hope|wish|thought|feared|promised|swore|said|until|unless|likely)\b/i.test(sentence);
+}
+
+function parseBondUpdates(rows, evidenceRows, allowRetirement) {
+    const updates = new Map();
+    for (const row of rows.slice(0, 120)) {
+        const pair = bondPair(row?.pair);
+        const evidence = sourceEvidence(evidenceRows, row);
+        if (!pair || !evidence) continue;
+        const key = pairKey(pair);
+        if (row.retire === true) {
+            if (allowRetirement && currentEvidence(evidenceRows, row) && confirmsPermanentSeparation(evidence)) {
+                updates.set(key, { pair, retire: true });
+            }
+            continue;
+        }
+        const spark = bondScore(row.spark, 1);
+        const grudge = bondScore(row.grudge, 0);
+        const from = attractionFrom(row.attractionFrom, pair);
+        if (spark !== undefined || grudge !== undefined || from !== undefined) {
+            updates.set(key, { pair, absolute: true, message: evidence.row.index, ...(spark !== undefined ? { spark } : {}),
+                ...(grudge !== undefined ? { grudge } : {}), ...(from !== undefined ? { attractionFrom: from } : {}) });
+        }
+    }
+    return [...updates.values()];
+}
+
+export function readBondHistory(text, rows) {
+    const value = readObject(text);
+    if (!Array.isArray(value.bonds)) throw new Error('The tracking model didn’t return a relationship review.');
+    return parseBondUpdates(value.bonds, rows, false);
+}
+
+export function applyBondUpdates(bonds, updates) {
+    if (!updates.length) return bonds;
+    const pairs = new Map(bonds.map(row => [pairKey(row.pair), row]));
+    for (const row of updates) {
+        const key = pairKey(row.pair);
+        const old = pairs.get(key);
+        if (old?.retired) continue;
+        if (row.retire) {
+            if (old) pairs.set(key, { ...old, retired: true });
+            continue;
+        }
+        if (!old && pairs.size >= 120) continue;
+        const pair = old?.pair ?? row.pair;
+        const spark = row.absolute ? row.spark ?? old?.spark ?? 1 : bondScore((old?.spark ?? 0) + (row.spark ?? 0), 1) ?? 1;
+        const grudge = row.absolute ? row.grudge ?? old?.grudge ?? 0 : bondScore((old?.grudge ?? 0) + (row.grudge ?? 0), 0) ?? 0;
+        const from = attractionFrom(row.attractionFrom, pair) ?? old?.attractionFrom;
+        pairs.set(key, { pair, spark, grudge, ...(from?.length ? { attractionFrom: from } : {}) });
+    }
+    return [...pairs.values()];
+}
+
 export function readTrackerUpdate(text, state, rows) {
     const value = readObject(text);
     if (!Object.hasOwn(value, 'clock') || !Array.isArray(value.bonds) || !Array.isArray(value.thoughts)) {
@@ -176,43 +256,34 @@ export function readTrackerUpdate(text, state, rows) {
     const clock = value.clock ? witnessedClock(state.clock, rows, value.clock) : null;
     const evidence = currentEvidence(rows, value.event);
     const summary = clean(value.event?.text, 240);
-    const event = evidence && summary && !/\b(?:flashback|recalled|remembers?|used to|years? ago)\b/i.test(summary)
+    const event = evidence && summary && (value.event.kind === 'plan' || (clock && clock.date > state.clock.date))
+        && !/\b(?:flashback|recalled|remembers?|used to|years? ago)\b/i.test(summary)
         ? { date: (clock ?? state.clock).date, ...((clock ?? state.clock).time ? { time: (clock ?? state.clock).time } : {}),
             kind: value.event.kind === 'plan' ? 'plan' : 'event', text: summary } : null;
     const present = Array.isArray(value.present) && currentEvidence(rows, value.castEvidence) ? names(value.present) : null;
-    const pairs = new Map();
-    for (const row of value.bonds.slice(0, 8)) {
-        const pair = names(row?.pair);
-        if (pair.length !== 2 || !currentEvidence(rows, row)) continue;
-        const delta = (x) => Number.isSafeInteger(x) && Math.abs(x) <= 2 ? x : 0;
-        if (delta(row.spark) || delta(row.grudge)) pairs.set(pairKey(pair), { pair, spark: delta(row.spark), grudge: delta(row.grudge) });
-    }
+    const bonds = parseBondUpdates(value.bonds, rows, true);
     const thoughts = value.thoughts.slice(0, 4)
         .map(row => ({ who: name(row?.who), thought: clean(row?.thought, 200), inferred: row?.inferred !== false }))
         .filter(row => row.who && row.thought);
     const note = value.clock && !clock ? 'Time cue was unclear. The story clock was kept at its last supported point.' : '';
-    return { clock, event, present, bonds: [...pairs.values()], thoughts, note };
+    return { clock, event, present, bonds, thoughts, note };
 }
 
 export function foldTrackerUpdate(state, update) {
     const clock = update.clock ?? state.clock;
-    const event = update.event;
     const events = [...state.events];
-    if (event && !events.some(row => row.date === event.date && row.time === event.time && row.text === event.text && row.kind === event.kind)) {
+    const plan = update.event?.kind === 'plan' ? update.event : null;
+    const day = clock.date > state.clock.date && !events.some(row => row.kind !== 'plan' && row.date === clock.date)
+        ? { date: clock.date, kind: 'event', text: update.event?.kind === 'event' && update.event.date === clock.date ? update.event.text : 'A new story day begins.' }
+        : null;
+    for (const event of [day, plan].filter(Boolean)) {
+        if (events.some(row => row.date === event.date && row.time === event.time && row.text === event.text && row.kind === event.kind)) continue;
         if (events.length >= maxTimelineEntries) throw new Error('This timeline is full. Export it before starting a new part.');
         events.push(event);
     }
     const present = update.present ?? state.cast.present;
     const known = names([...present, ...state.cast.known]);
-    const pairs = new Map(state.bonds.map(row => [pairKey(row.pair), row]));
-    for (const row of update.bonds) {
-        const key = pairKey(row.pair);
-        const old = pairs.get(key);
-        if (!old && pairs.size >= 120) continue;
-        pairs.set(key, { pair: old?.pair ?? row.pair, spark: stat(Math.max(0, (old?.spark ?? 0) + row.spark)),
-            grudge: stat(Math.max(0, (old?.grudge ?? 0) + row.grudge)) });
-    }
-    return { clock, events, cast: { present, known }, bonds: [...pairs.values()], thoughts: update.thoughts.filter(row => present.includes(row.who)) };
+    return { clock, events, cast: { present, known }, bonds: applyBondUpdates(state.bonds, update.bonds), thoughts: update.thoughts.filter(row => present.includes(row.who)) };
 }
 
 export function flashbackEntries(book) {
@@ -250,8 +321,8 @@ export function buildTrackerBlocks(state, flashbacks, includeThoughts = false) {
         ].join('\n') : '',
         'chlo-tracker-cast': [
             'Story Tracker: cast and bonds',
-            'Use the scene cast and relationship scores as continuity cues. Let present actions change relationships naturally. Any supplied thoughts are private character notes, and inferred notes are tentative.',
-            literal({ sceneCast: cast, relationships: bonds, ...(thoughts.length ? { thoughts } : {}) }),
+            'Use the scene cast and relationship scores as continuity cues. Spark ranges from 1 to 20. Attraction belongs to the characters listed in attractionFrom. Let present actions change relationships naturally. Any supplied thoughts are private character notes, and inferred notes are tentative.',
+            literal({ sceneCast: cast, relationships: bonds.filter(row => !row.retired), ...(thoughts.length ? { thoughts } : {}) }),
         ].join('\n'),
     };
 }

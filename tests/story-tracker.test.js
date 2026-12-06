@@ -1,4 +1,4 @@
-import { buildTrackerPrompt, calendarDays, flashbackEntries, foldTrackerUpdate, parseTimeline, readFlashbackIds,
+import { applyBondUpdates, buildTrackerPrompt, calendarDays, flashbackEntries, foldTrackerUpdate, parseTimeline, readBondHistory, readFlashbackIds,
     readTrackerUpdate, trackerFormat, witnessedClock } from '../public/scripts/chlolirium/story-tracker/model.js';
 
 const row = (text, role = 'character') => [{ index: 4, role, text }];
@@ -61,4 +61,45 @@ test('selects only enabled non-constant flashbacks and never places widget thoug
     expect(writer).toContain('The bell rang.');
     expect(writer).not.toContain('Private thought.');
     expect(writer).not.toContain('Different memory.');
+});
+
+test('logs a new calendar day once and keeps plans separate from same-day scene events', () => {
+    const { state } = parseTimeline({ format: trackerFormat, name: 'Story', clock: { date: clock.date, time: '09:00' },
+        events: [{ date: clock.date, text: 'Morning arrival.' }, { date: '2017-08-31', time: '17:00', kind: 'plan', text: 'Board the train.' }] });
+    const read = (state, line, update) => foldTrackerUpdate(state,
+        readTrackerUpdate(JSON.stringify({ clock: null, bonds: [], thoughts: [], ...update }), state, row(line)));
+    const line = 'Ten minutes later, the bell rang.';
+    const sameDay = read(state, line, { clock: cue('Ten minutes later'), event: { ...cue(line), text: 'A bell rang.' } });
+    expect(sameDay.events).toEqual(state.events);
+    expect(sameDay.clock.time).toBe('09:10');
+
+    const nextDay = read(sameDay, 'The next morning, we reached the station.', { clock: cue('The next morning') });
+    expect(nextDay.events.filter(event => event.kind === 'event')).toEqual([
+        { date: clock.date, kind: 'event', text: 'Morning arrival.' },
+        { date: '2017-08-31', kind: 'event', text: 'A new story day begins.' },
+    ]);
+    const legacyEvent = { date: '2017-08-31', kind: 'event', text: 'Another bell rang.' };
+    expect(foldTrackerUpdate(nextDay, { clock: null, event: legacyEvent, bonds: [], thoughts: [] }).events).toEqual(nextDay.events);
+    expect(nextDay.events.find(event => event.kind === 'plan')).toMatchObject({ time: '17:00', text: 'Board the train.' });
+});
+
+test('keeps offscreen and one-sided bonds with absolute scores until a permanent separation is confirmed', () => {
+    const { state } = parseTimeline({ format: trackerFormat, name: 'Story', clock, events: [], cast: { present: ['Reader'] } });
+    const line = 'The Guide still had feelings for the Archivist, who had never shown any interest.';
+    const history = readBondHistory(JSON.stringify({ bonds: [{ ...cue(line), pair: ['Guide', 'Archivist'], spark: 12, attractionFrom: ['Guide'] }] }), row(line));
+    const established = { ...state, bonds: applyBondUpdates(state.bonds, history) };
+    expect(established.bonds).toEqual([{ pair: ['Guide', 'Archivist'], spark: 12, grudge: 0, attractionFrom: ['Guide'] }]);
+    const read = (state, line, bonds = []) => foldTrackerUpdate(state,
+        readTrackerUpdate(JSON.stringify({ clock: null, bonds, thoughts: [] }), state, row(line)));
+    expect(read(established, 'The Reader left the building.').bonds).toEqual(established.bonds);
+    const evidence = 'The Guide was still angry with the Archivist.';
+    const changes = read(established, evidence, [{ ...cue(evidence), pair: ['Archivist', 'Guide'], grudge: 25 }]);
+    expect(changes.bonds[0]).toMatchObject({ spark: 12, grudge: 20, attractionFrom: ['Guide'] });
+
+    const temporary = 'Guide would not meet Archivist again until summer.';
+    expect(read(changes, temporary, [{ ...cue('Guide would not meet Archivist again'), pair: ['Guide', 'Archivist'], retire: true }]).bonds).toEqual(changes.bonds);
+    const final = 'Guide would never meet Archivist again.';
+    const retired = read(changes, final, [{ ...cue(final), pair: ['Guide', 'Archivist'], retire: true }]);
+    expect(retired.bonds[0].retired).toBe(true);
+    expect(buildTrackerPrompt(retired, [])).not.toContain('"pair":["Guide","Archivist"]');
 });

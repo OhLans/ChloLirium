@@ -15,6 +15,11 @@ const memoryText = 'A rook stole a sandwich at the riverside picnic last winter.
 const privateThought = 'Private note from the tracker.';
 const firstReply = 'Ten minutes later, the bell rang.';
 const changedReply = 'Twenty minutes later, the bell rang.';
+const appendedReply = 'Fifteen minutes later, the train arrived.';
+const nextDayReply = 'The next morning, the station reopened.';
+const olderAffection = 'The guide had written private letters to the visitor for months, but the visitor had no romantic interest.';
+const olderRivalry = 'The guide had resented the archivist ever since their argument at the station.';
+const establishedAffection = 'The Archivist had been hoping to ask the Reader out for months.';
 const seed = { format: trackerFormat, name: 'Clock test', flashbackBook: book, clock: { date: '2017-08-30', time: '09:00' },
     events: [{ date: '2017-08-09', text: 'First meeting.' }, { date: '2017-08-30', time: '17:00', kind: 'plan', text: 'Train planned.' }],
     cast: { present: ['Archivist'], known: ['Visitor'] } };
@@ -72,13 +77,26 @@ test.beforeEach(async ({ page }) => {
         if (all.includes('Select up to two genuinely useful past memories')) {
             expect(payload.model).toBe('qa/tracker');
             content = JSON.stringify({ ids: input().turns.at(-1)?.text?.includes('stolen lunch') ? ['0'] : [] });
+        } else if (all.includes('Review earlier relationships in author-supplied timeline notes')) {
+            expect(payload.model).toBe('qa/tracker');
+            const sources = input().sources;
+            const affection = sources.find(row => row.text.endsWith(olderAffection));
+            const rivalry = sources.find(row => row.text === olderRivalry);
+            const established = sources.find(row => row.text.includes(establishedAffection));
+            content = JSON.stringify({ bonds: [
+                ...(affection ? [{ message: affection.index, quote: olderAffection, pair: ['Guide', 'Visitor'], spark: 12, attractionFrom: ['Guide'] }] : []),
+                ...(rivalry ? [{ message: rivalry.index, quote: olderRivalry, pair: ['Guide', 'Archivist'], spark: 1, grudge: 7 }] : []),
+                ...(established ? [{ message: established.index, quote: establishedAffection, pair: ['Archivist', 'Reader'], spark: 14, attractionFrom: ['Archivist'] }] : []),
+            ] });
         } else if (all.includes('Track what actually changed in the current scene')) {
             expect(payload.model).toBe('qa/tracker');
             const turn = input().turns.at(-1);
-            const quote = turn.text === changedReply ? 'Twenty minutes later' : turn.text === firstReply ? 'Ten minutes later' : '';
+            const quote = turn.text === changedReply ? 'Twenty minutes later' : turn.text === firstReply ? 'Ten minutes later'
+                : turn.text === appendedReply ? 'Fifteen minutes later'
+                : turn.text === nextDayReply ? 'The next morning' : '';
             content = JSON.stringify({
                 clock: quote ? { message: turn.index, quote } : null,
-                event: quote ? { message: turn.index, quote, text: 'The bell rang.' } : null,
+                event: quote ? { message: turn.index, quote, text: turn.text === nextDayReply ? 'The station reopened.' : 'The bell rang.' } : null,
                 present: null, bonds: [],
                 thoughts: [{ who: 'Archivist', thought: privateThought, inferred: true }],
             });
@@ -86,7 +104,8 @@ test.beforeEach(async ({ page }) => {
         } else {
             expect(payload.model).toBe('qa/writer');
             const secondSwipe = payload.type === 'swipe' && requests.filter(request => request.model === 'qa/writer' && request.type === 'swipe').length > 1;
-            content = secondSwipe ? changedReply : (all.includes('stolen lunch') && !all.includes('Other scene') ? firstReply : 'Nothing changes.');
+            content = secondSwipe ? changedReply : all.includes('Let’s skip to next morning') ? nextDayReply
+                : (all.includes('stolen lunch') && !all.includes('Other scene') ? firstReply : 'Nothing changes.');
         }
         if (payload.stream) {
             await route.fulfill({
@@ -155,6 +174,57 @@ async function trackerSettings(page) {
 }
 
 const latestWriter = () => requests.findLast(req => req.model === 'qa/writer')?.all ?? '';
+
+test('recovers offscreen bonds from saved story sources and adds only new days to the timeline', async ({ page }) => {
+    const bookFile = path.join(userRoot, 'worlds', book + '.json');
+    const lore = JSON.parse(await readFile(bookFile, 'utf8'));
+    lore.entries[2] = { uid: 2, comment: 'Earlier rivalry', key: ['station argument'], content: olderRivalry };
+    await writeFile(bookFile, JSON.stringify(lore));
+    const earlier = { ...seed, events: [{ date: '2017-08-29', text: olderAffection }, ...seed.events.map(event =>
+        event.kind === 'plan' ? { ...event, date: '2017-08-31' } : event)] };
+    const panel = await tracker(page);
+    await panel.locator('[name=import]').setInputFiles({ name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(earlier)) });
+    await panel.getByRole('button', { name: 'Close Story Tracker' }).click();
+    const settings = await trackerSettings(page);
+    await settings.getByLabel('Tracking connection').selectOption('tracker-qa');
+    await settings.getByRole('button', { name: 'Open Tracker' }).click();
+    await panel.getByText('Bonds', { exact: true }).click();
+    const affection = panel.getByRole('meter', { name: 'Guide / Visitor Spark' });
+    await expect(affection).toHaveAttribute('value', '12');
+    await expect(affection).toHaveAttribute('max', '20');
+    await expect(panel.getByText('Guide → Visitor', { exact: true })).toBeVisible();
+    const rivalry = panel.getByRole('meter', { name: 'Guide / Archivist Grudge' });
+    await expect(rivalry).toHaveAttribute('value', '7');
+
+    await reply(page, 'Tell me about the stolen lunch. ' + establishedAffection);
+    await expect(panel.locator('[data-part=clock]')).toContainText('09:10');
+    await expect(panel.locator('[data-part=timeline] li')).toHaveCount(2);
+    await expect(panel.getByText('The bell rang.', { exact: true })).toHaveCount(0);
+    await expect(affection).toHaveAttribute('value', '12');
+    await expect(rivalry).toHaveAttribute('value', '7');
+    const delivered = latestWriter();
+    expect(delivered).toContain('"pair":["Guide","Visitor"],"spark":12');
+    expect(delivered).toContain('"pair":["Guide","Archivist"],"spark":1,"grudge":7');
+    await expect(panel.getByRole('status')).toContainText('Reviewed through message #');
+    await page.evaluate(async () => {
+        const { saveSettings } = await import('/script.js');
+        const { trackerStory } = await import('/scripts/chlolirium/story-tracker/chronicle.js');
+        const record = trackerStory().records[0];
+        delete record.bondsReviewed;
+        record.update.bonds = [{ pair: ['Archivist', 'Reader'], spark: 1, grudge: 0 }];
+        await saveSettings();
+    });
+    await page.reload();
+    await openChat(page, 'Current story');
+    await tracker(page);
+    await panel.getByText('Bonds', { exact: true }).click();
+    await expect(panel.getByRole('meter', { name: 'Archivist / Reader Spark' })).toHaveAttribute('value', '14');
+
+    await reply(page, 'Let’s skip to next morning');
+    await expect(panel.getByText('The station reopened.', { exact: true })).toBeVisible();
+    await expect(panel.locator('[data-part=timeline] li')).toHaveCount(3);
+    await expect(panel.locator('[data-part=plans]')).toContainText('Train planned.');
+});
 
 test('resumes automatic tracking on a later streamed reply while the panel is closed', async ({ page }) => {
     const panel = await tracker(page);
@@ -323,16 +393,27 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await expect(last.locator('.mes_text')).toContainText(firstReply);
             await expect(indicator).toHaveClass(/is-sent/);
             await expect(clock).toContainText('09:10');
+            const reviewed = () => requests.filter(request => request.all.includes('Track what actually changed in the current scene')).length;
+            const firstReviewCount = reviewed();
+            const preventRepeatReview = async route => {
+                const request = route.request().postDataJSON();
+                if (request.messages[0]?.content.includes('Track what actually changed in the current scene')) {
+                    await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: 'Please try again.' } }] } });
+                    return;
+                }
+                await route.fallback();
+            };
 
             await swipe('left');
             await expect(last.locator('.mes_text')).toContainText(original);
             await expect(clock).toContainText('09:00');
-            await expect(panel.getByText('The bell rang.', { exact: true })).toHaveCount(0);
 
+            await page.route('**/api/backends/chat-completions/generate', preventRepeatReview);
             await swipe('right');
             await expect(last.locator('.mes_text')).toContainText(firstReply);
             await expect(clock).toContainText('09:10');
-            await expect(panel.getByText('The bell rang.', { exact: true })).toHaveCount(1);
+            expect(reviewed()).toBe(firstReviewCount);
+            await page.unroute('**/api/backends/chat-completions/generate', preventRepeatReview);
             expect(requests.filter(request => request.model === 'qa/writer')).toHaveLength(1);
 
             await swipe('right');
@@ -340,9 +421,25 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             expect(latestWriter()).toContain('"time":"09:00"');
             expect(latestWriter()).not.toContain('"time":"09:10"');
             await expect(clock).toContainText('09:20');
-            await expect(panel.getByText('The bell rang.', { exact: true })).toHaveCount(1);
+            await expect(panel.getByText('The bell rang.', { exact: true })).toHaveCount(0);
             await panel.getByRole('button', { name: 'Expand Story Tracker' }).click();
             await expect(panel.getByRole('status')).toContainText('Reviewed swipe 3 of message #2.');
+            await page.evaluate(async appended => {
+                const script = await import('/script.js');
+                script.chat.at(-1).mes += '\n\n' + appended;
+                script.syncMesToSwipe();
+                await script.saveChatConditional();
+                await script.eventSource.emit(script.event_types.MESSAGE_EDITED, script.chat.length - 1);
+            }, appendedReply);
+            await expect(clock).toContainText('09:35');
+            if (!phone) {
+                await expect.poll(async () => JSON.parse(await readFile(path.join(userRoot, 'settings.json'), 'utf8'))
+                    .extension_settings.chloStoryTracker?.stories?.[0]?.records?.at(-1)?.update.clock.time).toBe('09:35');
+                await page.reload();
+                await openChat(page, file);
+                await tracker(page);
+                await expect(clock).toContainText('09:35');
+            }
         });
 
         test('keeps the empty tracker usable after dragging and reopening', async ({ page }) => {
@@ -465,7 +562,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             expect(latestWriter()).not.toContain(privateThought);
             expect(latestWriter()).not.toContain(memoryText);
             expect(latestWriter()).toContain('"plans":[{"date":"2017-08-30","time":"17:00"');
-            await expect(panel.getByText('The bell rang.', { exact: true })).toHaveCount(1);
+            await expect(panel.getByText('The bell rang.', { exact: true })).toHaveCount(0);
 
             await expect.poll(async () => JSON.parse(await readFile(path.join(userRoot, 'settings.json'), 'utf8'))
                 .extension_settings.chloStoryTracker?.stories?.[0]?.records?.[0]?.update?.clock?.time).toBe('09:20');

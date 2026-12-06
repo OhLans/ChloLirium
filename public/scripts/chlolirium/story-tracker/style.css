@@ -343,14 +343,16 @@
 
 .chlo-tracker-stat meter {
     min-width: 12px;
+    flex: 1;
     height: .8em;
-    width: 100%;
 }
 
 .chlo-tracker-stat meter::-webkit-meter-bar { background: var(--tracker-seam); border-color: var(--tracker-seam); }
 .chlo-tracker-stat meter::-webkit-meter-optimum-value { background: var(--stat-ink, var(--tracker-spark)); }
 .chlo-tracker-stat meter::-moz-meter-bar { background-color: var(--stat-ink, var(--tracker-spark)); }
 .chlo-tracker-stat.is-grudge { --stat-ink: var(--tracker-grudge); }
+.chlo-tracker-stat span { white-space: nowrap; }
+.chlo-tracker-attraction { display: block; opacity: .8; }
 
 .chlo-tracker [data-part="flashbacks"] p { white-space: pre-wrap; }
 

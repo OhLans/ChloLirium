@@ -6,7 +6,7 @@ import { world_names } from '../../world-info.js';
 import { addTimeline, availableTimelines, changeTrackerAppearance, changeTrackerOptions, continueTimeline, correctTimelineClock, detachTimeline, exportTimeline,
     projectStory, readFlashbackBook, trackerAppearance, trackerEvents, trackerFeedback, trackerOptions, trackerSession, trackerStory,
     updateStoryNow, updateTimelineSettings } from './chronicle.js';
-import { calendarDays, trackerFormat } from './model.js';
+import { calendarDays, maxBondScore, trackerFormat } from './model.js';
 
 let widget, mounting, settingsPanel, stylesheet, shownStory, settingsStory, bookView, frame;
 let drag;
@@ -122,26 +122,31 @@ function renderTimeline(state) {
 
 function renderBonds(state) {
     const bonds = part('bonds');
-    if (!state.bonds.length) {
+    const ongoing = state.bonds.filter(row => !row.retired);
+    if (!ongoing.length) {
         bonds.textContent = 'No relationship changes are recorded yet.';
         return;
     }
-    const cap = Math.max(1, ...state.bonds.flatMap(row => [row.spark, row.grudge]));
     const header = make('div', undefined, 'chlo-tracker-bond');
     header.append(make('strong', 'Pair'), make('strong', 'Spark'), make('strong', 'Grudge'));
     bonds.replaceChildren(header);
-    for (const row of state.bonds) {
+    for (const row of ongoing) {
         const entry = make('div', undefined, 'chlo-tracker-bond');
         const label = row.pair.join(' / ');
-        entry.append(make('span', label));
+        const pair = make('span', label);
+        if (row.attractionFrom?.length === 1) {
+            const from = row.attractionFrom[0];
+            pair.append(make('small', from + ' → ' + row.pair.find(member => member !== from), 'chlo-tracker-attraction'));
+        }
+        entry.append(pair);
         for (const [key, title] of [['spark', 'Spark'], ['grudge', 'Grudge']]) {
             const stat = make('span', undefined, 'chlo-tracker-stat' + (key === 'grudge' ? ' is-grudge' : ''));
             const meter = make('meter');
             meter.min = 0;
-            meter.max = cap;
+            meter.max = maxBondScore;
             meter.value = row[key];
             meter.setAttribute('aria-label', label + ' ' + title);
-            stat.append(meter, make('span', String(row[key])));
+            stat.append(meter, make('span', row[key] + '/' + maxBondScore));
             entry.append(stat);
         }
         bonds.append(entry);
@@ -224,7 +229,7 @@ function render() {
 
     const recalled = feedback.delivery?.recalled;
     part('recalled').textContent = recalled?.length ? 'Used in the last reply: ' + recalled.join(', ') : feedback.delivery?.note ?? '';
-    part('status').textContent = feedback.busy ? 'Reviewing the selected reply…' : feedback.error || feedback.note || '';
+    part('status').textContent = feedback.busy ? (feedback.reviewingBonds ? 'Reviewing earlier relationships…' : 'Reviewing the selected reply…') : feedback.error || feedback.note || '';
 }
 
 function installDrag() {
@@ -347,7 +352,7 @@ function renderSettings() {
     settingsField('automatic').checked = story.automatic !== false;
     const feedback = trackerFeedback(story);
     settingsPanel.querySelector('[data-action="update"]').disabled = feedback.busy || !options.enabled;
-    settingsPart('status').textContent = feedback.busy ? 'Reviewing the selected reply…' : feedback.error || feedback.note || '';
+    settingsPart('status').textContent = feedback.busy ? (feedback.reviewingBonds ? 'Reviewing earlier relationships…' : 'Reviewing the selected reply…') : feedback.error || feedback.note || '';
 }
 
 function bindSettings() {
