@@ -65,6 +65,7 @@ export const scan_state = {
 const lorebookDrafts = new WeakSet();
 let lorebookSelectionRequest = 0;
 let pendingLorebookSelection = Promise.resolve();
+let pendingLorebookEntrySave = Promise.resolve();
 let displayedLorebook = '';
 
 const WI_ENTRY_HEADER_TEMPLATE = $('#entry_edit_template .world_entry');
@@ -2364,7 +2365,7 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
     };
 
     const worldEntriesList = $('#world_popup_entries_list');
-    worldEntriesList.empty().show();
+    worldEntriesList.empty();
 
     if (!data || !('entries' in data)) {
         updateLorebookEntryList(false);
@@ -2373,7 +2374,6 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
         $('#world_popup_export').off('click').on('click', nullWorldInfo);
         $('#world_popup_delete').off('click').on('click', nullWorldInfo);
         $('#world_duplicate').off('click').on('click', nullWorldInfo);
-        worldEntriesList.hide();
         $('#world_info_pagination').html('');
         return;
     }
@@ -2463,7 +2463,22 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
         callback: function (/** @type {object[]} */ page) {
             worldEntriesList.empty();
             const isCustomOrder = $('#world_info_sort_order').find(':selected').data('rule') === 'custom';
-            const rows = page.map(entry => createLorebookRow(entry, isCustomOrder, opener => editLorebookEntry(name, data, entry, { opener })));
+            const rows = page.map(entry => {
+                const uid = entry.uid;
+                const current = () => data.entries[uid];
+                return createLorebookRow(entry, {
+                    isCustomOrder, current,
+                    open: opener => {
+                        const selected = current();
+                        if (selected) return editLorebookEntry(name, data, addMissingWorldInfoFields([selected])[0], { opener });
+                    },
+                    save: fields => saveLorebookEntryEdit(name, data, next => {
+                        if (!Object.hasOwn(next.entries, uid)) throw new Error('The lorebook entry was removed');
+                        setLorebookEntryFields(next, uid, fields);
+                    }),
+                    remove: () => removeLorebookEntry(name, data, uid),
+                });
+            });
             worldEntriesList.append(rows);
         },
         afterSizeSelectorChange: function (e) {
@@ -2782,6 +2797,18 @@ export function setWIOriginalDataValue(data, uid, key, value) {
         }
 
         setValueByPath(originalEntry, key, value);
+    }
+}
+
+function setLorebookEntryFields(data, uid, fields) {
+    Object.assign(data.entries[uid], fields);
+    for (const [key, value] of Object.entries(fields)) {
+        if (key === 'disable') setWIOriginalDataValue(data, uid, 'enabled', !value);
+        else if (key === 'useProbability') setWIOriginalDataValue(data, uid, 'extensions.useProbability', value);
+        else setWIOriginalDataValue(data, uid, originalWIDataKeyMap[key], value);
+    }
+    if (Object.hasOwn(fields, 'position')) {
+        setWIOriginalDataValue(data, uid, 'position', fields.position === world_info_position.before ? 'before_char' : 'after_char');
     }
 }
 
@@ -3195,14 +3222,9 @@ function handleProbabilityInputHelper({ probabilityInput, data, entry, name }) {
     probabilityInput.on('input', async function (_, { noSave = false } = {}) {
         const uid = $(this).data('uid');
         const value = Number($(this).val());
-        data.entries[uid].probability = !isNaN(value) ? value : null;
-        if (data.entries[uid].probability !== null) {
-            data.entries[uid].probability = Math.min(100, Math.max(0, data.entries[uid].probability));
-            if (data.entries[uid].probability !== value) {
-                $(this).val(data.entries[uid].probability);
-            }
-        }
-        setWIOriginalDataValue(data, uid, 'extensions.probability', data.entries[uid].probability);
+        const probability = !isNaN(value) ? Math.min(100, Math.max(0, value)) : null;
+        if (probability !== null && probability !== value) $(this).val(probability);
+        setLorebookEntryFields(data, uid, { probability });
         !noSave && await saveWorldInfo(name, data);
     });
     probabilityInput.val(entry.probability).trigger('input', { noSave: true });
@@ -3286,8 +3308,7 @@ function handleNumberInputHelper({ inputElem, entry, entryKey, data, name, min, 
                 $(this).val(max);
             }
         }
-        data.entries[uid][entryKey] = !isNaN(value) ? value : null;
-        setWIOriginalDataValue(data, uid, `extensions.${entryKey.replace(/[A-Z]/g, m => `_${m.toLowerCase()}`)}`, data.entries[uid][entryKey]);
+        setLorebookEntryFields(data, uid, { [entryKey]: !isNaN(value) ? value : null });
         !noSave && await saveWorldInfo(name, data);
     });
     inputElem.val(entry[entryKey] ?? (clamp ? min : '')).trigger('input', { noSave: true });
@@ -3309,25 +3330,8 @@ function handleEntryStateSelectorHelper({ entryStateSelector, entry, data, name 
     entryStateSelector.on('input', async function (_, { noSave = false } = {}) {
         const uid = entry.uid;
         const value = $(this).val();
-        switch (value) {
-            case 'constant':
-                data.entries[uid].constant = true;
-                data.entries[uid].vectorized = false;
-                setWIOriginalDataValue(data, uid, 'constant', true);
-                setWIOriginalDataValue(data, uid, 'extensions.vectorized', false);
-                break;
-            case 'normal':
-                data.entries[uid].constant = false;
-                data.entries[uid].vectorized = false;
-                setWIOriginalDataValue(data, uid, 'constant', false);
-                setWIOriginalDataValue(data, uid, 'extensions.vectorized', false);
-                break;
-            case 'vectorized':
-                data.entries[uid].constant = false;
-                data.entries[uid].vectorized = true;
-                setWIOriginalDataValue(data, uid, 'constant', false);
-                setWIOriginalDataValue(data, uid, 'extensions.vectorized', true);
-                break;
+        if (['constant', 'normal', 'vectorized'].includes(value)) {
+            setLorebookEntryFields(data, uid, { constant: value === 'constant', vectorized: value === 'vectorized' });
         }
         !noSave && await saveWorldInfo(name, data);
     });
@@ -3348,9 +3352,8 @@ function handleEntryKillSwitchHelper({ entryKillSwitch, entry, data, name, templ
     entryKillSwitch.data('uid', entry.uid);
     entryKillSwitch.on('click', async function () {
         const uid = entry.uid;
-        data.entries[uid].disable = !data.entries[uid].disable;
-        const isActive = !data.entries[uid].disable;
-        setWIOriginalDataValue(data, uid, 'enabled', isActive);
+        const isActive = !!data.entries[uid].disable;
+        setLorebookEntryFields(data, uid, { disable: !isActive });
         template.toggleClass('disabledWIEntry', !isActive);
         entryKillSwitch.toggleClass('fa-toggle-off', !isActive);
         entryKillSwitch.toggleClass('fa-toggle-on', isActive);
@@ -3412,9 +3415,8 @@ export async function getWorldEntry(name, data, entry, { split = false, actionsD
     orderInput.on('input', async function (_, { noSave = false } = {}) {
         const uid = $(this).data('uid');
         const value = Number($(this).val());
-        data.entries[uid].order = !isNaN(value) ? value : 0;
+        setLorebookEntryFields(data, uid, { order: !isNaN(value) ? value : 0 });
         updatePosOrdDisplayHelper({ template: headerTemplate, data, uid });
-        setWIOriginalDataValue(data, uid, 'insertion_order', data.entries[uid].order);
         !noSave && await saveWorldInfo(name, data);
     });
     orderInput.val(entry.order).trigger('input', { noSave: true });
@@ -3437,23 +3439,14 @@ export async function getWorldEntry(name, data, entry, { split = false, actionsD
     positionInput.on('click', e => e.stopPropagation());
     positionInput.on('input', async function (_, { noSave = false } = {}) {
         const uid = $(this).data('uid');
-        const value = Number($(this).val());
-        data.entries[uid].position = !isNaN(value) ? value : 0;
+        const selected = Number($(this).val());
+        const position = !isNaN(selected) ? selected : 0;
+        const atDepth = position === world_info_position.atDepth;
         const depthInput = headerTemplate.find('input[name="depth"]');
-        if (value === world_info_position.atDepth) {
-            depthInput.prop('disabled', false);
-            depthInput.css('visibility', 'visible');
-            const role = Number($(this).find(':selected').data('role'));
-            data.entries[uid].role = role;
-        } else {
-            depthInput.prop('disabled', true);
-            depthInput.css('visibility', 'hidden');
-            data.entries[uid].role = null;
-        }
+        depthInput.prop('disabled', !atDepth).css('visibility', atDepth ? 'visible' : 'hidden');
+        const role = atDepth ? Number($(this).find(':selected').data('role')) : null;
+        setLorebookEntryFields(data, uid, { position, role });
         updatePosOrdDisplayHelper({ template: headerTemplate, data, uid });
-        setWIOriginalDataValue(data, uid, 'position', data.entries[uid].position == 0 ? 'before_char' : 'after_char');
-        setWIOriginalDataValue(data, uid, 'extensions.position', data.entries[uid].position);
-        setWIOriginalDataValue(data, uid, 'extensions.role', data.entries[uid].role);
         !noSave && await saveWorldInfo(name, data);
     });
     const roleValue = entry.position === world_info_position.atDepth ? String(entry.role ?? extension_prompt_roles.SYSTEM) : '';
@@ -3485,11 +3478,12 @@ export async function getWorldEntry(name, data, entry, { split = false, actionsD
         e.stopPropagation();
         const uid = $(this).data('uid');
         if (!await beforeAction()) return;
-        const deleted = await deleteWorldInfoEntry(actionsData, uid);
-        if (!deleted) return;
-        deleteWIOriginalDataValue(actionsData, uid);
-        await saveWorldInfo(name, actionsData);
-        updateEditor(navigation_option.previous);
+        try {
+            await removeLorebookEntry(name, actionsData, uid);
+        } catch (error) {
+            console.error('Could not delete lorebook entry', error);
+            toastr.error(t`Could not delete this entry.`);
+        }
     });
     headerTemplate.find('.move_entry_button').attr('data-uid', entry.uid).attr('data-current-world', name).on('click', async function (e) {
         e.stopPropagation();
@@ -3920,6 +3914,30 @@ function applyLorebookDraft(current, baseline, draft) {
     return result;
 }
 
+function saveLorebookEntryEdit(name, data, change) {
+    // Row edits and editor drafts can be saved while both panes are open.
+    const saved = pendingLorebookEntrySave.then(async () => {
+        const next = worldInfoCache.get(name) ?? structuredClone(await loadWorldInfo(name));
+        if (!next?.entries) throw new Error('Could not read the lorebook');
+        change(next);
+        await _save(name, next, { checkResponse: true, updateCache: true });
+        Object.assign(data, next);
+    });
+    pendingLorebookEntrySave = saved.catch(() => {});
+    return saved;
+}
+
+async function removeLorebookEntry(name, data, uid) {
+    const entry = data.entries[uid];
+    if (!entry || !await confirmWorldInfoEntryRemoval(entry, uid)) return false;
+    await saveLorebookEntryEdit(name, data, next => {
+        delete next.entries[uid];
+        deleteWIOriginalDataValue(next, uid);
+    });
+    if (currentLorebookName() === name) await updateEditor(navigation_option.previous);
+    return true;
+}
+
 async function editLorebookEntry(name, data, entry, { opener = null, isNew = false } = {}) {
     const request = lorebookSelectionRequest;
     if (!await dismissLorebookEntry() || request !== lorebookSelectionRequest) return;
@@ -3941,26 +3959,17 @@ async function editLorebookEntry(name, data, entry, { opener = null, isNew = fal
         isDirty: () => JSON.stringify(draftEntry) !== baseline,
         commit: async () => {
             if (!isNew && !state.isDirty()) return;
-            if (!isNew && !Object.hasOwn(data.entries, uid)) throw new Error('The lorebook entry was removed');
-            if (isNew && Object.hasOwn(data.entries, uid)) throw new Error('The new entry UID is already in use');
-            const nextEntry = isNew ? { ...draftEntry } : applyLorebookDraft(data.entries[uid], JSON.parse(baseline), draftEntry);
-            if (isNew) {
-                nextEntry.displayIndex = nextWorldInfoDisplayIndex(data);
-            }
-            const next = { ...data, entries: { ...data.entries, [uid]: nextEntry } };
-            if (index >= 0) {
-                const originalEntries = [...data.originalData.entries];
-                const originalIndex = originalEntries.findIndex(item => item.uid === uid);
-                if (originalIndex >= 0) originalEntries[originalIndex] = applyLorebookDraft(originalEntries[originalIndex], originalBaseline, draft.originalData.entries[index]);
-                next.originalData = { ...data.originalData, entries: originalEntries };
-            }
-            try {
-                await saveWorldInfo(name, next, true, { checkResponse: true });
-            } catch (error) {
-                worldInfoCache.set(name, data);
-                throw error;
-            }
-            Object.assign(data, next);
+            await saveLorebookEntryEdit(name, data, next => {
+                if (!isNew && !Object.hasOwn(next.entries, uid)) throw new Error('The lorebook entry was removed');
+                if (isNew && Object.hasOwn(next.entries, uid)) throw new Error('The new entry UID is already in use');
+                next.entries[uid] = isNew ? { ...draftEntry, displayIndex: nextWorldInfoDisplayIndex(next) }
+                    : applyLorebookDraft(next.entries[uid], JSON.parse(baseline), draftEntry);
+                if (index >= 0 && Array.isArray(next.originalData?.entries)) {
+                    const originals = next.originalData.entries;
+                    const originalIndex = originals.findIndex(item => item.uid === uid);
+                    if (originalIndex >= 0) originals[originalIndex] = applyLorebookDraft(originals[originalIndex], originalBaseline, draft.originalData.entries[index]);
+                }
+            });
             if (currentLorebookName() !== name) return;
             if (isNew) {
                 // Reveal the new entry even if the previous search would have hidden it.
@@ -4176,6 +4185,13 @@ export async function deleteWorldInfoEntry(data, uid, { silent = false } = {}) {
         return false;
     }
 
+    if (!silent && !await confirmWorldInfoEntryRemoval(entry, uid)) return false;
+
+    delete data.entries[uid];
+    return true;
+}
+
+function confirmWorldInfoEntryRemoval(entry, uid) {
     let previewText = '';
     if (entry.comment && entry.comment.trim()) {
         previewText = entry.comment.trim();
@@ -4189,13 +4205,7 @@ export async function deleteWorldInfoEntry(data, uid, { silent = false } = {}) {
         ? `<strong>${t`Entry`}:</strong><br>${escapeHtml(previewText).replace(/\n/g, '<br>')}<br><br>${t`This action is irreversible!`}`
         : t`This action is irreversible!`;
 
-    const confirmation = silent || await Popup.show.confirm(popupHeader, popupText);
-    if (!confirmation) {
-        return false;
-    }
-
-    delete data.entries[uid];
-    return true;
+    return Popup.show.confirm(popupHeader, popupText);
 }
 
 /**
@@ -4281,7 +4291,7 @@ export function createWorldInfoEntry(_name, data) {
     return newEntry;
 }
 
-async function _save(name, data, { checkResponse = false } = {}) {
+async function _save(name, data, { checkResponse = false, updateCache = false } = {}) {
     // Prevent double saving if both immediate and debounced save are called
     cancelDebounce(saveWorldDebounced);
 
@@ -4291,6 +4301,7 @@ async function _save(name, data, { checkResponse = false } = {}) {
         body: JSON.stringify({ name: name, data: data }),
     });
     if (checkResponse && !response.ok) throw new Error(`Lorebook save failed: ${response.status}`);
+    if (updateCache) worldInfoCache.set(name, data);
     await eventSource.emit(event_types.WORLDINFO_UPDATED, name, data);
 }
 

@@ -181,33 +181,157 @@ export function updateLorebookEntryList(hasBook, count = 0, hasSearch = false, m
     }
 }
 
-export function createLorebookRow(entry, isCustomOrder, open) {
+const strategyLabels = () => ({ constant: t`Always active`, normal: t`Keywords`, vectorized: t`Vectorized` });
+const positionLabels = () => ({
+    '0': t`Before character definitions`, '1': t`After character definitions`, '2': t`Before author’s note`, '3': t`After author’s note`,
+    '4:0': t`At depth · System`, '4:1': t`At depth · User`, '4:2': t`At depth · Assistant`, '5': t`Before example messages`,
+    '6': t`After example messages`, '7': t`Named outlet`,
+});
+
+function compactSelect(name, labels, abbreviations) {
+    const wrapper = node('span', 'chlo-lore-compact-select');
+    const select = node('select');
+    select.name = name;
+    for (const [value, label] of Object.entries(labels)) select.add(new Option(label, value));
+    const preview = node('span', 'chlo-lore-select-value');
+    preview.setAttribute('aria-hidden', 'true');
+    function updatePreview() {
+        preview.textContent = abbreviations[select.value] ?? '—';
+        select.title = labels[select.value] ?? '';
+    }
+    select.addEventListener('change', updatePreview);
+    wrapper.append(preview, icon('chevron-down'), select);
+    return {
+        wrapper, select,
+        set(value) {
+            select.value = value;
+            updatePreview();
+        },
+    };
+}
+
+export function createLorebookRow(entry, { isCustomOrder, open, current, save, remove }) {
     const row = node('div', 'world_entry chlo-lore-entry-row');
     row.setAttribute('uid', String(entry.uid));
     $(row).data('uid', entry.uid);
+    const title = entry.comment?.trim() || entry.key.slice(0, 3).join(', ') || t`Untitled entry`;
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', title);
+    const heading = node('div', 'chlo-lore-entry-heading');
     if (isCustomOrder) {
         const handle = node('span', 'drag-handle', '☰');
         handle.title = t`Rearrange the list without changing insertion order`;
         handle.setAttribute('aria-hidden', 'true');
-        row.append(handle);
+        heading.append(handle);
     }
+
+    const enabled = node('button', 'chlo-lore-entry-action chlo-lore-entry-toggle');
+    enabled.type = 'button';
+    enabled.setAttribute('aria-label', t`Entry enabled`);
+    const toggleIcon = icon('toggle-on');
+    enabled.append(toggleIcon);
+
     const button = node('button', 'chlo-lore-entry-button');
     button.type = 'button';
+    button.title = title;
     button.setAttribute('aria-controls', 'chlo-lore-editor');
     button.setAttribute('aria-expanded', String(editor?.uid === entry.uid));
-    const strategy = entry.disable ? 'disabled' : entry.constant ? 'constant' : entry.vectorized ? 'vectorized' : 'keyword';
-    const status = { disabled: t`Disabled`, constant: t`Always active`, vectorized: t`Vectorized`, keyword: t`Keyword triggered` }[strategy];
-    const details = node('span', 'chlo-lore-row-details');
-    details.append(
-        node('span', 'chlo-lore-row-title', entry.comment?.trim() || entry.key.slice(0, 3).join(', ') || t`Untitled entry`),
-        node('small', 'chlo-lore-muted', status),
-    );
-    button.append(node('span', `chlo-lore-dot chlo-lore-dot-${strategy}`), details, icon('chevron-right'));
+    const status = node('small', 'chlo-lore-muted chlo-lore-entry-status', t`Disabled`);
+    button.append(node('span', 'chlo-lore-row-title', title), status, icon('chevron-right'));
     button.addEventListener('click', () => {
         if (editor?.uid === entry.uid) byId('chlo-lore-editor-title').focus();
         else void open(button);
     });
-    row.append(button);
+
+    const trash = node('button', 'chlo-lore-entry-action chlo-lore-entry-delete');
+    trash.type = 'button';
+    trash.title = t`Delete entry`;
+    trash.setAttribute('aria-label', trash.title);
+    trash.append(icon('trash-can'));
+    trash.addEventListener('click', async () => {
+        const active = editor;
+        trash.disabled = true;
+        try {
+            if (await remove() && editor === active && active?.uid === entry.uid) await dismissLorebookEntry({ confirm: false });
+        } catch (error) {
+            console.error('Could not delete lorebook entry', error);
+            toastr.error(t`Could not delete this entry.`);
+        } finally {
+            trash.disabled = false;
+        }
+    });
+    heading.append(enabled, button, trash);
+
+    const strategy = compactSelect('entryStateSelector', strategyLabels(), { normal: t`Keys`, constant: t`Always`, vectorized: t`Vector` });
+    const position = compactSelect('position', positionLabels(), {
+        '0': '↑Char', '1': '↓Char', '2': '↑AN', '3': '↓AN', '4:0': 'D · Sys', '4:1': 'D · User', '4:2': 'D · AI', '5': '↑EM', '6': '↓EM', '7': t`Outlet`,
+    });
+    const controls = node('div', 'chlo-lore-entry-controls');
+    const numbers = [
+        { name: 'depth', label: t`Depth`, max: 9999, read: item => item.depth ?? 0 },
+        { name: 'order', label: t`Order`, max: 9999, read: item => item.order ?? 0 },
+        { name: 'probability', label: t`Trigger %`, max: 100, read: item => item.useProbability === false ? 100 : item.probability ?? 100 },
+    ];
+    controls.append(field(t`Strategy`, strategy.wrapper), field(t`Position`, position.wrapper));
+    for (const { name, label, max, read } of numbers) {
+        const input = node('input');
+        input.type = 'number';
+        input.name = name;
+        input.min = '0';
+        input.max = String(max);
+        input.step = 'any';
+        controls.append(field(label, input));
+        bind(input, 'change', () => {
+            const value = Number(input.value);
+            if (name !== 'probability') return { [name]: value };
+            const probability = Math.max(0, Math.min(100, value));
+            input.value = String(probability);
+            return { probability, useProbability: true };
+        }, item => { input.value = String(read(item)); });
+    }
+    const depth = controls.querySelector('input[name="depth"]');
+
+    function bind(control, event, change, render) {
+        render(entry);
+        let version = 0;
+        control.addEventListener(event, async () => {
+            const request = ++version;
+            try {
+                await save(change());
+            } catch (error) {
+                if (version === request) render(current() ?? entry);
+                console.error('Could not save lorebook entry settings', error);
+                toastr.error(t`Could not save this entry setting.`);
+            }
+        });
+    }
+
+    function showEnabled(disabled) {
+        enabled.setAttribute('aria-pressed', String(!disabled));
+        enabled.title = disabled ? t`Enable entry` : t`Disable entry`;
+        toggleIcon.classList.toggle('fa-toggle-on', !disabled);
+        toggleIcon.classList.toggle('fa-toggle-off', disabled);
+        status.hidden = !disabled;
+    }
+
+    bind(enabled, 'click', () => {
+        const disable = enabled.getAttribute('aria-pressed') === 'true';
+        showEnabled(disable);
+        return { disable };
+    }, item => showEnabled(!!item.disable));
+    bind(strategy.select, 'change', () => ({
+        constant: strategy.select.value === 'constant', vectorized: strategy.select.value === 'vectorized',
+    }), item => strategy.set(item.constant ? 'constant' : item.vectorized ? 'vectorized' : 'normal'));
+    bind(position.select, 'change', () => {
+        const [positionValue, role] = position.select.value.split(':').map(Number);
+        depth.disabled = positionValue !== 4;
+        return { position: positionValue, role: role ?? null };
+    }, item => {
+        const value = Number(item.position ?? 0);
+        position.set(value === 4 ? `4:${item.role ?? 0}` : String(value));
+        depth.disabled = value !== 4;
+    });
+    row.append(heading, controls);
     return row;
 }
 
@@ -302,13 +426,10 @@ function layoutEditor(row, activationSelected) {
 
     const controls = node('div', 'chlo-lore-placement');
     const strategy = legacyHeading.querySelector('select[name="entryStateSelector"]');
-    Array.from(strategy.options).forEach(option => { option.text = { constant: t`Always active`, normal: t`Keywords`, vectorized: t`Vectorized` }[option.value]; });
+    const strategies = strategyLabels();
+    Array.from(strategy.options).forEach(option => { option.text = strategies[option.value]; });
     const position = legacyHeading.querySelector('select[name="position"]');
-    const positions = {
-        '0': t`Before character definitions`, '1': t`After character definitions`, '2': t`Before author’s note`, '3': t`After author’s note`,
-        '4:0': t`At depth · System`, '4:1': t`At depth · User`, '4:2': t`At depth · Assistant`, '5': t`Before example messages`,
-        '6': t`After example messages`, '7': t`Named outlet`,
-    };
+    const positions = positionLabels();
     Array.from(position.options).forEach(option => { option.text = positions[option.dataset.role ? `${option.value}:${option.dataset.role}` : option.value] ?? option.text; });
     const toggle = legacyHeading.querySelector('[name="entryKillSwitch"]');
     const enabled = node('input');
@@ -390,7 +511,7 @@ export async function dismissLorebookEntry({ confirm = true, restoreFocus = fals
     active.opener?.setAttribute('aria-expanded', 'false');
     drawer().querySelectorAll('.chlo-lore-entry-button[aria-expanded="true"]').forEach(button => button.setAttribute('aria-expanded', 'false'));
     if (restoreFocus) {
-        const replacement = drawer().querySelector(`.chlo-lore-entry-row[uid="${Number(active.uid)}"] > button`);
+        const replacement = drawer().querySelector(`.chlo-lore-entry-row[uid="${Number(active.uid)}"] .chlo-lore-entry-button`);
         (active.opener?.isConnected ? active.opener : replacement ?? byId('world_popup_new')).focus();
     }
     return true;

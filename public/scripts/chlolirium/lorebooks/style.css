@@ -235,8 +235,7 @@
 #chlo-lore-entry-empty:empty,
 #world_info_pagination:empty { display: none; }
 
-.chlo-lore-book,
-.chlo-lore-entry-button {
+.chlo-lore-book {
     box-sizing: border-box;
     display: flex;
     align-items: center;
@@ -271,13 +270,6 @@
     flex: 1;
 }
 
-.chlo-lore-row-details {
-    display: grid;
-    gap: 2px;
-    flex: 1;
-    min-width: 0;
-}
-
 .chlo-lore-badge {
     flex: none;
     border-radius: 5px;
@@ -285,20 +277,134 @@
     background: color-mix(in srgb, var(--settings-accent) 18%, transparent);
 }
 
-.chlo-lore-entry-row { display: flex; align-items: center; min-width: 0; gap: 5px; }
+.chlo-lore-entry-row {
+    display: grid;
+    container-type: inline-size;
+    gap: 4px;
+    min-width: 0;
+    padding: 4px 8px 8px;
+    border: 1px solid var(--settings-line);
+    border-radius: 8px;
+    background: var(--settings-surface);
+}
+
+.chlo-lore-entry-heading {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
 
 .chlo-lore-entry-row .drag-handle { flex: none; cursor: grab; padding: 4px; }
 
-.chlo-lore-dot {
-    width: 9px;
-    height: 9px;
-    flex: none;
-    border-radius: 50%;
-    background: #a4b79a;
+.chlo-lore-entry-button,
+.chlo-lore-entry-action {
+    min-height: 32px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
 }
-.chlo-lore-dot-constant { background: #8eabd0; }
-.chlo-lore-dot-vectorized { background: #c0a4cc; }
-.chlo-lore-dot-disabled { background: color-mix(in srgb, currentColor 35%, transparent); }
+
+.chlo-lore-entry-button {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    gap: 8px;
+    min-width: 0;
+    padding: 0 6px;
+    text-align: start;
+}
+
+.chlo-lore-entry-action {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 30px;
+    padding: 0;
+}
+
+.chlo-lore-entry-action:hover { background: var(--settings-surface); border-color: var(--settings-line); }
+.chlo-lore-entry-toggle { font-size: 1.2em; }
+.chlo-lore-entry-toggle[aria-pressed="true"] { color: var(--settings-accent); }
+.chlo-lore-entry-toggle[aria-pressed="false"],
+.chlo-lore-entry-delete { opacity: .7; }
+.chlo-lore-entry-delete:hover { opacity: 1; }
+.chlo-lore-entry-status { flex: none; }
+
+.chlo-lore-entry-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) repeat(2, minmax(0, .72fr)) minmax(0, 1.05fr);
+    gap: 5px;
+    font-size: .84em;
+}
+
+.chlo-lore-entry-controls > label {
+    gap: 3px;
+    align-content: end;
+    font-size: .92em;
+}
+
+.chlo-lore-entry-controls > label:has(input) { text-align: center; }
+
+@container (max-width: 275px) {
+    .chlo-lore-entry-controls { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .chlo-lore-entry-controls > label { grid-column: span 2; }
+    .chlo-lore-entry-controls > label:nth-child(-n+2) { grid-column: span 3; }
+}
+
+#WorldInfo .chlo-lore-entry-controls :is(input[type="number"], .chlo-lore-compact-select) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 30px;
+    margin: 0;
+    padding: 3px 5px;
+    border: 1px solid var(--settings-line);
+    border-radius: 6px;
+    background: color-mix(in srgb, currentColor 4%, transparent);
+    color: inherit;
+    font: inherit;
+    font-size: 1.08em;
+}
+
+.chlo-lore-entry-controls input[type="number"] {
+    appearance: textfield;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.chlo-lore-entry-controls input[type="number"]::-webkit-inner-spin-button { appearance: none; }
+.chlo-lore-entry-controls input:disabled { opacity: .5; }
+
+.chlo-lore-compact-select {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 3px;
+}
+
+.chlo-lore-select-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chlo-lore-compact-select > i { flex: none; font-size: .75em; }
+
+.chlo-lore-compact-select > select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.chlo-lore-compact-select:has(select:focus-visible),
+.chlo-lore-entry-controls input:focus-visible {
+    outline: 2px solid var(--settings-accent);
+    outline-offset: -2px;
+}
 
 .chlo-lore-field,
 .chlo-lore-placement,

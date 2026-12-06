@@ -1735,11 +1735,37 @@ test('Lorebooks uses a docked library, compact entries, and a split editor with 
     await library.getByRole('button', { name: 'City notes' }).click();
 
     const entries = drawer.getByRole('tabpanel', { name: 'Entries' });
-    const harbor = entries.getByRole('button', { name: /Harbor district/ });
+    const harborRow = entries.getByRole('group', { name: 'Harbor district' });
+    const harbor = harborRow.getByRole('button', { name: /Harbor district/ });
     await expect(harbor).toBeVisible();
     await expect(entries.locator('#world_info_pagination .chlo-page-count')).toHaveText('2 entries');
     await expect(entries.getByRole('button', { name: /Bell tower.*Disabled/ })).toBeVisible();
-    await expect(entries.locator('input[name="order"]')).toHaveCount(0);
+    const enabled = harborRow.getByRole('button', { name: 'Entry enabled' });
+    const strategy = harborRow.getByRole('combobox', { name: 'Strategy' });
+    const position = harborRow.getByRole('combobox', { name: 'Position' });
+    const depth = harborRow.getByRole('spinbutton', { name: 'Depth' });
+    const order = harborRow.getByRole('spinbutton', { name: 'Order' });
+    const chance = harborRow.getByRole('spinbutton', { name: 'Trigger %' });
+    await expect(enabled).toHaveAttribute('aria-pressed', 'true');
+    await expect(order).toHaveValue('87');
+    await expect(position).toHaveValue('4:1');
+    await expect(chance).toHaveValue('40');
+    await page.route('**/api/worldinfo/edit', async route => {
+        await new Promise(resolve => setTimeout(resolve, 125));
+        await route.continue();
+    });
+    await enabled.press('Space');
+    await strategy.selectOption('constant');
+    await position.selectOption('1');
+    await expect(depth).toBeDisabled();
+    await position.selectOption('4:2');
+    await expect(depth).toBeEnabled();
+    await depth.fill('5');
+    await order.fill('92');
+    await chance.fill('34');
+    await chance.press('Tab');
+    await expect.poll(async () => JSON.parse(await readFile(path.join(dataRoot, 'default-user/worlds/City notes.json'), 'utf8')).entries['0'])
+        .toMatchObject({ disable: true, constant: true, vectorized: false, position: 4, role: 2, depth: 5, order: 92, probability: 34 });
     await harbor.click();
 
     const editor = drawer.getByRole('region', { name: 'Edit entry' });
@@ -1756,9 +1782,10 @@ test('Lorebooks uses a docked library, compact entries, and a split editor with 
     await expect(content).toHaveValue('Ships dock beneath the lanterns.');
     await content.fill('The harbor lanterns are blue.');
     await editor.getByRole('tab', { name: 'Activation' }).click();
-    await expect(editor.getByRole('spinbutton', { name: 'Insertion order' })).toHaveValue('87');
-    await expect(editor.getByRole('spinbutton', { name: 'Depth' })).toHaveValue('2');
-    await expect(editor.getByRole('spinbutton', { name: 'Trigger chance (%)' })).toHaveValue('40');
+    await expect(editor.getByRole('spinbutton', { name: 'Insertion order' })).toHaveValue('92');
+    await expect(editor.getByRole('spinbutton', { name: 'Depth' })).toHaveValue('5');
+    await expect(editor.getByRole('spinbutton', { name: 'Trigger chance (%)' })).toHaveValue('34');
+    await order.fill('96');
     await editor.getByRole('button', { name: 'Save entry' }).click();
     await expect(editor).toBeHidden();
 
@@ -1771,8 +1798,11 @@ test('Lorebooks uses a docked library, compact entries, and a split editor with 
         const response = await fetch('/api/worldinfo/get', { method: 'POST', headers: getRequestHeaders(), body: JSON.stringify({ name: 'City notes' }) });
         return response.json();
     });
-    expect(data.entries['0']).toMatchObject({ content: 'The harbor lanterns are blue.', order: 87, position: 4, role: 1, depth: 2, probability: 40, extensions: { preserveMe: true } });
-    expect(data.originalData.entries[0]).toEqual({ uid: 0, comment: 'Harbor district', content: 'The harbor lanterns are blue.', extensions: { preserveMe: true } });
+    expect(data.entries['0']).toMatchObject({ content: 'The harbor lanterns are blue.', order: 96, position: 4, role: 2, depth: 5, probability: 34, extensions: { preserveMe: true } });
+    expect(data.originalData.entries[0]).toMatchObject({
+        uid: 0, comment: 'Harbor district', content: 'The harbor lanterns are blue.', enabled: false, insertion_order: 96, constant: true, position: 'after_char',
+        extensions: { preserveMe: true, position: 4, role: 2, depth: 5, probability: 34, vectorized: false, useProbability: true },
+    });
 
     await entries.getByRole('button', { name: /Bell tower/ }).click();
     await editor.getByRole('tab', { name: 'Activation' }).click();
@@ -1814,6 +1844,22 @@ test('Lorebooks opens a linked book and uses a single-pane editor on narrow scre
     await search.press('Escape');
     await expect(search).toBeHidden();
     await expect(entries.getByRole('button', { name: /Trail guide/ })).toBeVisible();
+    const row = entries.getByRole('group', { name: 'Trail guide' });
+    await expect(row.getByRole('combobox', { name: 'Strategy' })).toBeVisible();
+    await expect(row.getByRole('combobox', { name: 'Position' })).toBeVisible();
+    await expect(row.getByRole('spinbutton', { name: 'Depth' })).toBeDisabled();
+    await expect(row.getByRole('spinbutton', { name: 'Trigger %' })).toBeInViewport();
+    const trash = row.getByRole('button', { name: 'Delete entry' });
+    const confirmation = page.locator('dialog[open]');
+    await trash.click();
+    await expect(confirmation).toContainText('Trail guide');
+    await confirmation.locator('.popup-button-cancel').click();
+    await expect(row).toBeVisible();
+    await trash.click();
+    await confirmation.locator('.popup-button-ok').click();
+    await expect(row).toHaveCount(0);
+    await expect(entries.getByText('This lorebook is empty.')).toBeVisible();
+    expect(JSON.parse(await readFile(path.join(dataRoot, 'default-user/worlds/Travel notes.json'), 'utf8')).entries).toEqual({});
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
