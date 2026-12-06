@@ -1723,6 +1723,19 @@ test('native character and persona drawers, Courtyard layouts and character swit
 });
 
 
+async function expectLorebookControlsOnOneLine(row) {
+    expect(await row.evaluate(element => {
+        const bounds = element.getBoundingClientRect();
+        const controls = [...element.querySelectorAll('button, select, input')].map(control => control.getBoundingClientRect());
+        const center = bounds.top + bounds.height / 2;
+        return {
+            count: controls.length,
+            aligned: controls.every(control => Math.abs(control.top + control.height / 2 - center) < 1),
+            fits: controls.every(control => control.width > 0 && control.left >= bounds.left && control.right <= bounds.right),
+        };
+    })).toEqual({ count: 7, aligned: true, fits: true });
+}
+
 test('Lorebooks uses a docked library, compact entries, and a split editor with isolated drafts', async ({ page }) => {
     await page.setViewportSize({ width: 1520, height: 900 });
     await page.locator('#rn-left-rail [data-rn-key="worldinfo"]').click();
@@ -1739,17 +1752,18 @@ test('Lorebooks uses a docked library, compact entries, and a split editor with 
     const harbor = harborRow.getByRole('button', { name: /Harbor district/ });
     await expect(harbor).toBeVisible();
     await expect(entries.locator('#world_info_pagination .chlo-page-count')).toHaveText('2 entries');
-    await expect(entries.getByRole('button', { name: /Bell tower.*Disabled/ })).toBeVisible();
+    await expect(entries.getByRole('group', { name: 'Bell tower' }).getByRole('button', { name: 'Entry enabled' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(entries.locator('.chlo-lore-entry-columns')).toBeVisible();
+    await expectLorebookControlsOnOneLine(harborRow);
     const enabled = harborRow.getByRole('button', { name: 'Entry enabled' });
     const strategy = harborRow.getByRole('combobox', { name: 'Strategy' });
     const position = harborRow.getByRole('combobox', { name: 'Position' });
     const depth = harborRow.getByRole('spinbutton', { name: 'Depth' });
     const order = harborRow.getByRole('spinbutton', { name: 'Order' });
-    const chance = harborRow.getByRole('spinbutton', { name: 'Trigger %' });
     await expect(enabled).toHaveAttribute('aria-pressed', 'true');
     await expect(order).toHaveValue('87');
     await expect(position).toHaveValue('4:1');
-    await expect(chance).toHaveValue('40');
+    await expect(entries.locator('input[name="probability"]')).toHaveCount(0);
     await page.route('**/api/worldinfo/edit', async route => {
         await new Promise(resolve => setTimeout(resolve, 125));
         await route.continue();
@@ -1762,10 +1776,9 @@ test('Lorebooks uses a docked library, compact entries, and a split editor with 
     await expect(depth).toBeEnabled();
     await depth.fill('5');
     await order.fill('92');
-    await chance.fill('34');
-    await chance.press('Tab');
+    await order.press('Tab');
     await expect.poll(async () => JSON.parse(await readFile(path.join(dataRoot, 'default-user/worlds/City notes.json'), 'utf8')).entries['0'])
-        .toMatchObject({ disable: true, constant: true, vectorized: false, position: 4, role: 2, depth: 5, order: 92, probability: 34 });
+        .toMatchObject({ disable: true, constant: true, vectorized: false, position: 4, role: 2, depth: 5, order: 92, probability: 40 });
     await harbor.click();
 
     const editor = drawer.getByRole('region', { name: 'Edit entry' });
@@ -1784,7 +1797,9 @@ test('Lorebooks uses a docked library, compact entries, and a split editor with 
     await editor.getByRole('tab', { name: 'Activation' }).click();
     await expect(editor.getByRole('spinbutton', { name: 'Insertion order' })).toHaveValue('92');
     await expect(editor.getByRole('spinbutton', { name: 'Depth' })).toHaveValue('5');
-    await expect(editor.getByRole('spinbutton', { name: 'Trigger chance (%)' })).toHaveValue('34');
+    const chance = editor.getByRole('spinbutton', { name: 'Trigger chance (%)' });
+    await expect(chance).toHaveValue('40');
+    await chance.fill('34');
     await order.fill('96');
     await editor.getByRole('button', { name: 'Save entry' }).click();
     await expect(editor).toBeHidden();
@@ -1801,7 +1816,7 @@ test('Lorebooks uses a docked library, compact entries, and a split editor with 
     expect(data.entries['0']).toMatchObject({ content: 'The harbor lanterns are blue.', order: 96, position: 4, role: 2, depth: 5, probability: 34, extensions: { preserveMe: true } });
     expect(data.originalData.entries[0]).toMatchObject({
         uid: 0, comment: 'Harbor district', content: 'The harbor lanterns are blue.', enabled: false, insertion_order: 96, constant: true, position: 'after_char',
-        extensions: { preserveMe: true, position: 4, role: 2, depth: 5, probability: 34, vectorized: false, useProbability: true },
+        extensions: { preserveMe: true, position: 4, role: 2, depth: 5, probability: 34, vectorized: false },
     });
 
     await entries.getByRole('button', { name: /Bell tower/ }).click();
@@ -1827,6 +1842,7 @@ test('Lorebooks opens a linked book and uses a single-pane editor on narrow scre
     const entries = drawer.getByRole('tabpanel', { name: 'Entries' });
     await expect(entries).toBeVisible();
     await expect(entries.getByText('This lorebook is empty.')).toBeVisible();
+    await expect(entries.locator('.chlo-lore-entry-columns')).toBeHidden();
     await entries.getByRole('button', { name: 'Add entry' }).click();
     const editor = drawer.getByRole('region', { name: 'New entry' });
     await expect(editor).toBeVisible();
@@ -1848,7 +1864,7 @@ test('Lorebooks opens a linked book and uses a single-pane editor on narrow scre
     await expect(row.getByRole('combobox', { name: 'Strategy' })).toBeVisible();
     await expect(row.getByRole('combobox', { name: 'Position' })).toBeVisible();
     await expect(row.getByRole('spinbutton', { name: 'Depth' })).toBeDisabled();
-    await expect(row.getByRole('spinbutton', { name: 'Trigger %' })).toBeInViewport();
+    await expectLorebookControlsOnOneLine(row);
     const trash = row.getByRole('button', { name: 'Delete entry' });
     const confirmation = page.locator('dialog[open]');
     await trash.click();

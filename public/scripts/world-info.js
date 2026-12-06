@@ -2804,7 +2804,6 @@ function setLorebookEntryFields(data, uid, fields) {
     Object.assign(data.entries[uid], fields);
     for (const [key, value] of Object.entries(fields)) {
         if (key === 'disable') setWIOriginalDataValue(data, uid, 'enabled', !value);
-        else if (key === 'useProbability') setWIOriginalDataValue(data, uid, 'extensions.useProbability', value);
         else setWIOriginalDataValue(data, uid, originalWIDataKeyMap[key], value);
     }
     if (Object.hasOwn(fields, 'position')) {

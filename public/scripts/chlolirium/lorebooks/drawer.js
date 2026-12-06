@@ -57,6 +57,18 @@ export function initLorebookDrawer({ getChatBook, setChatBook }) {
     const search = byId('chlo-lore-book-search');
     const list = byId('chlo-lore-books');
     const note = byId('chlo-lore-chat-note');
+    const columns = node('div', 'chlo-lore-entry-grid chlo-lore-entry-columns');
+    columns.setAttribute('aria-hidden', 'true');
+    columns.append(node('span', 'chlo-lore-col-title', t`Entry`));
+    for (const [name, label, shortLabel] of [
+        ['strategy', t`Strategy`, t`Mode`], ['position', t`Position`, t`Pos.`],
+        ['depth', t`Depth`, t`D`], ['order', t`Order`, t`Ord.`],
+    ]) {
+        const cell = node('span', `chlo-lore-col-${name}`);
+        cell.append(node('span', 'chlo-lore-caption', label), node('span', 'chlo-lore-caption-short', shortLabel));
+        columns.append(cell);
+    }
+    byId('world_popup_entries_list').before(columns);
 
     function openBook(option) {
         if (bookSelect.value !== option.value) $(bookSelect).val(option.value).trigger('change');
@@ -188,15 +200,17 @@ const positionLabels = () => ({
     '6': t`After example messages`, '7': t`Named outlet`,
 });
 
-function compactSelect(name, labels, abbreviations) {
+function compactSelect(name, accessibleName, labels, abbreviations) {
     const wrapper = node('span', 'chlo-lore-compact-select');
     const select = node('select');
     select.name = name;
+    select.setAttribute('aria-label', accessibleName);
     for (const [value, label] of Object.entries(labels)) select.add(new Option(label, value));
     const preview = node('span', 'chlo-lore-select-value');
     preview.setAttribute('aria-hidden', 'true');
     function updatePreview() {
         preview.textContent = abbreviations[select.value] ?? '—';
+        wrapper.dataset.value = select.value;
         select.title = labels[select.value] ?? '';
     }
     select.addEventListener('change', updatePreview);
@@ -211,18 +225,16 @@ function compactSelect(name, labels, abbreviations) {
 }
 
 export function createLorebookRow(entry, { isCustomOrder, open, current, save, remove }) {
-    const row = node('div', 'world_entry chlo-lore-entry-row');
+    const row = node('div', 'world_entry chlo-lore-entry-grid chlo-lore-entry-row');
     row.setAttribute('uid', String(entry.uid));
     $(row).data('uid', entry.uid);
     const title = entry.comment?.trim() || entry.key.slice(0, 3).join(', ') || t`Untitled entry`;
     row.setAttribute('role', 'group');
     row.setAttribute('aria-label', title);
-    const heading = node('div', 'chlo-lore-entry-heading');
     if (isCustomOrder) {
-        const handle = node('span', 'drag-handle', '☰');
+        const handle = icon('grip-vertical', 'drag-handle');
         handle.title = t`Rearrange the list without changing insertion order`;
-        handle.setAttribute('aria-hidden', 'true');
-        heading.append(handle);
+        row.append(handle);
     }
 
     const enabled = node('button', 'chlo-lore-entry-action chlo-lore-entry-toggle');
@@ -231,13 +243,12 @@ export function createLorebookRow(entry, { isCustomOrder, open, current, save, r
     const toggleIcon = icon('toggle-on');
     enabled.append(toggleIcon);
 
-    const button = node('button', 'chlo-lore-entry-button');
+    const button = node('button', 'chlo-lore-entry-button chlo-lore-col-title');
     button.type = 'button';
     button.title = title;
     button.setAttribute('aria-controls', 'chlo-lore-editor');
     button.setAttribute('aria-expanded', String(editor?.uid === entry.uid));
-    const status = node('small', 'chlo-lore-muted chlo-lore-entry-status', t`Disabled`);
-    button.append(node('span', 'chlo-lore-row-title', title), status, icon('chevron-right'));
+    button.append(node('span', 'chlo-lore-row-title', title));
     button.addEventListener('click', () => {
         if (editor?.uid === entry.uid) byId('chlo-lore-editor-title').focus();
         else void open(button);
@@ -260,36 +271,25 @@ export function createLorebookRow(entry, { isCustomOrder, open, current, save, r
             trash.disabled = false;
         }
     });
-    heading.append(enabled, button, trash);
-
-    const strategy = compactSelect('entryStateSelector', strategyLabels(), { normal: t`Keys`, constant: t`Always`, vectorized: t`Vector` });
-    const position = compactSelect('position', positionLabels(), {
-        '0': '↑Char', '1': '↓Char', '2': '↑AN', '3': '↓AN', '4:0': 'D · Sys', '4:1': 'D · User', '4:2': 'D · AI', '5': '↑EM', '6': '↓EM', '7': t`Outlet`,
+    const strategy = compactSelect('entryStateSelector', t`Strategy`, strategyLabels(), { normal: '○', constant: '●', vectorized: '◆' });
+    strategy.wrapper.classList.add('chlo-lore-col-strategy');
+    const position = compactSelect('position', t`Position`, positionLabels(), {
+        '0': '↑Ch', '1': '↓Ch', '2': '↑AN', '3': '↓AN', '4:0': 'D·S', '4:1': 'D·U', '4:2': 'D·A', '5': '↑EM', '6': '↓EM', '7': t`Out`,
     });
-    const controls = node('div', 'chlo-lore-entry-controls');
-    const numbers = [
-        { name: 'depth', label: t`Depth`, max: 9999, read: item => item.depth ?? 0 },
-        { name: 'order', label: t`Order`, max: 9999, read: item => item.order ?? 0 },
-        { name: 'probability', label: t`Trigger %`, max: 100, read: item => item.useProbability === false ? 100 : item.probability ?? 100 },
-    ];
-    controls.append(field(t`Strategy`, strategy.wrapper), field(t`Position`, position.wrapper));
-    for (const { name, label, max, read } of numbers) {
-        const input = node('input');
+    position.wrapper.classList.add('chlo-lore-col-position');
+
+    const [depth, order] = [['depth', t`Depth`], ['order', t`Order`]].map(([name, label]) => {
+        const input = node('input', `chlo-lore-col-${name}`);
         input.type = 'number';
         input.name = name;
+        input.setAttribute('aria-label', label);
+        input.title = label;
         input.min = '0';
-        input.max = String(max);
+        input.max = '9999';
         input.step = 'any';
-        controls.append(field(label, input));
-        bind(input, 'change', () => {
-            const value = Number(input.value);
-            if (name !== 'probability') return { [name]: value };
-            const probability = Math.max(0, Math.min(100, value));
-            input.value = String(probability);
-            return { probability, useProbability: true };
-        }, item => { input.value = String(read(item)); });
-    }
-    const depth = controls.querySelector('input[name="depth"]');
+        bind(input, 'change', () => ({ [name]: Number(input.value) }), item => { input.value = String(item[name] ?? 0); });
+        return input;
+    });
 
     function bind(control, event, change, render) {
         render(entry);
@@ -311,7 +311,6 @@ export function createLorebookRow(entry, { isCustomOrder, open, current, save, r
         enabled.title = disabled ? t`Enable entry` : t`Disable entry`;
         toggleIcon.classList.toggle('fa-toggle-on', !disabled);
         toggleIcon.classList.toggle('fa-toggle-off', disabled);
-        status.hidden = !disabled;
     }
 
     bind(enabled, 'click', () => {
@@ -331,7 +330,7 @@ export function createLorebookRow(entry, { isCustomOrder, open, current, save, r
         position.set(value === 4 ? `4:${item.role ?? 0}` : String(value));
         depth.disabled = value !== 4;
     });
-    row.append(heading, controls);
+    row.append(enabled, button, strategy.wrapper, position.wrapper, depth, order, trash);
     return row;
 }
 
