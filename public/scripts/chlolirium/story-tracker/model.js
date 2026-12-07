@@ -20,12 +20,17 @@ const bondScore = value => {
     const number = typeof value === 'string' && /^-?\d+$/.test(value) ? Number(value) : value;
     return Number.isSafeInteger(number) ? Math.min(maxBondScore, Math.max(0, number)) : undefined;
 };
-const pairKey = ([a, b]) => [a.toLowerCase(), b.toLowerCase()].sort().join('\0');
+const actorKey = actor => actor.normalize('NFKC').toLowerCase();
+const pairKey = pair => pair.map(actorKey).sort().join('\0');
 const literal = data => JSON.stringify(data).replaceAll('{{', '\\u007b\\u007b').replaceAll('}}', '\\u007d\\u007d');
+
+const actorPattern = actor => new RegExp(
+    '(?<![\\p{L}\\p{N}])' + actor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'iu',
+);
 
 function bondPair(value) {
     const pair = names(value);
-    return pair.length === 2 && pair[0].toLowerCase() !== pair[1].toLowerCase() ? pair : null;
+    return pair.length === 2 && actorKey(pair[0]) !== actorKey(pair[1]) ? pair : null;
 }
 
 function attractionFrom(value, pair) {
@@ -45,6 +50,25 @@ export function normalizeBonds(rows) {
             ...(from?.length ? { attractionFrom: from } : {}), ...(row.retired === true ? { retired: true } : {}) });
     }
     return [...pairs.values()];
+}
+
+export function bondRoster(cast, actors = []) {
+    return new Set([...cast.known, ...cast.present, ...actors].map(actorKey));
+}
+
+export function bondsInRoster(rows, roster) {
+    return (rows ?? []).filter(row => {
+        const pair = bondPair(row?.pair);
+        return pair && pair.every(actor => roster.has(actorKey(actor)));
+    });
+}
+
+export function retainBackgroundBonds(active, previous) {
+    const activeKeys = new Set(active.map(row => pairKey(row.pair)));
+    return [...active, ...(previous ?? []).filter(row => {
+        const pair = bondPair(row?.pair);
+        return pair && !activeKeys.has(pairKey(pair));
+    })];
 }
 
 export function validDate(date) {
@@ -96,8 +120,9 @@ export function parseTimeline(data) {
     }).sort((a, b) => a.date.localeCompare(b.date));
     const present = names(data.cast?.present);
     const known = names([...present, ...names(data.cast?.known)]);
+    const bonds = normalizeBonds(data.bonds);
     return { name: clean(data.name, 120), flashbackBook: clean(data.flashbackBook, 180),
-        state: { clock, events, cast: { present, known }, bonds: normalizeBonds(data.bonds), thoughts: [] } };
+        state: { clock, events, cast: { present, known }, bonds, bondActors: [...new Set(bonds.flatMap(row => row.pair))], thoughts: [] } };
 }
 
 /** Evidence is text from the current accepted turn. Neither surrounding flashbacks nor period labels count as transitions. */
@@ -122,9 +147,7 @@ function bondSource(rows, value) {
 export function focusUntrackedBonds(cast, bonds, passages) {
     const roster = names([...cast.known, ...cast.present, ...bonds.flatMap(row => row.pair)]);
     const known = new Set(bonds.map(row => pairKey(row.pair)));
-    const patterns = roster.map(actor => ({ actor, pattern: new RegExp(
-        '(?<![\\p{L}\\p{N}])' + actor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'iu',
-    ) }));
+    const patterns = roster.map(actor => ({ actor, pattern: actorPattern(actor) }));
     const focus = new Map();
     const sources = [];
     for (const passage of passages) {
@@ -242,7 +265,7 @@ function confirmsPermanentSeparation(evidence) {
         && !/\b(?:if|maybe|hope|wish|thought|feared|promised|swore|said|until|unless|likely)\b/i.test(sentence);
 }
 
-function parseBondUpdates(rows, evidenceRows, allowRetirement) {
+function parseBondUpdates(rows, evidenceRows, allowRetirement, roster) {
     const updates = [];
     for (const row of rows.slice(0, 120)) {
         const pair = bondPair(row?.pair);
@@ -254,6 +277,8 @@ function parseBondUpdates(rows, evidenceRows, allowRetirement) {
         }
         const evidence = bondSource(evidenceRows, row);
         if (!evidence) continue;
+        const quote = clean(row.quote, 360);
+        if (roster && pair.some(actor => !roster.has(actorKey(actor)) && !actorPattern(actor).test(quote))) continue;
         const spark = bondScore(row.spark);
         const grudge = bondScore(row.grudge);
         const from = attractionFrom(row.attractionFrom, pair);
@@ -263,10 +288,10 @@ function parseBondUpdates(rows, evidenceRows, allowRetirement) {
     return updates;
 }
 
-export function readBondHistory(text, rows, focusPairs) {
+export function readBondHistory(text, rows, focusPairs, roster) {
     const value = readObject(text);
     if (!Array.isArray(value.bonds)) throw new Error('The tracking model didn’t return a relationship review.');
-    const updates = parseBondUpdates(value.bonds, rows, false);
+    const updates = parseBondUpdates(value.bonds, rows, false, roster);
     return focusPairs ? updates.filter(update => focusPairs.some(({ pair, messages }) =>
         pairKey(pair) === pairKey(update.pair) && messages.includes(update.message))) : updates;
 }
@@ -334,10 +359,12 @@ export function readTrackerUpdate(text, state, rows, features = defaultTrackerFe
         ? { date: (clock ?? state.clock).date, ...((clock ?? state.clock).time ? { time: (clock ?? state.clock).time } : {}),
             kind: value.event.kind === 'plan' ? 'plan' : 'event', text: summary } : null;
     const present = features.cast && Array.isArray(value.present) && currentEvidence(rows, value.castEvidence) ? names(value.present) : null;
-    const bonds = features.bonds ? parseBondUpdates(value.bonds, rows, true) : [];
+    const roster = bondRoster(state.cast, [...(state.bondActors ?? []), ...(present ?? []), ...state.bonds.flatMap(row => row.pair)]);
+    const bonds = features.bonds ? parseBondUpdates(value.bonds, rows, true, roster) : [];
+    const bondActors = [...new Set(bonds.filter(row => !row.retire).flatMap(row => row.pair))];
     const thoughts = features.thoughts ? readPrivateThoughts(value.thoughts, rows) : null;
     const note = features.timeline && value.clock && !clock ? 'Time cue was unclear. The story clock was kept at its last supported point.' : '';
-    return { clock, event, present, bonds, thoughts, ...(features.thoughts && !features.cast ? { thoughtsWithoutCast: true } : {}), note };
+    return { clock, event, present, bonds, bondActors, thoughts, ...(features.thoughts && !features.cast ? { thoughtsWithoutCast: true } : {}), note };
 }
 
 export function foldTrackerUpdate(state, update) {
@@ -355,7 +382,8 @@ export function foldTrackerUpdate(state, update) {
     const present = update.present ?? state.cast.present;
     const known = names([...present, ...state.cast.known]);
     const thoughts = update.thoughtsWithoutCast ? update.thoughts : update.thoughts?.filter(row => present.includes(row.who));
-    return { clock, events, cast: { present, known }, bonds: applyBondUpdates(state.bonds, update.bonds), thoughts: privateThoughts(thoughts ?? state.thoughts) };
+    const bondActors = [...new Set([...(state.bondActors ?? []), ...(update.bondActors ?? [])])];
+    return { clock, events, cast: { present, known }, bonds: applyBondUpdates(state.bonds, update.bonds), bondActors, thoughts: privateThoughts(thoughts ?? state.thoughts) };
 }
 
 export function flashbackEntries(book) {

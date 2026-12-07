@@ -205,7 +205,8 @@ test('recovers offscreen bonds from saved story sources and adds only new days t
     const lore = JSON.parse(await readFile(bookFile, 'utf8'));
     lore.entries[2] = { uid: 2, comment: 'Earlier rivalry', key: ['station argument'], content: olderRivalry };
     await writeFile(bookFile, JSON.stringify(lore));
-    const earlier = { ...seed, events: [{ date: '2017-08-29', text: olderAffection }, ...seed.events.map(event =>
+    const earlier = { ...seed, cast: { ...seed.cast, known: [...seed.cast.known, 'Courier'] },
+        events: [{ date: '2017-08-29', text: olderAffection }, ...seed.events.map(event =>
         event.kind === 'plan' ? { ...event, date: '2017-08-31' } : event)] };
     const panel = await tracker(page);
     await panel.locator('[name=import]').setInputFiles({ name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(earlier)) });
@@ -237,9 +238,11 @@ test('recovers offscreen bonds from saved story sources and adds only new days t
         const { trackerStory } = await import('/scripts/chlolirium/story-tracker/chronicle.js');
         const story = trackerStory();
         const record = story.records[0];
-        story.bondHistoryReviewed = true;
-        record.bondsReviewed = true;
-        record.update.bonds = [{ pair: ['Archivist', 'Reader'], spark: 1, grudge: 0 }];
+        story.bondHistoryReviewed = 3;
+        record.bondsReviewed = 3;
+        story.base.bonds.push({ pair: ['Ticket Clerk', 'Porter'], spark: 15, grudge: 0 });
+        record.update.bonds = [{ pair: ['Archivist', 'Reader'], spark: 1, grudge: 0 },
+            { pair: ['Archivist', 'Porter'], spark: 6, grudge: 0 }];
         record.update.thoughts = [{ who: 'Archivist', thought: narratorThought, inferred: true }];
         chat_metadata[METADATA_KEY] = canon;
         await saveMetadata();
@@ -254,8 +257,14 @@ test('recovers offscreen bonds from saved story sources and adds only new days t
     await expect(panel.getByRole('meter', { name: 'Courier / Guide Spark' })).toHaveAttribute('value', '0');
     await expect(panel.getByRole('meter', { name: 'Courier / Guide Grudge' })).toHaveAttribute('value', '9');
     await expect(panel.getByRole('meter', { name: 'Archivist / Courier Spark' })).toHaveAttribute('value', '7');
-    await expect(panel.getByRole('meter', { name: 'Ticket Clerk / Porter Spark' })).toHaveAttribute('value', '0');
+    await expect(panel.getByRole('meter', { name: 'Ticket Clerk / Porter Spark' })).toHaveCount(0);
+    await expect(panel.getByRole('meter', { name: 'Archivist / Porter Spark' })).toHaveCount(0);
     await expect(panel.getByText('Courier → Archivist', { exact: true })).toBeVisible();
+    const retained = await page.evaluate(async () => {
+        const { trackerStory } = await import('/scripts/chlolirium/story-tracker/chronicle.js');
+        return trackerStory().base.bonds.find(row => row.pair.includes('Ticket Clerk'));
+    });
+    expect(retained?.spark).toBe(15);
     await panel.getByText('Thoughts', { exact: true }).click();
     await expect(panel.getByText('No thoughts for this scene.')).toBeVisible();
     expect(requests.slice(requestCount).filter(request => request.model === 'qa/tracker').map(request => request.all).join('\n'))
@@ -263,6 +272,8 @@ test('recovers offscreen bonds from saved story sources and adds only new days t
 
     await reply(page, 'Let’s skip to next morning');
     expect(latestWriter()).toContain('"pair":["Courier","Guide"],"spark":0,"grudge":9');
+    expect(latestWriter()).not.toContain('"pair":["Ticket Clerk","Porter"]');
+    expect(latestWriter()).not.toContain('"pair":["Archivist","Porter"]');
     expect(latestWriter()).not.toContain(narratorThought);
     await expect(panel.getByText('The station reopened.', { exact: true })).toBeVisible();
     await expect(panel.getByText(privateThought, { exact: false })).toBeVisible();
@@ -306,7 +317,7 @@ test.describe('tracker with a Russian browser locale', () => {
         await expect(panel.getByRole('meter', { name: 'Clockmaker / Guide Grudge' })).toHaveAttribute('value', '8');
         await expect(panel.getByRole('meter', { name: 'Clockmaker / Archivist Spark' })).toHaveAttribute('value', '7');
         await expect(panel.getByRole('meter', { name: 'Guide / Archivist Spark' })).toHaveAttribute('value', '18');
-        await expect(panel.getByRole('meter', { name: 'Archivist / Courier Spark' })).toHaveAttribute('value', '7');
+        await expect(panel.getByRole('meter', { name: 'Archivist / Courier Spark' })).toHaveCount(0);
 
         await close.click();
         await trackerSettings(page);

@@ -1,4 +1,4 @@
-import { applyBondUpdates, buildTrackerBlocks, buildTrackerPrompt, calendarDays, defaultTrackerFeatures, flashbackEntries, focusUntrackedBonds, foldTrackerUpdate,
+import { applyBondUpdates, bondRoster, bondsInRoster, buildTrackerBlocks, buildTrackerPrompt, calendarDays, defaultTrackerFeatures, flashbackEntries, focusUntrackedBonds, foldTrackerUpdate,
     parseTimeline, readBondHistory, readFlashbackIds, readTrackerUpdate, trackerFormat, witnessedClock } from '../public/scripts/chlolirium/story-tracker/model.js';
 import { buildTrackerAgentPrompt, trackerAgentResponseFormat } from '../public/scripts/chlolirium/story-tracker/prompts.js';
 
@@ -214,5 +214,23 @@ test('rechecks omitted pairs against their own excerpts and retains separately e
         bonds[0],
         { pair: ['Courier', 'Reader'], spark: 6, grudge: 3, attractionFrom: ['Courier'] },
         { pair: ['Courier', 'Guide'], spark: 0, grudge: 8 },
+    ]);
+});
+
+test('admits a side character with direct story evidence and keeps author-seeded offscreen pairs in scope', () => {
+    const authored = { pair: ['Visitor', 'Guide'], spark: 4, grudge: 0 };
+    const { state } = parseTimeline({ format: trackerFormat, name: 'Story', clock, events: [],
+        cast: { present: ['Reader'] }, bonds: [authored] });
+    const evidence = 'The Courier asked the Reader to dance and blushed at the answer.';
+    const features = { ...defaultTrackerFeatures, cast: false };
+    const update = readTrackerUpdate(JSON.stringify({ clock: null, thoughts: [], bonds: [
+        { ...cue(evidence), pair: ['Courier', 'Reader'], spark: 5, attractionFrom: ['Courier'] },
+        { ...cue(evidence), pair: ['Ancestor', 'Reader'], spark: 9 },
+    ] }), state, row(evidence), features);
+    const next = foldTrackerUpdate(state, update);
+    expect(next.bondActors).toEqual(['Visitor', 'Guide', 'Courier', 'Reader']);
+    expect(bondsInRoster(next.bonds, bondRoster(next.cast, next.bondActors))).toEqual([
+        authored,
+        { pair: ['Courier', 'Reader'], spark: 5, grudge: 0, attractionFrom: ['Courier'] },
     ]);
 });

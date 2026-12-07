@@ -2,9 +2,10 @@ import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, getReq
 import { extension_settings, getContext } from '../../extensions.js';
 import { oai_settings, promptManager } from '../../openai.js';
 import { getCharaFilename, getStringHash, splitRecursive } from '../../utils.js';
-import { METADATA_KEY, readWorldInfoRevision, selected_world_info, world_info, world_names } from '../../world-info.js';
+import { METADATA_KEY, readWorldInfoRevision, world_info, world_names } from '../../world-info.js';
 import { chooseFlashbacks, observeBondHistory, observeStory } from './agent.js';
-import { applyBondUpdates, buildTrackerBlocks, defaultTrackerFeatures, flashbackEntries, focusUntrackedBonds, foldTrackerUpdate, normalizeBonds, parseTimeline, privateThoughts, readBondHistory, readFlashbackIds, readTrackerUpdate, trackerBlockLabels, trackerFormat } from './model.js';
+import { applyBondUpdates, bondRoster, bondsInRoster, buildTrackerBlocks, defaultTrackerFeatures, flashbackEntries, focusUntrackedBonds, foldTrackerUpdate,
+    normalizeBonds, parseTimeline, privateThoughts, readBondHistory, readFlashbackIds, readTrackerUpdate, retainBackgroundBonds, trackerBlockLabels, trackerFormat } from './model.js';
 import { trackerAgentPrompts, trackerAgentPromptText } from './prompts.js';
 
 const key = 'chloStoryTracker';
@@ -12,7 +13,7 @@ const supported = new Set(['normal', 'regenerate', 'swipe', 'continue']);
 const maxRowsPerReview = 24;
 const maxSavedAlternateReviews = 128;
 const maxBondReviewChars = 24_000;
-const bondReviewVersion = 3;
+const bondReviewVersion = 4;
 const emptyTrackerBlocks = Object.fromEntries(Object.keys(trackerBlockLabels).map(id => [id, '']));
 const defaultAppearance = { theme: true, tint: '#262633', ink: '#f0edf3', accent: '#e7cb8f', spark: '#d8ae5d', grudge: '#c68e9e',
     sent: '#70cb91', opacity: 65, blur: 18 };
@@ -125,7 +126,7 @@ export function continueTimeline(session, id) {
     if (!sameChat(session) || trackerStory(session)) throw new Error('Open a chat without a timeline.');
     const story = availableTimelines(session).find(story => story.id === id);
     if (!story) throw new Error('Choose a timeline for this character.');
-    const base = projectStory(story);
+    const base = storySnapshot(story);
     Object.assign(story, { base, chat: session.id, integrity: session.integrity, ...reviewBoundary(), records: [], alternateReviews: [], bondHistoryReviewed: false });
     resetRuntime();
     save();
@@ -134,7 +135,7 @@ export function continueTimeline(session, id) {
 export function detachTimeline(session, story) {
     if (!owns(session, story)) return;
     reconcile(story);
-    Object.assign(story, { base: projectStory(story), chat: '', integrity: '', start: 0, anchor: null, records: [], alternateReviews: [] });
+    Object.assign(story, { base: storySnapshot(story), chat: '', integrity: '', start: 0, anchor: null, records: [], alternateReviews: [] });
     resetRuntime();
     save();
 }
@@ -155,15 +156,23 @@ export function correctTimelineClock(session, story, clock) {
     const latest = state.events.filter(row => row.kind !== 'plan').at(-1)?.date;
     if (latest && clock.date < latest) throw new Error('The clock can’t precede events already on this timeline.');
     const { state: validated } = parseTimeline({ ...state, format: trackerFormat, name: story.name, clock });
-    Object.assign(story, { base: { ...state, clock: validated.clock }, records: [], alternateReviews: [], ...reviewBoundary() });
+    const bonds = retainBackgroundBonds(state.bonds, story.base.bonds);
+    Object.assign(story, { base: { ...state, bonds, clock: validated.clock }, records: [], alternateReviews: [], ...reviewBoundary() });
     resetRuntime();
     save();
 }
 
 export function projectStory(story, records = story.records) {
-    return records.reduce((state, row) => foldTrackerUpdate(state, row.update), {
-        ...story.base, bonds: normalizeBonds(story.base.bonds), thoughts: privateThoughts(story.base.thoughts),
+    const actors = records.flatMap(({ update }) => [...(update.present ?? []), ...(update.bondActors ?? [])]);
+    const roster = bondRoster(story.base.cast, [...(story.base.bondActors ?? []), ...actors]);
+    return records.reduce((state, { update }) => foldTrackerUpdate(state, { ...update, bonds: bondsInRoster(update.bonds, roster) }), {
+        ...story.base, bonds: normalizeBonds(bondsInRoster(story.base.bonds, roster)), thoughts: privateThoughts(story.base.thoughts),
     });
+}
+
+function storySnapshot(story) {
+    const state = projectStory(story);
+    return { ...state, bonds: retainBackgroundBonds(state.bonds, story.base.bonds) };
 }
 
 export function trackerFeedback(story) {
@@ -320,7 +329,7 @@ function bondLoreBooks(story) {
     const available = world_names ?? [];
     const sameTitle = available.filter(book => title(book) === title(story.name));
     const linked = [story.book, chat_metadata[METADATA_KEY], character?.data?.extensions?.world, ...(auxiliary?.extraBooks ?? []),
-        ...(sameTitle.length === 1 ? sameTitle : []), ...selected_world_info];
+        ...(sameTitle.length === 1 ? sameTitle : [])];
     return [...new Set(linked.filter(book => available.includes(book)))];
 }
 
@@ -371,10 +380,12 @@ async function reviewEarlierBonds(job, options, refresh) {
     const signal = () => AbortSignal.any([controller.signal, AbortSignal.timeout(90_000)]);
     const current = projectStory(story, records);
     const { cast } = current;
+    const actors = new Set(current.bondActors ?? []);
+    const baseActors = new Set(story.base.bondActors ?? []);
     const books = bondLoreBooks(story);
     const pending = [];
     let size = 0;
-    let bonds = normalizeBonds(story.base.bonds);
+    let bonds = normalizeBonds(bondsInRoster(story.base.bonds, bondRoster(cast, [...actors])));
     let failure;
     const attempt = async review => {
         try {
@@ -390,8 +401,15 @@ async function reviewEarlierBonds(job, options, refresh) {
         if (!batchSources.length) return;
         const batch = batchSources.map(({ record: _record, ...row }, index) => ({ ...row, index }));
         const response = await observeBondHistory(story.profile, cast, bonds, batch, signal(), agentPrompts);
-        const updates = readBondHistory(response, batch);
-        for (const update of updates) byReview.get(batchSources[update.message]?.record)?.push(update);
+        const updates = readBondHistory(response, batch, undefined, bondRoster(cast, [...actors]));
+        for (const update of updates) {
+            const record = batchSources[update.message]?.record;
+            if (record) byReview.get(record)?.push(update);
+            for (const actor of update.pair) {
+                actors.add(actor);
+                if (!record) baseActors.add(actor);
+            }
+        }
         bonds = applyBondUpdates(bonds, updates);
     };
     const scan = async sources => {
@@ -409,7 +427,6 @@ async function reviewEarlierBonds(job, options, refresh) {
 
     if (refresh || needsBondSourceReview(story, options, books)) {
         const notes = story.base.events.filter(row => row.kind !== 'plan').map(row => ({ source: 'timeline', text: row.date + ' · ' + row.text }));
-        const lore = await readBondLore(story, books, signal());
         const last = story.start - 1;
         const earlier = sourceRows(0, story.anchor ? last - 1 : last, false);
         if (story.anchor && isProse(chat[last]) && !chat[last].is_user) {
@@ -418,16 +435,18 @@ async function reviewEarlierBonds(job, options, refresh) {
                 && getStringHash(text.slice(0, length)) === hash);
             if (original) earlier.push({ role: 'character', speaker: chat[last].name, text: original.slice(0, length) });
         }
-        const sources = [...lore, ...notes, ...earlier.map(row => ({ ...row, source: 'chat' }))];
+        const sources = [...notes, ...earlier.map(row => ({ ...row, source: 'chat' }))];
         await attempt(() => scan(sources));
-        const passages = sources.flatMap(row => splitRecursive(row.text, 1100).map(text => ({ ...row, text })));
-        const focus = focusUntrackedBonds(cast, [...current.bonds, ...bonds], passages);
-        if (focus.focusPairs.length) {
-            await attempt(async () => {
+        // Lore supplies evidence for the story's roster. Only accepted story prose can introduce someone new.
+        await attempt(async () => {
+            const lore = await readBondLore(story, books, signal());
+            const passages = [...lore, ...sources].flatMap(row => splitRecursive(row.text, 1100).map(text => ({ ...row, text })));
+            const focus = focusUntrackedBonds({ ...cast, known: [...cast.known, ...actors] }, [...current.bonds, ...bonds], passages);
+            if (focus.focusPairs.length) {
                 const response = await observeBondHistory(story.profile, cast, bonds, focus.sources, signal(), agentPrompts, focus.focusPairs);
                 bonds = applyBondUpdates(bonds, readBondHistory(response, focus.sources, focus.focusPairs));
-            });
-        }
+            }
+        });
     }
     const baseBonds = bonds;
     const reviewedSources = legacy.flatMap(record => sourceRows(record.start, record.end, false).map(row => {
@@ -435,13 +454,15 @@ async function reviewEarlierBonds(job, options, refresh) {
     }));
     await attempt(() => scan(reviewedSources));
     if (active !== job || !owns(session, story) || !sameReviews(selectedReviews(story), records)) return;
-    story.base.bonds = baseBonds;
+    story.base.bonds = retainBackgroundBonds(baseBonds, story.base.bonds);
+    story.base.bondActors = [...baseActors];
     if (failure) {
         await saveSettings();
         throw failure;
     }
     for (const [record, updates] of byReview) {
         record.update.bonds.push(...updates);
+        record.update.bondActors = [...new Set([...(record.update.bondActors ?? []), ...updates.flatMap(row => row.pair)])];
         record.bondsReviewed = bondReviewVersion;
     }
     story.bondHistoryReviewed = bondReviewVersion;
