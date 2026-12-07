@@ -384,6 +384,82 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     const phone = viewport.width === 390;
     test.describe(phone ? 'phone' : 'desktop', () => {
         test.use({ viewport, hasTouch: phone, isMobile: phone });
+        test('edits and restores Story Tracker agent prompts through Extensions', async ({ page }) => {
+            const panel = await tracker(page);
+            const close = panel.getByRole('button', { name: 'Close Story Tracker' });
+            await panel.locator('[name=import]').setInputFiles({ name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(seed)) });
+            await close.click();
+            const settings = await trackerSettings(page);
+            const open = settings.getByRole('button', { name: 'Open Tracker' });
+            const prompts = settings.locator('[data-part=agent-prompts]');
+            const summary = prompts.getByText('Agent prompts', { exact: true });
+            const choice = prompts.getByRole('combobox', { name: 'Prompt', exact: true });
+            const instructions = prompts.getByRole('textbox', { name: 'Instructions' });
+            const save = prompts.getByRole('button', { name: 'Save prompt' });
+            const restore = prompts.getByRole('button', { name: 'Restore default' });
+            const systemPrompt = phrase => requests.findLast(row => row.model === 'qa/tracker' && row.messages[0].content.includes(phrase))?.messages[0].content ?? '';
+            await settings.getByLabel('Tracking connection').selectOption('tracker-qa');
+            await expect(settings.locator(':scope > [data-part=status]')).toHaveText('Reviewed earlier relationships.');
+
+            await summary.click();
+            await expect(instructions).toHaveValue(/Track what actually changed in the current scene/);
+            await expect(restore).toBeDisabled();
+            await choice.selectOption('thoughts');
+            const builtInThoughts = await instructions.inputValue();
+            expect(builtInThoughts).toContain('first-person voice');
+            const thoughts = 'Write brief inner thoughts in the speaker’s own voice.';
+            await instructions.fill(thoughts);
+
+            const earlier = 'Review earlier relationships in author-supplied timeline notes';
+            const historyLine = 'Account for each NPC in earlier conversations independently.';
+            await choice.selectOption('history');
+            const history = await instructions.inputValue() + '\n' + historyLine;
+            await instructions.fill(history);
+            await save.click();
+            await expect(prompts.getByRole('status')).toHaveText('Prompt saved.');
+            await expect.poll(() => systemPrompt(earlier)).toContain(historyLine);
+
+            await choice.selectOption('thoughts');
+            await expect(instructions).toHaveValue(thoughts);
+            await save.click();
+            const recall = 'Select up to two genuinely useful past memories';
+            const flashbackLine = 'Favor memories about questions the reader has just asked.';
+            await choice.selectOption('flashbacks');
+            const flashbacks = await instructions.inputValue() + '\n' + flashbackLine;
+            await instructions.fill(flashbacks);
+            await save.click();
+            await expect.poll(async () => JSON.parse(await readFile(path.join(userRoot, 'settings.json'), 'utf8'))
+                .extension_settings.chloStoryTracker.agentPrompts).toEqual({ history, thoughts, flashbacks });
+
+            await page.reload();
+            await openChat(page, 'Current story');
+            await trackerSettings(page);
+            await summary.click();
+            await choice.selectOption('thoughts');
+            await expect(instructions).toHaveValue(thoughts);
+            await expect(prompts.locator('[data-part=agent-prompt-format]')).toHaveText('{"clock":null,"event":null,"present":null,"castEvidence":null,"bonds":[],"thoughts":[]}');
+            await open.click();
+            await reply(page, 'Tell me about the stolen lunch.');
+            await expect(panel.getByRole('status')).toContainText('Reviewed through message #');
+            const review = 'Track what actually changed in the current scene';
+            expect(systemPrompt(review)).toContain(thoughts);
+            expect(systemPrompt(recall)).toContain(flashbackLine);
+            expect(latestWriter()).toContain(memoryText);
+            expect(latestWriter()).not.toContain(thoughts);
+            expect(latestWriter()).not.toContain(flashbackLine);
+
+            await close.click();
+            await trackerSettings(page);
+            await restore.click();
+            await expect(instructions).toHaveValue(builtInThoughts);
+            await expect(prompts.getByRole('status')).toHaveText('Default prompt restored.');
+            await expect.poll(async () => JSON.parse(await readFile(path.join(userRoot, 'settings.json'), 'utf8'))
+                .extension_settings.chloStoryTracker.agentPrompts).toEqual({ history, flashbacks });
+            await open.click();
+            await reply(page, 'Other scene: read the schedule.');
+            await expect.poll(() => systemPrompt(review)).toContain(builtInThoughts);
+        });
+
         test('switches tracker sections independently and keeps the saved data for disabled sections', async ({ page }) => {
             let settings = await trackerSettings(page);
             const feature = name => settings.getByRole('checkbox', { name, exact: true });

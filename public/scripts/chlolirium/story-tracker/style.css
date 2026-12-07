@@ -228,7 +228,7 @@
 
 .chlo-tracker p { margin-block: 5px; }
 
-:is(.chlo-tracker, .chlo-tracker-settings) :is(button, summary, select, input):focus-visible {
+:is(.chlo-tracker, .chlo-tracker-settings) :is(button, summary, select, input, textarea):focus-visible {
     outline: 1px solid var(--tracker-accent);
     outline-offset: -2px;
 }
@@ -289,7 +289,7 @@
 .chlo-tracker-settings .chlo-tracker-check { flex-wrap: nowrap; }
 .chlo-tracker-settings .chlo-tracker-check input { margin-inline: 1px; }
 
-:is(.chlo-tracker, .chlo-tracker-settings) :is(select, input:is([type="date"], [type="time"], [type="text"])) {
+:is(.chlo-tracker, .chlo-tracker-settings) :is(select, textarea, input:is([type="date"], [type="time"], [type="text"])) {
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
@@ -305,6 +305,17 @@
 }
 
 :is(.chlo-tracker, .chlo-tracker-settings) select { padding-inline-end: 22px; }
+
+.chlo-tracker-settings [name="agentInstructions"] {
+    padding: 8px;
+    line-height: 1.4;
+    resize: vertical;
+}
+
+.chlo-tracker-response-format code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
 
 :is(.chlo-tracker, .chlo-tracker-settings) .menu_button {
     justify-self: start;

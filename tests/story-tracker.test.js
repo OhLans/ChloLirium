@@ -1,9 +1,20 @@
 import { applyBondUpdates, buildTrackerBlocks, buildTrackerPrompt, calendarDays, defaultTrackerFeatures, flashbackEntries, foldTrackerUpdate,
     parseTimeline, readBondHistory, readFlashbackIds, readTrackerUpdate, trackerFormat, witnessedClock } from '../public/scripts/chlolirium/story-tracker/model.js';
+import { buildTrackerAgentPrompt, trackerAgentResponseFormat } from '../public/scripts/chlolirium/story-tracker/prompts.js';
 
 const row = (text, role = 'character') => [{ index: 4, role, text }];
 const clock = { date: '2017-08-30', time: '23:50' };
 const cue = quote => ({ message: 4, quote });
+
+test('composes edited tracker agent instructions with the response fields for the enabled sections', () => {
+    const features = { ...defaultTrackerFeatures, cast: false, bonds: false };
+    const review = buildTrackerAgentPrompt('review', { review: 'Read the accepted reply.', timeline: '', thoughts: 'Keep thoughts short.' }, features);
+    expect(review).toBe('Read the accepted reply.\nKeep thoughts short.\nReturn only JSON with these fields: {"clock":null,"event":null,"thoughts":[]}');
+    expect(buildTrackerAgentPrompt('history', { history: 'Check the notes for rivals.' }, features))
+        .toBe('Check the notes for rivals.\nReturn only JSON with these fields: {"bonds":[]}');
+    expect(buildTrackerAgentPrompt('flashbacks', {}, features)).toContain('Select up to two genuinely useful past memories');
+    expect(trackerAgentResponseFormat('flashbacks')).toBe('{"ids":["candidate id"]}');
+});
 
 test('preserves author dates, including elapsed days across a time skip and separate future plans', () => {
     const { state } = parseTimeline({

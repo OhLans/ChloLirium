@@ -4,9 +4,10 @@ import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { download } from '../../utils.js';
 import { world_names } from '../../world-info.js';
 import { addTimeline, availableTimelines, changeTrackerAppearance, changeTrackerOptions, continueTimeline, correctTimelineClock, detachTimeline, exportTimeline,
-    projectStory, readFlashbackBook, trackerAppearance, trackerEvents, trackerFeedback, trackerOptions, trackerReviewEnabled, trackerSession, trackerStory,
+    projectStory, readFlashbackBook, setTrackerAgentPrompt, trackerAppearance, trackerEvents, trackerFeedback, trackerOptions, trackerReviewEnabled, trackerSession, trackerStory,
     updateStoryNow, updateTimelineSettings } from './chronicle.js';
 import { calendarDays, maxBondScore, trackerFormat } from './model.js';
+import { trackerAgentPrompts, trackerAgentPromptText, trackerAgentResponseFormat } from './prompts.js';
 
 let widget, mounting, settingsPanel, stylesheet, shownStory, settingsStory, bookView, frame;
 let drag;
@@ -355,6 +356,52 @@ function bind() {
 const settingsField = name => settingsPanel.querySelector('[name="' + name + '"]');
 const settingsPart = name => settingsPanel.querySelector('[data-part="' + name + '"]');
 
+function bindAgentPromptSettings() {
+    const picker = settingsField('agentPrompt');
+    const editor = settingsField('agentInstructions');
+    const save = settingsPanel.querySelector('[data-action="save-agent-prompt"]');
+    const restore = settingsPanel.querySelector('[data-action="restore-agent-prompt"]');
+    const status = settingsPart('agent-prompt-status');
+    const scope = status.textContent;
+    const response = settingsPart('agent-prompt-format');
+    const drafts = new Map();
+    populate(picker, Object.entries(trackerAgentPrompts).map(([id, prompt]) => [id, prompt.label]), 'review');
+
+    function renderPrompt() {
+        const id = picker.value;
+        const { agentPrompts, features } = trackerOptions();
+        const saved = trackerAgentPromptText(id, agentPrompts);
+        const value = drafts.get(id) ?? saved;
+        const builtIn = trackerAgentPrompts[id].text;
+        if (editor.value !== value) editor.value = value;
+        save.disabled = value === saved;
+        restore.disabled = value === builtIn && saved === builtIn;
+        const request = id === 'history' || id === 'flashbacks' ? id : 'review';
+        response.textContent = trackerAgentResponseFormat(request, features);
+    }
+
+    picker.addEventListener('change', () => { status.textContent = scope; renderPrompt(); });
+    editor.addEventListener('input', () => {
+        drafts.set(picker.value, editor.value);
+        status.textContent = scope;
+        renderPrompt();
+    });
+    save.addEventListener('click', () => {
+        drafts.delete(picker.value);
+        setTrackerAgentPrompt(picker.value, editor.value);
+        status.textContent = 'Prompt saved.';
+        renderPrompt();
+    });
+    restore.addEventListener('click', () => {
+        drafts.delete(picker.value);
+        setTrackerAgentPrompt(picker.value, trackerAgentPrompts[picker.value].text);
+        status.textContent = 'Default prompt restored.';
+        renderPrompt();
+    });
+    trackerEvents.addEventListener('change', renderPrompt);
+    renderPrompt();
+}
+
 function renderSettings() {
     const options = trackerOptions();
     for (const input of settingsPanel.querySelectorAll('[data-option]')) input.checked = options[input.name];
@@ -384,6 +431,7 @@ function renderSettings() {
 
 function bindSettings() {
     const showError = error => { settingsPart('status').textContent = error.message; };
+    bindAgentPromptSettings();
     settingsPanel.addEventListener('input', ({ target }) => {
         if (target.matches('[data-appearance]')) changeTrackerAppearance({ [target.name]: target.type === 'checkbox' ? target.checked : target.value });
     });

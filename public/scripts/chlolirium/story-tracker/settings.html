@@ -37,6 +37,22 @@
             <button class="menu_button" type="button" data-action="detach">Detach from this chat</button>
         </div>
     </section>
+    <details class="chlo-tracker-box" data-part="agent-prompts">
+        <summary>Agent prompts</summary>
+        <div class="chlo-tracker-section-body chlo-tracker-settings-group">
+            <label class="chlo-tracker-field">Prompt <select name="agentPrompt" aria-controls="chlo-tracker-agent-instructions"></select></label>
+            <label class="chlo-tracker-field">Instructions <textarea id="chlo-tracker-agent-instructions" name="agentInstructions" rows="9" spellcheck="false"></textarea></label>
+            <div class="chlo-tracker-actions">
+                <button type="button" class="menu_button" data-action="save-agent-prompt">Save prompt</button>
+                <button type="button" class="menu_button" data-action="restore-agent-prompt">Restore default</button>
+            </div>
+            <small data-part="agent-prompt-status" role="status">Saved prompts apply across chats.</small>
+            <div class="chlo-tracker-field chlo-tracker-response-format">
+                <small>Expected JSON reply</small>
+                <code data-part="agent-prompt-format"></code>
+            </div>
+        </div>
+    </details>
     <details class="chlo-tracker-box" data-part="appearance">
         <summary>Appearance</summary>
         <div class="chlo-tracker-section-body chlo-tracker-settings-group">
