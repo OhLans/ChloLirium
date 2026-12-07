@@ -659,6 +659,17 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             const appearance = settings.locator('[data-part=appearance]');
             await appearance.getByText('Appearance', { exact: true }).click();
             await expect(appearance).toHaveAttribute('open', '');
+            const swatches = appearance.locator('input[type=color]');
+            await expect(swatches).toHaveCount(6);
+            const colors = await swatches.evaluateAll(inputs => inputs.map(input => {
+                const swatch = input.getBoundingClientRect();
+                const row = input.closest('label').getBoundingClientRect();
+                return {
+                    round: swatch.width === swatch.height && getComputedStyle(input).borderRadius === '50%',
+                    aligned: Math.abs(swatch.right - row.right) < 1 && Math.abs((swatch.top + swatch.bottom) - (row.top + row.bottom)) < 1,
+                };
+            }));
+            expect(colors).toEqual(Array(6).fill({ round: true, aligned: true }));
             await settings.getByRole('button', { name: 'Open Tracker' }).click();
             await expect(panel).toBeVisible();
             await close.click();

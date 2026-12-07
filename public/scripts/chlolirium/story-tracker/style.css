@@ -278,8 +278,7 @@
 }
 
 .chlo-tracker-check,
-.chlo-tracker-actions,
-.chlo-tracker-colors label {
+.chlo-tracker-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -332,14 +331,43 @@
 
 .chlo-tracker-colors {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
-    gap: 3px 8px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.25rem), 1fr));
+    gap: 4px 14px;
 }
 
-.chlo-tracker-colors input {
-    width: 29px;
-    height: 22px;
+.chlo-tracker-colors label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    min-height: 32px;
+    gap: 8px;
+    overflow-wrap: anywhere;
+}
+
+.chlo-tracker-colors input[type="color"] {
+    appearance: none;
+    box-sizing: border-box;
+    width: 24px;
+    height: 24px;
+    margin: 0;
     padding: 0;
+    border: 1px solid var(--settings-line, var(--tracker-edge));
+    border-radius: 50%;
+    background: transparent;
+    cursor: pointer;
+}
+
+.chlo-tracker-colors input::-webkit-color-swatch-wrapper { padding: 0; }
+.chlo-tracker-colors input::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.chlo-tracker-colors input::-moz-color-swatch { border: 0; border-radius: 50%; }
+
+.chlo-tracker-colors input:disabled {
+    opacity: .5;
+    cursor: default;
+}
+
+.chlo-tracker-colors input:focus-visible {
+    outline-offset: 2px;
 }
 
 .chlo-tracker-bond {
