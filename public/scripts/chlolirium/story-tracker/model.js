@@ -8,6 +8,8 @@ export const trackerBlockLabels = Object.freeze({
 export const defaultTrackerFeatures = Object.freeze({ timeline: true, cast: true, thoughts: true, bonds: true, flashbacks: true });
 export const maxTimelineEntries = 2000;
 export const maxBondScore = 20;
+export const maxThoughtLength = 120;
+const thoughtSentences = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('en', { granularity: 'sentence' }) : null;
 const dayMs = 86_400_000;
 const dayParts = ['morning', 'afternoon', 'evening', 'night'];
 const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -336,22 +338,43 @@ function isPrivateVoice(who, thought) {
     return !namesTheThinker && !narratorSubject.test(opening) && !motives.test(opening);
 }
 
+function concisePrivateThought(who, value) {
+    if (!isPrivateVoice(who, value)) return '';
+    const text = value.trim();
+    if (text.length <= maxThoughtLength) return text;
+
+    // Keep an intact sentence from longer replies, including previously clipped saves.
+    let start = 0;
+    for (const { segment, index } of thoughtSentences?.segment(text) ?? []) {
+        const end = index + segment.length;
+        const sentence = text.slice(start, end).trim();
+        if (/\b(?:Mr|Mrs|Ms|Dr|Prof|St|Sr|Jr)\.$/i.test(sentence)) continue;
+        if (sentence.length <= maxThoughtLength && /[.!?…。！？]["'’”»」』）)\]}*_]*$/u.test(sentence) && isPrivateVoice(who, sentence)) return sentence;
+        start = end;
+    }
+    return '';
+}
+
 export function privateThoughts(rows) {
-    return (rows ?? []).filter(row => isPrivateVoice(row?.who, row?.thought));
+    return (rows ?? []).flatMap(row => {
+        const thought = concisePrivateThought(row?.who, row?.thought);
+        return thought ? [thought === row.thought ? row : { ...row, thought }] : [];
+    });
 }
 
 function readPrivateThoughts(values, rows, player) {
     const reply = rows.at(-1);
     return values.slice(0, 8).flatMap(row => {
         const who = name(row?.who);
-        const thought = clean(row?.thought, 200);
+        const text = typeof row?.thought === 'string' ? row.thought.trim() : '';
         const evidence = sourceEvidence(rows, row);
-        if (!isPrivateVoice(who, thought) || !evidence || evidence.row !== reply) return [];
+        if (!evidence || evidence.row !== reply) return [];
         const speaker = actorKey(who);
         if (speaker === actorKey(player) || rows.some(source => source.role === 'user' && actorKey(source.speaker ?? '') === speaker)) return [];
         const inferred = row.inferred !== false;
-        if (inferred) return [{ who, thought, inferred }];
-        return normalizeQuotes(thought) === normalizeQuotes(evidence.quote) ? [{ who, thought: evidence.quote, inferred }] : [];
+        if (!inferred && normalizeQuotes(text) !== normalizeQuotes(evidence.quote)) return [];
+        const thought = concisePrivateThought(who, inferred ? text : evidence.quote);
+        return thought ? [{ who, thought, inferred }] : [];
     }).slice(0, 4);
 }
 

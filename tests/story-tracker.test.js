@@ -1,4 +1,4 @@
-import { applyBondUpdates, bondRoster, bondsInRoster, buildTrackerBlocks, buildTrackerPrompt, calendarDays, defaultTrackerFeatures, flashbackEntries, focusUntrackedBonds, foldTrackerUpdate,
+import { applyBondUpdates, bondRoster, bondsInRoster, buildTrackerBlocks, buildTrackerPrompt, calendarDays, defaultTrackerFeatures, flashbackEntries, focusUntrackedBonds, foldTrackerUpdate, privateThoughts,
     parseTimeline, readBondHistory, readFlashbackIds, readTrackerUpdate, trackerFormat, witnessedClock } from '../public/scripts/chlolirium/story-tracker/model.js';
 import { buildTrackerAgentPrompt, trackerAgentResponseFormat } from '../public/scripts/chlolirium/story-tracker/prompts.js';
 
@@ -154,6 +154,22 @@ test('refreshes the NPC thought and the bond after a player message', () => {
     expect(next.thoughts).toEqual([{ ...thought, who: 'Guide' }]);
     expect(next.bonds).toEqual([{ ...previousBond, spark: 9, grudge: 2 }]);
     expect(next.events).toEqual([]);
+});
+
+test('keeps a short complete sentence from an oversized new or saved thought', () => {
+    const firstSentence = 'I should ask Dr. Ishida before I leave.';
+    const verbose = `${firstSentence} I am thinking about ${'the keys on the table and '.repeat(8)}where I left my bag.`;
+    const subject = { who: 'Guide', thought: verbose, inferred: true };
+    const line = 'The Guide looked at the door.';
+    const { state } = parseTimeline({ format: trackerFormat, name: 'Story', clock, events: [], cast: { present: ['Guide'] } });
+    const response = thoughts => JSON.stringify({ clock: null, bonds: [], thoughts });
+    const source = cue(line);
+    const concise = [{ ...subject, thought: firstSentence }];
+    expect(readTrackerUpdate(response([{ ...subject, ...source }]), state, row(line)).thoughts).toEqual(concise);
+    expect(privateThoughts([{ ...subject, thought: verbose.slice(0, 200) }])).toEqual(concise);
+
+    const oversizedSentence = verbose.slice(firstSentence.length).trim();
+    expect(readTrackerUpdate(response([{ ...subject, ...source, thought: oversizedSentence }]), state, row(line)).thoughts).toEqual([]);
 });
 
 test('accepts a quoted message number and typographic quotes in reply evidence', () => {

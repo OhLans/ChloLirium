@@ -1,4 +1,4 @@
-import { defaultTrackerFeatures } from './model.js';
+import { defaultTrackerFeatures, maxThoughtLength } from './model.js';
 
 const bondInstructions = [
     'Track relationships that matter to the active story, including meaningful friendships, attachment, one-sided interest, or conflict involving plot participants. Offscreen characters can have continuing bonds. Skip dead or background-only people mentioned in a biography or family history. A name mention, shared acquaintance, or proximity alone does not establish a pair.',
@@ -44,8 +44,8 @@ export const trackerAgentPrompts = {
         label: 'Thoughts',
         fields: { thoughts: [] },
         text: [
-            'Write a brief private inner monologue in the viewpoint character’s own first-person voice for every story message. Use the character’s perceptions, emotions, actions, or dialogue as cues. When the player writes, infer the viewpoint character’s private reaction to what the player said or did. Leave the player character’s inner voice to the player.',
-            'Use {"who":"A","thought":"I know that voice. I should stay quiet.","message":0,"quote":"exact evidence from the latest message","inferred":true}. Use the exact words and inferred:false for a stated inner thought. For an inferred thought, express a specific private reaction in the character’s voice. Exclude spoken dialogue, narrator summaries, and paraphrases of actions. Even a small reaction is enough for a quiet scene.',
+            `Write one complete first-person sentence of at most ${maxThoughtLength} characters for the viewpoint character’s private thought on every story message. Use the character’s perceptions, emotions, actions, or dialogue as cues. When the player writes, infer the viewpoint character’s private reaction to what the player said or did. Leave the player character’s inner voice to the player.`,
+            'Use {"who":"A","thought":"I should stay quiet.","message":0,"quote":"exact evidence from the latest message","inferred":true}. Copy a short stated inner thought verbatim with inferred:false. For a longer thought, express one concise private reaction in the character’s voice and set inferred:true. Exclude spoken dialogue, narrator summaries, and paraphrases of actions. Even a small reaction is enough for a quiet scene.',
         ].join('\n'),
     },
     history: {

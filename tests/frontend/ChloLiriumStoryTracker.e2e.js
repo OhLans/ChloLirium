@@ -14,6 +14,7 @@ const book = 'Old Events';
 const canon = 'Station History';
 const memoryText = 'A rook stole a sandwich at the riverside picnic last winter.';
 const privateThought = 'I should see who is out there.';
+const oversizedThought = `I should ${'check the door and look under the counter and '.repeat(5)}see whether the Visitor has come back.`;
 const narratorThought = 'He’s determined to search the station.';
 const reviewInstruction = 'Review the newest story message';
 const firstReply = 'Ten minutes later, the bell rang.';
@@ -129,7 +130,7 @@ test.beforeEach(async ({ page }) => {
                 clock: quote ? { message, quote } : null,
                 event: quote ? { message, quote, text: turn.text === nextDayReply ? 'The station reopened.' : 'The bell rang.' } : null,
                 present: null, bonds: swipe ? [{ pair: ['Archivist', 'Visitor'], spark: swipe.spark, grudge: swipe.grudge, message, quote: turn.text }] : [],
-                thoughts: [swipe?.thought ?? privateThought, narratorThought].map(thought => ({ who: 'Archivist', thought, inferred: true,
+                thoughts: [swipe ? `${swipe.thought} ${oversizedThought}` : privateThought, narratorThought].map(thought => ({ who: 'Archivist', thought, inferred: true,
                     message: turn.index, quote: turn.text.slice(0, 40) })),
             });
             if (turn.text === changedReply) content = 'Here is the update.\n\x60\x60\x60json\n' + content + '\n\x60\x60\x60';
@@ -395,7 +396,7 @@ test('refreshes thoughts and bonds for a player message with the tracker closed'
         reviews++;
         const content = JSON.stringify({ clock: null, event: null, present: null,
             bonds: [{ pair: ['Archivist', 'Visitor'], spark: 9, grudge: 0, message: turn.index, quote: line }],
-            thoughts: reviews === 1 ? [] : [{ who: 'Archivist', thought, inferred: true, message: turn.index, quote: line }],
+            thoughts: [{ who: 'Archivist', thought: reviews === 1 ? oversizedThought : thought, inferred: true, message: turn.index, quote: line }],
         });
         await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content } }] } });
     });
@@ -519,7 +520,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await expect(restore).toBeDisabled();
             await choice.selectOption('thoughts');
             const builtInThoughts = await instructions.inputValue();
-            expect(builtInThoughts).toContain('first-person voice');
+            expect(builtInThoughts).toContain('complete first-person sentence');
             const thoughts = 'Write brief inner thoughts in the speaker’s own voice.';
             await instructions.fill(thoughts);
 
@@ -692,7 +693,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                     const detail = panel.locator(`details[data-section="${section}"]`);
                     if (await detail.getAttribute('open') === null) await detail.locator('summary').click();
                 }
-                await expect(panel.getByText(reply.thought, { exact: false })).toBeVisible();
+                await expect(panel.getByText(`Archivist (inferred): ${reply.thought}`, { exact: true })).toBeVisible();
                 await expect(panel.getByRole('meter', { name: 'Archivist / Visitor Spark' })).toHaveAttribute('value', String(reply.spark));
                 await expect(panel.getByRole('meter', { name: 'Archivist / Visitor Grudge' })).toHaveAttribute('value', String(reply.grudge));
                 await expect(panel.getByText('The bell rang.', { exact: true })).toHaveCount(0);
