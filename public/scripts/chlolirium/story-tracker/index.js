@@ -4,12 +4,12 @@ import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { download } from '../../utils.js';
 import { world_names } from '../../world-info.js';
 import { addTimeline, availableTimelines, changeTrackerAppearance, changeTrackerOptions, continueTimeline, correctTimelineClock, detachTimeline, exportTimeline,
-    projectStory, readFlashbackBook, setTrackerAgentPrompt, trackerAppearance, trackerEvents, trackerFeedback, trackerOptions, trackerReviewEnabled, trackerSession, trackerStory,
+    projectStory, setTrackerAgentPrompt, trackerAppearance, trackerEvents, trackerFeedback, trackerOptions, trackerReviewEnabled, trackerSession, trackerStory,
     updateStoryNow, updateTimelineSettings } from './chronicle.js';
 import { calendarDays, maxBondScore, trackerFormat } from './model.js';
 import { trackerAgentPrompts, trackerAgentPromptText, trackerAgentResponseFormat } from './prompts.js';
 
-let widget, mounting, settingsPanel, stylesheet, shownStory, settingsStory, bookView, frame;
+let widget, mounting, settingsPanel, stylesheet, shownStory, settingsStory, frame;
 let drag;
 const displayDate = date => date.split('-').reverse().join('.');
 
@@ -153,63 +153,50 @@ function renderBonds(state) {
     }
 }
 
-function renderFlashbacks(story) {
-    const section = part('flashback-section');
-    if (!story || section.hidden || !section.open || widget.classList.contains('is-folded')) return;
-    if (!story.book) {
-        bookView?.controller.abort();
-        bookView = null;
-        part('flashbacks').textContent = 'Choose a Flashback Lorebook in Extensions → Story Tracker.';
-        return;
+function selectView(tab) {
+    const list = part('tabs');
+    if (list.querySelector('[aria-selected="true"]') === tab) return;
+    for (const candidate of list.querySelectorAll('[role="tab"]')) {
+        const selected = candidate === tab;
+        candidate.setAttribute('aria-selected', String(selected));
+        candidate.tabIndex = selected ? 0 : -1;
+        document.getElementById(candidate.getAttribute('aria-controls')).hidden = !selected;
     }
-    if (bookView?.story === story && bookView.book === story.book) return;
-    bookView?.controller.abort();
-    const controller = new AbortController();
-    const view = bookView = { story, book: story.book, controller };
-    part('flashbacks').textContent = 'Opening the flashbacks…';
-    void readFlashbackBook(view.book, AbortSignal.any([controller.signal, AbortSignal.timeout(7000)])).then(entries => {
-        if (bookView !== view || trackerStory() !== story) return;
-        const list = entries.map(row => {
-            const details = make('details', undefined, 'chlo-tracker-box');
-            const body = make('div', undefined, 'chlo-tracker-section-body');
-            if (row.era) body.append(make('small', row.era));
-            body.append(make('p', row.text));
-            details.append(make('summary', row.title), body);
-            return details;
-        });
-        part('flashbacks').replaceChildren(...list);
-        if (!entries.length) part('flashbacks').textContent = 'No enabled flashbacks in this Lorebook.';
-    }).catch(() => {
-        if (bookView === view && trackerStory() === story) part('flashbacks').textContent = 'Couldn’t open the flashbacks.';
-    });
+    part('page').scrollTop = 0;
+}
+
+function renderViews(features, reset) {
+    const list = part('tabs');
+    part('timeline-tab').hidden = !features.timeline;
+    part('characters-tab').hidden = !(features.cast || features.thoughts || features.bonds);
+    const first = list.querySelector('[role="tab"]:not([hidden])');
+    const selected = list.querySelector('[aria-selected="true"]:not([hidden])');
+    list.hidden = !first;
+    selectView((reset ? null : selected) ?? first);
+    return !!first;
 }
 
 function render() {
-    if (!widget) return;
+    if (!widget || widget.hidden) return;
     const { enabled, features } = trackerOptions();
-    if (!features.flashbacks && bookView) {
-        bookView.controller.abort();
-        bookView = null;
-    }
-    if (widget.hidden) return;
     const session = trackerSession();
     const story = trackerStory(session);
-    const available = availableTimelines(session);
+    const storyChanged = shownStory !== story;
     const hasFeatures = Object.values(features).some(Boolean);
     part('empty').hidden = !!story;
-    part('story').hidden = !story || !hasFeatures;
+    part('story').hidden = !story;
     part('install').hidden = !session;
-    if (shownStory !== story) {
+    if (storyChanged) {
         shownStory = story;
-        bookView?.controller.abort();
-        bookView = null;
-        for (const section of part('story').querySelectorAll('details[data-section]')) section.open = section.dataset.section === 'timeline';
-        widget.querySelector('.chlo-tracker-page').scrollTop = 0;
+        for (const section of part('story').querySelectorAll('details[data-section]')) section.open = false;
+        part('page').scrollTop = 0;
         part('status').textContent = '';
     }
     const feedback = trackerFeedback(story);
     renderDelivery(story, feedback.delivery, enabled, hasFeatures);
     if (!story) {
+        const available = availableTimelines(session);
+        part('tabs').hidden = true;
         part('clock').textContent = 'Choose a timeline';
         part('elapsed').textContent = '';
         part('empty-message').textContent = session ? 'Import a timeline or start from an in-story date.'
@@ -219,15 +206,16 @@ function render() {
         return;
     }
 
-    for (const section of part('story').querySelectorAll('details[data-section]')) section.hidden = !features[section.dataset.section];
+    const hasViews = renderViews(features, storyChanged);
     if (!features.timeline) {
         part('clock').textContent = story.name;
         part('elapsed').textContent = '';
     }
-    if (!hasFeatures) {
-        part('status').textContent = 'All tracker features are off.';
+    if (!hasViews) {
+        part('status').textContent = hasFeatures ? 'Enable a tracker section in Extensions.' : 'All tracker features are off.';
         return;
     }
+    for (const section of part('story').querySelectorAll('details[data-section]')) section.hidden = !features[section.dataset.section];
     const state = projectStory(story);
     if (features.timeline) {
         const { clock } = state;
@@ -249,11 +237,6 @@ function render() {
         part('thoughts').replaceChildren(...(rows.length ? rows : [make('p', 'No thoughts for this scene.')]));
     }
 
-    if (features.flashbacks) {
-        renderFlashbacks(story);
-        const recalled = feedback.delivery?.recalled;
-        part('recalled').textContent = recalled?.length ? 'Used in the last reply: ' + recalled.join(', ') : feedback.delivery?.note ?? '';
-    }
     part('status').textContent = feedback.busy ? (feedback.reviewingBonds ? 'Reviewing earlier relationships…' : 'Reviewing a story message…') : feedback.error || feedback.note || '';
 }
 
@@ -298,13 +281,26 @@ function installDrag() {
 function bind() {
     applyAppearance();
     installDrag();
-    part('flashback-section').addEventListener('toggle', () => {
-        if (!widget.hidden) renderFlashbacks(trackerStory());
+    part('tabs').addEventListener('keydown', event => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        const tabs = [...event.currentTarget.querySelectorAll('[role="tab"]:not([hidden])')];
+        const index = tabs.indexOf(event.target);
+        const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1 }[event.key];
+        if (index < 0 || next === undefined) return;
+        event.preventDefault();
+        event.stopPropagation(); // The chat also uses arrow keys to select swipes.
+        const tab = tabs[(next + tabs.length) % tabs.length];
+        selectView(tab);
+        tab.focus();
     });
 
     widget.addEventListener('click', e => {
         const target = e.target.closest('button');
         if (!target) return;
+        if (target.matches('[role="tab"]')) {
+            selectView(target);
+            return;
+        }
         const session = trackerSession();
         try {
             switch (target.dataset.action) {
@@ -469,12 +465,7 @@ function bindSettings() {
     trackerEvents.addEventListener('change', renderSettings);
     trackerEvents.addEventListener('appearance', applyAppearance);
     for (const event of [event_types.WORLDINFO_UPDATED, event_types.WORLDINFO_SETTINGS_UPDATED, event_types.CONNECTION_PROFILE_UPDATED, event_types.CONNECTION_PROFILE_CREATED, event_types.CONNECTION_PROFILE_DELETED]) {
-        eventSource.on(event, () => {
-            bookView?.controller.abort();
-            bookView = null;
-            render();
-            renderSettings();
-        });
+        eventSource.on(event, renderSettings);
     }
     eventSource.on(event_types.UI_THEME_CHANGED, applyAppearance);
     applyAppearance();

@@ -227,6 +227,7 @@ test('recovers offscreen bonds from saved story sources and adds only new days t
     const settings = await trackerSettings(page);
     await settings.getByLabel('Tracking connection').selectOption('tracker-qa');
     await settings.getByRole('button', { name: 'Open Tracker' }).click();
+    await panel.getByRole('tab', { name: 'Characters' }).click();
     await panel.getByText('Bonds', { exact: true }).click();
     const affection = panel.getByRole('meter', { name: 'Guide / Visitor Spark' });
     await expect(affection).toHaveAttribute('value', '12');
@@ -265,6 +266,7 @@ test('recovers offscreen bonds from saved story sources and adds only new days t
     await page.reload();
     await openChat(page, 'Current story');
     await tracker(page);
+    await panel.getByRole('tab', { name: 'Characters' }).click();
     await panel.getByText('Bonds', { exact: true }).click();
     await expect(panel.getByRole('meter', { name: 'Archivist / Reader Spark' })).toHaveAttribute('value', '14');
     await expect(panel.getByRole('meter', { name: 'Courier / Guide Spark' })).toHaveAttribute('value', '0');
@@ -288,9 +290,10 @@ test('recovers offscreen bonds from saved story sources and adds only new days t
     expect(latestWriter()).not.toContain('"pair":["Ticket Clerk","Porter"]');
     expect(latestWriter()).not.toContain('"pair":["Archivist","Porter"]');
     expect(latestWriter()).not.toContain(narratorThought);
-    await expect(panel.getByText('The station reopened.', { exact: true })).toBeVisible();
     await expect(panel.getByText(privateThought, { exact: false })).toBeVisible();
     await expect(panel.getByText(narratorThought, { exact: false })).toHaveCount(0);
+    await panel.getByRole('tab', { name: 'Timeline' }).click();
+    await expect(panel.getByText('The station reopened.', { exact: true })).toBeVisible();
     await expect(panel.locator('[data-part=timeline] li')).toHaveCount(3);
     await expect(panel.locator('[data-part=plans]')).toContainText('Train planned.');
 });
@@ -325,7 +328,8 @@ test.describe('tracker with a Russian browser locale', () => {
         await expect(panel.locator('[data-part=clock]')).toHaveText('30.08.2017 · 09:00');
         await expect(panel.locator('[data-part=timeline] time')).toHaveText('09.08.2017');
         await expect(panel.locator('[data-part=plans]')).toContainText('30.08.2017 at 17:00');
-        await expect(panel.locator('details[data-section=flashbacks]')).toBeHidden();
+        await expect(panel.locator('details[data-section=flashbacks]')).toHaveCount(0);
+        await panel.getByRole('tab', { name: 'Characters' }).click();
         await panel.getByText('Bonds', { exact: true }).click();
         await expect(panel.getByRole('meter', { name: 'Clockmaker / Guide Grudge' })).toHaveAttribute('value', '8');
         await expect(panel.getByRole('meter', { name: 'Clockmaker / Archivist Spark' })).toHaveAttribute('value', '7');
@@ -412,11 +416,13 @@ test('refreshes thoughts and bonds for a player message with the tracker closed'
     }, line);
     await expect.poll(() => reviews).toBe(2);
     await settings.getByRole('button', { name: 'Open Tracker' }).click();
+    await panel.getByRole('tab', { name: 'Characters' }).click();
     await panel.getByText('Thoughts', { exact: true }).click();
     await expect(panel.getByText(thought, { exact: false })).toBeVisible();
     await panel.getByText('Bonds', { exact: true }).click();
     await expect(panel.getByRole('meter', { name: 'Archivist / Visitor Spark' })).toHaveAttribute('value', '9');
     await expect(panel.locator('[data-part=clock]')).toContainText('09:00');
+    await panel.getByRole('tab', { name: 'Timeline' }).click();
     await expect(panel.locator('[data-part=plans]')).toContainText('Train planned.');
 });
 
@@ -596,6 +602,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await panel.locator('[name=import]').setInputFiles({ name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(tracked)) });
             await expect(panel.getByRole('status')).toHaveText('All tracker features are off.');
             await expect(sections).toHaveCount(0);
+            await expect(panel.getByRole('tablist')).toBeHidden();
             await expect(delivery).toHaveAttribute('title', 'All tracker features are off');
 
             await close.click();
@@ -604,6 +611,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await settings.getByLabel('Tracking connection').selectOption('tracker-qa');
             await feature('Bonds').check();
             await settings.getByRole('button', { name: 'Open Tracker' }).click();
+            await expect(panel.getByRole('tab')).toHaveText(['Characters']);
+            await expect(panel.getByRole('tab', { selected: true })).toHaveText('Characters');
             await expect(sections).toHaveText(['Bonds']);
             await expect(panel.locator('[data-part=clock]')).toHaveText(seed.name);
             await reply(page, 'Tell me about the stolen lunch.');
@@ -627,7 +636,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await expect.poll(async () => JSON.parse(await readFile(path.join(userRoot, 'settings.json'), 'utf8'))
                 .extension_settings.chloStoryTracker.features).toEqual({ timeline: false, cast: false, thoughts: false, bonds: false, flashbacks: true });
             await settings.getByRole('button', { name: 'Open Tracker' }).click();
-            await expect(sections).toHaveText(['Flashbacks']);
+            await expect(panel.getByRole('tablist')).toBeHidden();
+            await expect(sections).toHaveCount(0);
             const requestCount = requests.length;
             await reply(page, 'What else do you remember about the stolen lunch?');
             await expect(delivery).toHaveAttribute('title', /^Sent to chat: Flashbacks ·/);
@@ -639,7 +649,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             settings = await trackerSettings(page);
             await feature('Bonds').check();
             await settings.getByRole('button', { name: 'Open Tracker' }).click();
-            await expect(sections).toHaveText(['Bonds', 'Flashbacks']);
+            await expect(sections).toHaveText(['Bonds']);
             await panel.getByText('Bonds', { exact: true }).click();
             await expect(panel.getByRole('meter', { name: 'Archivist / Visitor Spark' })).toHaveAttribute('value', '7');
         });
@@ -674,6 +684,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                 await openChat(page, file);
                 await tracker(page);
             }
+            const characters = panel.getByRole('tab', { name: 'Characters' });
+            await characters.click();
             await panel.getByRole('button', { name: 'Collapse Story Tracker' }).click();
             await page.evaluate(async () => {
                 const script = await import('/script.js');
@@ -694,6 +706,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             const assertReview = async (reply, time) => {
                 await expect(clock).toContainText(time);
                 await panel.getByRole('button', { name: 'Expand Story Tracker' }).click();
+                await expect(characters).toHaveAttribute('aria-selected', 'true');
                 for (const section of ['thoughts', 'bonds']) {
                     const detail = panel.locator(`details[data-section="${section}"]`);
                     if (await detail.getAttribute('open') === null) await detail.locator('summary').click();
@@ -849,8 +862,15 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await panel.locator('[name=import]').setInputFiles({ name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(seed)) });
             await expect(panel.locator('[data-part=clock]')).toContainText('09:00');
             await expect(panel.getByText('First meeting.')).toBeVisible();
-            const overview = panel.locator('.chlo-tracker-page');
-            await expect(overview.locator('details[data-section] > summary')).toHaveText(['Timeline', 'Cast', 'Thoughts', 'Bonds', 'Flashbacks']);
+            const views = panel.getByRole('tablist', { name: 'Tracker views' });
+            const timeline = views.getByRole('tab', { name: 'Timeline' });
+            const characters = views.getByRole('tab', { name: 'Characters' });
+            await expect(views.getByRole('tab')).toHaveText(['Timeline', 'Characters']);
+            await expect(timeline).toHaveAttribute('aria-selected', 'true');
+            const [timelineBox, charactersBox] = await Promise.all([timeline.boundingBox(), characters.boundingBox()]);
+            expect(timelineBox.y).toBeCloseTo(charactersBox.y);
+            expect(timelineBox.width).toBeCloseTo(charactersBox.width, 0);
+            await expect(panel.locator('details[data-section=flashbacks]')).toHaveCount(0);
 
             await panel.getByRole('button', { name: 'Close Story Tracker' }).click();
             const settings = await trackerSettings(page);
@@ -877,18 +897,30 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             const selection = requests.find(req => req.all.includes('Select up to two'));
             expect(selection?.all).toContain('The old picnic');
             expect(selection?.all).not.toContain(memoryText);
+            const lastReply = page.locator('#chat .last_mes .mes_text');
+            await expect(lastReply).toContainText(firstReply);
             await expect(panel.locator('[data-part=clock]')).toContainText('09:10');
-            for (const name of ['Cast', 'Thoughts', 'Bonds', 'Flashbacks']) await overview.getByText(name, { exact: true }).click();
-            await expect(overview.getByText('Present: Archivist')).toBeVisible();
-            await expect(overview.getByText(privateThought, { exact: false })).toBeVisible();
-            await expect(overview.getByText('No relationship changes are recorded yet.')).toBeVisible();
-            await expect(overview.getByText('Used in the last reply: The old picnic')).toBeVisible();
-            await overview.getByText('The old picnic', { exact: true }).click();
-            await expect(overview.getByText(memoryText)).toBeVisible();
-            await overview.getByText('Timeline', { exact: true }).click();
-            await expect(overview.getByText('First meeting.')).toBeHidden();
-            await expect(overview.getByText(memoryText)).toBeVisible();
-            await overview.getByText('Timeline', { exact: true }).click();
+            const beforeSwitch = requests.length;
+            await characters.click();
+            await expect(characters).toHaveAttribute('aria-selected', 'true');
+            await expect(panel.getByText('First meeting.')).toBeHidden();
+            const characterView = panel.getByRole('tabpanel', { name: 'Characters' });
+            for (const name of ['Cast', 'Thoughts', 'Bonds']) await characterView.getByText(name, { exact: true }).click();
+            await expect(characterView.getByText('Present: Archivist')).toBeVisible();
+            await expect(characterView.getByText(privateThought, { exact: false })).toBeVisible();
+            await expect(characterView.getByText('No relationship changes are recorded yet.')).toBeVisible();
+
+            await characters.press('ArrowLeft');
+            await expect(timeline).toBeFocused();
+            await expect(timeline).toHaveAttribute('aria-selected', 'true');
+            await expect(characterView).toBeHidden();
+            await expect(panel.getByRole('tabpanel', { name: 'Timeline' }).getByText('First meeting.')).toBeVisible();
+            await expect(panel.locator('[data-part=plans]')).toContainText('Train planned.');
+            await timeline.press('ArrowRight');
+            await expect(characters).toBeFocused();
+            await expect(characterView.getByText(privateThought, { exact: false })).toBeVisible();
+            await expect(lastReply).toContainText(firstReply);
+            expect(requests).toHaveLength(beforeSwitch);
 
             await page.evaluate(async message => {
                 const { chat, eventSource, event_types, saveChatConditional } = await import('/script.js');
