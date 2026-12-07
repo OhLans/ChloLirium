@@ -4427,10 +4427,27 @@ function loadOpenAISettings(data, settings) {
     setToolReasoningControls();
     ToolManager.RECURSE_LIMIT = oai_settings.tool_call_recurse_limit;
 
-    $('#openrouter_providers_chat').trigger('change');
+    setOpenRouterProviders(oai_settings.openrouter_providers);
     $('#openrouter_quantizations_chat').trigger('change');
     $('#nanogpt_provider').trigger('change');
     $('#chat_completion_source').trigger('change');
+}
+
+/**
+ * Restores the selected OpenRouter providers in routing order.
+ * @param {string[]} providers Saved provider names
+ */
+export function setOpenRouterProviders(providers) {
+    const $select = $('#openrouter_providers_chat');
+    const order = Array.isArray(providers) ? providers : [];
+    const options = new Map($select.find('option').get().map(option => [option.value, option]));
+    for (const provider of order) {
+        const option = options.get(provider);
+        if (option) {
+            $select.append(option);
+        }
+    }
+    $select.val(order).trigger('change');
 }
 
 function setNamesBehaviorControls() {
@@ -7287,15 +7304,9 @@ export function initOpenAI() {
         });
     }
 
-    $('#openrouter_providers_chat').on('change', function () {
-        const selectedProviders = $(this).val();
-
-        // Not a multiple select?
-        if (!Array.isArray(selectedProviders)) {
-            return;
-        }
-
-        oai_settings.openrouter_providers = selectedProviders;
+    $('#openrouter_providers_chat').on('change', /** @this {HTMLSelectElement} */ function () {
+        // Disabled options remain selected until the user removes them.
+        oai_settings.openrouter_providers = Array.from(this.selectedOptions, option => option.value);
 
         updateOpenRouterProvidersWarning('#openrouter_providers_chat');
         saveSettingsDebounced();

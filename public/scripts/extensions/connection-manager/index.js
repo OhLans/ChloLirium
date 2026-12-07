@@ -15,6 +15,7 @@ import { SlashCommandScope } from '../../slash-commands/SlashCommandScope.js';
 import { collapseSpaces, getUniqueName, isFalseBoolean, isTrueBoolean, uuidv4, waitUntilCondition } from '../../utils.js';
 import { t } from '../../i18n.js';
 import { getSecretLabelById } from '../../secrets.js';
+import { chat_completion_sources, oai_settings, setOpenRouterProviders } from '../../openai.js';
 import { performFuzzySearch } from '/scripts/power-user.js';
 import { StreamingDisplay } from '/scripts/streaming-display.js';
 import { ConnectionManagerRequestService } from '../shared.js';
@@ -74,6 +75,7 @@ const FANCY_NAMES = {
     'api-url': 'Server URL',
     'preset': 'Settings Preset',
     'model': 'Model',
+    'openrouter': 'Model Providers',
     'proxy': 'Proxy Preset',
     'sysprompt-state': 'Use System Prompt',
     'sysprompt': 'System Prompt Name',
@@ -167,6 +169,7 @@ const profilesProvider = () => [
  * @property {string} [api] API
  * @property {string} [preset] Settings Preset
  * @property {string} [model] Model
+ * @property {{providers: string[], allowFallbacks: boolean}} [openrouter] OpenRouter provider routing
  * @property {string} [proxy] Proxy Preset
  * @property {string} [instruct] Instruct Template
  * @property {string} [context] Context Template
@@ -235,6 +238,15 @@ async function readProfileFromCommands(mode, profile, cleanUp = false) {
         } catch (error) {
             console.error(`Failed to execute command: ${command}`, error);
         }
+    }
+
+    if (mode === 'cc' && oai_settings.chat_completion_source === chat_completion_sources.OPENROUTER && !excludeList.includes('openrouter')) {
+        profile.openrouter = {
+            providers: [...oai_settings.openrouter_providers],
+            allowFallbacks: oai_settings.openrouter_allow_fallbacks,
+        };
+    } else {
+        delete profile.openrouter;
     }
 
     if (cleanUp) {
@@ -382,6 +394,11 @@ function makeFancyProfile(profile) {
             }
         }
 
+        if (key === 'openrouter') {
+            acc[value] = profile.openrouter.providers.join(', ') || t`All providers`;
+            return acc;
+        }
+
         acc[value] = profile[key];
         return acc;
     }, {});
@@ -420,6 +437,11 @@ async function applyConnectionProfile(profile) {
         } catch (error) {
             console.error(`Failed to execute command: ${command} ${argument}`, error);
         }
+    }
+
+    if (!spinner.isAborted() && oai_settings.chat_completion_source === chat_completion_sources.OPENROUTER && profile.openrouter) {
+        $('#openrouter_allow_fallbacks').prop('checked', profile.openrouter.allowFallbacks).trigger('input');
+        setOpenRouterProviders(profile.openrouter.providers);
     }
 
     spinner.stop();
@@ -828,8 +850,11 @@ export async function init() {
 
         let saveChanges = false;
         const sortByViewOrder = (a, b) => Object.keys(FANCY_NAMES).indexOf(a) - Object.keys(FANCY_NAMES).indexOf(b);
-        const commands = profile.mode === 'cc' ? CC_COMMANDS : TC_COMMANDS;
-        const settings = commands.slice().sort(sortByViewOrder).reduce((acc, command) => {
+        const keys = (profile.mode === 'cc' ? CC_COMMANDS : TC_COMMANDS).slice();
+        if (profile.api === chat_completion_sources.OPENROUTER || profile.openrouter) {
+            keys.push('openrouter');
+        }
+        const settings = keys.sort(sortByViewOrder).reduce((acc, command) => {
             const fancyName = FANCY_NAMES[command];
             acc[fancyName] = !profile.exclude.includes(command);
             return acc;
@@ -871,11 +896,12 @@ export async function init() {
             for (const command of newExcludeList) {
                 delete profile[command];
             }
-            if (saveChanges) {
-                await updateConnectionProfile(profile);
-            } else {
+            if (!saveChanges) {
                 toastr.info('Press "Update" to record them into the profile.', 'Included settings list updated');
             }
+        }
+        if (saveChanges) {
+            await updateConnectionProfile(profile);
         }
 
         if (profile.name !== newName) {

@@ -389,6 +389,125 @@ test('API Connections docks beside chat and keeps profiles and provider controls
     await expect(launcher).toBeFocused();
 });
 
+for (const width of [1920, 390]) {
+    test(`OpenRouter connection profiles restore provider routing at ${width}px`, async ({ page }) => {
+        test.setTimeout(60000);
+        await page.setViewportSize({ width, height: 900 });
+        let savedSettings;
+        await page.route('**/api/settings/save', async route => {
+            savedSettings = route.request().postDataJSON();
+            await route.fulfill({ status: 200 });
+        });
+        await page.route('**/api/settings/get', async route => {
+            const response = await route.fetch();
+            await route.fulfill({ response, json: { ...await response.json(), settings: JSON.stringify(savedSettings) } });
+        });
+        await page.route('**/api/secrets/write', route => route.fulfill({ json: { id: 'routing-qa-key' } }));
+        await page.route('**/api/secrets/read', route => route.fulfill({
+            json: { api_key_openrouter: [{ id: 'routing-qa-key', label: 'QA key', active: true }] },
+        }));
+        await page.route('**/api/backends/chat-completions/status', route => route.fulfill({
+            json: { data: [{ id: 'qa/google', name: 'Google QA' }, { id: 'qa/automatic', name: 'Automatic QA' }] },
+        }));
+        const preferred = ['Google AI Studio', 'Google'];
+        await page.route('**/api/openrouter/models/providers', route => route.fulfill({
+            json: route.request().postDataJSON().model === 'qa/google' ? preferred : ['OpenAI'],
+        }));
+        const requests = [];
+        await page.route('**/api/backends/chat-completions/generate', async route => {
+            requests.push(route.request().postDataJSON());
+            await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: 'OK' } }] } });
+        });
+
+        const launcher = page.locator(width === 390 ? '#sys-settings-button > .drawer-toggle' : '[data-rn-key="api"]');
+        const drawer = page.getByRole('region', { name: 'API Connections' });
+        const profiles = drawer.getByLabel('Connection Profile', { exact: true });
+        const model = drawer.locator('#model_openrouter_select');
+        const providers = drawer.locator('#openrouter_providers_chat');
+        const fallbacks = drawer.locator('#openrouter_allow_fallbacks');
+        const manage = drawer.getByText('Manage profiles', { exact: true });
+        const routing = drawer.getByText('Model routing', { exact: true });
+        const createProfile = async name => {
+            await drawer.getByRole('button', { name: 'New', exact: true }).click();
+            const dialog = page.locator('dialog[open]');
+            await dialog.locator('.popup-input').fill(name);
+            await dialog.locator('.popup-button-ok').click();
+            await expect(profiles.locator('option:checked')).toHaveText(name);
+        };
+
+        await launcher.click();
+        await drawer.getByLabel('Chat Completion Source').selectOption('openrouter');
+        await drawer.locator('#api_key_openrouter').fill('fake-routing-qa-key');
+        await drawer.getByRole('button', { name: 'Connect', exact: true }).click();
+        await expect(drawer.locator('#openai_api .online_status_indicator')).toHaveClass(/success/);
+        await model.selectOption('qa/google', { force: true });
+        await routing.click();
+        const menu = page.locator('.select2-container--open > .select2-dropdown');
+        await drawer.locator('#openrouter_providers_chat + .select2-container .select2-search__field').click();
+        for (const name of preferred) {
+            await menu.getByRole('option', { name, exact: true }).click();
+        }
+        await providers.evaluate(select => { $(select).select2('close'); });
+        await expect(providers).toHaveValues(preferred);
+        await fallbacks.uncheck();
+        await manage.click();
+        await createProfile('Preferred providers');
+
+        await model.selectOption('qa/automatic', { force: true });
+        await providers.selectOption([], { force: true });
+        await fallbacks.check();
+        await createProfile('Automatic providers');
+        await profiles.selectOption({ label: 'Preferred providers' });
+        await expect(providers).toHaveValues(preferred);
+        await expect(fallbacks).not.toBeChecked();
+
+        await drawer.getByRole('button', { name: 'Test Message', exact: true }).click();
+        await expect.poll(() => requests.at(-1)).toMatchObject({ model: 'qa/google', provider: preferred, allow_fallbacks: false });
+        const sendWithProfile = name => page.evaluate(async name => {
+            const { ConnectionManagerRequestService } = await import('/scripts/extensions/shared.js');
+            const profile = SillyTavern.getContext().extensionSettings.connectionManager.profiles.find(p => p.name === name);
+            await ConnectionManagerRequestService.sendRequest(profile.id, 'Reply OK.', 16, { includePreset: false });
+        }, name);
+        await sendWithProfile('Automatic providers');
+        expect(requests.at(-1)).toMatchObject({ model: 'qa/automatic', provider: [], allow_fallbacks: true });
+        await expect(providers).toHaveValues(preferred);
+        await profiles.selectOption({ label: 'Automatic providers' });
+        await expect(providers).toHaveValues([]);
+        await expect(fallbacks).toBeChecked();
+        await sendWithProfile('Preferred providers');
+        expect(requests.at(-1)).toMatchObject({ model: 'qa/google', provider: preferred, allow_fallbacks: false });
+        await expect(providers).toHaveValues([]);
+
+        await profiles.selectOption({ label: 'Preferred providers' });
+        await expect(providers).toHaveValues(preferred);
+        await fallbacks.check();
+        const updated = page.waitForResponse(response => {
+            if (!response.url().endsWith('/api/settings/save') || !response.ok()) return false;
+            const profiles = response.request().postDataJSON().extension_settings.connectionManager.profiles;
+            return profiles.some(profile => profile.name === 'Preferred providers' && profile.openrouter?.allowFallbacks);
+        });
+        if (width === 390) {
+            await drawer.getByRole('button', { name: 'Update', exact: true }).click();
+        } else {
+            await drawer.getByRole('button', { name: 'Edit', exact: true }).click();
+            await page.getByRole('button', { name: 'Save and Update', exact: true }).click();
+        }
+        await updated;
+        await page.reload();
+        await page.waitForFunction(async () => (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
+        await launcher.click();
+        await expect(profiles.locator('option:checked')).toHaveText('Preferred providers');
+        await routing.click();
+        await expect(providers).toHaveValues(preferred);
+        await manage.click();
+        await profiles.selectOption({ label: 'Automatic providers' });
+        await expect(providers).toHaveValues([]);
+        await profiles.selectOption({ label: 'Preferred providers' });
+        await expect(providers).toHaveValues(preferred);
+        await expect(fallbacks).toBeChecked();
+    });
+}
+
 test('model menus share the current theme and the connection status sits beside Test Message', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.route('**/api/settings/save', route => route.fulfill({ status: 200 }));

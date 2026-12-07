@@ -1,7 +1,7 @@
 import { CONNECT_API_MAP, createModelIcon, getRequestHeaders, substituteParams } from '../../script.js';
 import { extension_settings, openThirdPartyExtensionMenu } from '../extensions.js';
 import { t } from '../i18n.js';
-import { oai_settings, proxies, ZAI_ENDPOINT, POLLINATIONS_ENDPOINT } from '../openai.js';
+import { chat_completion_sources, oai_settings, proxies, ZAI_ENDPOINT, POLLINATIONS_ENDPOINT } from '../openai.js';
 import { SECRET_KEYS, secret_state } from '../secrets.js';
 import { textgen_types, textgenerationwebui_settings } from '../textgen-settings.js';
 import { getTokenCountAsync } from '../tokenizers.js';
@@ -428,6 +428,7 @@ export class ConnectionManagerRequestService {
 
         try {
             const proxyPreset = proxies.find((p) => p.name === profile.proxy);
+            const openRouter = selectedApiMap.source === chat_completion_sources.OPENROUTER ? profile.openrouter : undefined;
 
             const messages = Array.isArray(prompt) ? prompt : [{ role: 'user', content: prompt }];
             return await context.ChatCompletionService.processRequest({
@@ -446,6 +447,8 @@ export class ConnectionManagerRequestService {
                 reverse_proxy: proxyPreset?.url,
                 proxy_password: proxyPreset?.password,
                 custom_prompt_post_processing: profile['prompt-post-processing'],
+                provider: openRouter?.providers,
+                allow_fallbacks: openRouter?.allowFallbacks,
                 ...overridePayload,
             }, {
                 presetName: includePreset ? profile.preset : undefined,
