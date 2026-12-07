@@ -104,6 +104,12 @@ test('preserves disabled tracker data and reviews thoughts independently of the 
     expect(foldTrackerUpdate(state, update)).toEqual({ ...state, thoughts: [thought] });
     expect(readTrackerUpdate(JSON.stringify({ thoughts: snapshot.thoughts }), state, row(line), features)).toEqual(update);
 
+    const saved = readTrackerUpdate(JSON.stringify(snapshot), state, row(line));
+    const retry = readTrackerUpdate(JSON.stringify({ thoughts: [] }), state, row(line), features, saved);
+    expect(foldTrackerUpdate(state, retry)).toEqual(foldTrackerUpdate(state, saved));
+    const emptyReview = readTrackerUpdate(JSON.stringify({ clock: null, bonds: [], thoughts: [] }), state, row(line), defaultTrackerFeatures, saved);
+    expect(foldTrackerUpdate(state, emptyReview)).toEqual(foldTrackerUpdate(state, saved));
+
     const withoutThoughts = readTrackerUpdate(JSON.stringify(snapshot), state, row(line), { ...defaultTrackerFeatures, thoughts: false });
     expect(foldTrackerUpdate(state, withoutThoughts).thoughts).toEqual(state.thoughts);
     expect(buildTrackerBlocks(state, [], false, features)['chlo-tracker-cast']).toBe('');
@@ -131,6 +137,24 @@ test('only accepts private character thoughts grounded in the selected reply and
     const legacy = { ...state, thoughts: [narration] };
     expect(buildTrackerBlocks(legacy, [], true)['chlo-tracker-cast']).not.toContain('determined to keep quiet');
     expect(foldTrackerUpdate(state, { ...update, thoughts: [narration] }).thoughts).toEqual([]);
+});
+
+test('accepts a quoted message number and typographic quotes in reply evidence', () => {
+    const { state } = parseTimeline({ format: trackerFormat, name: 'Story', clock, events: [], cast: { present: ['Reader'] } });
+    const line = 'The next morning, the Guide returned. *I’ll look for the key,* she thought.';
+    const evidence = quote => ({ message: '4', quote });
+    const update = readTrackerUpdate(JSON.stringify({
+        clock: evidence('The next morning'),
+        event: { ...evidence('the Guide returned'), kind: 'event', text: 'The Guide returned.' },
+        present: ['Guide'], castEvidence: evidence('the Guide returned'), bonds: [],
+        thoughts: [{ ...evidence("I'll look for the key"), who: 'Guide', thought: "I'll look for the key", inferred: false }],
+    }), state, row(line));
+    expect(foldTrackerUpdate(state, update)).toMatchObject({
+        clock: { date: '2017-08-31', part: 'morning' },
+        events: [{ date: '2017-08-31', kind: 'event', text: 'The Guide returned.' }],
+        cast: { present: ['Guide'] },
+        thoughts: [{ who: 'Guide', thought: 'I’ll look for the key', inferred: false }],
+    });
 });
 
 test('logs a new calendar day once and keeps plans separate from same-day scene events', () => {

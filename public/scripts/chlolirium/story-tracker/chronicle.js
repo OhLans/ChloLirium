@@ -276,7 +276,7 @@ function reviewNote(record) {
     const note = reply.swipes?.length > 1 && Number.isInteger(reply.swipe_id)
         ? 'Reviewed swipe ' + (reply.swipe_id + 1) + ' of message #' + record.end + '.'
         : 'Reviewed through message #' + record.end + '.';
-    return [note, record.update.note].filter(Boolean).join(' ');
+    return [note, record.unchanged && 'No tracker changes.', record.update.note].filter(Boolean).join(' ');
 }
 
 function reconcile(story) {
@@ -496,22 +496,33 @@ async function runUpdates(session, story, manual) {
                 if (active === job) notify();
             }
         }
+        let reviewSelected = manual;
         while (active === job && owns(session, story) && (manual || trackerAutoEnabled(story, options)) && !isGenerating()) {
             reconcile(story);
-            const review = nextReview(story);
+            const selected = story.records;
+            const pending = nextReview(story);
+            // Retry from before the selected review so elapsed time is only applied once.
+            const replacing = reviewSelected && !pending ? selected.at(-1) : null;
+            reviewSelected = false;
+            const previous = replacing ? selected.slice(0, -1) : selected;
+            const review = replacing ? nextReview(story, previous) : pending;
             if (!review) break;
             revision = reviewRevision;
-            const state = projectStory(story);
+            const state = projectStory(story, previous);
             const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(90_000)]);
             const text = await observeStory(story.profile, state, review.rows, signal, options);
-            if (active !== job || !owns(session, story) || !sameReviews(selectedReviews(story), story.records)
-                || !matchesReview(review, reviewCursor(story, story.records.at(-1)).start)) return;
-            const update = readTrackerUpdate(text, state, review.rows, features);
-            foldTrackerUpdate(state, update); // Validate capacity before saving a delta.
-            const record = { id: crypto.randomUUID(), previous: story.records.at(-1)?.id ?? '', bondsReviewed: bondReviewVersion, start: review.start, end: review.end,
-                length: review.length, digest: review.digest, update };
+            if (active !== job || !owns(session, story) || story.records !== selected || !sameReviews(selectedReviews(story), selected)
+                || !matchesReview(review, reviewCursor(story, previous.at(-1)).start)) return;
+            const update = readTrackerUpdate(text, state, review.rows, features, replacing?.update);
+            const next = foldTrackerUpdate(state, update);
+            const displayed = replacing ? projectStory(story, selected) : state;
+            const unchanged = ['clock', 'events', 'cast', 'bonds', 'thoughts'].every(key => JSON.stringify(displayed[key]) === JSON.stringify(next[key]));
+            if (replacing && unchanged) update.bonds = replacing.update.bonds;
+            const record = { id: crypto.randomUUID(), previous: previous.at(-1)?.id ?? '',
+                bondsReviewed: replacing && !features.bonds ? replacing.bondsReviewed : bondReviewVersion,
+                start: review.start, end: review.end, length: review.length, digest: review.digest, update, unchanged };
             record.note = reviewNote(record);
-            story.records.push(record);
+            story.records.splice(previous.length, replacing ? 1 : 0, record);
             await saveSettings();
             if (active !== job || !owns(session, story)) return;
             failedRevision = undefined;
@@ -539,7 +550,12 @@ export function updateStoryNow() {
     if (!story || active || !trackerReviewEnabled(options)) return;
     if (isGenerating()) { emitJob('Wait for the current reply to finish.'); return; }
     reconcile(story);
-    if (!options.features.bonds && !nextReview(story)) { error = ''; lastRead = { story, note: 'Story Tracker is up to date.' }; notify(); return; }
+    if (!options.features.bonds && !story.records.length && !nextReview(story)) {
+        error = '';
+        lastRead = { story, note: 'Story Tracker is up to date.' };
+        notify();
+        return;
+    }
     void runUpdates(session, story, true);
 }
 

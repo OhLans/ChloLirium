@@ -125,20 +125,29 @@ export function parseTimeline(data) {
         state: { clock, events, cast: { present, known }, bonds, bondActors: [...new Set(bonds.flatMap(row => row.pair))], thoughts: [] } };
 }
 
-/** Evidence is text from the current accepted turn. Neither surrounding flashbacks nor period labels count as transitions. */
+function citedRow(rows, value) {
+    const index = typeof value?.message === 'string' && /^\d+$/.test(value.message) ? Number(value.message) : value?.message;
+    return rows.find(row => row.index === index);
+}
+
+const normalizeQuotes = text => text.replace(/[‘’]/g, '\'').replace(/[“”]/g, '"');
+
+/** Locate a unique quote and return its original wording and offset. */
 export function sourceEvidence(rows, value) {
-    const row = rows.find(row => row.index === value?.message);
+    const row = citedRow(rows, value);
     const quote = clean(value?.quote, 360);
     if (!row || quote.length < 4) return null;
-    const index = row.text.indexOf(quote);
-    if (index < 0 || row.text.indexOf(quote, index + 1) >= 0) return null;
-    return { row, index, quote };
+    const exact = row.text.includes(quote);
+    const text = exact ? row.text : normalizeQuotes(row.text);
+    const match = exact ? quote : normalizeQuotes(quote);
+    const index = text.indexOf(match);
+    if (index < 0 || text.indexOf(match, index + 1) >= 0) return null;
+    return { row, index, quote: row.text.slice(index, index + quote.length) };
 }
 
 function bondSource(rows, value) {
-    const index = typeof value?.message === 'string' && /^\d+$/.test(value.message) ? Number(value.message) : value?.message;
-    const row = rows.find(source => source.index === index);
-    const normalize = text => text.normalize('NFKC').replace(/[‘’]/g, '\'').replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
+    const row = citedRow(rows, value);
+    const normalize = text => normalizeQuotes(text.normalize('NFKC')).replace(/\s+/g, ' ').trim();
     const quote = normalize(clean(value?.quote, 360));
     return row && quote.length >= 4 && normalize(row.text).includes(quote) ? row : null;
 }
@@ -340,31 +349,42 @@ function readPrivateThoughts(values, rows) {
         if (!isPrivateVoice(who, thought) || !evidence || evidence.row !== reply || reply.role !== 'character') return [];
         if (rows.some(source => source.role === 'user' && source.speaker?.toLowerCase() === who.toLowerCase())) return [];
         const inferred = row.inferred !== false;
-        return inferred || thought === evidence.quote ? [{ who, thought, inferred }] : [];
+        if (inferred) return [{ who, thought, inferred }];
+        return normalizeQuotes(thought) === normalizeQuotes(evidence.quote) ? [{ who, thought: evidence.quote, inferred }] : [];
     }).slice(0, 4);
 }
 
-export function readTrackerUpdate(text, state, rows, features = defaultTrackerFeatures) {
+export function readTrackerUpdate(text, state, rows, features = defaultTrackerFeatures, previous) {
     const value = readObject(text);
     if ((features.timeline && !Object.hasOwn(value, 'clock'))
         || (features.bonds && !Array.isArray(value.bonds))
         || (features.thoughts && !Array.isArray(value.thoughts))) {
         throw new Error('The tracker didn’t return a complete update.');
     }
-    const clock = features.timeline && value.clock ? witnessedClock(state.clock, rows, value.clock) : null;
+    const observedClock = features.timeline && value.clock ? witnessedClock(state.clock, rows, value.clock) : null;
+    const clock = observedClock ?? previous?.clock ?? null;
     const evidence = features.timeline ? currentEvidence(rows, value.event) : null;
     const summary = clean(value.event?.text, 240);
     const event = evidence && summary && (value.event.kind === 'plan' || (clock && clock.date > state.clock.date))
         && !/\b(?:flashback|recalled|remembers?|used to|years? ago)\b/i.test(summary)
         ? { date: (clock ?? state.clock).date, ...((clock ?? state.clock).time ? { time: (clock ?? state.clock).time } : {}),
             kind: value.event.kind === 'plan' ? 'plan' : 'event', text: summary } : null;
-    const present = features.cast && Array.isArray(value.present) && currentEvidence(rows, value.castEvidence) ? names(value.present) : null;
+    const present = features.cast && Array.isArray(value.present) && currentEvidence(rows, value.castEvidence)
+        ? names(value.present) : previous?.present ?? null;
     const roster = bondRoster(state.cast, [...(state.bondActors ?? []), ...(present ?? []), ...state.bonds.flatMap(row => row.pair)]);
-    const bonds = features.bonds ? parseBondUpdates(value.bonds, rows, true, roster) : [];
-    const bondActors = [...new Set(bonds.filter(row => !row.retire).flatMap(row => row.pair))];
+    const observedBonds = features.bonds ? parseBondUpdates(value.bonds, rows, true, roster) : [];
+    const bonds = [...(previous?.bonds ?? []), ...observedBonds];
+    const bondActors = [...new Set([...(previous?.bondActors ?? []), ...observedBonds.filter(row => !row.retire).flatMap(row => row.pair)])];
     const thoughts = features.thoughts ? readPrivateThoughts(value.thoughts, rows) : null;
-    const note = features.timeline && value.clock && !clock ? 'Time cue was unclear. The story clock was kept at its last supported point.' : '';
-    return { clock, event, present, bonds, bondActors, thoughts, ...(features.thoughts && !features.cast ? { thoughtsWithoutCast: true } : {}), note };
+    const keepThoughts = !thoughts?.length && previous?.thoughts != null;
+    const note = features.timeline && value.clock && !observedClock ? 'Time cue was unclear. The story clock was kept at its last supported point.' : '';
+    const thoughtsWithoutCast = keepThoughts ? previous.thoughtsWithoutCast : features.thoughts && !features.cast;
+    return {
+        clock, event: event ?? previous?.event ?? null, present, bonds, bondActors,
+        thoughts: keepThoughts ? previous.thoughts : thoughts,
+        ...(thoughtsWithoutCast ? { thoughtsWithoutCast: true } : {}),
+        note,
+    };
 }
 
 export function foldTrackerUpdate(state, update) {

@@ -118,9 +118,10 @@ test.beforeEach(async ({ page }) => {
             const quote = turn.text === changedReply ? 'Twenty minutes later' : turn.text === firstReply ? 'Ten minutes later'
                 : turn.text === appendedReply ? 'Fifteen minutes later'
                 : turn.text === nextDayReply ? 'The next morning' : '';
+            const message = turn.text === changedReply ? String(turn.index) : turn.index;
             content = JSON.stringify({
-                clock: quote ? { message: turn.index, quote } : null,
-                event: quote ? { message: turn.index, quote, text: turn.text === nextDayReply ? 'The station reopened.' : 'The bell rang.' } : null,
+                clock: quote ? { message, quote } : null,
+                event: quote ? { message, quote, text: turn.text === nextDayReply ? 'The station reopened.' : 'The bell rang.' } : null,
                 present: null, bonds: [],
                 thoughts: [privateThought, narratorThought].map(thought => ({ who: 'Archivist', thought, inferred: true,
                     message: turn.index, quote: turn.text.slice(0, 40) })),
@@ -667,14 +668,38 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await page.unroute('**/api/backends/chat-completions/generate', preventRepeatReview);
             expect(requests.filter(request => request.model === 'qa/writer')).toHaveLength(1);
 
+            const omitChanges = async route => {
+                const request = route.request().postDataJSON();
+                if (request.messages[0]?.content.includes('Track what actually changed in the current scene')) {
+                    const content = JSON.stringify({ clock: null, event: null, present: null, bonds: [], thoughts: [] });
+                    await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content } }] } });
+                    return;
+                }
+                await route.fallback();
+            };
+            await page.route('**/api/backends/chat-completions/generate', omitChanges);
             await swipe('right');
             await expect(last.locator('.mes_text')).toContainText(changedReply);
             expect(latestWriter()).toContain('"time":"09:00"');
             expect(latestWriter()).not.toContain('"time":"09:10"');
+            await panel.getByRole('button', { name: 'Expand Story Tracker' }).click();
+            await expect(panel.getByRole('status')).toHaveText('Reviewed swipe 3 of message #2. No tracker changes.');
+            await expect(clock).toContainText('09:00');
+            await page.unroute('**/api/backends/chat-completions/generate', omitChanges);
+
+            await panel.getByRole('button', { name: 'Close Story Tracker' }).click();
+            const retrySettings = await trackerSettings(page);
+            const update = retrySettings.getByRole('button', { name: 'Update now' });
+            await update.click();
+            await expect(retrySettings.locator(':scope > [data-part=status]')).toHaveText('Reviewed swipe 3 of message #2.');
+            await retrySettings.getByRole('button', { name: 'Open Tracker' }).click();
             await expect(clock).toContainText('09:20');
             await expect(panel.getByText('The bell rang.', { exact: true })).toHaveCount(0);
-            await panel.getByRole('button', { name: 'Expand Story Tracker' }).click();
-            await expect(panel.getByRole('status')).toContainText('Reviewed swipe 3 of message #2.');
+            await panel.getByRole('button', { name: 'Collapse Story Tracker' }).click();
+            await swipe('left');
+            await expect(clock).toContainText('09:10');
+            await swipe('right');
+            await expect(clock).toContainText('09:20');
             await page.evaluate(async appended => {
                 const script = await import('/script.js');
                 script.chat.at(-1).mes += '\n\n' + appended;
