@@ -16,7 +16,7 @@ const numberWords = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seve
 const clean = (x, length) => typeof x === 'string' ? x.trim().slice(0, length) : '';
 const name = (x) => clean(x, 80);
 const names = (x) => Array.isArray(x) ? [...new Set(x.slice(0, 40).map(name).filter(Boolean))] : [];
-const bondScore = (value, min) => Number.isSafeInteger(value) ? Math.min(maxBondScore, Math.max(min, value)) : undefined;
+const bondScore = value => Number.isSafeInteger(value) ? Math.min(maxBondScore, Math.max(0, value)) : undefined;
 const pairKey = ([a, b]) => [a.toLowerCase(), b.toLowerCase()].sort().join('\0');
 const literal = data => JSON.stringify(data).replaceAll('{{', '\\u007b\\u007b').replaceAll('}}', '\\u007d\\u007d');
 
@@ -36,8 +36,9 @@ export function normalizeBonds(rows) {
     for (const row of Array.isArray(rows) ? rows.slice(0, 120) : []) {
         const pair = bondPair(row?.pair);
         if (!pair) continue;
-        const from = attractionFrom(row.attractionFrom, pair);
-        pairs.set(pairKey(pair), { pair, spark: bondScore(row.spark, 1) ?? 1, grudge: bondScore(row.grudge, 0) ?? 0,
+        const spark = bondScore(row.spark) ?? 0;
+        const from = spark > 0 ? attractionFrom(row.attractionFrom, pair) : undefined;
+        pairs.set(pairKey(pair), { pair, spark, grudge: bondScore(row.grudge) ?? 0,
             ...(from?.length ? { attractionFrom: from } : {}), ...(row.retired === true ? { retired: true } : {}) });
     }
     return [...pairs.values()];
@@ -211,13 +212,11 @@ function parseBondUpdates(rows, evidenceRows, allowRetirement) {
             }
             continue;
         }
-        const spark = bondScore(row.spark, 1);
-        const grudge = bondScore(row.grudge, 0);
+        const spark = bondScore(row.spark);
+        const grudge = bondScore(row.grudge);
         const from = attractionFrom(row.attractionFrom, pair);
-        if (spark !== undefined || grudge !== undefined || from !== undefined) {
-            updates.set(key, { pair, absolute: true, message: evidence.row.index, ...(spark !== undefined ? { spark } : {}),
-                ...(grudge !== undefined ? { grudge } : {}), ...(from !== undefined ? { attractionFrom: from } : {}) });
-        }
+        updates.set(key, { pair, absolute: true, message: evidence.row.index, ...(spark !== undefined ? { spark } : {}),
+            ...(grudge !== undefined ? { grudge } : {}), ...(from !== undefined ? { attractionFrom: from } : {}) });
     }
     return [...updates.values()];
 }
@@ -241,12 +240,39 @@ export function applyBondUpdates(bonds, updates) {
         }
         if (!old && pairs.size >= 120) continue;
         const pair = old?.pair ?? row.pair;
-        const spark = row.absolute ? row.spark ?? old?.spark ?? 1 : bondScore((old?.spark ?? 0) + (row.spark ?? 0), 1) ?? 1;
-        const grudge = row.absolute ? row.grudge ?? old?.grudge ?? 0 : bondScore((old?.grudge ?? 0) + (row.grudge ?? 0), 0) ?? 0;
-        const from = attractionFrom(row.attractionFrom, pair) ?? old?.attractionFrom;
+        const spark = row.absolute ? row.spark ?? old?.spark ?? 0 : bondScore((old?.spark ?? 0) + (row.spark ?? 0)) ?? 0;
+        const grudge = row.absolute ? row.grudge ?? old?.grudge ?? 0 : bondScore((old?.grudge ?? 0) + (row.grudge ?? 0)) ?? 0;
+        const from = spark > 0 ? attractionFrom(row.attractionFrom, pair) ?? old?.attractionFrom : undefined;
         pairs.set(key, { pair, spark, grudge, ...(from?.length ? { attractionFrom: from } : {}) });
     }
     return [...pairs.values()];
+}
+
+function isPrivateVoice(who, thought) {
+    if (typeof who !== 'string' || typeof thought !== 'string' || !who || !thought) return false;
+    const opening = thought.replace(/^[“"'_*\s]+/, '').toLowerCase();
+    const speaker = who.toLowerCase();
+    const narratorSubject = /^(?:he|she|they)(?:['’](?:s|re|d)|\s+(?:is|are|was|were|seems?|wants?|intends?|plans?|hopes?|knows?|thinks?|wanted|thought|knew|would))\b/;
+    const motives = /^(?:(?:the character|the narrator|wants?|intends?|plans?|hopes?|determined)|(?:his|her|their)\s+(?:goal|plan|intention|desire|thought))\b/;
+    const namesTheThinker = opening.startsWith(speaker) && /^[\s'’]/.test(opening.slice(speaker.length));
+    return !namesTheThinker && !narratorSubject.test(opening) && !motives.test(opening);
+}
+
+export function privateThoughts(rows) {
+    return (rows ?? []).filter(row => isPrivateVoice(row?.who, row?.thought));
+}
+
+function readPrivateThoughts(values, rows) {
+    const reply = rows.at(-1);
+    return values.slice(0, 8).flatMap(row => {
+        const who = name(row?.who);
+        const thought = clean(row?.thought, 200);
+        const evidence = sourceEvidence(rows, row);
+        if (!isPrivateVoice(who, thought) || !evidence || evidence.row !== reply || reply.role !== 'character') return [];
+        if (rows.some(source => source.role === 'user' && source.speaker?.toLowerCase() === who.toLowerCase())) return [];
+        const inferred = row.inferred !== false;
+        return inferred || thought === evidence.quote ? [{ who, thought, inferred }] : [];
+    }).slice(0, 4);
 }
 
 export function readTrackerUpdate(text, state, rows, features = defaultTrackerFeatures) {
@@ -265,9 +291,7 @@ export function readTrackerUpdate(text, state, rows, features = defaultTrackerFe
             kind: value.event.kind === 'plan' ? 'plan' : 'event', text: summary } : null;
     const present = features.cast && Array.isArray(value.present) && currentEvidence(rows, value.castEvidence) ? names(value.present) : null;
     const bonds = features.bonds ? parseBondUpdates(value.bonds, rows, true) : [];
-    const thoughts = features.thoughts ? value.thoughts.slice(0, 4)
-        .map(row => ({ who: name(row?.who), thought: clean(row?.thought, 200), inferred: row?.inferred !== false }))
-        .filter(row => row.who && row.thought) : null;
+    const thoughts = features.thoughts ? readPrivateThoughts(value.thoughts, rows) : null;
     const note = features.timeline && value.clock && !clock ? 'Time cue was unclear. The story clock was kept at its last supported point.' : '';
     return { clock, event, present, bonds, thoughts, ...(features.thoughts && !features.cast ? { thoughtsWithoutCast: true } : {}), note };
 }
@@ -287,7 +311,7 @@ export function foldTrackerUpdate(state, update) {
     const present = update.present ?? state.cast.present;
     const known = names([...present, ...state.cast.known]);
     const thoughts = update.thoughtsWithoutCast ? update.thoughts : update.thoughts?.filter(row => present.includes(row.who));
-    return { clock, events, cast: { present, known }, bonds: applyBondUpdates(state.bonds, update.bonds), thoughts: thoughts ?? state.thoughts };
+    return { clock, events, cast: { present, known }, bonds: applyBondUpdates(state.bonds, update.bonds), thoughts: privateThoughts(thoughts ?? state.thoughts) };
 }
 
 export function flashbackEntries(book) {
@@ -311,7 +335,7 @@ export function readFlashbackIds(text, entries) {
 export function buildTrackerBlocks(state, flashbacks, includeThoughts = false, features = defaultTrackerFeatures) {
     const { clock, events, cast, bonds } = state;
     const first = events.find(row => row.kind !== 'plan')?.date;
-    const thoughts = features.thoughts && includeThoughts ? state.thoughts ?? [] : [];
+    const thoughts = features.thoughts && includeThoughts ? privateThoughts(state.thoughts) : [];
     const castBlock = {
         ...(features.cast ? { sceneCast: cast } : {}),
         ...(features.bonds ? { relationships: bonds.filter(row => !row.retired) } : {}),
@@ -331,8 +355,8 @@ export function buildTrackerBlocks(state, flashbacks, includeThoughts = false, f
         'chlo-tracker-cast': Object.keys(castBlock).length ? [
             'Story Tracker: cast and bonds',
             ...(features.cast ? ['Use the scene cast as a continuity cue.'] : []),
-            ...(features.bonds ? ['Use the relationship scores as continuity cues. Spark ranges from 1 to 20. Attraction belongs to the characters listed in attractionFrom. Let present actions change relationships naturally.'] : []),
-            ...(thoughts.length ? ['The thoughts are private character notes, and inferred notes are tentative.'] : []),
+            ...(features.bonds ? ['Use the relationship scores as continuity cues. Spark and Grudge range from 0 to 20, and 0 means no evidence of that feeling. Attraction belongs to the characters listed in attractionFrom. Let present actions change relationships naturally.'] : []),
+            ...(thoughts.length ? ['These are private lines of inner monologue. Inferred lines are tentative, and other characters cannot hear these thoughts.'] : []),
             literal(castBlock),
         ].join('\n') : '',
     };

@@ -1,16 +1,17 @@
 import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, getRequestHeaders, isGenerating, main_api, saveSettings, saveSettingsDebounced } from '../../../script.js';
 import { extension_settings, getContext } from '../../extensions.js';
 import { oai_settings, promptManager } from '../../openai.js';
-import { getStringHash } from '../../utils.js';
-import { world_names } from '../../world-info.js';
+import { getCharaFilename, getStringHash, splitRecursive } from '../../utils.js';
+import { METADATA_KEY, readWorldInfoRevision, world_info, world_names } from '../../world-info.js';
 import { chooseFlashbacks, observeBondHistory, observeStory } from './agent.js';
-import { applyBondUpdates, buildTrackerBlocks, defaultTrackerFeatures, flashbackEntries, foldTrackerUpdate, normalizeBonds, parseTimeline, readBondHistory, readFlashbackIds, readTrackerUpdate, trackerBlockLabels, trackerFormat } from './model.js';
+import { applyBondUpdates, buildTrackerBlocks, defaultTrackerFeatures, flashbackEntries, foldTrackerUpdate, normalizeBonds, parseTimeline, privateThoughts, readBondHistory, readFlashbackIds, readTrackerUpdate, trackerBlockLabels, trackerFormat } from './model.js';
 
 const key = 'chloStoryTracker';
 const supported = new Set(['normal', 'regenerate', 'swipe', 'continue']);
 const maxRowsPerReview = 24;
 const maxSavedAlternateReviews = 128;
 const maxBondReviewChars = 24_000;
+const bondReviewVersion = 2;
 const emptyTrackerBlocks = Object.fromEntries(Object.keys(trackerBlockLabels).map(id => [id, '']));
 const defaultAppearance = { theme: true, tint: '#262633', ink: '#f0edf3', accent: '#e7cb8f', spark: '#d8ae5d', grudge: '#c68e9e',
     sent: '#70cb91', opacity: 65, blur: 18 };
@@ -149,7 +150,9 @@ export function correctTimelineClock(session, story, clock) {
 }
 
 export function projectStory(story, records = story.records) {
-    return records.reduce((state, row) => foldTrackerUpdate(state, row.update), { ...story.base, bonds: normalizeBonds(story.base.bonds) });
+    return records.reduce((state, row) => foldTrackerUpdate(state, row.update), {
+        ...story.base, bonds: normalizeBonds(story.base.bonds), thoughts: privateThoughts(story.base.thoughts),
+    });
 }
 
 export function trackerFeedback(story) {
@@ -294,20 +297,43 @@ function nextReview(story, records = story.records) {
 }
 
 function hasUnreviewedBonds(story, features) {
-    return features.bonds && (!story.bondHistoryReviewed || story.records.some(record => !record.bondsReviewed));
+    return features.bonds && (story.bondHistoryReviewed !== bondReviewVersion || story.records.some(record => record.bondsReviewed !== bondReviewVersion));
 }
 
 function needsBondHistory(story, features) {
     return hasUnreviewedBonds(story, features) && failedHistoryRevision !== reviewRevision;
 }
 
+async function readBondLore(story, signal) {
+    const context = getContext();
+    const character = context.characters[context.characterId];
+    const filename = getCharaFilename(context.characterId);
+    const auxiliary = world_info.charLore?.find(row => row.name === filename);
+    const linked = [chat_metadata[METADATA_KEY], character?.data?.extensions?.world, ...(auxiliary?.extraBooks ?? [])];
+    const books = [...new Set(linked.filter(book => book !== story.book && world_names?.includes(book)))];
+    const characterTags = context.tagMap?.[character?.avatar] ?? [];
+    const applies = row => {
+        const { names = [], tags = [], isExclude } = row.characterFilter ?? {};
+        const nameMatches = names.includes(filename);
+        const tagMatches = tags.some(tag => characterTags.includes(tag));
+        return isExclude ? !nameMatches && !tagMatches : (!names.length || nameMatches) && (!tags.length || tagMatches);
+    };
+    const sources = await Promise.all(books.map(async book => {
+        const { data } = await readWorldInfoRevision(book, signal);
+        return Object.values(data?.entries ?? {}).filter(row => row && !row.disable && typeof row.content === 'string' && row.content.trim() && applies(row))
+            .map(row => ({ source: 'lorebook', book, title: row.comment ?? '', text: row.content.trim() }));
+    }));
+    return sources.flat();
+}
+
 /** Review earlier sources and credit older, already-reviewed replies to their own version. */
 async function reviewEarlierBonds(job, features) {
     const { session, story, controller } = job;
     const records = [...story.records];
-    const legacy = records.filter(record => !record.bondsReviewed);
+    const legacy = records.filter(record => record.bondsReviewed !== bondReviewVersion);
     const byReview = new Map(legacy.map(record => [record, []]));
     const signal = () => AbortSignal.any([controller.signal, AbortSignal.timeout(90_000)]);
+    const cast = features.cast ? projectStory(story, records).cast : undefined;
     const pending = [];
     let size = 0;
     let bonds = normalizeBonds(story.base.bonds);
@@ -315,7 +341,7 @@ async function reviewEarlierBonds(job, features) {
         const batchSources = pending.splice(0);
         if (!batchSources.length) return;
         const batch = batchSources.map(({ record: _record, ...row }, index) => ({ ...row, index }));
-        const response = await observeBondHistory(story.profile, features.cast ? story.base.cast : undefined, bonds, batch, signal());
+        const response = await observeBondHistory(story.profile, cast, bonds, batch, signal());
         const updates = readBondHistory(response, batch);
         for (const update of updates) byReview.get(batchSources[update.message]?.record)?.push(update);
         bonds = applyBondUpdates(bonds, updates);
@@ -323,41 +349,46 @@ async function reviewEarlierBonds(job, features) {
     };
     const scan = async sources => {
         for (const row of sources) {
-            controller.signal.throwIfAborted();
-            if (size + row.text.length > maxBondReviewChars) await analyze();
-            pending.push(row);
-            size += row.text.length;
+            const pieces = row.text.length > maxBondReviewChars ? splitRecursive(row.text, maxBondReviewChars) : [row.text];
+            for (const text of pieces) {
+                controller.signal.throwIfAborted();
+                if (size + text.length > maxBondReviewChars) await analyze();
+                pending.push({ ...row, text });
+                size += text.length;
+            }
         }
         await analyze();
     };
 
-    if (!story.bondHistoryReviewed) {
+    if (story.bondHistoryReviewed !== bondReviewVersion) {
         const notes = features.timeline ? story.base.events.filter(row => row.kind !== 'plan').map(row => ({ source: 'timeline', text: row.date + ' · ' + row.text })) : [];
-        const memories = features.flashbacks && story.book && world_names?.includes(story.book) ? await readFlashbackBook(story.book, signal()) : [];
+        const [lore, memories] = await Promise.all([
+            readBondLore(story, signal()),
+            features.flashbacks && story.book && world_names?.includes(story.book) ? readFlashbackBook(story.book, signal()) : [],
+        ]);
         const archive = memories.map(row => ({ source: 'memory', title: row.title, era: row.era, text: row.text }));
         const last = story.start - 1;
-        const earlier = sourceRows(0, story.anchor ? last - 1 : last, true);
+        const earlier = sourceRows(0, story.anchor ? last - 1 : last, false);
         if (story.anchor && isProse(chat[last]) && !chat[last].is_user) {
             const { length, hash } = story.anchor;
             const original = [chat[last].mes, ...(chat[last].swipes ?? [])].find(text => typeof text === 'string'
                 && getStringHash(text.slice(0, length)) === hash);
-            if (original) earlier.push({ role: 'character', speaker: chat[last].name, text: original.slice(0, Math.min(length, 18_000)) });
+            if (original) earlier.push({ role: 'character', speaker: chat[last].name, text: original.slice(0, length) });
         }
-        await scan([...notes, ...archive, ...earlier.map(row => ({ ...row, source: 'chat' }))]);
+        await scan([...notes, ...lore, ...archive, ...earlier.map(row => ({ ...row, source: 'chat' }))]);
     }
     const baseBonds = bonds;
     const reviewedSources = legacy.flatMap(record => sourceRows(record.start, record.end, false).map(row => {
-        const limit = row.index === record.end ? Math.min(record.length ?? 18_000, 18_000) : 18_000;
-        return { ...row, record, text: row.text.slice(0, limit) };
+        return { ...row, record, text: row.index === record.end ? row.text.slice(0, record.length) : row.text };
     }));
     await scan(reviewedSources);
     if (active !== job || !owns(session, story) || !sameReviews(selectedReviews(story), records)) return;
     story.base.bonds = baseBonds;
     for (const [record, updates] of byReview) {
         record.update.bonds.push(...updates);
-        record.bondsReviewed = true;
+        record.bondsReviewed = bondReviewVersion;
     }
-    story.bondHistoryReviewed = true;
+    story.bondHistoryReviewed = bondReviewVersion;
     await saveSettings();
     if (active === job && owns(session, story)) lastRead = { story, note: 'Reviewed earlier relationships.' };
 }
@@ -398,7 +429,7 @@ async function runUpdates(session, story, manual) {
                 || !matchesReview(review, reviewCursor(story, story.records.at(-1)).start)) return;
             const update = readTrackerUpdate(text, state, review.rows, features);
             foldTrackerUpdate(state, update); // Validate capacity before saving a delta.
-            const record = { id: crypto.randomUUID(), previous: story.records.at(-1)?.id ?? '', bondsReviewed: true, start: review.start, end: review.end,
+            const record = { id: crypto.randomUUID(), previous: story.records.at(-1)?.id ?? '', bondsReviewed: bondReviewVersion, start: review.start, end: review.end,
                 length: review.length, digest: review.digest, update };
             record.note = reviewNote(record);
             story.records.push(record);
@@ -554,7 +585,8 @@ export function initTrackerHistory() {
         eventSource.on(event, () => {
             // Retry failed reviews after the transcript changes, once per revision.
             reviewRevision++;
-            if (event === event_types.MESSAGE_SWIPED && active) {
+            const historyChanged = event === event_types.MESSAGE_DELETED || event === event_types.MESSAGE_EDITED;
+            if (active && (event === event_types.MESSAGE_SWIPED || (active.reviewingBonds && historyChanged))) {
                 active.controller.abort();
                 active = null;
             }

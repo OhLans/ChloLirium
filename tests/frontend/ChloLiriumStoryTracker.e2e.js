@@ -11,8 +11,10 @@ import { trackerBlockLabels, trackerFormat } from '../../public/scripts/chloliri
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const book = 'Old Events';
+const canon = 'Station History';
 const memoryText = 'A rook stole a sandwich at the riverside picnic last winter.';
-const privateThought = 'Private note from the tracker.';
+const privateThought = 'I should see who is out there.';
+const narratorThought = 'He’s determined to search the station.';
 const firstReply = 'Ten minutes later, the bell rang.';
 const changedReply = 'Twenty minutes later, the bell rang.';
 const appendedReply = 'Fifteen minutes later, the train arrived.';
@@ -20,6 +22,10 @@ const nextDayReply = 'The next morning, the station reopened.';
 const olderAffection = 'The guide had written private letters to the visitor for months, but the visitor had no romantic interest.';
 const olderRivalry = 'The guide had resented the archivist ever since their argument at the station.';
 const establishedAffection = 'The Archivist had been hoping to ask the Reader out for months.';
+const canonRivalry = 'The Courier resented the Guide after years of disputes.';
+const canonFlirtation = 'The Courier flirted with the Archivist, who only saw the Courier as a friend.';
+const canonAlliance = 'The Ticket Clerk and Porter formed a partnership over the winter.';
+const disabledCanon = 'An unused story about a rival out of town.';
 const seed = { format: trackerFormat, name: 'Clock test', flashbackBook: book, clock: { date: '2017-08-30', time: '09:00' },
     events: [{ date: '2017-08-09', text: 'First meeting.' }, { date: '2017-08-30', time: '17:00', kind: 'plan', text: 'Train planned.' }],
     cast: { present: ['Archivist'], known: ['Visitor'] } };
@@ -43,6 +49,12 @@ test.beforeEach(async ({ page }) => {
     await writeFile(path.join(userRoot, 'worlds', book + '.json'), JSON.stringify({ entries: {
         0: { uid: 0, comment: 'The old picnic', key: ['riverside picnic'], constant: false, content: memoryText },
         1: { uid: 1, comment: 'Old piano', key: ['broken piano'], constant: false, content: 'Unrelated piano flashback.' },
+    } }));
+    await writeFile(path.join(userRoot, 'worlds', canon + '.json'), JSON.stringify({ entries: {
+        0: { uid: 0, comment: 'Rivalry', key: [], constant: true, content: canonRivalry },
+        1: { uid: 1, comment: 'Flirting', key: [], constant: true, content: canonFlirtation },
+        2: { uid: 2, comment: 'Alliance', key: [], constant: true, content: canonAlliance },
+        3: { uid: 3, comment: 'Unused', key: [], constant: true, disable: true, content: disabledCanon },
     } }));
     for (const file of ['Current story', 'Next chapter', 'Alternative']) {
         await writeFile(path.join(userRoot, 'chats/archivist', file + '.jsonl'), [
@@ -83,10 +95,16 @@ test.beforeEach(async ({ page }) => {
             const affection = sources.find(row => row.text.endsWith(olderAffection));
             const rivalry = sources.find(row => row.text === olderRivalry);
             const established = sources.find(row => row.text.includes(establishedAffection));
+            const courierRivalry = sources.find(row => row.source === 'lorebook' && row.text === canonRivalry);
+            const courierFlirtation = sources.find(row => row.source === 'lorebook' && row.text === canonFlirtation);
+            const stationPartnership = sources.find(row => row.source === 'lorebook' && row.text === canonAlliance);
             content = JSON.stringify({ bonds: [
                 ...(affection ? [{ message: affection.index, quote: olderAffection, pair: ['Guide', 'Visitor'], spark: 12, attractionFrom: ['Guide'] }] : []),
-                ...(rivalry ? [{ message: rivalry.index, quote: olderRivalry, pair: ['Guide', 'Archivist'], spark: 1, grudge: 7 }] : []),
+                ...(rivalry ? [{ message: rivalry.index, quote: olderRivalry, pair: ['Guide', 'Archivist'], grudge: 7 }] : []),
                 ...(established ? [{ message: established.index, quote: establishedAffection, pair: ['Archivist', 'Reader'], spark: 14, attractionFrom: ['Archivist'] }] : []),
+                ...(courierRivalry ? [{ message: courierRivalry.index, quote: canonRivalry, pair: ['Courier', 'Guide'], grudge: 9 }] : []),
+                ...(courierFlirtation ? [{ message: courierFlirtation.index, quote: canonFlirtation, pair: ['Archivist', 'Courier'], spark: 7, attractionFrom: ['Courier'] }] : []),
+                ...(stationPartnership ? [{ message: stationPartnership.index, quote: canonAlliance, pair: ['Ticket Clerk', 'Porter'] }] : []),
             ] });
         } else if (all.includes('Track what actually changed in the current scene')) {
             expect(payload.model).toBe('qa/tracker');
@@ -98,7 +116,8 @@ test.beforeEach(async ({ page }) => {
                 clock: quote ? { message: turn.index, quote } : null,
                 event: quote ? { message: turn.index, quote, text: turn.text === nextDayReply ? 'The station reopened.' : 'The bell rang.' } : null,
                 present: null, bonds: [],
-                thoughts: [{ who: 'Archivist', thought: privateThought, inferred: true }],
+                thoughts: [privateThought, narratorThought].map(thought => ({ who: 'Archivist', thought, inferred: true,
+                    message: turn.index, quote: turn.text.slice(0, 40) })),
             });
             if (turn.text === changedReply) content = 'Here is the update.\n\x60\x60\x60json\n' + content + '\n\x60\x60\x60';
         } else {
@@ -204,24 +223,44 @@ test('recovers offscreen bonds from saved story sources and adds only new days t
     await expect(rivalry).toHaveAttribute('value', '7');
     const delivered = latestWriter();
     expect(delivered).toContain('"pair":["Guide","Visitor"],"spark":12');
-    expect(delivered).toContain('"pair":["Guide","Archivist"],"spark":1,"grudge":7');
+    expect(delivered).toContain('"pair":["Guide","Archivist"],"spark":0,"grudge":7');
     await expect(panel.getByRole('status')).toContainText('Reviewed through message #');
-    await page.evaluate(async () => {
-        const { saveSettings } = await import('/script.js');
+    await page.evaluate(async ({ canon, narratorThought }) => {
+        const { chat_metadata, saveMetadata, saveSettings } = await import('/script.js');
+        const { METADATA_KEY } = await import('/scripts/world-info.js');
         const { trackerStory } = await import('/scripts/chlolirium/story-tracker/chronicle.js');
-        const record = trackerStory().records[0];
-        delete record.bondsReviewed;
+        const story = trackerStory();
+        const record = story.records[0];
+        story.bondHistoryReviewed = true;
+        record.bondsReviewed = true;
         record.update.bonds = [{ pair: ['Archivist', 'Reader'], spark: 1, grudge: 0 }];
+        record.update.thoughts = [{ who: 'Archivist', thought: narratorThought, inferred: true }];
+        chat_metadata[METADATA_KEY] = canon;
+        await saveMetadata();
         await saveSettings();
-    });
+    }, { canon, narratorThought });
+    const requestCount = requests.length;
     await page.reload();
     await openChat(page, 'Current story');
     await tracker(page);
     await panel.getByText('Bonds', { exact: true }).click();
     await expect(panel.getByRole('meter', { name: 'Archivist / Reader Spark' })).toHaveAttribute('value', '14');
+    await expect(panel.getByRole('meter', { name: 'Courier / Guide Spark' })).toHaveAttribute('value', '0');
+    await expect(panel.getByRole('meter', { name: 'Courier / Guide Grudge' })).toHaveAttribute('value', '9');
+    await expect(panel.getByRole('meter', { name: 'Archivist / Courier Spark' })).toHaveAttribute('value', '7');
+    await expect(panel.getByRole('meter', { name: 'Ticket Clerk / Porter Spark' })).toHaveAttribute('value', '0');
+    await expect(panel.getByText('Courier → Archivist', { exact: true })).toBeVisible();
+    await panel.getByText('Thoughts', { exact: true }).click();
+    await expect(panel.getByText('No thoughts for this scene.')).toBeVisible();
+    expect(requests.slice(requestCount).filter(request => request.model === 'qa/tracker').map(request => request.all).join('\n'))
+        .not.toContain(disabledCanon);
 
     await reply(page, 'Let’s skip to next morning');
+    expect(latestWriter()).toContain('"pair":["Courier","Guide"],"spark":0,"grudge":9');
+    expect(latestWriter()).not.toContain(narratorThought);
     await expect(panel.getByText('The station reopened.', { exact: true })).toBeVisible();
+    await expect(panel.getByText(privateThought, { exact: false })).toBeVisible();
+    await expect(panel.getByText(narratorThought, { exact: false })).toHaveCount(0);
     await expect(panel.locator('[data-part=timeline] li')).toHaveCount(3);
     await expect(panel.locator('[data-part=plans]')).toContainText('Train planned.');
 });
@@ -313,6 +352,7 @@ test('sends the preset blocks and confirms their delivery from the accepted chat
 
     await reply(page, 'Other scene: read the schedule.');
     expect(latestWriter()).toContain(privateThought);
+    expect(latestWriter()).not.toContain(narratorThought);
     expect(latestWriter()).not.toContain(memoryText);
     await expect(check).toHaveAttribute('title', /Reviewed through message #/);
 

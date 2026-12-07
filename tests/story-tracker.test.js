@@ -51,15 +51,15 @@ test('selects only enabled non-constant flashbacks and never places widget thoug
     const text = 'Thirty minutes later, the bell rang.';
     const update = readTrackerUpdate(JSON.stringify({ clock: cue('Thirty minutes later'), event: { ...cue(text), text: 'The bell rang.' },
         present: null, bonds: [{ ...cue(text), pair: ['Reader', 'Visitor'], spark: 1 }],
-        thoughts: [{ who: 'Reader', thought: 'Private thought.', inferred: true }] }), state, row(text));
+        thoughts: [{ ...cue('the bell rang'), who: 'Reader', thought: 'I should answer that.', inferred: true }] }), state, row(text));
     const next = foldTrackerUpdate(state, update);
-    expect(next.thoughts[0].thought).toBe('Private thought.');
+    expect(next.thoughts[0].thought).toBe('I should answer that.');
     expect(next.cast.known).toContain('Guide');
     expect(next.bonds[0].spark).toBe(1);
     const writer = buildTrackerPrompt(next, [entries[0]]);
     expect(writer).toContain('Memory text.');
     expect(writer).toContain('The bell rang.');
-    expect(writer).not.toContain('Private thought.');
+    expect(writer).not.toContain('I should answer that.');
     expect(writer).not.toContain('Different memory.');
 });
 
@@ -83,18 +83,43 @@ test('preserves disabled tracker data and reviews thoughts independently of the 
     state.thoughts = [{ who: 'Visitor', thought: 'Keep looking.', inferred: true }];
     const line = 'The next morning, the Guide arrived.';
     const features = { timeline: false, cast: false, thoughts: true, bonds: false, flashbacks: false };
+    const thought = { who: 'Guide', thought: 'I can help.', inferred: true };
     const snapshot = {
         clock: cue('The next morning'), event: { ...cue(line), text: 'The Guide arrived.' },
         present: ['Guide'], castEvidence: cue(line), bonds: [{ ...cue(line), pair: ['Reader', 'Visitor'], spark: 9 }],
-        thoughts: [{ who: 'Guide', thought: 'I can help.', inferred: true }],
+        thoughts: [{ ...cue(line), ...thought }],
     };
     const update = readTrackerUpdate(JSON.stringify(snapshot), state, row(line), features);
-    expect(foldTrackerUpdate(state, update)).toEqual({ ...state, thoughts: snapshot.thoughts });
+    expect(foldTrackerUpdate(state, update)).toEqual({ ...state, thoughts: [thought] });
     expect(readTrackerUpdate(JSON.stringify({ thoughts: snapshot.thoughts }), state, row(line), features)).toEqual(update);
 
     const withoutThoughts = readTrackerUpdate(JSON.stringify(snapshot), state, row(line), { ...defaultTrackerFeatures, thoughts: false });
     expect(foldTrackerUpdate(state, withoutThoughts).thoughts).toEqual(state.thoughts);
     expect(buildTrackerBlocks(state, [], false, features)['chlo-tracker-cast']).toBe('');
+});
+
+test('only accepts private character thoughts grounded in the selected reply and omits old narrator summaries', () => {
+    const { state } = parseTimeline({ format: trackerFormat, name: 'Story', clock, events: [],
+        cast: { present: ['Guide', 'Reader'] } });
+    const line = 'The Guide hesitated. *I know that voice,* she thought.';
+    const quote = 'I know that voice';
+    const direct = { who: 'Guide', thought: quote, inferred: false };
+    const inferred = { who: 'Guide', thought: 'I should keep quiet.', inferred: true };
+    const narration = { who: 'Guide', thought: 'She’s determined to keep quiet.', inferred: true };
+    const sources = [{ index: 3, role: 'user', speaker: 'Reader', text: 'The station is closed.' }, ...row(line)];
+    const update = readTrackerUpdate(JSON.stringify({ clock: null, bonds: [], thoughts: [
+        { ...cue(quote), ...direct },
+        { ...cue('The Guide hesitated'), ...inferred },
+        { ...cue('The Guide hesitated'), ...narration },
+        { ...cue('The Guide hesitated'), who: 'Reader', thought: 'I know her.', inferred: true },
+        { ...cue('Missing from the reply'), ...inferred },
+        { ...cue(quote), who: 'Guide', thought: 'I need to get away.', inferred: false },
+        { message: 3, quote: 'station is closed', ...inferred },
+    ] }), state, sources);
+    expect(foldTrackerUpdate(state, update).thoughts).toEqual([direct, inferred]);
+    const legacy = { ...state, thoughts: [narration] };
+    expect(buildTrackerBlocks(legacy, [], true)['chlo-tracker-cast']).not.toContain('determined to keep quiet');
+    expect(foldTrackerUpdate(state, { ...update, thoughts: [narration] }).thoughts).toEqual([]);
 });
 
 test('logs a new calendar day once and keeps plans separate from same-day scene events', () => {
@@ -136,4 +161,24 @@ test('keeps offscreen and one-sided bonds with absolute scores until a permanent
     const retired = read(changes, final, [{ ...cue(final), pair: ['Guide', 'Archivist'], retire: true }]);
     expect(retired.bonds[0].retired).toBe(true);
     expect(buildTrackerPrompt(retired, [])).not.toContain('"pair":["Guide","Archivist"]');
+});
+
+test('records independent sparks, grudges, and neutral bonds for offscreen and minor characters', () => {
+    const { state } = parseTimeline({ format: trackerFormat, name: 'Story', clock, events: [],
+        cast: { present: ['Reader'] }, bonds: [{ pair: ['Scarlet', 'Blue'], spark: 0, grudge: 4 }] });
+    const line = 'The Scribe still had a crush on the Courier. The Courier resented the Guide. The Guide and Scribe agreed to work together.';
+    const history = readBondHistory(JSON.stringify({ bonds: [
+        { ...cue('Scribe still had a crush on the Courier'), pair: ['Scribe', 'Courier'], spark: 8, attractionFrom: ['Scribe'] },
+        { ...cue('Courier resented the Guide'), pair: ['Courier', 'Guide'], grudge: 9 },
+        { ...cue('Guide and Scribe agreed to work together'), pair: ['Guide', 'Scribe'], spark: 0, grudge: 0 },
+        { ...cue('No supporting connection'), pair: ['Reader', 'Courier'], spark: 0 },
+    ] }), row(line));
+    const bonds = applyBondUpdates(state.bonds, history);
+    expect(bonds).toEqual([
+        { pair: ['Scarlet', 'Blue'], spark: 0, grudge: 4 },
+        { pair: ['Scribe', 'Courier'], spark: 8, grudge: 0, attractionFrom: ['Scribe'] },
+        { pair: ['Courier', 'Guide'], spark: 0, grudge: 9 },
+        { pair: ['Guide', 'Scribe'], spark: 0, grudge: 0 },
+    ]);
+    expect(buildTrackerPrompt({ ...state, bonds }, [])).toContain('"pair":["Courier","Guide"],"spark":0,"grudge":9');
 });
