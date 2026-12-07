@@ -139,6 +139,23 @@ test('only accepts private character thoughts grounded in the selected reply and
     expect(foldTrackerUpdate(state, { ...update, thoughts: [narration] }).thoughts).toEqual([]);
 });
 
+test('refreshes the NPC thought and the bond after a player message', () => {
+    const previousBond = { pair: ['Guide', 'Reader'], spark: 7, grudge: 3 };
+    const { state } = parseTimeline({ format: trackerFormat, name: 'Story', clock, events: [],
+        cast: { present: ['Guide', 'Reader'] }, bonds: [previousBond] });
+    state.thoughts = [{ who: 'Guide', thought: 'I can trust that promise.', inferred: true }];
+    const line = 'I told the Guide that I remembered our promise.';
+    const sources = [{ index: 4, role: 'user', speaker: 'Reader', text: line }];
+    const thought = { who: 'Captain Guide', thought: 'I thought I was the only one who remembered.', inferred: true };
+    const update = readTrackerUpdate(JSON.stringify({ clock: null, bonds: [{ ...cue(line), pair: ['Guide', 'Reader'], spark: 9, grudge: 2 }],
+        thoughts: [{ ...cue(line), ...thought }, { ...cue(line), who: 'Reader', thought: 'I wonder what she thinks.', inferred: true }],
+    }), state, sources);
+    const next = foldTrackerUpdate(state, update);
+    expect(next.thoughts).toEqual([{ ...thought, who: 'Guide' }]);
+    expect(next.bonds).toEqual([{ ...previousBond, spark: 9, grudge: 2 }]);
+    expect(next.events).toEqual([]);
+});
+
 test('accepts a quoted message number and typographic quotes in reply evidence', () => {
     const { state } = parseTimeline({ format: trackerFormat, name: 'Story', clock, events: [], cast: { present: ['Reader'] } });
     const line = 'The next morning, the Guide returned. *I’ll look for the key,* she thought.';

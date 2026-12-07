@@ -1,8 +1,9 @@
-import { extractMessageFromData, main_api } from '../../../script.js';
+import { extractMessageFromData, main_api, name1, name2 } from '../../../script.js';
 import { ChatCompletionService } from '../../custom-request.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { createGenerationParameters, getChatCompletionModel, getChatCompletionPreset, oai_settings, promptManager } from '../../openai.js';
 import { getPresetManager } from '../../preset-manager.js';
+import { foldTrackerUpdate, readTrackerUpdate } from './model.js';
 import { buildTrackerAgentPrompt } from './prompts.js';
 
 const neutralSettings = { enable_web_search: false, request_images: false, include_reasoning: false };
@@ -26,7 +27,7 @@ async function ask(profileId, instruction, input, maxTokens, signal) {
     return extractMessageFromData(packet, 'openai');
 }
 
-export function observeStory(profile, state, turns, signal, { includePreset, features, agentPrompts }) {
+export async function observeStory(profile, state, turns, signal, { includePreset, features, agentPrompts, priorMessages, previous }) {
     const { clock, cast, bonds } = state;
     let preset;
     if (includePreset && main_api === 'openai') {
@@ -35,12 +36,33 @@ export function observeStory(profile, state, turns, signal, { includePreset, fea
         preset = { name: getPresetManager('openai')?.getSelectedPresetName(),
             activeOrder: promptManager?.getPromptOrderForCharacter(promptManager.activeCharacter), settings };
     }
-    return ask(profile, buildTrackerAgentPrompt('review', agentPrompts, features), {
+    const player = name1;
+    const context = { priorMessages, turns, preset };
+    const perspective = { player, viewpoint: name2 };
+    const text = await ask(profile, buildTrackerAgentPrompt('review', agentPrompts, features), {
         ...(features.timeline ? { clock } : {}),
         ...(features.cast ? { cast } : {}),
         ...(features.bonds ? { bonds } : {}),
-        turns, preset,
+        ...(features.thoughts ? { ...perspective, present: cast.present } : {}),
+        ...context,
     }, 1500, signal);
+    const update = readTrackerUpdate(text, state, turns, features, previous, player);
+    if (!features.thoughts || foldTrackerUpdate(state, update).thoughts.length) return update;
+
+    // Keep the accepted clock and bonds while retrying the missing thought.
+    const thoughtFeatures = { thoughts: true };
+    try {
+        const reply = await ask(profile, buildTrackerAgentPrompt('review', agentPrompts, thoughtFeatures), {
+            ...context, ...perspective, present: update.present ?? cast.present,
+        }, 450, signal);
+        const { thoughts } = readTrackerUpdate(reply, state, turns, thoughtFeatures, undefined, player);
+        const retried = { ...update, thoughts };
+        if (foldTrackerUpdate(state, retried).thoughts.length) return retried;
+    } catch {
+        signal.throwIfAborted();
+    }
+    update.note = [update.note, 'The tracking model didn’t supply a usable character thought.'].filter(Boolean).join(' ');
+    return update;
 }
 
 export function chooseFlashbacks(profile, turns, candidates, signal, agentPrompts) {

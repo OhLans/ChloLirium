@@ -136,7 +136,7 @@ const normalizeQuotes = text => text.replace(/[‘’]/g, '\'').replace(/[“”
 export function sourceEvidence(rows, value) {
     const row = citedRow(rows, value);
     const quote = clean(value?.quote, 360);
-    if (!row || quote.length < 4) return null;
+    if (!row || !quote || quote.length < Math.min(4, row.text.trim().length)) return null;
     const exact = row.text.includes(quote);
     const text = exact ? row.text : normalizeQuotes(row.text);
     const match = exact ? quote : normalizeQuotes(quote);
@@ -340,21 +340,22 @@ export function privateThoughts(rows) {
     return (rows ?? []).filter(row => isPrivateVoice(row?.who, row?.thought));
 }
 
-function readPrivateThoughts(values, rows) {
+function readPrivateThoughts(values, rows, player) {
     const reply = rows.at(-1);
     return values.slice(0, 8).flatMap(row => {
         const who = name(row?.who);
         const thought = clean(row?.thought, 200);
         const evidence = sourceEvidence(rows, row);
-        if (!isPrivateVoice(who, thought) || !evidence || evidence.row !== reply || reply.role !== 'character') return [];
-        if (rows.some(source => source.role === 'user' && source.speaker?.toLowerCase() === who.toLowerCase())) return [];
+        if (!isPrivateVoice(who, thought) || !evidence || evidence.row !== reply) return [];
+        const speaker = actorKey(who);
+        if (speaker === actorKey(player) || rows.some(source => source.role === 'user' && actorKey(source.speaker ?? '') === speaker)) return [];
         const inferred = row.inferred !== false;
         if (inferred) return [{ who, thought, inferred }];
         return normalizeQuotes(thought) === normalizeQuotes(evidence.quote) ? [{ who, thought: evidence.quote, inferred }] : [];
     }).slice(0, 4);
 }
 
-export function readTrackerUpdate(text, state, rows, features = defaultTrackerFeatures, previous) {
+export function readTrackerUpdate(text, state, rows, features = defaultTrackerFeatures, previous, player = '') {
     const value = readObject(text);
     if ((features.timeline && !Object.hasOwn(value, 'clock'))
         || (features.bonds && !Array.isArray(value.bonds))
@@ -375,7 +376,7 @@ export function readTrackerUpdate(text, state, rows, features = defaultTrackerFe
     const observedBonds = features.bonds ? parseBondUpdates(value.bonds, rows, true, roster) : [];
     const bonds = [...(previous?.bonds ?? []), ...observedBonds];
     const bondActors = [...new Set([...(previous?.bondActors ?? []), ...observedBonds.filter(row => !row.retire).flatMap(row => row.pair)])];
-    const thoughts = features.thoughts ? readPrivateThoughts(value.thoughts, rows) : null;
+    const thoughts = features.thoughts ? readPrivateThoughts(value.thoughts, rows, player) : null;
     const keepThoughts = !thoughts?.length && previous?.thoughts != null;
     const note = features.timeline && value.clock && !observedClock ? 'Time cue was unclear. The story clock was kept at its last supported point.' : '';
     const thoughtsWithoutCast = keepThoughts ? previous.thoughtsWithoutCast : features.thoughts && !features.cast;
@@ -385,6 +386,13 @@ export function readTrackerUpdate(text, state, rows, features = defaultTrackerFe
         ...(thoughtsWithoutCast ? { thoughtsWithoutCast: true } : {}),
         note,
     };
+}
+
+function presentSpeaker(who, present) {
+    const exact = present.find(actor => actorKey(actor) === actorKey(who));
+    if (exact) return exact;
+    const aliases = present.filter(actor => actorPattern(actor).test(who) || actorPattern(who).test(actor));
+    return aliases.length === 1 ? aliases[0] : null;
 }
 
 export function foldTrackerUpdate(state, update) {
@@ -401,9 +409,15 @@ export function foldTrackerUpdate(state, update) {
     }
     const present = update.present ?? state.cast.present;
     const known = names([...present, ...state.cast.known]);
-    const thoughts = update.thoughtsWithoutCast ? update.thoughts : update.thoughts?.filter(row => present.includes(row.who));
+    let thoughts = privateThoughts(update.thoughts ?? state.thoughts);
+    if (update.thoughts && !update.thoughtsWithoutCast && present.length) {
+        thoughts = thoughts.flatMap(thought => {
+            const who = presentSpeaker(thought.who, present);
+            return who ? [{ ...thought, who }] : [];
+        });
+    }
     const bondActors = [...new Set([...(state.bondActors ?? []), ...(update.bondActors ?? [])])];
-    return { clock, events, cast: { present, known }, bonds: applyBondUpdates(state.bonds, update.bonds), bondActors, thoughts: privateThoughts(thoughts ?? state.thoughts) };
+    return { clock, events, cast: { present, known }, bonds: applyBondUpdates(state.bonds, update.bonds), bondActors, thoughts };
 }
 
 export function flashbackEntries(book) {

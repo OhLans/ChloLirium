@@ -5,7 +5,7 @@ import { getCharaFilename, getStringHash, splitRecursive } from '../../utils.js'
 import { METADATA_KEY, readWorldInfoRevision, world_info, world_names } from '../../world-info.js';
 import { chooseFlashbacks, observeBondHistory, observeStory } from './agent.js';
 import { applyBondUpdates, bondRoster, bondsInRoster, buildTrackerBlocks, defaultTrackerFeatures, flashbackEntries, focusUntrackedBonds, foldTrackerUpdate,
-    normalizeBonds, parseTimeline, privateThoughts, readBondHistory, readFlashbackIds, readTrackerUpdate, retainBackgroundBonds, trackerBlockLabels, trackerFormat } from './model.js';
+    normalizeBonds, parseTimeline, privateThoughts, readBondHistory, readFlashbackIds, retainBackgroundBonds, trackerBlockLabels, trackerFormat } from './model.js';
 import { trackerAgentPrompts, trackerAgentPromptText } from './prompts.js';
 
 const key = 'chloStoryTracker';
@@ -24,6 +24,7 @@ let preparation = new AbortController();
 let reviewRevision = 0;
 let failedRevision;
 let failedHistoryRevision;
+let waitingForNewMessage = false;
 
 const notify = () => trackerEvents.dispatchEvent(new Event('change'));
 const save = () => { saveSettingsDebounced(); notify(); };
@@ -103,6 +104,7 @@ function resetRuntime() {
     error = '';
     failedRevision = undefined;
     failedHistoryRevision = undefined;
+    waitingForNewMessage = false;
     preparedQuery = null;
     lastDelivery = null;
     lastRead = null;
@@ -178,7 +180,7 @@ function storySnapshot(story) {
 export function trackerFeedback(story) {
     const lastReview = story?.records.at(-1);
     return { busy: active?.story === story, reviewingBonds: active?.story === story && active?.reviewingBonds, error,
-        note: lastRead?.story === story ? lastRead.note : lastReview?.note ?? lastReview?.update.note,
+        note: lastRead?.story === story ? lastRead.note : lastReview && reviewNote(lastReview),
         delivery: story && lastDelivery?.story === story ? lastDelivery : null,
     };
 }
@@ -187,9 +189,17 @@ function isProse(turn) {
     return !!turn && !turn.is_system && turn.extra?.type !== 'comment' && typeof turn.mes === 'string' && !!turn.mes.trim();
 }
 
+const swipeIndex = turn => Number.isInteger(turn?.swipe_id) ? turn.swipe_id : 0;
+
+function matchesSwipe(turn, swipe, length) {
+    if (swipe === undefined || swipeIndex(turn) === swipe) return true;
+    // Deleting another swipe can shift the index of a unique saved reply.
+    return !!turn && turn.mes?.length === length && !turn.swipes?.some((text, index) => index !== swipeIndex(turn) && text === turn.mes);
+}
+
 function reviewAnchor(start) {
     const turn = chat[start - 1];
-    return isProse(turn) && !turn.is_user ? { length: turn.mes.length, hash: getStringHash(turn.mes) } : null;
+    return isProse(turn) && !turn.is_user ? { length: turn.mes.length, hash: getStringHash(turn.mes), swipe: swipeIndex(turn) } : null;
 }
 
 function reviewBoundary() {
@@ -210,13 +220,13 @@ function changedAnchorText(story) {
     const anchor = story.anchor;
     if (!anchor || !isProse(turn) || turn.is_user) return '';
     const prefix = turn.mes.slice(0, anchor.length);
-    return getStringHash(prefix) === anchor.hash ? turn.mes.slice(anchor.length).trim() : turn.mes;
+    return matchesSwipe(turn, anchor.swipe, anchor.length) && getStringHash(prefix) === anchor.hash ? turn.mes.slice(anchor.length).trim() : turn.mes;
 }
 
-function sourceRows(from, to, stop, fromText) {
+function sourceRows(from, to, stop, fromText, toText) {
     const out = [];
     for (let index = from; index <= to; index++) {
-        const turn = chat[index];
+        const turn = index === to && toText !== undefined ? { ...chat[index], mes: toText } : chat[index];
         if (!isProse(turn)) continue;
         const text = index === from ? fromText ?? turn.mes : turn.mes;
         const bounded = stop && text.length > 18000 ? text.slice(0, 9000) + '\n…\n' + text.slice(-9000) : text;
@@ -225,10 +235,10 @@ function sourceRows(from, to, stop, fromText) {
     return out;
 }
 
-function reviewDigest(from, to, length) {
-    const rows = sourceRows(from, to, false);
+function reviewDigest(from, to, length, savedText) {
+    const rows = sourceRows(from, to, false, undefined, savedText);
     const last = rows.at(-1);
-    if (last?.index !== to || last.role !== 'character') return null;
+    if (last?.index !== to) return null;
     if (length !== undefined) {
         if (last.text.length < length) return null;
         last.text = last.text.slice(0, length);
@@ -247,7 +257,15 @@ function reviewCursor(story, previous) {
 
 function matchesReview(review, start) {
     return review.start === start && review.end < chat.length
+        && matchesSwipe(chat[review.end], review.swipe, review.length)
         && reviewDigest(review.start, review.end, review.length) === review.digest;
+}
+
+function matchesSavedSwipe(review) {
+    const turn = chat[review.end];
+    if (!turn || swipeIndex(turn) === review.swipe) return false;
+    const text = turn.swipes?.[review.swipe];
+    return typeof text === 'string' && reviewDigest(review.start, review.end, review.length, text) === review.digest;
 }
 
 /** Use only reviews reached through the selected transcript, including an alternate already reviewed. */
@@ -273,10 +291,10 @@ function sameReviews(a, b) {
 
 function reviewNote(record) {
     const reply = chat[record.end];
-    const note = reply.swipes?.length > 1 && Number.isInteger(reply.swipe_id)
+    const note = reply?.swipes?.length > 1 && Number.isInteger(reply.swipe_id)
         ? 'Reviewed swipe ' + (reply.swipe_id + 1) + ' of message #' + record.end + '.'
         : 'Reviewed through message #' + record.end + '.';
-    return [note, record.unchanged && 'No tracker changes.', record.update.note].filter(Boolean).join(' ');
+    return [note, record.update.note].filter(Boolean).join(' ');
 }
 
 function reconcile(story) {
@@ -306,11 +324,11 @@ function reconcile(story) {
     save();
 }
 
-function nextReview(story, records = story.records) {
+function nextReview(story, records = story.records, retryEnd) {
     const { start, fromText } = reviewCursor(story, records.at(-1));
-    for (let end = start; end < chat.length; end++) {
-        if (!isProse(chat[end]) || chat[end].is_user) continue;
-        return { start, end, length: chat[end].mes.length, digest: reviewDigest(start, end),
+    for (let end = retryEnd ?? start; end < chat.length; end++) {
+        if (!isProse(chat[end])) continue;
+        return { start, end, length: chat[end].mes.length, digest: reviewDigest(start, end), swipe: swipeIndex(chat[end]),
             rows: sourceRows(Math.max(start, end - maxRowsPerReview + 1), end, true, fromText) };
     }
     return null;
@@ -497,7 +515,7 @@ async function runUpdates(session, story, manual) {
             }
         }
         let reviewSelected = manual;
-        while (active === job && owns(session, story) && (manual || trackerAutoEnabled(story, options)) && !isGenerating()) {
+        while (active === job && owns(session, story) && !waitingForNewMessage && (manual || trackerAutoEnabled(story, options)) && !isGenerating()) {
             reconcile(story);
             const selected = story.records;
             const pending = nextReview(story);
@@ -505,34 +523,40 @@ async function runUpdates(session, story, manual) {
             const replacing = reviewSelected && !pending ? selected.at(-1) : null;
             reviewSelected = false;
             const previous = replacing ? selected.slice(0, -1) : selected;
-            const review = replacing ? nextReview(story, previous) : pending;
+            const review = replacing ? nextReview(story, previous, replacing.end) : pending;
             if (!review) break;
             revision = reviewRevision;
             const state = projectStory(story, previous);
             const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(90_000)]);
-            const text = await observeStory(story.profile, state, review.rows, signal, options);
-            if (active !== job || !owns(session, story) || story.records !== selected || !sameReviews(selectedReviews(story), selected)
-                || !matchesReview(review, reviewCursor(story, previous.at(-1)).start)) return;
-            const update = readTrackerUpdate(text, state, review.rows, features, replacing?.update);
+            const priorMessages = sourceRows(Math.max(0, review.start - 4), review.start - 1, true)
+                .map(row => ({ ...row, text: row.text.slice(-2400) }));
+            const update = await observeStory(story.profile, state, review.rows, signal, { ...options, priorMessages, previous: replacing?.update });
+            if (active !== job || !owns(session, story)) return;
+            const stillSelected = sameReviews(story.records, selected) && sameReviews(selectedReviews(story), selected)
+                && matchesReview(review, reviewCursor(story, previous.at(-1)).start);
+            if (!stillSelected && !matchesSavedSwipe(review)) return;
             const next = foldTrackerUpdate(state, update);
-            const displayed = replacing ? projectStory(story, selected) : state;
-            const unchanged = ['clock', 'events', 'cast', 'bonds', 'thoughts'].every(key => JSON.stringify(displayed[key]) === JSON.stringify(next[key]));
-            if (replacing && unchanged) update.bonds = replacing.update.bonds;
+            if (replacing && JSON.stringify(projectStory(story, selected).bonds) === JSON.stringify(next.bonds)) update.bonds = replacing.update.bonds;
             const record = { id: crypto.randomUUID(), previous: previous.at(-1)?.id ?? '',
                 bondsReviewed: replacing && !features.bonds ? replacing.bondsReviewed : bondReviewVersion,
-                start: review.start, end: review.end, length: review.length, digest: review.digest, update, unchanged };
-            record.note = reviewNote(record);
-            story.records.splice(previous.length, replacing ? 1 : 0, record);
+                start: review.start, end: review.end, length: review.length, digest: review.digest, swipe: review.swipe, update };
+            if (stillSelected) {
+                story.records.splice(previous.length, replacing ? 1 : 0, record);
+            } else {
+                story.alternateReviews = [...(story.alternateReviews ?? []).filter(saved => saved !== replacing), record].slice(-maxSavedAlternateReviews);
+            }
             await saveSettings();
-            if (active !== job || !owns(session, story)) return;
+            if (active !== job || !owns(session, story) || !story.records.includes(record)) return;
             failedRevision = undefined;
-            lastRead = { story, note: record.note };
+            lastRead = { story, note: reviewNote(record) };
             notify();
         }
     } catch (e) {
         if (active === job && owns(session, story) && !controller.signal.aborted) {
             failedRevision = revision;
-            emitJob((e.name === 'TimeoutError' ? 'The tracking model took too long.' : (e.message || 'The tracking model didn’t answer.')) + ' Use Update now in Extensions to retry.');
+            if (revision === reviewRevision) {
+                emitJob((e.name === 'TimeoutError' ? 'The tracking model took too long.' : (e.message || 'The tracking model didn’t answer.')) + ' Use Update now in Extensions to retry.');
+            }
         }
     } finally {
         if (active === job) {
@@ -556,11 +580,12 @@ export function updateStoryNow() {
         notify();
         return;
     }
+    waitingForNewMessage = false;
     void runUpdates(session, story, true);
 }
 
 function queueUpdate() {
-    if (timer || active || failedRevision === reviewRevision) return;
+    if (timer || active || waitingForNewMessage || failedRevision === reviewRevision) return;
     const session = trackerSession();
     const story = trackerStory(session);
     const options = trackerOptions();
@@ -676,13 +701,33 @@ export function initTrackerHistory() {
     eventSource.on(event_types.WORLDINFO_SETTINGS_UPDATED, queueUpdate);
     eventSource.on(event_types.WORLDINFO_UPDATED, queueUpdate);
     eventSource.on(event_types.GENERATION_ENDED, queueUpdate);
-    for (const event of [event_types.MESSAGE_RECEIVED, event_types.MESSAGE_SWIPED,
+    eventSource.on(event_types.MESSAGE_SWIPED, index => {
+        reviewRevision++;
+        waitingForNewMessage = true;
+        clearTimeout(timer);
+        timer = null;
+        if (active?.reviewingBonds) {
+            active.controller.abort();
+            active = null;
+        }
+        const story = trackerStory();
+        const turn = chat[index];
+        if (story && turn?.swipes?.[turn.swipe_id] !== undefined) {
+            reconcile(story);
+            const review = story.records.findLast(record => record.end === index);
+            error = '';
+            lastRead = { story, note: review ? reviewNote(review) : 'No saved tracker review for this swipe.' };
+        }
+        notify();
+    });
+    for (const event of [event_types.MESSAGE_RECEIVED, event_types.MESSAGE_SENT,
         event_types.MESSAGE_EDITED, event_types.MESSAGE_DELETED, event_types.MESSAGE_UPDATED]) {
         eventSource.on(event, () => {
             // Retry failed reviews after the transcript changes, once per revision.
             reviewRevision++;
+            waitingForNewMessage = false;
             const historyChanged = event === event_types.MESSAGE_DELETED || event === event_types.MESSAGE_EDITED;
-            if (active && (event === event_types.MESSAGE_SWIPED || (active.reviewingBonds && historyChanged))) {
+            if (active?.reviewingBonds && historyChanged) {
                 active.controller.abort();
                 active = null;
             }
