@@ -44,8 +44,8 @@ export const trackerAgentPrompts = {
         label: 'Thoughts',
         fields: { thoughts: [] },
         text: [
-            `Write one complete first-person sentence of at most ${maxThoughtLength} characters for the viewpoint character’s private thought on every story message. Use the character’s perceptions, emotions, actions, or dialogue as cues. When the player writes, infer the viewpoint character’s private reaction to what the player said or did. Leave the player character’s inner voice to the player.`,
-            'Use {"who":"A","thought":"I should stay quiet.","message":0,"quote":"exact evidence from the latest message","inferred":true}. Copy a short stated inner thought verbatim with inferred:false. For a longer thought, express one concise private reaction in the character’s voice and set inferred:true. Exclude spoken dialogue, narrator summaries, and paraphrases of actions. Even a small reaction is enough for a quiet scene.',
+            `Write a short first-person paragraph for the viewpoint character’s private thought on every story message. Aim for around 200 characters in two or three complete sentences, with room to finish within ${maxThoughtLength} characters. Use the character’s perceptions, emotions, actions, or dialogue as cues. When the player writes, infer the viewpoint character’s private reaction to what the player said or did. Leave the player character’s inner voice to the player.`,
+            'Use {"who":"A","thought":"I know that voice, but I cannot place it yet. The way they stopped at the door makes me think they were waiting for a reaction.","message":0,"quote":"exact evidence from the latest message","inferred":true}. Copy a stated inner thought verbatim with inferred:false when it fits. For a longer thought, express a focused private reaction in the character’s voice and set inferred:true. Exclude spoken dialogue, narrator summaries, and paraphrases of actions. Even a small reaction is enough for a quiet scene.',
         ].join('\n'),
     },
     history: {

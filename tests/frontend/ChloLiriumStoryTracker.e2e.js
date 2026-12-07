@@ -20,7 +20,12 @@ const reviewInstruction = 'Review the newest story message';
 const firstReply = 'Ten minutes later, the bell rang.';
 const changedReply = 'Twenty minutes later, the bell rang.';
 const swipeReplies = [
-    { text: 'Ten minutes later, the Archivist reached for the Visitor’s hand.', cue: 'Ten minutes later', thought: 'I hope this feels as right to the Visitor as it does to me.', spark: 9, grudge: 0 },
+    {
+        text: 'Ten minutes later, the Archivist reached for the Visitor’s hand.',
+        cue: 'Ten minutes later',
+        thought: 'I hope this feels as right to the Visitor as it does to me. I almost let the moment pass, and I want to remember how their hand felt before I start second-guessing why I reached for it.',
+        spark: 9, grudge: 0,
+    },
     { text: 'Twenty minutes later, the Visitor pulled away from the Archivist.', cue: 'Twenty minutes later', thought: 'I thought there was trust between us.', spark: 7, grudge: 3 },
 ];
 const appendedReply = 'Fifteen minutes later, the train arrived.';
@@ -386,7 +391,7 @@ test('refreshes thoughts and bonds for a player message with the tracker closed'
     const settings = await trackerSettings(page);
     await settings.getByLabel('Tracking connection').selectOption('tracker-qa');
     const line = 'I told the Archivist that the Visitor asked for another meeting.';
-    const thought = 'I did not expect the Visitor to come looking for me.';
+    const thought = 'I did not expect the Visitor to come looking for me. I thought I would have until morning to decide what to tell them, and now I need to choose before they come through that door.';
     let reviews = 0;
     await page.route('**/api/backends/chat-completions/generate', async route => {
         const request = route.request().postDataJSON();
@@ -520,7 +525,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await expect(restore).toBeDisabled();
             await choice.selectOption('thoughts');
             const builtInThoughts = await instructions.inputValue();
-            expect(builtInThoughts).toContain('complete first-person sentence');
+            expect(builtInThoughts).toContain('short first-person paragraph');
             const thoughts = 'Write brief inner thoughts in the speaker’s own voice.';
             await instructions.fill(thoughts);
 

@@ -156,19 +156,21 @@ test('refreshes the NPC thought and the bond after a player message', () => {
     expect(next.events).toEqual([]);
 });
 
-test('keeps a short complete sentence from an oversized new or saved thought', () => {
+test('keeps a complete paragraph and strips unfinished text from older saves', () => {
     const firstSentence = 'I should ask Dr. Ishida before I leave.';
-    const verbose = `${firstSentence} I am thinking about ${'the keys on the table and '.repeat(8)}where I left my bag.`;
+    const paragraph = `${firstSentence} I want to hear what happened at the bridge, and I want to settle it in my own mind before I tell the others that everything is under control.`;
+    const oversizedSentence = `I am thinking about ${'the keys on the table and '.repeat(11)}where I left my bag.`;
+    const verbose = `${paragraph} ${oversizedSentence}`;
     const subject = { who: 'Guide', thought: verbose, inferred: true };
     const line = 'The Guide looked at the door.';
     const { state } = parseTimeline({ format: trackerFormat, name: 'Story', clock, events: [], cast: { present: ['Guide'] } });
     const response = thoughts => JSON.stringify({ clock: null, bonds: [], thoughts });
     const source = cue(line);
-    const concise = [{ ...subject, thought: firstSentence }];
-    expect(readTrackerUpdate(response([{ ...subject, ...source }]), state, row(line)).thoughts).toEqual(concise);
-    expect(privateThoughts([{ ...subject, thought: verbose.slice(0, 200) }])).toEqual(concise);
+    const complete = [{ ...subject, thought: paragraph }];
+    expect(readTrackerUpdate(response([{ ...subject, ...source }]), state, row(line)).thoughts).toEqual(complete);
+    expect(privateThoughts([{ ...subject, thought: verbose.slice(0, 200) }])).toEqual(complete);
+    expect(privateThoughts([{ ...subject, thought: `${firstSentence} ${oversizedSentence}`.slice(0, 200) }])).toEqual([{ ...subject, thought: firstSentence }]);
 
-    const oversizedSentence = verbose.slice(firstSentence.length).trim();
     expect(readTrackerUpdate(response([{ ...subject, ...source, thought: oversizedSentence }]), state, row(line)).thoughts).toEqual([]);
 });
 

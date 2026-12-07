@@ -8,8 +8,11 @@ export const trackerBlockLabels = Object.freeze({
 export const defaultTrackerFeatures = Object.freeze({ timeline: true, cast: true, thoughts: true, bonds: true, flashbacks: true });
 export const maxTimelineEntries = 2000;
 export const maxBondScore = 20;
-export const maxThoughtLength = 120;
+export const maxThoughtLength = 250;
+const previousThoughtCutoff = 200;
 const thoughtSentences = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('en', { granularity: 'sentence' }) : null;
+const thoughtSentenceEnd = /[.!?…。！？]["'’”»」』）)\]}*_]*$/u;
+const thoughtAbbreviation = /\b(?:Mr|Mrs|Ms|Dr|Prof|St|Sr|Jr)\.$/i;
 const dayMs = 86_400_000;
 const dayParts = ['morning', 'afternoon', 'evening', 'night'];
 const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -341,18 +344,24 @@ function isPrivateVoice(who, thought) {
 function concisePrivateThought(who, value) {
     if (!isPrivateVoice(who, value)) return '';
     const text = value.trim();
-    if (text.length <= maxThoughtLength) return text;
+    if (text.length <= maxThoughtLength && thoughtSentenceEnd.test(text) && !thoughtAbbreviation.test(text)) return text;
 
-    // Keep an intact sentence from longer replies, including previously clipped saves.
+    // Keep complete sentences that fit, even when an older save contains a clipped ending.
     let start = 0;
+    let paragraph = '';
     for (const { segment, index } of thoughtSentences?.segment(text) ?? []) {
         const end = index + segment.length;
         const sentence = text.slice(start, end).trim();
-        if (/\b(?:Mr|Mrs|Ms|Dr|Prof|St|Sr|Jr)\.$/i.test(sentence)) continue;
-        if (sentence.length <= maxThoughtLength && /[.!?…。！？]["'’”»」』）)\]}*_]*$/u.test(sentence) && isPrivateVoice(who, sentence)) return sentence;
+        if (thoughtAbbreviation.test(sentence)) continue;
         start = end;
+        if (!thoughtSentenceEnd.test(sentence)) break;
+        if (!paragraph && !isPrivateVoice(who, sentence)) continue;
+
+        const next = paragraph ? `${paragraph} ${sentence}` : sentence;
+        if (next.length <= maxThoughtLength) paragraph = next;
+        else if (paragraph) break;
     }
-    return '';
+    return paragraph || (value.length < previousThoughtCutoff ? text : '');
 }
 
 export function privateThoughts(rows) {
