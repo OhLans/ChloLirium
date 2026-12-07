@@ -47,6 +47,10 @@ export function chooseFlashbacks(profile, turns, candidates, signal, agentPrompt
     return ask(profile, buildTrackerAgentPrompt('flashbacks', agentPrompts), { turns, candidates }, 550, signal);
 }
 
-export function observeBondHistory(profile, cast, bonds, sources, signal, agentPrompts) {
-    return ask(profile, buildTrackerAgentPrompt('history', agentPrompts), { cast, bonds, sources }, 2400, signal);
+export function observeBondHistory(profile, cast, bonds, sources, signal, agentPrompts, focusPairs) {
+    let instructions = buildTrackerAgentPrompt('history', agentPrompts);
+    if (focusPairs?.length) {
+        instructions += '\nReview each focus pair separately against the numbered passages listed for it. Keep the supplied character names. Include every supported relationship, including neutral connections and one-sided conflict or interest. Cite a literal excerpt from its passage. Omit a pair if the passages only show proximity or name mentions.';
+    }
+    return ask(profile, instructions, { cast, bonds, sources, focusPairs }, 2400, signal);
 }

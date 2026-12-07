@@ -2,9 +2,9 @@ import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, getReq
 import { extension_settings, getContext } from '../../extensions.js';
 import { oai_settings, promptManager } from '../../openai.js';
 import { getCharaFilename, getStringHash, splitRecursive } from '../../utils.js';
-import { METADATA_KEY, readWorldInfoRevision, world_info, world_names } from '../../world-info.js';
+import { METADATA_KEY, readWorldInfoRevision, selected_world_info, world_info, world_names } from '../../world-info.js';
 import { chooseFlashbacks, observeBondHistory, observeStory } from './agent.js';
-import { applyBondUpdates, buildTrackerBlocks, defaultTrackerFeatures, flashbackEntries, foldTrackerUpdate, normalizeBonds, parseTimeline, privateThoughts, readBondHistory, readFlashbackIds, readTrackerUpdate, trackerBlockLabels, trackerFormat } from './model.js';
+import { applyBondUpdates, buildTrackerBlocks, defaultTrackerFeatures, flashbackEntries, focusUntrackedBonds, foldTrackerUpdate, normalizeBonds, parseTimeline, privateThoughts, readBondHistory, readFlashbackIds, readTrackerUpdate, trackerBlockLabels, trackerFormat } from './model.js';
 import { trackerAgentPrompts, trackerAgentPromptText } from './prompts.js';
 
 const key = 'chloStoryTracker';
@@ -12,7 +12,7 @@ const supported = new Set(['normal', 'regenerate', 'swipe', 'continue']);
 const maxRowsPerReview = 24;
 const maxSavedAlternateReviews = 128;
 const maxBondReviewChars = 24_000;
-const bondReviewVersion = 2;
+const bondReviewVersion = 3;
 const emptyTrackerBlocks = Object.fromEntries(Object.keys(trackerBlockLabels).map(id => [id, '']));
 const defaultAppearance = { theme: true, tint: '#262633', ink: '#f0edf3', accent: '#e7cb8f', spark: '#d8ae5d', grudge: '#c68e9e',
     sent: '#70cb91', opacity: 65, blur: 18 };
@@ -113,7 +113,7 @@ export function addTimeline(session, seed) {
     const { name, state, flashbackBook } = parseTimeline(seed);
     const story = {
         id: crypto.randomUUID(), name, avatar: session.avatar, chat: session.id, integrity: session.integrity,
-        ...reviewBoundary(), base: state, records: [], profile: '', book: world_names?.includes(flashbackBook) ? flashbackBook : '', automatic: true,
+        ...reviewBoundary(), base: state, records: [], profile: '', book: flashbackBook, automatic: true,
     };
     settings().stories.push(story);
     resetRuntime();
@@ -311,8 +311,26 @@ function bondHistoryPromptHash({ agentPrompts }) {
     return typeof agentPrompts.history === 'string' ? getStringHash(agentPrompts.history) : undefined;
 }
 
-function needsBondSourceReview(story, options) {
-    return story.bondHistoryReviewed !== bondReviewVersion || story.bondHistoryPromptHash !== bondHistoryPromptHash(options);
+function bondLoreBooks(story) {
+    const context = getContext();
+    const character = context.characters[context.characterId];
+    const filename = getCharaFilename(context.characterId);
+    const auxiliary = world_info.charLore?.find(row => row.name === filename);
+    const title = text => text.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]+/gu, ' ').trim();
+    const available = world_names ?? [];
+    const sameTitle = available.filter(book => title(book) === title(story.name));
+    const linked = [story.book, chat_metadata[METADATA_KEY], character?.data?.extensions?.world, ...(auxiliary?.extraBooks ?? []),
+        ...(sameTitle.length === 1 ? sameTitle : []), ...selected_world_info];
+    return [...new Set(linked.filter(book => available.includes(book)))];
+}
+
+function bondLoreHash(books) {
+    return getStringHash(JSON.stringify(books));
+}
+
+function needsBondSourceReview(story, options, books = bondLoreBooks(story)) {
+    return story.bondHistoryReviewed !== bondReviewVersion || story.bondHistoryPromptHash !== bondHistoryPromptHash(options)
+        || story.bondHistoryLoreHash !== bondLoreHash(books);
 }
 
 function hasUnreviewedBonds(story, options) {
@@ -323,13 +341,10 @@ function needsBondHistory(story, options) {
     return hasUnreviewedBonds(story, options) && failedHistoryRevision !== reviewRevision;
 }
 
-async function readBondLore(story, signal) {
+async function readBondLore(story, books, signal) {
     const context = getContext();
     const character = context.characters[context.characterId];
     const filename = getCharaFilename(context.characterId);
-    const auxiliary = world_info.charLore?.find(row => row.name === filename);
-    const linked = [chat_metadata[METADATA_KEY], character?.data?.extensions?.world, ...(auxiliary?.extraBooks ?? [])];
-    const books = [...new Set(linked.filter(book => book !== story.book && world_names?.includes(book)))];
     const characterTags = context.tagMap?.[character?.avatar] ?? [];
     const applies = row => {
         const { names = [], tags = [], isExclude } = row.characterFilter ?? {};
@@ -339,33 +354,45 @@ async function readBondLore(story, signal) {
     };
     const sources = await Promise.all(books.map(async book => {
         const { data } = await readWorldInfoRevision(book, signal);
+        const source = book === story.book ? 'memory' : 'lorebook';
         return Object.values(data?.entries ?? {}).filter(row => row && !row.disable && typeof row.content === 'string' && row.content.trim() && applies(row))
-            .map(row => ({ source: 'lorebook', book, title: row.comment ?? '', text: row.content.trim() }));
+            .map(row => ({ source, book, title: row.comment ?? '', text: row.content.trim() }));
     }));
     return sources.flat();
 }
 
 /** Review earlier sources and credit older, already-reviewed replies to their own version. */
-async function reviewEarlierBonds(job, options) {
+async function reviewEarlierBonds(job, options, refresh) {
     const { session, story, controller } = job;
-    const { features, agentPrompts } = options;
+    const { agentPrompts } = options;
     const records = [...story.records];
     const legacy = records.filter(record => record.bondsReviewed !== bondReviewVersion);
     const byReview = new Map(legacy.map(record => [record, []]));
     const signal = () => AbortSignal.any([controller.signal, AbortSignal.timeout(90_000)]);
-    const cast = features.cast ? projectStory(story, records).cast : undefined;
+    const current = projectStory(story, records);
+    const { cast } = current;
+    const books = bondLoreBooks(story);
     const pending = [];
     let size = 0;
     let bonds = normalizeBonds(story.base.bonds);
+    let failure;
+    const attempt = async review => {
+        try {
+            await review();
+        } catch (error) {
+            controller.signal.throwIfAborted();
+            failure ??= error;
+        }
+    };
     const analyze = async () => {
         const batchSources = pending.splice(0);
+        size = 0;
         if (!batchSources.length) return;
         const batch = batchSources.map(({ record: _record, ...row }, index) => ({ ...row, index }));
         const response = await observeBondHistory(story.profile, cast, bonds, batch, signal(), agentPrompts);
         const updates = readBondHistory(response, batch);
         for (const update of updates) byReview.get(batchSources[update.message]?.record)?.push(update);
         bonds = applyBondUpdates(bonds, updates);
-        size = 0;
     };
     const scan = async sources => {
         for (const row of sources) {
@@ -380,13 +407,9 @@ async function reviewEarlierBonds(job, options) {
         await analyze();
     };
 
-    if (needsBondSourceReview(story, options)) {
-        const notes = features.timeline ? story.base.events.filter(row => row.kind !== 'plan').map(row => ({ source: 'timeline', text: row.date + ' · ' + row.text })) : [];
-        const [lore, memories] = await Promise.all([
-            readBondLore(story, signal()),
-            features.flashbacks && story.book && world_names?.includes(story.book) ? readFlashbackBook(story.book, signal()) : [],
-        ]);
-        const archive = memories.map(row => ({ source: 'memory', title: row.title, era: row.era, text: row.text }));
+    if (refresh || needsBondSourceReview(story, options, books)) {
+        const notes = story.base.events.filter(row => row.kind !== 'plan').map(row => ({ source: 'timeline', text: row.date + ' · ' + row.text }));
+        const lore = await readBondLore(story, books, signal());
         const last = story.start - 1;
         const earlier = sourceRows(0, story.anchor ? last - 1 : last, false);
         if (story.anchor && isProse(chat[last]) && !chat[last].is_user) {
@@ -395,21 +418,35 @@ async function reviewEarlierBonds(job, options) {
                 && getStringHash(text.slice(0, length)) === hash);
             if (original) earlier.push({ role: 'character', speaker: chat[last].name, text: original.slice(0, length) });
         }
-        await scan([...notes, ...lore, ...archive, ...earlier.map(row => ({ ...row, source: 'chat' }))]);
+        const sources = [...lore, ...notes, ...earlier.map(row => ({ ...row, source: 'chat' }))];
+        await attempt(() => scan(sources));
+        const passages = sources.flatMap(row => splitRecursive(row.text, 1100).map(text => ({ ...row, text })));
+        const focus = focusUntrackedBonds(cast, [...current.bonds, ...bonds], passages);
+        if (focus.focusPairs.length) {
+            await attempt(async () => {
+                const response = await observeBondHistory(story.profile, cast, bonds, focus.sources, signal(), agentPrompts, focus.focusPairs);
+                bonds = applyBondUpdates(bonds, readBondHistory(response, focus.sources, focus.focusPairs));
+            });
+        }
     }
     const baseBonds = bonds;
     const reviewedSources = legacy.flatMap(record => sourceRows(record.start, record.end, false).map(row => {
         return { ...row, record, text: row.index === record.end ? row.text.slice(0, record.length) : row.text };
     }));
-    await scan(reviewedSources);
+    await attempt(() => scan(reviewedSources));
     if (active !== job || !owns(session, story) || !sameReviews(selectedReviews(story), records)) return;
     story.base.bonds = baseBonds;
+    if (failure) {
+        await saveSettings();
+        throw failure;
+    }
     for (const [record, updates] of byReview) {
         record.update.bonds.push(...updates);
         record.bondsReviewed = bondReviewVersion;
     }
     story.bondHistoryReviewed = bondReviewVersion;
     story.bondHistoryPromptHash = bondHistoryPromptHash(options);
+    story.bondHistoryLoreHash = bondLoreHash(books);
     await saveSettings();
     if (active === job && owns(session, story)) lastRead = { story, note: 'Reviewed earlier relationships.' };
 }
@@ -423,15 +460,15 @@ async function runUpdates(session, story, manual) {
     let revision = reviewRevision;
     notify();
     try {
-        if (hasUnreviewedBonds(story, options) && (manual || failedHistoryRevision !== reviewRevision)) {
+        if ((manual && features.bonds) || needsBondHistory(story, options)) {
             job.reviewingBonds = true;
             notify();
             try {
-                await reviewEarlierBonds(job, options);
+                await reviewEarlierBonds(job, options, manual);
             } catch (e) {
                 if (active === job && owns(session, story) && !controller.signal.aborted) {
                     failedHistoryRevision = reviewRevision;
-                    emitJob('Earlier relationships could not be reviewed. Use Update now in Extensions to retry.');
+                    emitJob('Some earlier relationship sources could not be reviewed. Use Update now in Extensions to retry.');
                 }
             } finally {
                 job.reviewingBonds = false;
@@ -481,7 +518,7 @@ export function updateStoryNow() {
     if (!story || active || !trackerReviewEnabled(options)) return;
     if (isGenerating()) { emitJob('Wait for the current reply to finish.'); return; }
     reconcile(story);
-    if (!hasUnreviewedBonds(story, options) && !nextReview(story)) { error = ''; lastRead = { story, note: 'Story Tracker is up to date.' }; notify(); return; }
+    if (!options.features.bonds && !nextReview(story)) { error = ''; lastRead = { story, note: 'Story Tracker is up to date.' }; notify(); return; }
     void runUpdates(session, story, true);
 }
 
@@ -599,6 +636,8 @@ export function initTrackerHistory() {
         queueUpdate();
     });
     eventSource.on(event_types.APP_READY, queueUpdate);
+    eventSource.on(event_types.WORLDINFO_SETTINGS_UPDATED, queueUpdate);
+    eventSource.on(event_types.WORLDINFO_UPDATED, queueUpdate);
     eventSource.on(event_types.GENERATION_ENDED, queueUpdate);
     for (const event of [event_types.MESSAGE_RECEIVED, event_types.MESSAGE_SWIPED,
         event_types.MESSAGE_EDITED, event_types.MESSAGE_DELETED, event_types.MESSAGE_UPDATED]) {

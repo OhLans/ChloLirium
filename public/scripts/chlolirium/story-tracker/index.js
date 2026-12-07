@@ -11,8 +11,7 @@ import { trackerAgentPrompts, trackerAgentPromptText, trackerAgentResponseFormat
 
 let widget, mounting, settingsPanel, stylesheet, shownStory, settingsStory, bookView, frame;
 let drag;
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
-const displayDate = date => dateFormat.format(new Date(date + 'T00:00:00Z'));
+const displayDate = date => date.split('-').reverse().join('.');
 
 const part = name => widget.querySelector('[data-part="' + name + '"]');
 const field = name => widget.querySelector('[name="' + name + '"]');

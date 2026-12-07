@@ -26,6 +26,8 @@ const canonRivalry = 'The Courier resented the Guide after years of disputes.';
 const canonFlirtation = 'The Courier flirted with the Archivist, who only saw the Courier as a friend.';
 const canonAlliance = 'The Ticket Clerk and Porter formed a partnership over the winter.';
 const disabledCanon = 'An unused story about a rival out of town.';
+const memoryFeud = 'The Clockmaker’s feud with the Guide went back years.';
+const memoryInterest = 'The Clockmaker wrote love letters to the Archivist, who only wanted a friendship.';
 const seed = { format: trackerFormat, name: 'Clock test', flashbackBook: book, clock: { date: '2017-08-30', time: '09:00' },
     events: [{ date: '2017-08-09', text: 'First meeting.' }, { date: '2017-08-30', time: '17:00', kind: 'plan', text: 'Train planned.' }],
     cast: { present: ['Archivist'], known: ['Visitor'] } };
@@ -91,13 +93,15 @@ test.beforeEach(async ({ page }) => {
             content = JSON.stringify({ ids: input().turns.at(-1)?.text?.includes('stolen lunch') ? ['0'] : [] });
         } else if (all.includes('Review earlier relationships in author-supplied timeline notes')) {
             expect(payload.model).toBe('qa/tracker');
-            const sources = input().sources;
+            const { sources, focusPairs } = input();
             const affection = sources.find(row => row.text.endsWith(olderAffection));
             const rivalry = sources.find(row => row.text === olderRivalry);
             const established = sources.find(row => row.text.includes(establishedAffection));
             const courierRivalry = sources.find(row => row.source === 'lorebook' && row.text === canonRivalry);
             const courierFlirtation = sources.find(row => row.source === 'lorebook' && row.text === canonFlirtation);
             const stationPartnership = sources.find(row => row.source === 'lorebook' && row.text === canonAlliance);
+            const feud = focusPairs && sources.find(row => row.source === 'memory' && row.text === memoryFeud);
+            const interest = focusPairs && sources.find(row => row.source === 'memory' && row.text === memoryInterest);
             content = JSON.stringify({ bonds: [
                 ...(affection ? [{ message: affection.index, quote: olderAffection, pair: ['Guide', 'Visitor'], spark: 12, attractionFrom: ['Guide'] }] : []),
                 ...(rivalry ? [{ message: rivalry.index, quote: olderRivalry, pair: ['Guide', 'Archivist'], grudge: 7 }] : []),
@@ -105,6 +109,8 @@ test.beforeEach(async ({ page }) => {
                 ...(courierRivalry ? [{ message: courierRivalry.index, quote: canonRivalry, pair: ['Courier', 'Guide'], grudge: 9 }] : []),
                 ...(courierFlirtation ? [{ message: courierFlirtation.index, quote: canonFlirtation, pair: ['Archivist', 'Courier'], spark: 7, attractionFrom: ['Courier'] }] : []),
                 ...(stationPartnership ? [{ message: stationPartnership.index, quote: canonAlliance, pair: ['Ticket Clerk', 'Porter'] }] : []),
+                ...(feud ? [{ message: String(feud.index), quote: memoryFeud.replace('’', '\''), pair: ['Clockmaker', 'Guide'], grudge: '8' }] : []),
+                ...(interest ? [{ message: interest.index, quote: memoryInterest, pair: ['Clockmaker', 'Archivist'], spark: 7, attractionFrom: ['Clockmaker'] }] : []),
             ] });
         } else if (all.includes('Track what actually changed in the current scene')) {
             expect(payload.model).toBe('qa/tracker');
@@ -263,6 +269,58 @@ test('recovers offscreen bonds from saved story sources and adds only new days t
     await expect(panel.getByText(narratorThought, { exact: false })).toHaveCount(0);
     await expect(panel.locator('[data-part=timeline] li')).toHaveCount(3);
     await expect(panel.locator('[data-part=plans]')).toContainText('Train planned.');
+});
+
+test.describe('tracker with a Russian browser locale', () => {
+    test.use({ locale: 'ru-RU' });
+
+    test('keeps numeric dates and recovers omitted relationships from the selected book with recall off', async ({ page }) => {
+        await page.evaluate(() => localStorage.setItem('language', 'en'));
+        await page.reload();
+        await openChat(page, 'Current story');
+        expect(await page.evaluate(() => navigator.language)).toBe('ru-RU');
+        const bookFile = path.join(userRoot, 'worlds', book + '.json');
+        const memories = JSON.parse(await readFile(bookFile, 'utf8'));
+        memories.entries[2] = { uid: 2, comment: 'Earlier feud', content: memoryFeud };
+        memories.entries[3] = { uid: 3, comment: 'The letters', content: memoryInterest };
+        await writeFile(bookFile, JSON.stringify(memories));
+
+        const settings = await trackerSettings(page);
+        const open = settings.getByRole('button', { name: 'Open Tracker' });
+        await settings.getByRole('checkbox', { name: 'Flashbacks', exact: true }).uncheck();
+        await open.click();
+        const panel = page.getByRole('region', { name: 'Story Tracker' });
+        const close = panel.getByRole('button', { name: 'Close Story Tracker' });
+        const story = { ...seed, name: 'Station — History', cast: { present: ['Guide', 'Archivist'], known: ['Clockmaker'] },
+            bonds: [{ pair: ['Guide', 'Archivist'], spark: 18 }] };
+        await panel.locator('[name=import]').setInputFiles({ name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(story)) });
+        await close.click();
+        await trackerSettings(page);
+        await settings.getByLabel('Tracking connection').selectOption('tracker-qa');
+        await open.click();
+        await expect(panel.locator('[data-part=clock]')).toHaveText('30.08.2017 · 09:00');
+        await expect(panel.locator('[data-part=timeline] time')).toHaveText('09.08.2017');
+        await expect(panel.locator('[data-part=plans]')).toContainText('30.08.2017 at 17:00');
+        await expect(panel.locator('details[data-section=flashbacks]')).toBeHidden();
+        await panel.getByText('Bonds', { exact: true }).click();
+        await expect(panel.getByRole('meter', { name: 'Clockmaker / Guide Grudge' })).toHaveAttribute('value', '8');
+        await expect(panel.getByRole('meter', { name: 'Clockmaker / Archivist Spark' })).toHaveAttribute('value', '7');
+        await expect(panel.getByRole('meter', { name: 'Guide / Archivist Spark' })).toHaveAttribute('value', '18');
+        await expect(panel.getByRole('meter', { name: 'Archivist / Courier Spark' })).toHaveAttribute('value', '7');
+
+        await close.click();
+        await trackerSettings(page);
+        const before = requests.length;
+        await settings.getByRole('button', { name: 'Update now' }).click();
+        await expect.poll(() => requests.slice(before).some(request => request.all.includes('Review earlier relationships'))).toBe(true);
+        await expect(settings.locator(':scope > [data-part=status]')).toHaveText('Reviewed earlier relationships.');
+        await open.click();
+        await reply(page, 'Tell me about the stolen lunch.');
+        expect(latestWriter()).toContain('"pair":["Clockmaker","Guide"],"spark":0,"grudge":8');
+        expect(latestWriter()).toContain('"pair":["Clockmaker","Archivist"],"spark":7');
+        expect(latestWriter()).not.toContain(memoryText);
+        expect(latestWriter()).toContain('"date":"2017-08-30"');
+    });
 });
 
 test('resumes automatic tracking on a later streamed reply while the panel is closed', async ({ page }) => {

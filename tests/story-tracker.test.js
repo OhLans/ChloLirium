@@ -1,4 +1,4 @@
-import { applyBondUpdates, buildTrackerBlocks, buildTrackerPrompt, calendarDays, defaultTrackerFeatures, flashbackEntries, foldTrackerUpdate,
+import { applyBondUpdates, buildTrackerBlocks, buildTrackerPrompt, calendarDays, defaultTrackerFeatures, flashbackEntries, focusUntrackedBonds, foldTrackerUpdate,
     parseTimeline, readBondHistory, readFlashbackIds, readTrackerUpdate, trackerFormat, witnessedClock } from '../public/scripts/chlolirium/story-tracker/model.js';
 import { buildTrackerAgentPrompt, trackerAgentResponseFormat } from '../public/scripts/chlolirium/story-tracker/prompts.js';
 
@@ -192,4 +192,27 @@ test('records independent sparks, grudges, and neutral bonds for offscreen and m
         { pair: ['Guide', 'Scribe'], spark: 0, grudge: 0 },
     ]);
     expect(buildTrackerPrompt({ ...state, bonds }, [])).toContain('"pair":["Courier","Guide"],"spark":0,"grudge":9');
+});
+
+test('rechecks omitted pairs against their own excerpts and retains separately evidenced scores', () => {
+    const cast = { present: ['Guide', 'Reader'], known: ['Guide', 'Reader', 'Courier'] };
+    const bonds = [{ pair: ['Guide', 'Reader'], spark: 18, grudge: 0 }];
+    const { sources, focusPairs } = focusUntrackedBonds(cast, bonds, [
+        { title: 'Courier’s last visit', text: 'Reader didn’t return\n the Courier’s affection.' },
+        { title: 'The station argument', text: 'Courier resented the Guide.' },
+        { title: 'A later dispute', text: 'Reader still resented the Courier.' },
+    ]);
+    expect(focusPairs).toEqual([{ pair: ['Reader', 'Courier'], messages: [0, 2] }, { pair: ['Guide', 'Courier'], messages: [1] }]);
+    const updates = readBondHistory(JSON.stringify({ bonds: [
+        { message: '0', quote: 'Reader didn\'t return the Courier\'s affection', pair: ['Courier', 'Reader'], spark: '6', attractionFrom: ['Courier'] },
+        { message: 2, quote: 'Reader still resented the Courier', pair: ['Reader', 'Courier'], grudge: '3' },
+        { message: 1, quote: 'Courier resented the Guide', pair: ['Courier', 'Guide'], grudge: 8 },
+        { message: 2, quote: 'Reader still resented the Courier', pair: ['Courier', 'Guide'], grudge: 20 },
+        { message: 1, quote: 'Courier befriended the Guide', pair: ['Courier', 'Guide'], spark: 9 },
+    ] }), sources, focusPairs);
+    expect(applyBondUpdates(bonds, updates)).toEqual([
+        bonds[0],
+        { pair: ['Courier', 'Reader'], spark: 6, grudge: 3, attractionFrom: ['Courier'] },
+        { pair: ['Courier', 'Guide'], spark: 0, grudge: 8 },
+    ]);
 });

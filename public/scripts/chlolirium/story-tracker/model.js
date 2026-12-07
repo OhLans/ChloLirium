@@ -16,7 +16,10 @@ const numberWords = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seve
 const clean = (x, length) => typeof x === 'string' ? x.trim().slice(0, length) : '';
 const name = (x) => clean(x, 80);
 const names = (x) => Array.isArray(x) ? [...new Set(x.slice(0, 40).map(name).filter(Boolean))] : [];
-const bondScore = value => Number.isSafeInteger(value) ? Math.min(maxBondScore, Math.max(0, value)) : undefined;
+const bondScore = value => {
+    const number = typeof value === 'string' && /^-?\d+$/.test(value) ? Number(value) : value;
+    return Number.isSafeInteger(number) ? Math.min(maxBondScore, Math.max(0, number)) : undefined;
+};
 const pairKey = ([a, b]) => [a.toLowerCase(), b.toLowerCase()].sort().join('\0');
 const literal = data => JSON.stringify(data).replaceAll('{{', '\\u007b\\u007b').replaceAll('}}', '\\u007d\\u007d');
 
@@ -105,6 +108,46 @@ export function sourceEvidence(rows, value) {
     const index = row.text.indexOf(quote);
     if (index < 0 || row.text.indexOf(quote, index + 1) >= 0) return null;
     return { row, index, quote };
+}
+
+function bondSource(rows, value) {
+    const index = typeof value?.message === 'string' && /^\d+$/.test(value.message) ? Number(value.message) : value?.message;
+    const row = rows.find(source => source.index === index);
+    const normalize = text => text.normalize('NFKC').replace(/[‘’]/g, '\'').replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
+    const quote = normalize(clean(value?.quote, 360));
+    return row && quote.length >= 4 && normalize(row.text).includes(quote) ? row : null;
+}
+
+/** Prepare a compact second pass for evidenced candidates omitted from the broad review. */
+export function focusUntrackedBonds(cast, bonds, passages) {
+    const roster = names([...cast.known, ...cast.present, ...bonds.flatMap(row => row.pair)]);
+    const known = new Set(bonds.map(row => pairKey(row.pair)));
+    const patterns = roster.map(actor => ({ actor, pattern: new RegExp(
+        '(?<![\\p{L}\\p{N}])' + actor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'iu',
+    ) }));
+    const focus = new Map();
+    const sources = [];
+    for (const passage of passages) {
+        const mentioned = patterns.filter(({ pattern }) => pattern.test((passage.title ?? '') + '\n' + passage.text));
+        let message;
+        for (const [i, { actor }] of mentioned.entries()) {
+            for (const { actor: other } of mentioned.slice(i + 1)) {
+                const pair = bondPair([actor, other]);
+                if (!pair) continue;
+                const key = pairKey(pair);
+                if (known.has(key) || (!focus.has(key) && focus.size >= 8)) continue;
+                if (!focus.has(key)) focus.set(key, { pair, messages: [] });
+                const { messages } = focus.get(key);
+                if (messages.length >= 2) continue;
+                if (message === undefined) {
+                    message = sources.length;
+                    sources.push({ ...passage, index: message });
+                }
+                messages.push(message);
+            }
+        }
+    }
+    return { sources, focusPairs: [...focus.values()] };
 }
 
 function currentEvidence(rows, value) {
@@ -200,31 +243,32 @@ function confirmsPermanentSeparation(evidence) {
 }
 
 function parseBondUpdates(rows, evidenceRows, allowRetirement) {
-    const updates = new Map();
+    const updates = [];
     for (const row of rows.slice(0, 120)) {
         const pair = bondPair(row?.pair);
-        const evidence = sourceEvidence(evidenceRows, row);
-        if (!pair || !evidence) continue;
-        const key = pairKey(pair);
+        if (!pair) continue;
         if (row.retire === true) {
-            if (allowRetirement && currentEvidence(evidenceRows, row) && confirmsPermanentSeparation(evidence)) {
-                updates.set(key, { pair, retire: true });
-            }
+            const evidence = allowRetirement ? currentEvidence(evidenceRows, row) : null;
+            if (evidence && confirmsPermanentSeparation(evidence)) updates.push({ pair, retire: true });
             continue;
         }
+        const evidence = bondSource(evidenceRows, row);
+        if (!evidence) continue;
         const spark = bondScore(row.spark);
         const grudge = bondScore(row.grudge);
         const from = attractionFrom(row.attractionFrom, pair);
-        updates.set(key, { pair, absolute: true, message: evidence.row.index, ...(spark !== undefined ? { spark } : {}),
+        updates.push({ pair, absolute: true, message: evidence.index, ...(spark !== undefined ? { spark } : {}),
             ...(grudge !== undefined ? { grudge } : {}), ...(from !== undefined ? { attractionFrom: from } : {}) });
     }
-    return [...updates.values()];
+    return updates;
 }
 
-export function readBondHistory(text, rows) {
+export function readBondHistory(text, rows, focusPairs) {
     const value = readObject(text);
     if (!Array.isArray(value.bonds)) throw new Error('The tracking model didn’t return a relationship review.');
-    return parseBondUpdates(value.bonds, rows, false);
+    const updates = parseBondUpdates(value.bonds, rows, false);
+    return focusPairs ? updates.filter(update => focusPairs.some(({ pair, messages }) =>
+        pairKey(pair) === pairKey(update.pair) && messages.includes(update.message))) : updates;
 }
 
 export function applyBondUpdates(bonds, updates) {
