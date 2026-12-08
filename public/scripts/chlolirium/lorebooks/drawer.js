@@ -1,5 +1,7 @@
 import { t } from '../../i18n.js';
 import { Popup } from '../../popup.js';
+import { uuidv4 } from '../../utils.js';
+import { readLorebookDividers, writeLorebookDividers } from './library-dividers.js';
 
 const byId = id => document.getElementById(id);
 const drawer = () => byId('WorldInfo');
@@ -56,7 +58,9 @@ export function initLorebookDrawer({ getChatBook, setChatBook }) {
     const openChat = byId('chlo-lore-open-chat-book');
     const search = byId('chlo-lore-book-search');
     const list = byId('chlo-lore-books');
+    const addDivider = byId('chlo-lore-add-divider');
     const note = byId('chlo-lore-chat-note');
+    let draggingDivider = false;
     const columns = node('div', 'chlo-lore-entry-grid chlo-lore-entry-columns');
     columns.setAttribute('aria-hidden', 'true');
     columns.append(node('span', 'chlo-lore-col-title', t`Entry`));
@@ -93,7 +97,56 @@ export function initLorebookDrawer({ getChatBook, setChatBook }) {
         }
     });
 
+    function saveDividerOrder() {
+        const saved = new Map(readLorebookDividers().map(divider => [divider.id, divider]));
+        const dividers = [];
+        let before = null;
+        // The next book in the visible order anchors the divider.
+        for (const row of Array.from(list.children).reverse()) {
+            if (row.dataset.lorebook) before = row.dataset.lorebook;
+            const divider = saved.get(row.dataset.dividerId);
+            if (divider) dividers.push({ ...divider, before });
+        }
+        writeLorebookDividers(dividers.reverse());
+    }
+
+    function createDividerRow({ id, title }) {
+        const row = node('div', 'chlo-lore-divider');
+        row.dataset.dividerId = id;
+        const handle = node('button', 'chlo-lore-tool chlo-lore-divider-handle');
+        handle.type = 'button';
+        handle.setAttribute('aria-label', t`Move divider: ${title}`);
+        handle.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown');
+        handle.title = t`Drag to move or use the up and down arrow keys`;
+        handle.append(icon('grip-vertical'));
+        handle.addEventListener('keydown', event => {
+            if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+            event.preventDefault();
+            const up = event.key === 'ArrowUp';
+            const neighbor = up ? row.previousElementSibling : row.nextElementSibling;
+            if (!neighbor?.matches('.chlo-lore-book, .chlo-lore-divider')) return;
+            if (up) neighbor.before(row);
+            else neighbor.after(row);
+            saveDividerOrder();
+            handle.focus();
+        });
+
+        const remove = node('button', 'chlo-lore-tool chlo-lore-divider-delete');
+        remove.type = 'button';
+        remove.setAttribute('aria-label', t`Delete divider: ${title}`);
+        remove.title = t`Delete divider`;
+        remove.append(icon('trash-can'));
+        remove.addEventListener('click', () => {
+            writeLorebookDividers(readLorebookDividers().filter(divider => divider.id !== id));
+            row.remove();
+            addDivider.focus({ preventScroll: true });
+        });
+        row.append(handle, node('span', 'chlo-lore-divider-title', title), remove);
+        return row;
+    }
+
     function renderBooks() {
+        if (draggingDivider) return;
         const { name, hasChat } = getChatBook();
         const options = Array.from(bookSelect.options).filter(option => option.value !== '');
         const global = new Set(Array.from(globalSelect.selectedOptions, option => option.text));
@@ -101,21 +154,60 @@ export function initLorebookDrawer({ getChatBook, setChatBook }) {
         const matches = options.filter(option => option.text.toLocaleLowerCase().includes(query));
         byId('chlo-lore-global-count').textContent = global.size ? `· ${global.size}` : '';
         const books = document.createDocumentFragment();
-        if (!matches.length) {
-            books.append(node('p', 'chlo-lore-muted', options.length ? t`No lorebooks match your search.` : t`Create or import a lorebook to begin.`));
+        const headings = new Map();
+        if (!query) {
+            const names = new Set(options.map(option => option.text));
+            for (const divider of readLorebookDividers()) {
+                const anchor = names.has(divider.before) ? divider.before : null;
+                if (!headings.has(anchor)) headings.set(anchor, []);
+                headings.get(anchor).push(createDividerRow(divider));
+            }
         }
         for (const option of matches) {
             const button = node('button', 'chlo-lore-book');
             button.type = 'button';
+            button.dataset.lorebook = option.text;
             const title = node('span', 'chlo-lore-book-title', option.text);
             const badges = [hasChat && option.text === name ? t`This chat` : '', global.has(option.text) ? t`Global` : ''].filter(Boolean);
             if (badges.length) title.append(node('small', 'chlo-lore-badge', badges.join(' · ')));
             button.append(icon('book-open', 'chlo-lore-row-icon'), title, icon('chevron-right'));
             button.addEventListener('click', () => openBook(option));
-            books.append(button);
+            books.append(...(headings.get(option.text) ?? []), button);
+        }
+        books.append(...(headings.get(null) ?? []));
+        if (!matches.length) {
+            books.append(node('p', 'chlo-lore-muted', options.length ? t`No lorebooks match your search.` : t`Create or import a lorebook to begin.`));
         }
         list.replaceChildren(books);
     }
+
+    $(list).sortable({
+        items: '.chlo-lore-book, .chlo-lore-divider',
+        handle: '.chlo-lore-divider-handle',
+        cancel: 'button:not(.chlo-lore-divider-handle)',
+        axis: 'y',
+        tolerance: 'pointer',
+        placeholder: 'chlo-lore-divider-placeholder',
+        forcePlaceholderSize: true,
+        start: () => { draggingDivider = true; },
+        update: saveDividerOrder,
+        stop: () => {
+            draggingDivider = false;
+            queueMicrotask(renderBooks);
+        },
+    });
+
+    addDivider.addEventListener('click', async () => {
+        const input = await Popup.show.input(t`Add divider`, t`Divider title`, '', { okButton: t`Add divider` });
+        const title = input?.trim();
+        if (!title) return;
+        const before = Array.from(bookSelect.options).find(option => option.value !== '')?.text ?? null;
+        const id = uuidv4();
+        writeLorebookDividers([{ id, title, before }, ...readLorebookDividers()]);
+        search.value = '';
+        renderBooks();
+        list.querySelector(`[data-divider-id="${id}"] .chlo-lore-divider-handle`)?.focus();
+    });
 
     renderLibrary = () => {
         const { name, hasChat } = getChatBook();

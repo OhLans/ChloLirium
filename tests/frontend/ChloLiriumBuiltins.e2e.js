@@ -1930,6 +1930,84 @@ test('Lorebook Entries widen beside centered and right-aligned chat', async ({ p
     expect(restored.width).toBeCloseTo(right.width, 0);
 });
 
+test('Lorebooks Library saves movable dividers between book cards', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 1520, height: 900 });
+    const railButton = page.locator('#rn-left-rail [data-rn-key="worldinfo"]');
+    const drawer = page.locator('#WorldInfo');
+    const library = drawer.getByRole('tabpanel', { name: 'Library' });
+    const list = library.locator('#chlo-lore-books');
+    const titles = list.locator('.chlo-lore-book-title, .chlo-lore-divider-title');
+    const addDivider = library.getByRole('button', { name: 'Add divider' });
+    const dialog = page.locator('dialog[open]');
+    const handle = list.getByRole('button', { name: 'Move divider: Story notes' });
+
+    await railButton.click();
+    const originalBooks = await titles.allTextContents();
+    expect(originalBooks).toEqual(['City notes', 'Eldoria', 'QA Ledger', 'Travel notes']);
+    await addDivider.click();
+    await dialog.locator('.popup-input').fill('Story notes');
+    await dialog.getByRole('button', { name: 'Add divider' }).click();
+    await expect(titles).toHaveText(['Story notes', ...originalBooks]);
+    await handle.press('ArrowDown');
+    await expect(titles).toHaveText(['City notes', 'Story notes', 'Eldoria', 'QA Ledger', 'Travel notes']);
+
+    const grip = await handle.boundingBox();
+    const target = await list.getByRole('button', { name: 'QA Ledger' }).boundingBox();
+    const x = grip.x + grip.width / 2;
+    await page.mouse.move(x, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, target.y + target.height - 4, { steps: 20 });
+    await page.mouse.up();
+    const reordered = ['City notes', 'Eldoria', 'QA Ledger', 'Story notes', 'Travel notes'];
+    await expect(titles).toHaveText(reordered);
+
+    const search = library.getByRole('searchbox', { name: 'Find a lorebook' });
+    await search.fill('travel');
+    await expect(titles).toHaveText(['Travel notes']);
+    await search.clear();
+    await expect(titles).toHaveText(reordered);
+
+    await page.evaluate(async () => (await import('/script.js')).saveSettings());
+    await page.reload();
+    await page.waitForFunction(async () => (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
+    if (!await library.isVisible()) await railButton.click();
+    await expect(titles).toHaveText(reordered);
+
+    await list.getByRole('button', { name: 'Travel notes' }).click();
+    const entries = drawer.getByRole('tabpanel', { name: 'Entries' });
+    await entries.getByLabel('Sort and manage').click();
+    await entries.getByRole('button', { name: 'Rename', exact: true }).click();
+    await dialog.locator('.popup-input').fill('Travel handbook');
+    await dialog.locator('.popup-button-ok').click();
+    await expect(entries.getByRole('combobox', { name: 'Lorebook to edit' }).locator('option:checked')).toHaveText('Travel handbook');
+    await drawer.getByRole('tab', { name: 'Library' }).click();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(titles).toHaveText(['City notes', 'Eldoria', 'QA Ledger', 'Story notes', 'Travel handbook']);
+    await expect(library.getByRole('button', { name: 'New book' })).toBeVisible();
+    await expect(library.getByRole('button', { name: 'Import lorebook' })).toBeVisible();
+    expect(await library.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+    const touch = await page.context().newCDPSession(page);
+    await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+    const phoneGrip = await handle.boundingBox();
+    const phoneTarget = await list.getByRole('button', { name: 'Eldoria' }).boundingBox();
+    const touchX = Math.round(phoneGrip.x + phoneGrip.width / 2);
+    const startY = Math.round(phoneGrip.y + phoneGrip.height / 2);
+    const endY = Math.round(phoneTarget.y + 4);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: touchX, y: startY }] });
+    for (let step = 1; step <= 12; step++) {
+        const y = Math.round(startY + (endY - startY) * step / 12);
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: touchX, y }] });
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(titles).toHaveText(['City notes', 'Story notes', 'Eldoria', 'QA Ledger', 'Travel handbook']);
+
+    await list.getByRole('button', { name: 'Delete divider: Story notes' }).click();
+    await expect(titles).toHaveText(['City notes', 'Eldoria', 'QA Ledger', 'Travel handbook']);
+});
+
 test('Lorebooks uses a docked library, compact entries, and a split editor with isolated drafts', async ({ page }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 1520, height: 900 });

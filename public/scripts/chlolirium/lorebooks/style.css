@@ -297,6 +297,42 @@
     font-weight: 600;
 }
 
+.chlo-lore-divider {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    min-height: 34px;
+    color: var(--settings-accent);
+}
+
+.chlo-lore-divider::after {
+    content: "";
+    flex: 1;
+    min-width: 12px;
+    height: 1px;
+    background: var(--settings-line);
+}
+
+.chlo-lore-divider-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: .9em;
+    font-weight: 650;
+}
+
+.chlo-lore-divider .chlo-lore-tool { flex: none; }
+.chlo-lore-divider-handle { cursor: grab; touch-action: none; }
+.chlo-lore-divider.ui-sortable-helper .chlo-lore-divider-handle { cursor: grabbing; }
+.chlo-lore-divider-delete { order: 1; }
+
+.chlo-lore-divider-placeholder {
+    box-sizing: border-box;
+    border: 1px dashed var(--settings-accent);
+    border-radius: 7px;
+    visibility: visible !important;
+}
+
 .chlo-lore-row-title {
     min-width: 0;
     overflow-wrap: anywhere;
