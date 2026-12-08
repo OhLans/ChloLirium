@@ -1,16 +1,22 @@
 import { t } from '../../i18n.js';
 import { accountStorage } from '../../util/AccountStorage.js';
 
-const placementKey = 'chloChatToolbarPlacement';
+export const toolbarPlacementKey = 'chloChatToolbarPlacement';
 const positionKey = 'chloChatToolbarPosition';
 const placements = ['chat', 'top', 'floating'];
 const placementChange = new EventTarget();
 const edge = 8;
 const clamp = (value, limit = 1) => Math.max(0, Math.min(value, limit));
 
-function getPlacement() {
-    const saved = accountStorage.getItem(placementKey);
+export function getToolbarPlacement() {
+    const saved = accountStorage.getItem(toolbarPlacementKey);
     return placements.includes(saved) ? saved : 'chat';
+}
+
+export function setToolbarPlacement(value) {
+    if (!placements.includes(value) || value === getToolbarPlacement()) return;
+    accountStorage.setItem(toolbarPlacementKey, value);
+    placementChange.dispatchEvent(new Event('change'));
 }
 
 export function toolbarPlacementSetting() {
@@ -25,11 +31,10 @@ export function toolbarPlacementSetting() {
     select.add(new Option(t`Above the chat`, 'chat'));
     select.add(new Option(t`In the app’s top strip`, 'top'));
     select.add(new Option(t`Floating widget`, 'floating'));
-    select.value = getPlacement();
-    select.addEventListener('change', () => {
-        accountStorage.setItem(placementKey, select.value);
-        placementChange.dispatchEvent(new Event('change'));
-    });
+    const refresh = () => { select.value = getToolbarPlacement(); };
+    select.addEventListener('change', () => setToolbarPlacement(select.value));
+    placementChange.addEventListener('change', refresh);
+    refresh();
     row.append(label, select);
     return row;
 }
@@ -173,7 +178,7 @@ export function initToolbarPlacement({ bar, chat, identity, chapter, chatSelect,
     const navSlot = document.getElementById('chlo-toolbar-nav-slot');
 
     function mount() {
-        const placement = getPlacement();
+        const placement = getToolbarPlacement();
         if (placement === 'chat') {
             identity.remove();
             handle.remove();
@@ -196,7 +201,7 @@ export function initToolbarPlacement({ bar, chat, identity, chapter, chatSelect,
 
     placementChange.addEventListener('change', mount);
     wide.addEventListener('change', () => {
-        if (getPlacement() === 'top') mount();
+        if (getToolbarPlacement() === 'top') mount();
     });
     mount();
 }

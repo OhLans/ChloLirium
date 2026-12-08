@@ -1,6 +1,6 @@
 import { eventSource, event_types, getRequestHeaders, saveSettings, saveSettingsDebounced } from '../../../script.js';
 import { extension_settings, getContext } from '../../extensions.js';
-import { power_user } from '../../power-user.js';
+import { getAppliedThemeName } from '../../power-user.js';
 import { callGenericPopup, POPUP_RESULT, POPUP_TYPE } from '../../popup.js';
 import { isAdmin } from '../../user.js';
 import { download, isTrueBoolean, uuidv4 } from '../../utils.js';
@@ -22,7 +22,7 @@ let lastSheet = '';
 
 const snippetScope = () => {
     const { characters, characterId, groupId } = getContext();
-    return { theme: power_user.theme, character: characters[characterId]?.avatar, group: groupId };
+    return { theme: getAppliedThemeName(), character: characters[characterId]?.avatar, group: groupId };
 };
 
 function readSynced() {
@@ -131,7 +131,7 @@ function registerCommands() {
                 }
                 if (args.disabled !== undefined) snippet.isDisabled = enabled(args.disabled);
                 if (args.global !== undefined) snippet.isGlobal = enabled(args.global);
-                if (args.theme !== undefined) setLink(snippet, 'themeList', power_user.theme, enabled(args.theme));
+                if (args.theme !== undefined) setLink(snippet, 'themeList', getAppliedThemeName(), enabled(args.theme));
                 save(snippet);
                 return '';
             },

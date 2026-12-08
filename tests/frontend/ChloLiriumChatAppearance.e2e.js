@@ -19,6 +19,7 @@ test.beforeAll(async () => {
     const user = path.join(dataRoot, 'default-user');
     await mkdir(path.join(user, 'characters'), { recursive: true });
     await copyFile(path.join(root, 'default/content/default_Seraphina.png'), path.join(user, 'characters', 'qa-card.png'));
+    await copyFile(path.join(root, 'default/content/default_Seraphina.png'), path.join(user, 'characters', 'qa-other.png'));
     const settings = JSON.parse(await readFile(path.join(root, 'default/content/settings.json'), 'utf8'));
     settings.firstRun = false;
     settings.background = {
@@ -83,6 +84,22 @@ async function openAppearance(page) {
     await expect(drawer.locator('#chat_display')).toHaveCount(1);
     await expect(menu).toBeHidden();
     return drawer;
+}
+
+async function openInterfaceSettings(page, section) {
+    const rail = page.locator('#rn-left-rail [data-rn-key="usersettings"]');
+    await (await rail.isVisible() ? rail : page.locator('#user-settings-button > .drawer-toggle')).click();
+    const drawer = page.locator('#user-settings-block');
+    await drawer.getByRole('button', { name: /^Interface / }).click();
+    await drawer.getByRole('button', { name: section }).click();
+    return drawer;
+}
+
+async function importAppearanceTheme(page, theme) {
+    await page.locator('#ui_preset_import_file').setInputFiles({
+        name: `${theme.name}.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(theme)),
+    });
+    await expect(page.locator('#themes option').filter({ hasText: theme.name })).toHaveCount(1);
 }
 
 async function seedConversation(page, withAlternates = false, withReasoning = false) {
@@ -209,6 +226,160 @@ test('Document uses the chat panel controls and text palette at desktop and phon
     await drawer.getByRole('button', { name: 'Chat Interface', exact: true }).click();
     await drawer.getByText('No Blur Effect', { exact: true }).click();
     await expect.poll(async () => (await canvas(page)).filter).toBe('none');
+});
+
+test('Interface settings and the shortcuts share appearance and restore it from an exported theme', async ({ page }) => {
+    test.setTimeout(60_000);
+    await seedConversation(page);
+    await page.evaluate(async () => {
+        const { changeTrackerAppearance } = await import('/scripts/chlolirium/story-tracker/appearance.js');
+        changeTrackerAppearance({ x: 180, y: 145, folded: true, opacity: '65' });
+    });
+
+    const drawer = await openInterfaceSettings(page, /^Chat Interface/);
+    const height = drawer.getByRole('slider', { name: 'Chat height', exact: true });
+    const close = drawer.getByRole('button', { name: 'Close User Settings' });
+    await height.fill('79');
+    await drawer.getByRole('button', { name: 'Cards', exact: true }).click();
+    await drawer.getByLabel('Top Info Bar placement').selectOption('top');
+    await close.click();
+
+    await openAppearance(page);
+    await expect(height).toHaveValue('79');
+    await expect(drawer.getByRole('button', { name: 'Cards', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await drawer.getByText('Message badges & buttons', { exact: true }).click();
+    await drawer.getByLabel('Badge color', { exact: true }).fill('#38526b');
+    await drawer.getByRole('button', { name: 'Theme & Colors', exact: true }).click();
+    await expect(drawer.getByLabel('Character theme', { exact: true })).toBeHidden();
+    await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
+
+    await openInterfaceSettings(page, /^Story Tracker /);
+    await drawer.getByLabel('Match chat theme', { exact: true }).uncheck();
+    await drawer.getByLabel('Glass tint', { exact: true }).fill('#202f42');
+    await drawer.getByLabel('Opacity', { exact: true }).fill('73');
+    await close.click();
+
+    await page.locator('[data-rn-key="extensions"]:visible').click();
+    const extensions = page.locator('#rm_extensions_block');
+    await extensions.getByRole('button', { name: 'Story Tracker', exact: true }).click();
+    const trackerSettings = extensions.locator('#chlo-tracker-settings');
+    await trackerSettings.getByText('Appearance', { exact: true }).click();
+    await expect(trackerSettings.getByLabel('Glass tint', { exact: true })).toHaveValue('#202f42');
+    await expect(trackerSettings.getByLabel('Opacity', { exact: true })).toHaveValue('73');
+    await trackerSettings.getByLabel('Spark', { exact: true }).fill('#efbe86');
+    await extensions.getByRole('button', { name: 'Close Extensions' }).click();
+
+    await openInterfaceSettings(page, /^Theme & Colors/);
+    await drawer.getByText('Theme actions', { exact: true }).click();
+    const download = page.waitForEvent('download');
+    await drawer.getByRole('button', { name: 'Export theme', exact: true }).click();
+    const snapshot = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+    expect(snapshot.chat_appearance).toMatchObject({
+        height: 79, surface: { 3: 'cards' }, hideAvatars: { 3: true }, messageControls: { color: '#38526b' },
+    });
+    expect(snapshot.top_info_bar_placement).toBe('top');
+    expect(snapshot.story_tracker_appearance).toMatchObject({ theme: false, tint: '#202f42', opacity: 73, spark: '#efbe86' });
+    expect(Object.keys(snapshot.story_tracker_appearance).sort()).toEqual(['accent', 'blur', 'grudge', 'ink', 'opacity', 'sent', 'spark', 'theme', 'tint']);
+    await importAppearanceTheme(page, { ...snapshot, name: 'QA appearance round trip' });
+
+    await close.click();
+    await openInterfaceSettings(page, /^Chat Interface/);
+    await height.fill('95');
+    await drawer.getByLabel('Top Info Bar placement').selectOption('chat');
+    await close.click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openInterfaceSettings(page, /^Story Tracker /);
+    await expect(drawer.getByLabel('Spark', { exact: true })).toHaveValue('#efbe86');
+    await drawer.getByLabel('Spark', { exact: true }).fill('#aa1166');
+    await close.click();
+    await openInterfaceSettings(page, /^Theme & Colors/);
+    await drawer.getByLabel('Theme preset', { exact: true }).selectOption('QA appearance round trip');
+    await close.click();
+    await openInterfaceSettings(page, /^Chat Interface/);
+    await expect(height).toHaveValue('79');
+    await expect(drawer.getByLabel('Top Info Bar placement')).toHaveValue('top');
+    await close.click();
+    await openInterfaceSettings(page, /^Story Tracker /);
+    await expect(drawer.getByLabel('Spark', { exact: true })).toHaveValue('#efbe86');
+    await close.click();
+    await page.locator('#extensionsMenuButton').click();
+    await page.locator('#extensionsMenu').getByRole('button', { name: 'Story Tracker', exact: true }).click();
+    await expect(page.locator('#chlo-tracker')).toHaveCSS('--tracker-spark', '#efbe86');
+});
+
+test('character themes keep the active theme and its live settings as the fallback', async ({ page }) => {
+    test.setTimeout(60_000);
+    await seedConversation(page);
+    const drawer = await openInterfaceSettings(page, /^Chat Interface/);
+    const close = drawer.getByRole('button', { name: 'Close User Settings' });
+    const height = drawer.getByRole('slider', { name: 'Chat height', exact: true });
+    await height.fill('88');
+    await close.click();
+
+    await openInterfaceSettings(page, /^Theme & Colors/);
+    const active = drawer.getByLabel('Theme preset', { exact: true });
+    const character = drawer.getByLabel('Character theme', { exact: true });
+    const activeName = await active.inputValue();
+    await importAppearanceTheme(page, {
+        name: 'QA character theme',
+        chat_display: 4, chat_width: 63,
+        chat_appearance: { position: 'right', height: 71 },
+        story_tracker_appearance: { spark: '#c4b8ff' },
+    });
+    await expect(character).toHaveValue('');
+    await character.selectOption('QA character theme');
+    await expect(active).toHaveValue(activeName);
+    await expect(page.locator('body')).toHaveAttribute('data-chat-position', 'right');
+    await expect(page.locator('body')).toHaveClass(/whisperstyle/);
+    await close.click();
+    await openAppearance(page);
+    await expect(height).toHaveValue('71');
+    await height.fill('74');
+    await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
+    await openInterfaceSettings(page, /^Theme & Colors/);
+    await drawer.getByText('Theme actions', { exact: true }).click();
+    const savedTheme = page.waitForResponse(response => response.url().endsWith('/api/themes/save') && response.ok());
+    await drawer.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await savedTheme;
+    const themeFile = path.join(dataRoot, 'default-user/themes', 'QA character theme.json');
+    expect(JSON.parse(await readFile(themeFile, 'utf8')).chat_appearance.height).toBe(74);
+    await expect(active).toHaveValue(activeName);
+
+    const localSettings = path.join(dataRoot, 'default-user/settings.json');
+    await page.evaluate(async () => (await import('/script.js')).saveSettings());
+    const saved = JSON.parse(await readFile(localSettings, 'utf8'));
+    expect(saved.power_user).toMatchObject({
+        theme: activeName, chat_display: 3, chat_width: 52,
+        character_themes: { 'qa-card.png': 'QA character theme' },
+        chat_appearance: { position: 'center', height: 88 },
+    });
+    expect(saved.extension_settings.chloStoryTracker.appearance.spark).toBe('#d8ae5d');
+
+    const selectCharacter = avatar => page.evaluate(async file => {
+        const ctx = SillyTavern.getContext();
+        await ctx.selectCharacterById(ctx.characters.findIndex(card => card.avatar === file), { switchMenu: false });
+    }, avatar);
+    await close.click();
+    await selectCharacter('qa-other.png');
+    await expect(page.locator('body')).toHaveAttribute('data-chat-position', 'center');
+    await expect(page.locator('body')).toHaveClass(/echostyle/);
+    await selectCharacter('qa-card.png');
+    await expect(page.locator('body')).toHaveAttribute('data-chat-position', 'right');
+    await expect(page.locator('#sheld')).toHaveCSS('--chlo-chat-height-scale', '0.74');
+
+    await page.reload();
+    await waitReady(page);
+    await selectCharacter('qa-card.png');
+    await expect(page.locator('body')).toHaveAttribute('data-chat-position', 'right');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openInterfaceSettings(page, /^Theme & Colors/);
+    await expect(character).toHaveValue('QA character theme');
+    await character.selectOption('');
+    await expect(active).toHaveValue(activeName);
+    await expect(page.locator('body')).toHaveAttribute('data-chat-position', 'center');
+    await close.click();
+    await openInterfaceSettings(page, /^Chat Interface/);
+    await expect(height).toHaveValue('88');
 });
 
 test('Echo, Whisper and Ripple remember their surfaces and retain artwork and independent avatars after reload', async ({ page }) => {

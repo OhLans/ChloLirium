@@ -38,6 +38,11 @@
     display: none !important;
 }
 
+body.no-blur .chlo-tracker {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
 .chlo-tracker.is-folded {
     width: min(290px, calc(100vw - 20px));
     border-radius: 28px;

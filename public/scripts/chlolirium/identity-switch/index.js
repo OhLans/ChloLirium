@@ -28,6 +28,34 @@ let portraitRequest = 0;
  */
 let settings;
 let initialized = false;
+const appearanceControls = {
+    'chlo-character-portrait': 'showAvatar',
+    'chlo-persona-portrait': 'showPersonaAvatar',
+    'chlo-favorites-first': 'showFavorites',
+    'chlo-favorites-only': 'onlyFavorites',
+    'chlo-highlight-favorites': 'highlightFavorites',
+};
+const defaultAppearance = { showAvatar: true, showPersonaAvatar: true, showFavorites: false, onlyFavorites: false, highlightFavorites: true, numCards: 10 };
+
+export function identityAppearanceSnapshot(values = settings, fallback = defaultAppearance) {
+    const result = {};
+    for (const key of Object.values(appearanceControls)) {
+        result[key] = typeof values?.[key] === 'boolean' ? values[key] : fallback[key];
+    }
+    const count = Number(values?.numCards);
+    result.numCards = Number.isFinite(count) && count > 0 ? Math.max(1, Math.min(100, Math.round(count))) : fallback.numCards;
+    return result;
+}
+
+export function applyIdentityAppearance(appearance) {
+    if (!settings || Object.keys(appearance).every(key => settings[key] === appearance[key])) return;
+    Object.assign(settings, appearance);
+    for (const [id, key] of Object.entries(appearanceControls)) document.getElementById(id).checked = settings[key];
+    document.getElementById('chlo-switcher-count').value = settings.numCards;
+    updateCharacterPortrait();
+    updatePersonaPortrait();
+    closeCharacterMenu();
+}
 
 
 const getCharacterTrigger = () =>
@@ -342,35 +370,24 @@ export function initIdentityControls() {
     if (initialized) return;
     initialized = true;
     settings = extension_settings.identitySwitch = Object.assign(
-        { showAvatar: true, showPersonaAvatar: true, showFavorites: false, onlyFavorites: false, highlightFavorites: true, numCards: 10 },
+        { ...defaultAppearance },
         extension_settings.charSwitchx ?? {},
         extension_settings.charSwitch ?? {},
         extension_settings.identitySwitch ?? {},
     );
-    const controls = {
-        'chlo-character-portrait': 'showAvatar',
-        'chlo-persona-portrait': 'showPersonaAvatar',
-        'chlo-favorites-first': 'showFavorites',
-        'chlo-favorites-only': 'onlyFavorites',
-        'chlo-highlight-favorites': 'highlightFavorites',
-    };
-    for (const [id, key] of Object.entries(controls)) {
+    for (const [id, key] of Object.entries(appearanceControls)) {
         const input = document.getElementById(id);
         input.checked = Boolean(settings[key]);
         input.addEventListener('change', () => {
-            settings[key] = input.checked;
-            updateCharacterPortrait();
-            updatePersonaPortrait();
-            closeCharacterMenu();
+            applyIdentityAppearance({ [key]: input.checked });
             saveSettingsDebounced();
         });
     }
     const count = document.getElementById('chlo-switcher-count');
     count.value = settings.numCards;
     count.addEventListener('change', () => {
-        settings.numCards = Math.max(1, Math.min(100, Math.round(Number(count.value) || 10)));
+        applyIdentityAppearance({ numCards: Math.max(1, Math.min(100, Math.round(Number(count.value) || 10))) });
         count.value = settings.numCards;
-        closeCharacterMenu();
         saveSettingsDebounced();
     });
     bindTriggers();

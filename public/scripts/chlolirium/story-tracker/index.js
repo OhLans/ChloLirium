@@ -3,8 +3,9 @@ import { extension_settings } from '../../extensions.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { download } from '../../utils.js';
 import { world_names } from '../../world-info.js';
-import { addTimeline, availableTimelines, changeTrackerAppearance, changeTrackerOptions, continueTimeline, correctTimelineClock, detachTimeline, exportTimeline,
-    projectStory, setTrackerAgentPrompt, trackerAppearance, trackerEvents, trackerFeedback, trackerOptions, trackerReviewEnabled, trackerSession, trackerStory,
+import { changeTrackerAppearance, mountTrackerAppearanceControls, trackerAppearance, trackerEvents } from './appearance.js';
+import { addTimeline, availableTimelines, changeTrackerOptions, continueTimeline, correctTimelineClock, detachTimeline, exportTimeline,
+    projectStory, setTrackerAgentPrompt, trackerFeedback, trackerOptions, trackerReviewEnabled, trackerSession, trackerStory,
     updateStoryNow, updateTimelineSettings } from './chronicle.js';
 import { calendarDays, maxBondScore, trackerFormat } from './model.js';
 import { trackerAgentPrompts, trackerAgentPromptText, trackerAgentResponseFormat } from './prompts.js';
@@ -56,14 +57,7 @@ function syncColorScheme(root) {
 
 function applyAppearance() {
     const appearance = trackerAppearance();
-    if (settingsPanel) {
-        for (const input of settingsPanel.querySelectorAll('[data-appearance]')) {
-            if (input.type === 'checkbox') input.checked = appearance[input.name];
-            else input.value = appearance[input.name];
-            if (input.name === 'tint' || input.name === 'ink') input.disabled = appearance.theme;
-        }
-        syncColorScheme(settingsPanel);
-    }
+    if (settingsPanel) syncColorScheme(settingsPanel);
     if (!widget) return;
     for (const key of ['accent', 'spark', 'grudge', 'sent']) widget.style.setProperty('--tracker-' + key, appearance[key]);
     const rgb = String(appearance.tint).slice(1).match(/../g)?.map(x => parseInt(x, 16)).join(' ') || '38 38 51';
@@ -71,7 +65,7 @@ function applyAppearance() {
         ? 'color-mix(in srgb, color-mix(in srgb, var(--chlo-panel-tint, #27252d) 85%, var(--SmartThemeChatTintColor, #25232c)) ' + appearance.opacity + '%, transparent)'
         : 'rgb(' + rgb + ' / ' + Number(appearance.opacity) / 100 + ')');
     widget.style.setProperty('--tracker-ink', appearance.theme ? 'var(--SmartThemeBodyColor, #f0edf3)' : appearance.ink);
-    widget.style.setProperty('--tracker-filter', document.body.classList.contains('no-blur') ? 'none' : 'blur(' + appearance.blur + 'px)');
+    widget.style.setProperty('--tracker-filter', 'blur(' + appearance.blur + 'px)');
     syncColorScheme(widget);
 }
 
@@ -440,9 +434,7 @@ function renderSettings() {
 function bindSettings() {
     const showError = error => { settingsPart('status').textContent = error.message; };
     bindAgentPromptSettings();
-    settingsPanel.addEventListener('input', ({ target }) => {
-        if (target.matches('[data-appearance]')) changeTrackerAppearance({ [target.name]: target.type === 'checkbox' ? target.checked : target.value });
-    });
+    mountTrackerAppearanceControls(settingsPart('appearance').querySelector('.chlo-tracker-section-body'));
     settingsPanel.addEventListener('change', ({ target }) => {
         if (target.matches('[data-option]')) changeTrackerOptions({ [target.name]: target.checked });
         if (target.matches('[data-feature]')) changeTrackerOptions({ features: { [target.name]: target.checked } });

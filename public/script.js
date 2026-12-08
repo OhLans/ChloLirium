@@ -98,6 +98,7 @@ import {
     resetMovableStyles,
     forceCharacterEditorTokenize,
     applyPowerUserSettings,
+    getThemeSettingsForSave,
     generatedTextFiltered,
     applyStylePins,
 } from './scripts/power-user.js';
@@ -252,7 +253,7 @@ import {
     updatePersonaConnectionsAvatarList,
     isPersonaPanelOpen,
 } from './scripts/personas.js';
-import { getBackgrounds, initBackgrounds, loadBackgroundSettings, background_settings } from './scripts/backgrounds.js';
+import { getBackgrounds, initBackgrounds, loadBackgroundSettings } from './scripts/backgrounds.js';
 import { loader } from './scripts/action-loader.js';
 import { BulkEditOverlay } from './scripts/BulkEditOverlay.js';
 import { initTextGenModels } from './scripts/textgen-models.js';
@@ -8044,7 +8045,7 @@ export async function saveSettings(loopCounter = 0) {
 
     const payload = {
         firstRun: firstRun,
-        accountStorage: accountStorage.getState(),
+        ...getThemeSettingsForSave(),
         currentVersion: currentVersion,
         username: name1,
         active_character: active_character,
@@ -8057,14 +8058,11 @@ export async function saveSettings(loopCounter = 0) {
         textgenerationwebui_settings: textgen_settings,
         swipes: swipes,
         horde_settings: horde_settings,
-        power_user: power_user,
-        extension_settings: extension_settings,
         tags: tags,
         tag_map: tag_map,
         nai_settings: nai_settings,
         kai_settings: kai_settings,
         oai_settings: oai_settings,
-        background: background_settings,
         proxies: proxies,
         selected_proxy: selected_proxy,
     };

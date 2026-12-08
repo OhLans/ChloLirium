@@ -1759,6 +1759,14 @@ function initBackgroundToolbar() {
 
 const debouncedOnBackgroundFilterInput = debounce(onBackgroundFilterInput, debounce_timeout.standard);
 
+export async function setBackgroundThumbnailAnimation(animation) {
+    if (background_settings.animation === animation) return;
+    background_settings.animation = animation;
+    $('#background_thumbnails_animation').prop('checked', animation);
+    await getBackgrounds();
+    onChatChanged();
+}
+
 /**
  * Gets the active background tab source.
  * @returns {BG_SOURCES} Active background tab source
@@ -1907,12 +1915,9 @@ export function initBackgrounds() {
     });
 
     $('#background_thumbnails_animation').on('input', async function () {
-        background_settings.animation = !!$(this).prop('checked');
+        const update = setBackgroundThumbnailAnimation(this.checked);
         saveSettingsDebounced();
-
-        // Refresh background thumbnails
-        await getBackgrounds();
-        onChatChanged();
+        await update;
     });
 
     Object.values(BG_TABS).forEach(tabId => {

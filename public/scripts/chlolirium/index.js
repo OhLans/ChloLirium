@@ -1,6 +1,7 @@
 import { extension_settings } from '../extensions.js';
 import { saveSettingsDebounced } from '../../script.js';
 import { addLocaleData, getCurrentLocale } from '../i18n.js';
+import { initCharacterThemes } from '../power-user.js';
 import { migrateNativeInterfaceSettings } from '../../shared/compat/integrated-extensions.js';
 import { initLoreActivity } from './lorebooks/activity.js';
 import { initRecallHistory } from './recall/generation.js';
@@ -62,6 +63,7 @@ export function initChloLirium() {
         initRecallHistory();
         initChatEditor();
         initTrackerHistory();
+        initCharacterThemes();
         void storyTracker.initTrackerSettings().catch(error => console.warn('Could not load Story Tracker settings.', error));
         document.getElementById('chlo-tracker-action')?.addEventListener('click', () => {
             void storyTracker.openTracker().catch(() => toastr.error('Couldn’t open Story Tracker.'));

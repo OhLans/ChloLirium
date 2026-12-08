@@ -1,15 +1,19 @@
 import { eventSource, event_types } from '../../../script.js';
-import { power_user } from '../../power-user.js';
+import { t } from '../../i18n.js';
+import { getThemeCharacter, power_user, setCharacterTheme } from '../../power-user.js';
 import { toolbarPlacementSetting } from '../chat-toolbar/placement.js';
+import { mountTrackerAppearanceControls } from '../story-tracker/appearance.js';
 import { addChatSurfaceControl, addChatWindowControls, addMessageBadgeControls } from './chat-appearance.js';
 import { byId, button, check, element, group, icon, labelInput, move, nativeRange, selectRow } from './components.js';
 import { themeDisplayName } from './theme-data.js';
 
 export const appearancePages = [
     ['appearance-colors', 'Theme & Colors', 'Themes, accents, and message colors', 'palette'],
-    ['appearance-chat', 'Chat & Text', 'Chat style, text, and avatars', 'comment'],
-    ['appearance-layout', 'Layout & Background', 'Chat width, wallpaper, and blur', 'image'],
+    ['appearance-interface', 'Chat Interface', 'Chat style, layout, and background', 'comment'],
+    ['appearance-tracker', 'Story Tracker', 'Colors, opacity, and blur', 'clock-rotate-left'],
     ['appearance-advanced', 'Advanced Appearance', 'Mobile, fine tuning, and CSS', 'sliders'],
+    ['appearance-chat', 'Chat & Text'],
+    ['appearance-layout', 'Layout & Background'],
     ['appearance-css', 'CSS & Snippets'],
 ];
 
@@ -134,6 +138,39 @@ function manageThemes(root) {
     root.append(row);
     // Preserve the original actions and their handlers, including the file chooser.
     if (importFile) source.append(importFile);
+
+    const characterRow = element('div', 'chlo-appearance-choice');
+    characterRow.dataset.generalSettings = '';
+    const select = element('select');
+    select.id = 'chlo-character-theme';
+    const label = element('label');
+    label.htmlFor = select.id;
+    labelInput(select, t`Character theme`);
+    characterRow.append(label, select);
+    root.append(characterRow);
+
+    function syncCharacter() {
+        const character = getThemeCharacter();
+        const choice = character && power_user.character_themes[character.avatar];
+        select.disabled = !character;
+        label.textContent = character ? t`Theme for ${character.name}` : t`Character theme`;
+        select.options[0].text = character ? t`None (use active theme)` : t`Open a character`;
+        select.value = choice && [...select.options].some(option => option.value === choice) ? choice : '';
+    }
+
+    function syncOptions() {
+        select.replaceChildren(new Option('', ''), ...[...themeSelect.options].map(option => new Option(option.text, option.value)));
+        syncCharacter();
+    }
+
+    select.addEventListener('change', () => {
+        const character = getThemeCharacter();
+        if (character) setCharacterTheme(character.avatar, select.value);
+    });
+    syncOptions();
+    eventSource.on(event_types.CHAT_CHANGED, syncCharacter);
+    eventSource.on(event_types.UI_THEME_CHANGED, syncCharacter);
+    new MutationObserver(syncOptions).observe(themeSelect, { childList: true });
 }
 
 function nativeColor(root, id, name) {
@@ -224,7 +261,8 @@ export function populateAppearance(pages, navRow, navigate) {
         }
     };
 
-    for (const [key, title, detail, glyph] of appearancePages.slice(0, 4)) {
+    for (const [key, title, detail, glyph] of appearancePages) {
+        if (!detail) continue;
         const row = navRow(title === 'Advanced Appearance' ? 'Advanced' : title, () => navigate(key), detail, glyph,
             key === 'appearance-colors' ? appearancePreview() : null);
         row.dataset.settingsSearch = 'ignore';
@@ -266,6 +304,10 @@ export function populateAppearance(pages, navRow, navigate) {
         ['user-mes-blur-tint', 'Your messages'],
         ['bot-mes-blur-tint', 'Character messages'],
     ]) nativeColor(text, `${id}-color-picker`, name);
+    const tracker = group(pages['appearance-tracker'], 'Appearance');
+    const trackerControls = element('div', 'chlo-tracker-settings-group');
+    tracker.append(trackerControls);
+    mountTrackerAppearanceControls(trackerControls);
 
     const reading = group(chat, 'Reading');
     selectRow(reading, 'chat_display', 'Chat style');

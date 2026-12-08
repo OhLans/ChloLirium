@@ -65,8 +65,8 @@ function removeLegacyAppearance(name) {
     if (settings.activePreset === name) settings.activePreset = Object.keys(settings.presets)[0];
 }
 
-function normalizeExtendedAppearance(values) {
-    const { useOriginalAvatarImages } = getExtensionSettings();
+function normalizeExtendedAppearance(values, fallback = getExtensionSettings()) {
+    const { useOriginalAvatarImages } = fallback;
     const appearance = { ...values, chloLeftRailBackgroundMode: resolveLeftRailBackground(values) };
     return appearanceSnapshot(appearance, themeCustomSettings, { useOriginalAvatarImages });
 }

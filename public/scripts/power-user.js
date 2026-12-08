@@ -1,11 +1,16 @@
-import { appearanceOnlyKey, readThemeImport, resolveThemeAppearance, themeAppearanceKey, themeDisplayName } from './chlolirium/user-settings/theme-data.js';
+import { appearanceOnlyKey, isThemeObject, readThemeImport, resolveThemeAppearance, themeAppearanceKey, themeDisplayName } from './chlolirium/user-settings/theme-data.js';
 import { applyChatAppearance, chatStyleClasses, normalizeChatAppearance } from './chlolirium/moonlit-echoes/src/services/chat-controls.js';
+import { settingsKey as moonlitSettingsKey } from './chlolirium/moonlit-echoes/src/services/settings-service.js';
+import { getToolbarPlacement, setToolbarPlacement, toolbarPlacementKey } from './chlolirium/chat-toolbar/placement.js';
+import { applyIdentityAppearance, identityAppearanceSnapshot } from './chlolirium/identity-switch/index.js';
+import { changeTrackerAppearance, trackerAppearanceSnapshot, trackerSettingsKey } from './chlolirium/story-tracker/appearance.js';
 import { Fuse, Handlebars } from '../lib.js';
 
 import {
     saveSettingsDebounced,
     scrollChatToBottom,
     characters,
+    this_chid,
     reloadMarkdownProcessor,
     reloadCurrentChat,
     getRequestHeaders,
@@ -38,7 +43,9 @@ import { isMobile, initMovingUI, favsToHotswap } from './RossAscends-mods.js';
 import {
     groups,
     resetSelectedGroup,
+    selected_group,
 } from './group-chats.js';
+import { extension_settings } from './extensions.js';
 import {
     instruct_presets,
     loadInstructMode,
@@ -69,7 +76,7 @@ import { DEFAULT_REASONING_TEMPLATE, loadReasoningTemplates } from './reasoning.
 import { bindModelTemplates } from './chat-templates.js';
 import { IMAGE_OVERSWIPE, MEDIA_DISPLAY } from './constants.js';
 import { t } from './i18n.js';
-import { getBackgroundPath, isCustomBackgroundUrl } from './backgrounds.js';
+import { background_settings, getBackgroundPath, isCustomBackgroundUrl, setBackgroundThumbnailAnimation } from './backgrounds.js';
 import { persona_description_positions as _persona_description_positions } from './personas.js';
 
 export const toastPositionClasses = [
@@ -173,6 +180,7 @@ export const power_user = {
     movingUIPreset: '',
     noShadows: false,
     theme: 'Default (Dark) 1.7.1',
+    character_themes: Object.create(null),
 
     gestures: true,
     auto_swipe: false,
@@ -343,6 +351,8 @@ export const power_user = {
 
 let themes = [];
 let themeAppearance;
+let themeBeforeCharacter;
+let appliedCharacterTheme;
 const legacyAppearanceOptions = new Set();
 
 export function registerThemeAppearance(adapter) {
@@ -371,7 +381,40 @@ export function refreshLegacyThemeOptions() {
 }
 
 function announceThemeChange() {
-    void eventSource.emit(event_types.UI_THEME_CHANGED, power_user.theme);
+    void eventSource.emit(event_types.UI_THEME_CHANGED, getAppliedThemeName());
+}
+
+export function getAppliedThemeName() {
+    return appliedCharacterTheme ?? power_user.theme;
+}
+
+export function getThemeCharacter() {
+    return selected_group ? undefined : characters[this_chid];
+}
+
+export function setCharacterTheme(avatar, name) {
+    if (name && themes.some(theme => theme.name === name)) power_user.character_themes[avatar] = name;
+    else delete power_user.character_themes[avatar];
+    if (!refreshCharacterTheme()) announceThemeChange();
+    saveSettingsDebounced();
+}
+
+export function initCharacterThemes() {
+    eventSource.on(event_types.CHAT_CHANGED, refreshCharacterTheme);
+    eventSource.on(event_types.CHARACTER_RENAMED, (before, after) => {
+        const name = power_user.character_themes[before];
+        if (!name) return;
+        delete power_user.character_themes[before];
+        power_user.character_themes[after] = name;
+        saveSettingsDebounced();
+    });
+    eventSource.on(event_types.CHARACTER_DELETED, ({ character }) => {
+        if (character?.avatar && Object.hasOwn(power_user.character_themes, character.avatar)) {
+            delete power_user.character_themes[character.avatar];
+            saveSettingsDebounced();
+        }
+    });
+    refreshCharacterTheme();
 }
 
 let movingUIPresets = [];
@@ -555,6 +598,13 @@ function switchReducedMotion() {
 function switchCompactInputArea() {
     $('#send_form').toggleClass('compact', power_user.compact_input_area);
     $('#compact_input_area').prop('checked', power_user.compact_input_area);
+}
+
+function switchQuickComposerActions() {
+    $('#quick_continue').prop('checked', power_user.quick_continue);
+    $('#quick_impersonate').prop('checked', power_user.quick_impersonate);
+    $('#mes_continue').css('display', power_user.quick_continue ? '' : 'none');
+    $('#mes_impersonate').css('display', power_user.quick_impersonate ? '' : 'none');
 }
 
 function switchSwipeNumAllMessages() {
@@ -1110,7 +1160,7 @@ function applyChatWidth(type) {
 
 /** Reset the current chat width without applying the rest of the theme. */
 export function resetChatWidth() {
-    const savedWidth = themes.find(theme => theme.name === power_user.theme)?.chat_width;
+    const savedWidth = themes.find(theme => theme.name === getAppliedThemeName())?.chat_width;
     power_user.chat_width = Number.isFinite(savedWidth) ? Math.min(100, Math.max(25, Math.round(savedWidth))) : defaultChatWidth;
     applyChatWidth('forced');
     setHotswapsDebounced();
@@ -1244,216 +1294,274 @@ function showMediaDisplayReloadPrompt() {
     );
 }
 
-function applyTheme(name) {
-    const theme = themes.find(x => x.name == name);
+const themeProperties = [
+    { key: 'main_text_color', selector: '#main-text-color-picker', type: 'main' },
+    { key: 'italics_text_color', selector: '#italics-color-picker', type: 'italics' },
+    { key: 'underline_text_color', selector: '#underline-color-picker', type: 'underline' },
+    { key: 'quote_text_color', selector: '#quote-color-picker', type: 'quote' },
+    { key: 'blur_tint_color', selector: '#blur-tint-color-picker', type: 'blurTint' },
+    { key: 'chat_tint_color', selector: '#chat-tint-color-picker', type: 'chatTint' },
+    { key: 'user_mes_blur_tint_color', selector: '#user-mes-blur-tint-color-picker', type: 'userMesBlurTint' },
+    { key: 'bot_mes_blur_tint_color', selector: '#bot-mes-blur-tint-color-picker', type: 'botMesBlurTint' },
+    { key: 'shadow_color', selector: '#shadow-color-picker', type: 'shadow' },
+    { key: 'border_color', selector: '#border-color-picker', type: 'border' },
+    {
+        key: 'blur_strength',
+        action: () => {
+            applyBlurStrength();
+        },
+    },
+    {
+        key: 'custom_css',
+        action: () => {
+            applyCustomCSS();
+        },
+    },
+    {
+        key: 'shadow_width',
+        action: () => {
+            applyShadowWidth();
+        },
+    },
+    {
+        key: 'font_scale',
+        action: () => {
+            applyFontScale('forced');
+        },
+    },
+    {
+        key: 'fast_ui_mode',
+        action: () => {
+            switchUiMode();
+        },
+    },
+    {
+        key: 'waifuMode',
+        action: () => {
+            switchWaifuMode();
+        },
+    },
+    { key: 'chat_display' },
+    { key: 'hideChatAvatars_enabled' },
+    {
+        key: 'toastr_position',
+        action: () => {
+            applyToastrPosition();
+        },
+    },
+    {
+        key: 'avatar_style',
+        action: () => {
+            applyAvatarStyle();
+        },
+    },
+    {
+        key: 'noShadows',
+        action: () => {
+            applyNoShadows();
+        },
+    },
+    {
+        key: 'chat_width',
+        action: () => {
+            if (!power_user.chat_width) {
+                power_user.chat_width = defaultChatWidth;
+            }
+            applyChatWidth('forced');
+        },
+    },
+    {
+        key: 'timer_enabled',
+        action: () => {
+            switchTimer();
+        },
+    },
+    {
+        key: 'timestamps_enabled',
+        action: () => {
+            switchTimestamps();
+        },
+    },
+    {
+        key: 'timestamp_model_icon',
+        action: () => {
+            switchIcons();
+        },
+    },
+    {
+        key: 'message_token_count_enabled',
+        action: () => {
+            switchTokenCount();
+        },
+    },
+    {
+        key: 'mesIDDisplay_enabled',
+        action: () => {
+            switchMesIDDisplay();
+        },
+    },
+    {
+        key: 'expand_message_actions',
+        action: () => {
+            switchMessageActions();
+        },
+    },
+    {
+        key: 'enableZenSliders',
+        action: () => {
+            switchMessageActions();
+        },
+    },
+    {
+        key: 'enableLabMode',
+        action: () => {
+            switchMessageActions();
+        },
+    },
+    {
+        key: 'hotswap_enabled',
+        action: () => {
+            switchHotswap();
+        },
+    },
+    {
+        key: 'bogus_folders',
+        action: () => {
+            $('#bogus_folders').prop('checked', power_user.bogus_folders);
+            printCharactersDebounced();
+        },
+    },
+    {
+        key: 'zoomed_avatar_magnification',
+        action: () => {
+            $('#zoomed_avatar_magnification').prop('checked', power_user.zoomed_avatar_magnification);
+            printCharactersDebounced();
+        },
+    },
+    {
+        key: 'reduced_motion',
+        action: () => {
+            $('#reduced_motion').prop('checked', power_user.reduced_motion);
+            switchReducedMotion();
+        },
+    },
+    {
+        key: 'compact_input_area',
+        action: () => {
+            $('#compact_input_area').prop('checked', power_user.compact_input_area);
+            switchCompactInputArea();
+        },
+    },
+    {
+        key: 'show_swipe_num_all_messages',
+        action: () => {
+            $('#show_swipe_num_all_messages').prop('checked', power_user.show_swipe_num_all_messages);
+            switchSwipeNumAllMessages();
+        },
+    },
+    {
+        key: 'click_to_edit',
+        action: () => {
+            $('#click_to_edit').prop('checked', power_user.click_to_edit);
+        },
+    },
+    {
+        key: 'media_display',
+        action: (oldValue, newValue) => {
+            $('#media_display').val(power_user.media_display);
+            if (oldValue !== newValue) {
+                showMediaDisplayReloadPrompt();
+            }
+        },
+    },
+    { key: 'quick_continue', action: switchQuickComposerActions },
+    { key: 'quick_impersonate', action: switchQuickComposerActions },
+    { key: 'show_group_chat_queue', action: () => $('#show_group_chat_queue').prop('checked', power_user.show_group_chat_queue) },
+    {
+        key: 'show_card_avatar_urls',
+        action: () => {
+            $('#show_card_avatar_urls').prop('checked', power_user.show_card_avatar_urls);
+            printCharactersDebounced();
+        },
+    },
+    {
+        key: 'aux_field',
+        action: () => {
+            $('#aux_field').val(power_user.aux_field);
+            printCharactersDebounced();
+        },
+    },
+];
 
-    if (!theme) {
-        return;
-    }
-
-    const themeProperties = [
-        { key: 'main_text_color', selector: '#main-text-color-picker', type: 'main' },
-        { key: 'italics_text_color', selector: '#italics-color-picker', type: 'italics' },
-        { key: 'underline_text_color', selector: '#underline-color-picker', type: 'underline' },
-        { key: 'quote_text_color', selector: '#quote-color-picker', type: 'quote' },
-        { key: 'blur_tint_color', selector: '#blur-tint-color-picker', type: 'blurTint' },
-        { key: 'chat_tint_color', selector: '#chat-tint-color-picker', type: 'chatTint' },
-        { key: 'user_mes_blur_tint_color', selector: '#user-mes-blur-tint-color-picker', type: 'userMesBlurTint' },
-        { key: 'bot_mes_blur_tint_color', selector: '#bot-mes-blur-tint-color-picker', type: 'botMesBlurTint' },
-        { key: 'shadow_color', selector: '#shadow-color-picker', type: 'shadow' },
-        { key: 'border_color', selector: '#border-color-picker', type: 'border' },
-        {
-            key: 'blur_strength',
-            action: () => {
-                applyBlurStrength();
-            },
-        },
-        {
-            key: 'custom_css',
-            action: () => {
-                applyCustomCSS();
-            },
-        },
-        {
-            key: 'shadow_width',
-            action: () => {
-                applyShadowWidth();
-            },
-        },
-        {
-            key: 'font_scale',
-            action: () => {
-                applyFontScale('forced');
-            },
-        },
-        {
-            key: 'fast_ui_mode',
-            action: () => {
-                switchUiMode();
-            },
-        },
-        {
-            key: 'waifuMode',
-            action: () => {
-                switchWaifuMode();
-            },
-        },
-        {
-            key: 'chat_display',
-            action: () => {
-                applyChatDisplay();
-            },
-        },
-        {
-            key: 'toastr_position',
-            action: () => {
-                applyToastrPosition();
-            },
-        },
-        {
-            key: 'avatar_style',
-            action: () => {
-                applyAvatarStyle();
-            },
-        },
-        {
-            key: 'noShadows',
-            action: () => {
-                applyNoShadows();
-            },
-        },
-        {
-            key: 'chat_width',
-            action: () => {
-                if (!power_user.chat_width) {
-                    power_user.chat_width = defaultChatWidth;
-                }
-                applyChatWidth('forced');
-            },
-        },
-        {
-            key: 'timer_enabled',
-            action: () => {
-                switchTimer();
-            },
-        },
-        {
-            key: 'timestamps_enabled',
-            action: () => {
-                switchTimestamps();
-            },
-        },
-        {
-            key: 'timestamp_model_icon',
-            action: () => {
-                switchIcons();
-            },
-        },
-        {
-            key: 'message_token_count_enabled',
-            action: () => {
-                switchTokenCount();
-            },
-        },
-        {
-            key: 'mesIDDisplay_enabled',
-            action: () => {
-                switchMesIDDisplay();
-            },
-        },
-        {
-            key: 'expand_message_actions',
-            action: () => {
-                switchMessageActions();
-            },
-        },
-        {
-            key: 'enableZenSliders',
-            action: () => {
-                switchMessageActions();
-            },
-        },
-        {
-            key: 'enableLabMode',
-            action: () => {
-                switchMessageActions();
-            },
-        },
-        {
-            key: 'hotswap_enabled',
-            action: () => {
-                switchHotswap();
-            },
-        },
-        {
-            key: 'bogus_folders',
-            action: () => {
-                $('#bogus_folders').prop('checked', power_user.bogus_folders);
-                printCharactersDebounced();
-            },
-        },
-        {
-            key: 'zoomed_avatar_magnification',
-            action: () => {
-                $('#zoomed_avatar_magnification').prop('checked', power_user.zoomed_avatar_magnification);
-                printCharactersDebounced();
-            },
-        },
-        {
-            key: 'reduced_motion',
-            action: () => {
-                $('#reduced_motion').prop('checked', power_user.reduced_motion);
-                switchReducedMotion();
-            },
-        },
-        {
-            key: 'compact_input_area',
-            action: () => {
-                $('#compact_input_area').prop('checked', power_user.compact_input_area);
-                switchCompactInputArea();
-            },
-        },
-        {
-            key: 'show_swipe_num_all_messages',
-            action: () => {
-                $('#show_swipe_num_all_messages').prop('checked', power_user.show_swipe_num_all_messages);
-                switchSwipeNumAllMessages();
-            },
-        },
-        {
-            key: 'click_to_edit',
-            action: () => {
-                $('#click_to_edit').prop('checked', power_user.click_to_edit);
-            },
-        },
-        {
-            key: 'media_display',
-            action: (oldValue, newValue) => {
-                $('#media_display').val(power_user.media_display);
-                if (oldValue !== newValue) {
-                    showMediaDisplayReloadPrompt();
-                }
-            },
-        },
-    ];
-
+function applyThemeState(theme) {
     for (const { key, selector, type, action } of themeProperties) {
-        if (theme[key] !== undefined) {
-            const oldValue = power_user[key];
-            const newValue = theme[key];
-            power_user[key] = newValue;
-            if (selector) $(selector).attr('color', newValue);
-            if (type) applyThemeColor(type);
-            if (action) action(oldValue, newValue);
-        } else {
-            console.debug(`Empty theme key: ${key}`);
-        }
+        const oldValue = power_user[key];
+        const newValue = theme[key];
+        if (newValue === undefined || oldValue === newValue) continue;
+        power_user[key] = newValue;
+        if (selector) $(selector).attr('color', newValue);
+        if (type) applyThemeColor(type);
+        if (action) action(oldValue, newValue);
     }
-
-    const extended = themeAppearance && resolveThemeAppearance(theme, themeAppearance.legacy(name));
-    if (extended) themeAppearance.apply(extended);
+    power_user.chat_appearance = theme.chat_appearance;
+    applyChatDisplay();
+    if (theme[themeAppearanceKey]) themeAppearance?.apply(theme[themeAppearanceKey]);
+    changeTrackerAppearance(theme.story_tracker_appearance, { save: false });
+    applyIdentityAppearance(theme.identity_appearance);
+    setToolbarPlacement(theme.top_info_bar_placement);
+    void setBackgroundThumbnailAnimation(theme.background_thumbnails_animation).catch(console.warn);
     announceThemeChange();
-    console.log('theme applied: ' + name);
+}
+
+/** Unspecified values in older presets follow the account's live appearance. */
+function mergeThemeState(base, preset) {
+    const next = { ...base, ...preset };
+    const savedStyle = Number(next.chat_display);
+    const style = chatStyleClasses[savedStyle] ? savedStyle : chat_styles.DEFAULT;
+    next.chat_display = style;
+    const hasLayout = isThemeObject(preset.chat_appearance);
+    const layout = hasLayout ? preset.chat_appearance : base.chat_appearance;
+    next.chat_appearance = normalizeChatAppearance(layout, style, next.hideChatAvatars_enabled);
+    if (!hasLayout && typeof preset.hideChatAvatars_enabled === 'boolean' && style !== chat_styles.DOCUMENT) {
+        if (preset.hideChatAvatars_enabled) next.chat_appearance.hideAvatars[style] = true;
+        else delete next.chat_appearance.hideAvatars[style];
+    }
+    next.hideChatAvatars_enabled = next.chat_appearance.hideAvatars[style] === true;
+    const extended = themeAppearance && resolveThemeAppearance(preset, themeAppearance.legacy(preset.name));
+    next[themeAppearanceKey] = extended ? themeAppearance.normalize(extended, base[themeAppearanceKey]) : base[themeAppearanceKey];
+    next.story_tracker_appearance = trackerAppearanceSnapshot(preset.story_tracker_appearance, base.story_tracker_appearance);
+    next.identity_appearance = identityAppearanceSnapshot(preset.identity_appearance ?? {}, base.identity_appearance);
+    if (!['chat', 'top', 'floating'].includes(next.top_info_bar_placement)) next.top_info_bar_placement = base.top_info_bar_placement;
+    if (typeof next.background_thumbnails_animation !== 'boolean') next.background_thumbnails_animation = base.background_thumbnails_animation;
+    return next;
+}
+
+function characterThemePreset() {
+    const character = getThemeCharacter();
+    const name = character && power_user.character_themes[character.avatar];
+    return name && name !== power_user.theme ? themes.find(theme => theme.name === name) : undefined;
+}
+
+function applyThemeForCharacter(base, preset = characterThemePreset()) {
+    themeBeforeCharacter = preset ? base : undefined;
+    appliedCharacterTheme = preset?.name;
+    applyThemeState(preset ? mergeThemeState(base, preset) : base);
+}
+
+function refreshCharacterTheme() {
+    const preset = characterThemePreset();
+    if (appliedCharacterTheme === preset?.name) return false;
+    applyThemeForCharacter(themeBeforeCharacter ?? getThemeObject(power_user.theme), preset);
+    return true;
+}
+
+function applyTheme(name) {
+    const preset = themes.find(theme => theme.name === name);
+    if (!preset) return;
+    const base = mergeThemeState(themeBeforeCharacter ?? getThemeObject(power_user.theme), preset);
+    power_user.theme = name;
+    $('#themes').val(name);
+    applyThemeForCharacter(base);
 }
 
 async function applyMovingUIPreset(name) {
@@ -1583,6 +1691,13 @@ export async function loadPowerUserSettings(settings, data) {
         for (const key of retiredStreamingSettings) delete settings.power_user[key];
         Object.assign(power_user, settings.power_user);
     }
+    const characterThemes = settings.power_user?.character_themes;
+    power_user.character_themes = Object.create(null);
+    if (isThemeObject(characterThemes)) {
+        for (const [avatar, name] of Object.entries(characterThemes)) {
+            if (typeof name === 'string' && name) power_user.character_themes[avatar] = name;
+        }
+    }
 
     if (power_user.stscript === undefined) {
         power_user.stscript = defaultStscript;
@@ -1670,10 +1785,7 @@ export async function loadPowerUserSettings(settings, data) {
     $('#enable_md_hotkeys').prop('checked', power_user.enable_md_hotkeys);
     $('#trim_spaces').prop('checked', power_user.trim_spaces);
     $('#continue_on_send').prop('checked', power_user.continue_on_send);
-    $('#quick_continue').prop('checked', power_user.quick_continue);
-    $('#quick_impersonate').prop('checked', power_user.quick_continue);
-    $('#mes_continue').css('display', power_user.quick_continue ? '' : 'none');
-    $('#mes_impersonate').css('display', power_user.quick_impersonate ? '' : 'none');
+    switchQuickComposerActions();
     $('#gestures-checkbox').prop('checked', power_user.gestures);
     $('#auto_swipe').prop('checked', power_user.auto_swipe);
     $('#auto_swipe_minimum_length').val(power_user.auto_swipe_minimum_length);
@@ -2408,12 +2520,12 @@ export function sortEntitiesList(entities, forceSearch, filterHelper = null) {
  * Updates the current UI theme file.
  */
 async function updateTheme() {
-    await saveTheme(power_user.theme);
+    await saveTheme(getAppliedThemeName(), undefined, { select: false });
     toastr.success('Theme saved.');
 }
 
 async function deleteTheme() {
-    const themeName = power_user.theme;
+    const themeName = getAppliedThemeName();
 
     if (!themeName) {
         toastr.info('No theme selected.');
@@ -2443,12 +2555,14 @@ async function deleteTheme() {
     themeAppearance?.removeLegacy(themeName);
     themes = themes.filter(theme => theme.name !== themeName);
     $('#themes option').filter((_, option) => option.value === themeName).remove();
-    power_user.theme = themes[0]?.name;
-    if (power_user.theme) {
-        $('#themes').val(power_user.theme);
-        applyTheme(power_user.theme);
+    for (const [avatar, name] of Object.entries(power_user.character_themes)) {
+        if (name === themeName) delete power_user.character_themes[avatar];
+    }
+    if (power_user.theme === themeName && themes.length) {
+        applyTheme(themes[0].name);
     } else {
-        announceThemeChange();
+        if (power_user.theme === themeName) power_user.theme = undefined;
+        if (!refreshCharacterTheme()) announceThemeChange();
     }
     saveSettingsDebounced();
     toastr.success('Theme deleted.');
@@ -2456,7 +2570,7 @@ async function deleteTheme() {
 
 /** Export both appearance layers without changing the saved theme. */
 function exportTheme() {
-    const theme = getThemeObject(themeDisplayName(power_user.theme) || 'UI Theme');
+    const theme = getThemeObject(themeDisplayName(getAppliedThemeName()) || 'UI Theme');
     download(JSON.stringify(theme, null, 4), `${theme.name}.json`, 'application/json');
 }
 
@@ -2509,8 +2623,9 @@ async function importTheme(file) {
  * @returns {Promise<object|undefined>} A promise that resolves when the theme is saved.
  */
 async function saveTheme(name = undefined, theme = undefined, { select = true } = {}) {
+    const character = typeof name !== 'string' && appliedCharacterTheme ? getThemeCharacter() : undefined;
     if (typeof name !== 'string') {
-        const newName = await callGenericPopup('Enter a theme preset name:', POPUP_TYPE.INPUT, themeDisplayName(power_user.theme));
+        const newName = await callGenericPopup('Enter a theme preset name:', POPUP_TYPE.INPUT, themeDisplayName(getAppliedThemeName()));
 
         if (!newName) {
             return;
@@ -2544,67 +2659,32 @@ async function saveTheme(name = undefined, theme = undefined, { select = true } 
     } else {
         themes[themeIndex] = theme;
     }
-    if (select) {
-        power_user.theme = name;
-        $('#themes').val(name);
-        announceThemeChange();
-    } else if (power_user.theme) {
+    if (select && character) {
+        setCharacterTheme(character.avatar, name);
+    } else if (select) {
+        applyTheme(name);
+    } else {
         $('#themes').val(power_user.theme);
+        announceThemeChange();
     }
     saveSettingsDebounced();
     return theme;
 }
 
-/** Snapshot both layers of the current look in one native theme file. */
+/** Snapshot the current interface in one native theme file. */
 export function getThemeObject(name) {
     const theme = getBaseThemeObject(name);
     if (themeAppearance) theme[themeAppearanceKey] = themeAppearance.capture();
+    theme.chat_appearance = normalizeChatAppearance(power_user.chat_appearance, power_user.chat_display, power_user.hideChatAvatars_enabled);
+    theme.story_tracker_appearance = trackerAppearanceSnapshot(extension_settings[trackerSettingsKey]?.appearance);
+    theme.identity_appearance = identityAppearanceSnapshot();
+    theme.top_info_bar_placement = getToolbarPlacement();
+    theme.background_thumbnails_animation = background_settings.animation;
     return theme;
 }
 
 function getBaseThemeObject(name) {
-    return {
-        name,
-        blur_strength: power_user.blur_strength,
-        main_text_color: power_user.main_text_color,
-        italics_text_color: power_user.italics_text_color,
-        underline_text_color: power_user.underline_text_color,
-        quote_text_color: power_user.quote_text_color,
-        blur_tint_color: power_user.blur_tint_color,
-        chat_tint_color: power_user.chat_tint_color,
-        user_mes_blur_tint_color: power_user.user_mes_blur_tint_color,
-        bot_mes_blur_tint_color: power_user.bot_mes_blur_tint_color,
-        shadow_color: power_user.shadow_color,
-        shadow_width: power_user.shadow_width,
-        border_color: power_user.border_color,
-        font_scale: power_user.font_scale,
-        fast_ui_mode: power_user.fast_ui_mode,
-        waifuMode: power_user.waifuMode,
-        avatar_style: power_user.avatar_style,
-        chat_display: power_user.chat_display,
-        toastr_position: power_user.toastr_position,
-        noShadows: power_user.noShadows,
-        chat_width: power_user.chat_width,
-        timer_enabled: power_user.timer_enabled,
-        timestamps_enabled: power_user.timestamps_enabled,
-        timestamp_model_icon: power_user.timestamp_model_icon,
-
-        mesIDDisplay_enabled: power_user.mesIDDisplay_enabled,
-        hideChatAvatars_enabled: power_user.hideChatAvatars_enabled,
-        message_token_count_enabled: power_user.message_token_count_enabled,
-        expand_message_actions: power_user.expand_message_actions,
-        enableZenSliders: power_user.enableZenSliders,
-        enableLabMode: power_user.enableLabMode,
-        hotswap_enabled: power_user.hotswap_enabled,
-        custom_css: power_user.custom_css,
-        bogus_folders: power_user.bogus_folders,
-        zoomed_avatar_magnification: power_user.zoomed_avatar_magnification,
-        reduced_motion: power_user.reduced_motion,
-        compact_input_area: power_user.compact_input_area,
-        show_swipe_num_all_messages: power_user.show_swipe_num_all_messages,
-        click_to_edit: power_user.click_to_edit,
-        media_display: power_user.media_display,
-    };
+    return { name, ...Object.fromEntries(themeProperties.map(({ key }) => [key, power_user[key]])) };
 }
 
 /**
@@ -2619,7 +2699,35 @@ function getNewTheme(parsed) {
             theme[key] = parsed[key];
         }
     }
+    if (isThemeObject(parsed.chat_appearance)) theme.chat_appearance = normalizeChatAppearance(parsed.chat_appearance, theme.chat_display, theme.hideChatAvatars_enabled);
+    if (isThemeObject(parsed.story_tracker_appearance)) theme.story_tracker_appearance = trackerAppearanceSnapshot(parsed.story_tracker_appearance);
+    if (isThemeObject(parsed.identity_appearance)) theme.identity_appearance = identityAppearanceSnapshot(parsed.identity_appearance, identityAppearanceSnapshot());
+    if (['chat', 'top', 'floating'].includes(parsed.top_info_bar_placement)) theme.top_info_bar_placement = parsed.top_info_bar_placement;
+    if (typeof parsed.background_thumbnails_animation === 'boolean') theme.background_thumbnails_animation = parsed.background_thumbnails_animation;
     return theme;
+}
+
+/** Save the account look while a character preset is temporarily applied. */
+export function getThemeSettingsForSave() {
+    const storage = accountStorage.getState();
+    const base = themeBeforeCharacter;
+    if (!base) return { power_user, extension_settings, accountStorage: storage, background: background_settings };
+    const tracker = extension_settings[trackerSettingsKey];
+    return {
+        power_user: {
+            ...power_user,
+            ...Object.fromEntries(themeProperties.map(({ key }) => [key, base[key]])),
+            chat_appearance: base.chat_appearance,
+        },
+        extension_settings: {
+            ...extension_settings,
+            [moonlitSettingsKey]: { ...extension_settings[moonlitSettingsKey], ...base[themeAppearanceKey] },
+            [trackerSettingsKey]: { ...tracker, appearance: { ...tracker?.appearance, ...base.story_tracker_appearance } },
+            identitySwitch: { ...extension_settings.identitySwitch, ...base.identity_appearance },
+        },
+        accountStorage: { ...storage, [toolbarPlacementKey]: base.top_info_bar_placement },
+        background: { ...background_settings, animation: base.background_thumbnails_animation },
+    };
 }
 
 async function saveMovingUI() {
@@ -2978,7 +3086,6 @@ async function setAvgBG(args) {
 
     // Save as a new theme
     await saveTheme(themeName, theme);
-    applyTheme(themeName);
 
     toastr.success(`Theme "${themeName}" generated and applied.`);
     return '';
@@ -2988,7 +3095,7 @@ async function setThemeCallback(_, themeName) {
     if (!themeName) {
         // allow reporting of the theme name if called without args
         // for use in ST Scripts via pipe
-        return power_user.theme;
+        return getAppliedThemeName();
     }
 
     // @ts-ignore
@@ -3010,9 +3117,7 @@ async function setThemeCallback(_, themeName) {
         return;
     }
 
-    power_user.theme = theme.name;
     applyTheme(theme.name);
-    $('#themes').val(theme.name);
     saveSettingsDebounced();
     return '';
 }
@@ -3521,7 +3626,6 @@ jQuery(() => {
 
     $('#themes').on('change', function () {
         const themeSelected = String($(this).find(':selected').val());
-        power_user.theme = themeSelected;
         applyTheme(themeSelected);
         saveSettingsDebounced();
     });
@@ -3775,16 +3879,14 @@ jQuery(() => {
     });
 
     $('#quick_continue').on('input', function () {
-        const value = !!$(this).prop('checked');
-        power_user.quick_continue = value;
-        $('#mes_continue').css('display', value ? '' : 'none');
+        power_user.quick_continue = this.checked;
+        switchQuickComposerActions();
         saveSettingsDebounced();
     });
 
     $('#quick_impersonate').on('input', function () {
-        const value = !!$(this).prop('checked');
-        power_user.quick_impersonate = value;
-        $('#mes_impersonate').css('display', value ? '' : 'none');
+        power_user.quick_impersonate = this.checked;
+        switchQuickComposerActions();
         saveSettingsDebounced();
     });
 

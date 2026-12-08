@@ -1,6 +1,6 @@
 import { eventSource, event_types } from '../../../script.js';
 import { t } from '../../i18n.js';
-import { power_user } from '../../power-user.js';
+import { getAppliedThemeName } from '../../power-user.js';
 import { appearancePages, populateAppearance } from './appearance.js';
 import { byId, button, element, icon } from './components.js';
 import { populatePreferences, preferencePages } from './preferences.js';
@@ -108,14 +108,15 @@ export function initUserSettings() {
         searchRow.hidden = id !== 'home' && id !== 'search';
         back.hidden = shortcut || id === 'home' || id === 'search';
         appearanceTabs.hidden = !shortcut;
+        drawer.classList.toggle('chlo-appearance-shortcut', shortcut);
         wandAction?.setAttribute('aria-expanded', String(shortcut));
         close.setAttribute('aria-label', shortcut ? t`Close chat appearance` : t`Close User Settings`);
         close.title = close.getAttribute('aria-label');
         for (const [key, tab] of appearanceTabButtons) tab.setAttribute('aria-pressed', String(key === id));
-        const visible = id === 'shortcut-interface' ? ['appearance-chat', 'appearance-layout']
+        const visible = id === 'shortcut-interface' || id === 'appearance-interface' ? ['appearance-chat', 'appearance-layout']
             : id === 'shortcut-colors' ? ['appearance-colors'] : [id];
         for (const [key, page] of Object.entries(pages)) page.hidden = !visible.includes(key);
-        themeLabel.textContent = themeDisplayName(power_user.theme) || 'Themes';
+        themeLabel.textContent = themeDisplayName(getAppliedThemeName()) || 'Themes';
         scroll.scrollTop = 0;
         if (focus) heading.focus({ preventScroll: true });
     }
@@ -192,7 +193,7 @@ export function initUserSettings() {
     });
 
     eventSource.on(event_types.UI_THEME_CHANGED, () => {
-        themeLabel.textContent = themeDisplayName(power_user.theme) || 'Themes';
+        themeLabel.textContent = themeDisplayName(getAppliedThemeName()) || 'Themes';
     });
     for (const [key, name, detail, glyph] of categories) {
         const row = navRow(name, () => navigate(key), detail, glyph, key === 'interface' ? themeLabel : null);
@@ -213,7 +214,7 @@ export function initUserSettings() {
     });
     new MutationObserver(() => {
         const open = drawer.classList.contains('openDrawer');
-        if (open && !wasOpen) themeLabel.textContent = themeDisplayName(power_user.theme) || 'Themes';
+        if (open && !wasOpen) themeLabel.textContent = themeDisplayName(getAppliedThemeName()) || 'Themes';
         railToggle?.setAttribute('aria-expanded', String(open));
         if (!open && wasOpen) {
             query.value = '';

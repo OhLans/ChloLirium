@@ -7,17 +7,15 @@ import { chooseFlashbacks, missingThoughtNote, observeBondHistory, observeStory,
 import { applyBondUpdates, bondRoster, bondsInRoster, buildTrackerBlocks, defaultTrackerFeatures, flashbackEntries, focusUntrackedBonds, foldTrackerUpdate,
     normalizeBonds, parseTimeline, privateThoughts, readBondHistory, readFlashbackIds, retainBackgroundBonds, trackerBlockLabels, trackerFormat } from './model.js';
 import { trackerAgentPrompts, trackerAgentPromptText } from './prompts.js';
+import { trackerEvents, trackerSettingsKey as key } from './appearance.js';
+export { changeTrackerAppearance, trackerAppearance, trackerEvents } from './appearance.js';
 
-const key = 'chloStoryTracker';
 const supported = new Set(['normal', 'regenerate', 'swipe', 'continue']);
 const maxRowsPerReview = 24;
 const maxSavedAlternateReviews = 128;
 const maxBondReviewChars = 24_000;
 const bondReviewVersion = 4;
 const emptyTrackerBlocks = Object.fromEntries(Object.keys(trackerBlockLabels).map(id => [id, '']));
-const defaultAppearance = { theme: true, tint: '#262633', ink: '#f0edf3', accent: '#e7cb8f', spark: '#d8ae5d', grudge: '#c68e9e',
-    sent: '#70cb91', opacity: 65, blur: 18 };
-export const trackerEvents = new EventTarget();
 let active, timer, error, lastRead, lastDelivery;
 let preparedQuery;
 let preparation = new AbortController();
@@ -48,10 +46,6 @@ export function availableTimelines(session) {
 
 export function trackerStory(session = trackerSession()) {
     return availableTimelines(session).find(story => story.chat === session.id && story.integrity === session.integrity) ?? null;
-}
-
-export function trackerAppearance() {
-    return { ...defaultAppearance, ...extension_settings[key]?.appearance };
 }
 
 export function trackerOptions() {
@@ -86,12 +80,6 @@ export function trackerReviewEnabled(options = trackerOptions()) {
 
 function trackerAutoEnabled(story, options) {
     return !!story && story.automatic !== false && trackerReviewEnabled(options);
-}
-
-export function changeTrackerAppearance(change) {
-    Object.assign(settings().appearance, change);
-    saveSettingsDebounced();
-    trackerEvents.dispatchEvent(new Event('appearance'));
 }
 
 function resetRuntime() {
