@@ -17,6 +17,7 @@ const privateThought = 'I should see who is out there.';
 const oversizedThought = `I should ${'check the door and look under the counter and '.repeat(5)}see whether the Visitor has come back.`;
 const narratorThought = 'He’s determined to search the station.';
 const reviewInstruction = 'Review the newest story message';
+const thoughtRetryInstruction = 'Retry one missing character thought';
 const firstReply = 'Ten minutes later, the bell rang.';
 const changedReply = 'Twenty minutes later, the bell rang.';
 const swipeReplies = [
@@ -123,6 +124,11 @@ test.beforeEach(async ({ page }) => {
                 ...(feud ? [{ message: String(feud.index), quote: memoryFeud.replace('’', '\''), pair: ['Clockmaker', 'Guide'], grudge: '8' }] : []),
                 ...(interest ? [{ message: interest.index, quote: memoryInterest, pair: ['Clockmaker', 'Archivist'], spark: 7, attractionFrom: ['Clockmaker'] }] : []),
             ] });
+        } else if (all.includes(thoughtRetryInstruction)) {
+            expect(payload.model).toBe('qa/tracker');
+            const turn = input().turns.at(-1);
+            const swipe = swipeReplies.find(reply => reply.text === turn.text);
+            content = JSON.stringify({ thoughts: [{ who: 'Archivist', thought: swipe?.thought ?? privateThought, inferred: true }] });
         } else if (all.includes(reviewInstruction)) {
             expect(payload.model).toBe('qa/tracker');
             const turn = input().turns.at(-1);
@@ -135,8 +141,10 @@ test.beforeEach(async ({ page }) => {
                 clock: quote ? { message, quote } : null,
                 event: quote ? { message, quote, text: turn.text === nextDayReply ? 'The station reopened.' : 'The bell rang.' } : null,
                 present: null, bonds: swipe ? [{ pair: ['Archivist', 'Visitor'], spark: swipe.spark, grudge: swipe.grudge, message, quote: turn.text }] : [],
-                thoughts: [swipe ? `${swipe.thought} ${oversizedThought}` : privateThought, narratorThought].map(thought => ({ who: 'Archivist', thought, inferred: true,
-                    message: turn.index, quote: turn.text.slice(0, 40) })),
+                ...(swipe === swipeReplies[0] ? {} : {
+                    thoughts: [swipe ? `${swipe.thought} ${oversizedThought}` : privateThought, narratorThought].map(thought => ({ who: 'Archivist', thought, inferred: true,
+                        message: turn.index, quote: turn.text.slice(0, 40) })),
+                }),
             });
             if (turn.text === changedReply) content = 'Here is the update.\n\x60\x60\x60json\n' + content + '\n\x60\x60\x60';
         } else {
@@ -393,7 +401,7 @@ test('refreshes thoughts and bonds for a player message with the tracker closed'
     const tracked = { ...seed, bonds: [{ pair: ['Archivist', 'Visitor'], spark: 7 }] };
     await panel.locator('[name=import]').setInputFiles({ name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(tracked)) });
     await panel.getByRole('button', { name: 'Close Story Tracker' }).click();
-    const settings = await trackerSettings(page);
+    let settings = await trackerSettings(page);
     await settings.getByLabel('Tracking connection').selectOption('tracker-qa');
     const line = 'I told the Archivist that the Visitor asked for another meeting.';
     const thought = 'I did not expect the Visitor to come looking for me. I thought I would have until morning to decide what to tell them, and now I need to choose before they come through that door.';
@@ -404,10 +412,16 @@ test('refreshes thoughts and bonds for a player message with the tracker closed'
         const turn = input?.turns?.at(-1);
         if (turn?.text !== line) return route.fallback();
         reviews++;
-        const content = JSON.stringify({ clock: null, event: null, present: null,
+        if (reviews > 1) {
+            expect(request.messages[0].content).toContain(thoughtRetryInstruction);
+            expect(input.turns).toHaveLength(1);
+            expect(input).not.toHaveProperty('preset');
+            expect(input).not.toHaveProperty('bonds');
+        }
+        const content = JSON.stringify(reviews === 1 ? { clock: null, event: null, present: null,
             bonds: [{ pair: ['Archivist', 'Visitor'], spark: 9, grudge: 0, message: turn.index, quote: line }],
-            thoughts: [{ who: 'Archivist', thought: reviews === 1 ? oversizedThought : thought, inferred: true, message: turn.index, quote: line }],
-        });
+            thoughts: [{ who: 'Archivist', thought: oversizedThought, inferred: true, message: turn.index, quote: line }],
+        } : { thoughts: [{ who: 'Archivist', thought, inferred: true }] });
         await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content } }] } });
     });
 
@@ -425,6 +439,27 @@ test('refreshes thoughts and bonds for a player message with the tracker closed'
     await expect(panel.locator('[data-part=clock]')).toContainText('09:00');
     await panel.getByRole('tab', { name: 'Timeline' }).click();
     await expect(panel.locator('[data-part=plans]')).toContainText('Train planned.');
+
+    const saved = await page.evaluate(async () => {
+        const { trackerStory } = await import('/scripts/chlolirium/story-tracker/chronicle.js');
+        const { saveSettings } = await import('/script.js');
+        const record = trackerStory().records.at(-1);
+        const recovered = structuredClone(record);
+        record.update.thoughts = [];
+        record.update.note = 'The tracking model didn’t supply a usable character thought.';
+        await saveSettings();
+        return recovered;
+    });
+    await panel.getByRole('button', { name: 'Close Story Tracker' }).click();
+    settings = await trackerSettings(page);
+    const beforeRepair = requests.length;
+    await settings.getByRole('button', { name: 'Update now' }).click();
+    await expect.poll(() => page.evaluate(async () => {
+        const { trackerStory } = await import('/scripts/chlolirium/story-tracker/chronicle.js');
+        return trackerStory().records.at(-1);
+    })).toEqual(saved);
+    expect(reviews).toBe(3);
+    expect(requests).toHaveLength(beforeRepair);
 });
 
 test('sends the preset blocks and confirms their delivery from the accepted chat request', async ({ page }) => {
@@ -716,6 +751,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                 await last.locator('.swipe_' + direction).click();
             };
             const reviewCount = () => requests.filter(request => request.all.includes(reviewInstruction)).length;
+            const thoughtRetryCount = () => requests.filter(request => request.all.includes(thoughtRetryInstruction)).length;
             const assertReview = async (reply, time) => {
                 await expect(clock).toContainText(time);
                 await panel.getByRole('button', { name: 'Expand Story Tracker' }).click();
@@ -765,6 +801,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await swipe('right');
             await assertReview(swipeReplies[0], '09:10');
             expect(reviewCount()).toBe(1);
+            expect(thoughtRetryCount()).toBe(1);
 
             await swipe('right');
             await expect(last.locator('.mes_text')).toContainText(swipeReplies[1].text);
@@ -778,6 +815,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await swipe('right');
             await assertReview(swipeReplies[1], '09:20');
             expect(reviewCount()).toBe(2);
+            expect(thoughtRetryCount()).toBe(1);
             expect(requests.filter(request => request.model === 'qa/writer')).toHaveLength(2);
             await page.evaluate(async appended => {
                 const script = await import('/script.js');

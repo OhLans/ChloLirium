@@ -371,27 +371,32 @@ export function privateThoughts(rows) {
     });
 }
 
-function readPrivateThoughts(values, rows, player) {
+function readPrivateThoughts(values, rows, player, allowReplyInference = false) {
     const reply = rows.at(-1);
+    if (!reply || !Array.isArray(values)) return [];
     return values.slice(0, 8).flatMap(row => {
         const who = name(row?.who);
         const text = typeof row?.thought === 'string' ? row.thought.trim() : '';
-        const evidence = sourceEvidence(rows, row);
-        if (!evidence || evidence.row !== reply) return [];
+        const inferred = row?.inferred !== false;
+        const fromReply = allowReplyInference && inferred && (row?.message == null || citedRow(rows, row) === reply);
+        const evidence = fromReply ? null : sourceEvidence(rows, row);
+        if (!fromReply && evidence?.row !== reply) return [];
         const speaker = actorKey(who);
         if (speaker === actorKey(player) || rows.some(source => source.role === 'user' && actorKey(source.speaker ?? '') === speaker)) return [];
-        const inferred = row.inferred !== false;
         if (!inferred && normalizeQuotes(text) !== normalizeQuotes(evidence.quote)) return [];
         const thought = concisePrivateThought(who, inferred ? text : evidence.quote);
         return thought ? [{ who, thought, inferred }] : [];
     }).slice(0, 4);
 }
 
+export function readRetriedThoughts(text, reply, player = '') {
+    return readPrivateThoughts(readObject(text).thoughts, [reply], player, true);
+}
+
 export function readTrackerUpdate(text, state, rows, features = defaultTrackerFeatures, previous, player = '') {
     const value = readObject(text);
     if ((features.timeline && !Object.hasOwn(value, 'clock'))
-        || (features.bonds && !Array.isArray(value.bonds))
-        || (features.thoughts && !Array.isArray(value.thoughts))) {
+        || (features.bonds && !Array.isArray(value.bonds))) {
         throw new Error('The tracker didn’t return a complete update.');
     }
     const observedClock = features.timeline && value.clock ? witnessedClock(state.clock, rows, value.clock) : null;

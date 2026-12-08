@@ -3,10 +3,12 @@ import { ChatCompletionService } from '../../custom-request.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { createGenerationParameters, getChatCompletionModel, getChatCompletionPreset, oai_settings, promptManager } from '../../openai.js';
 import { getPresetManager } from '../../preset-manager.js';
-import { foldTrackerUpdate, readTrackerUpdate } from './model.js';
-import { buildTrackerAgentPrompt } from './prompts.js';
+import { foldTrackerUpdate, readRetriedThoughts, readTrackerUpdate } from './model.js';
+import { buildThoughtRetryPrompt, buildTrackerAgentPrompt } from './prompts.js';
 
 const neutralSettings = { enable_web_search: false, request_images: false, include_reasoning: false };
+export const missingThoughtNote = 'The tracking model didn’t supply a usable character thought.';
+const retryThoughtNote = missingThoughtNote + ' Use Update now to retry the thought.';
 
 async function ask(profileId, instruction, input, maxTokens, signal) {
     const messages = [{ role: 'system', content: instruction }, { role: 'user', content: JSON.stringify(input) }];
@@ -48,21 +50,25 @@ export async function observeStory(profile, state, turns, signal, { includePrese
     }, 1500, signal);
     const update = readTrackerUpdate(text, state, turns, features, previous, player);
     if (!features.thoughts || foldTrackerUpdate(state, update).thoughts.length) return update;
+    return retryStoryThought(profile, state, turns, signal, { agentPrompts, priorMessages, update });
+}
 
-    // Keep the accepted clock and bonds while retrying the missing thought.
-    const thoughtFeatures = { thoughts: true };
+export async function retryStoryThought(profile, state, turns, signal, { agentPrompts, priorMessages, update }) {
+    const player = name1;
+    const newest = turns.at(-1);
+    const previous = turns.at(-2) ?? priorMessages?.at(-1);
+    const note = (update.note ?? '').replace(retryThoughtNote, '').replace(missingThoughtNote, '').trim();
     try {
-        const reply = await ask(profile, buildTrackerAgentPrompt('review', agentPrompts, thoughtFeatures), {
-            ...context, ...perspective, present: update.present ?? cast.present,
+        const reply = await ask(profile, buildThoughtRetryPrompt(agentPrompts), {
+            player, viewpoint: name2, present: update.present ?? state.cast.present,
+            turns: [newest], priorMessages: previous ? [{ ...previous, text: previous.text.slice(-2400) }] : [],
         }, 450, signal);
-        const { thoughts } = readTrackerUpdate(reply, state, turns, thoughtFeatures, undefined, player);
-        const retried = { ...update, thoughts };
+        const retried = { ...update, note, thoughts: readRetriedThoughts(reply, newest, player) };
         if (foldTrackerUpdate(state, retried).thoughts.length) return retried;
     } catch {
         signal.throwIfAborted();
     }
-    update.note = [update.note, 'The tracking model didn’t supply a usable character thought.'].filter(Boolean).join(' ');
-    return update;
+    return { ...update, note: [note, retryThoughtNote].filter(Boolean).join(' ') };
 }
 
 export function chooseFlashbacks(profile, turns, candidates, signal, agentPrompts) {

@@ -3,7 +3,7 @@ import { extension_settings, getContext } from '../../extensions.js';
 import { oai_settings, promptManager } from '../../openai.js';
 import { getCharaFilename, getStringHash, splitRecursive } from '../../utils.js';
 import { METADATA_KEY, readWorldInfoRevision, world_info, world_names } from '../../world-info.js';
-import { chooseFlashbacks, observeBondHistory, observeStory } from './agent.js';
+import { chooseFlashbacks, missingThoughtNote, observeBondHistory, observeStory, retryStoryThought } from './agent.js';
 import { applyBondUpdates, bondRoster, bondsInRoster, buildTrackerBlocks, defaultTrackerFeatures, flashbackEntries, focusUntrackedBonds, foldTrackerUpdate,
     normalizeBonds, parseTimeline, privateThoughts, readBondHistory, readFlashbackIds, retainBackgroundBonds, trackerBlockLabels, trackerFormat } from './model.js';
 import { trackerAgentPrompts, trackerAgentPromptText } from './prompts.js';
@@ -497,9 +497,10 @@ async function runUpdates(session, story, manual) {
     const job = active = { session, story, controller };
     error = '';
     let revision = reviewRevision;
+    const retryMissingThought = manual && features.thoughts && story.records.at(-1)?.update.note?.includes(missingThoughtNote) && !nextReview(story);
     notify();
     try {
-        if ((manual && features.bonds) || needsBondHistory(story, options)) {
+        if (!retryMissingThought && ((manual && features.bonds) || needsBondHistory(story, options))) {
             job.reviewingBonds = true;
             notify();
             try {
@@ -530,15 +531,19 @@ async function runUpdates(session, story, manual) {
             const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(90_000)]);
             const priorMessages = sourceRows(Math.max(0, review.start - 4), review.start - 1, true)
                 .map(row => ({ ...row, text: row.text.slice(-2400) }));
-            const update = await observeStory(story.profile, state, review.rows, signal, { ...options, priorMessages, previous: replacing?.update });
+            const repairingThought = retryMissingThought && !!replacing;
+            const reviewOptions = { ...options, priorMessages, previous: replacing?.update };
+            const update = repairingThought
+                ? await retryStoryThought(story.profile, state, review.rows, signal, { ...reviewOptions, update: replacing.update })
+                : await observeStory(story.profile, state, review.rows, signal, reviewOptions);
             if (active !== job || !owns(session, story)) return;
             const stillSelected = sameReviews(story.records, selected) && sameReviews(selectedReviews(story), selected)
                 && matchesReview(review, reviewCursor(story, previous.at(-1)).start);
             if (!stillSelected && !matchesSavedSwipe(review)) return;
             const next = foldTrackerUpdate(state, update);
             if (replacing && JSON.stringify(projectStory(story, selected).bonds) === JSON.stringify(next.bonds)) update.bonds = replacing.update.bonds;
-            const record = { id: crypto.randomUUID(), previous: previous.at(-1)?.id ?? '',
-                bondsReviewed: replacing && !features.bonds ? replacing.bondsReviewed : bondReviewVersion,
+            const record = { id: repairingThought ? replacing.id : crypto.randomUUID(), previous: previous.at(-1)?.id ?? '',
+                bondsReviewed: replacing && (repairingThought || !features.bonds) ? replacing.bondsReviewed : bondReviewVersion,
                 start: review.start, end: review.end, length: review.length, digest: review.digest, swipe: review.swipe, update };
             if (stillSelected) {
                 story.records.splice(previous.length, replacing ? 1 : 0, record);

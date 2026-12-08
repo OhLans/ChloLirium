@@ -1,5 +1,5 @@
 import { applyBondUpdates, bondRoster, bondsInRoster, buildTrackerBlocks, buildTrackerPrompt, calendarDays, defaultTrackerFeatures, flashbackEntries, focusUntrackedBonds, foldTrackerUpdate, privateThoughts,
-    parseTimeline, readBondHistory, readFlashbackIds, readTrackerUpdate, trackerFormat, witnessedClock } from '../public/scripts/chlolirium/story-tracker/model.js';
+    parseTimeline, readBondHistory, readFlashbackIds, readRetriedThoughts, readTrackerUpdate, trackerFormat, witnessedClock } from '../public/scripts/chlolirium/story-tracker/model.js';
 import { buildTrackerAgentPrompt, trackerAgentResponseFormat } from '../public/scripts/chlolirium/story-tracker/prompts.js';
 
 const row = (text, role = 'character') => [{ index: 4, role, text }];
@@ -154,6 +154,24 @@ test('refreshes the NPC thought and the bond after a player message', () => {
     expect(next.thoughts).toEqual([{ ...thought, who: 'Guide' }]);
     expect(next.bonds).toEqual([{ ...previousBond, spark: 9, grudge: 2 }]);
     expect(next.events).toEqual([]);
+});
+
+test('recovers a reply-scoped inference and still checks literal quoted thoughts', () => {
+    const [reply] = row('The Guide hesitated. *I know that voice,* she thought.');
+    const inferred = { who: 'Guide', thought: 'I should keep quiet.', inferred: true };
+    const direct = { who: 'Guide', thought: 'I know that voice', inferred: false };
+    const response = JSON.stringify({ thoughts: [
+        { ...inferred, who: 'Reader' },
+        { ...inferred, thought: 'She’s determined to keep quiet.' },
+        { ...inferred, message: 3 },
+        { ...direct, ...cue('The Guide hesitated') },
+        direct,
+        inferred,
+        { ...direct, ...cue(direct.thought) },
+    ] });
+    expect(readRetriedThoughts(response, reply, 'Reader')).toEqual([inferred, direct]);
+    const { state } = parseTimeline({ format: trackerFormat, name: 'Story', clock, events: [] });
+    expect(readTrackerUpdate('{"clock":null,"bonds":[]}', state, [reply]).thoughts).toEqual([]);
 });
 
 test('keeps a complete paragraph and strips unfinished text from older saves', () => {

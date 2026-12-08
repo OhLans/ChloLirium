@@ -86,3 +86,11 @@ export function buildTrackerAgentPrompt(id, overrides, features = defaultTracker
         'Return only JSON with these fields: ' + trackerAgentResponseFormat(id, features),
     ].filter(Boolean).join('\n');
 }
+
+export function buildThoughtRetryPrompt(overrides) {
+    return [
+        'Retry one missing character thought for the newest story message in turns. Use the supplied messages as reference and write in the language of that reply.',
+        trackerAgentPromptText('thoughts', overrides),
+        'Use the viewpoint character’s name as listed in present when available. Return JSON with one thought, in the form {"thoughts":[{"who":"character name","thought":"private reaction","inferred":true}]}. The newest message grounds an inferred thought, so omit message and quote for an inference in this retry. For a stated thought, include the message number and verbatim quote with inferred:false.',
+    ].filter(Boolean).join('\n');
+}
