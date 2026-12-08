@@ -127,30 +127,43 @@ function renderBonds(state) {
         bonds.textContent = 'No relationship changes are recorded yet.';
         return;
     }
-    const header = make('div', undefined, 'chlo-tracker-bond');
-    header.append(make('strong', 'Pair'), make('strong', 'Spark'), make('strong', 'Grudge'));
-    bonds.replaceChildren(header);
+    const table = make('table', undefined, 'chlo-tracker-bonds');
+    table.setAttribute('aria-label', 'Relationship scores');
+    const metrics = [['spark', 'Spark'], ['grudge', 'Grudge']];
+    const header = table.createTHead().insertRow();
+    const pairHeader = make('th');
+    pairHeader.scope = 'col';
+    pairHeader.setAttribute('aria-label', 'Pair');
+    header.append(pairHeader);
+    for (const [, title] of metrics) {
+        const heading = make('th', title);
+        heading.scope = 'col';
+        header.append(heading);
+    }
+
+    const body = table.createTBody();
     for (const row of ongoing) {
-        const entry = make('div', undefined, 'chlo-tracker-bond');
+        const entry = body.insertRow();
         const label = row.pair.join(' / ');
-        const pair = make('span', label);
-        if (row.attractionFrom?.length === 1) {
-            const from = row.attractionFrom[0];
-            pair.append(make('small', from + ' → ' + row.pair.find(member => member !== from), 'chlo-tracker-attraction'));
-        }
+        const from = row.attractionFrom?.length === 1 ? row.attractionFrom[0] : '';
+        const pair = make('th', from ? from + ' → ' + row.pair.find(member => member !== from) : label);
+        pair.scope = 'row';
+        if (from) pair.title = 'One-sided Spark';
         entry.append(pair);
-        for (const [key, title] of [['spark', 'Spark'], ['grudge', 'Grudge']]) {
+        for (const [key, title] of metrics) {
             const stat = make('span', undefined, 'chlo-tracker-stat' + (key === 'grudge' ? ' is-grudge' : ''));
             const meter = make('meter');
+            const score = row[key];
             meter.min = 0;
             meter.max = maxBondScore;
-            meter.value = row[key];
+            meter.value = score;
+            meter.title = score + '/' + maxBondScore;
             meter.setAttribute('aria-label', label + ' ' + title);
-            stat.append(meter, make('span', row[key] + '/' + maxBondScore));
-            entry.append(stat);
+            stat.append(meter, make('span', score));
+            entry.insertCell().append(stat);
         }
-        bonds.append(entry);
     }
+    bonds.replaceChildren(table);
 }
 
 function selectView(tab) {

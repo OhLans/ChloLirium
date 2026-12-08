@@ -233,6 +233,7 @@ test('recovers offscreen bonds from saved story sources and adds only new days t
     await expect(affection).toHaveAttribute('value', '12');
     await expect(affection).toHaveAttribute('max', '20');
     await expect(panel.getByText('Guide → Visitor', { exact: true })).toBeVisible();
+    await expect(panel.locator('[data-part=bonds]')).not.toContainText('Guide / Visitor');
     const rivalry = panel.getByRole('meter', { name: 'Guide / Archivist Grudge' });
     await expect(rivalry).toHaveAttribute('value', '7');
 
@@ -598,7 +599,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             const sections = panel.locator('details[data-section]:visible > summary');
             const close = panel.getByRole('button', { name: 'Close Story Tracker' });
             const delivery = panel.locator('[data-part=delivery]');
-            const tracked = { ...seed, bonds: [{ pair: ['Archivist', 'Visitor'], spark: 7 }] };
+            const directedBond = { pair: ['Archivist', 'Visitor'], spark: 7, grudge: 0, attractionFrom: ['Visitor'] };
+            const tracked = { ...seed, bonds: [directedBond] };
             await panel.locator('[name=import]').setInputFiles({ name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(tracked)) });
             await expect(panel.getByRole('status')).toHaveText('All tracker features are off.');
             await expect(sections).toHaveCount(0);
@@ -624,7 +626,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             }
             const review = requests.find(req => req.all.includes(reviewInstruction));
             const input = JSON.parse(review.messages.find(message => message.role === 'user').content);
-            expect(input.bonds).toEqual([{ pair: ['Archivist', 'Visitor'], spark: 7, grudge: 0 }]);
+            expect(input.bonds).toEqual([directedBond]);
             expect(input).not.toHaveProperty('clock');
             expect(input).not.toHaveProperty('cast');
 
@@ -651,7 +653,18 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await settings.getByRole('button', { name: 'Open Tracker' }).click();
             await expect(sections).toHaveText(['Bonds']);
             await panel.getByText('Bonds', { exact: true }).click();
-            await expect(panel.getByRole('meter', { name: 'Archivist / Visitor Spark' })).toHaveAttribute('value', '7');
+            const pair = panel.getByRole('rowheader');
+            const spark = panel.getByRole('meter', { name: 'Archivist / Visitor Spark' });
+            const grudge = panel.getByRole('meter', { name: 'Archivist / Visitor Grudge' });
+            await expect(pair).toHaveText(['Visitor → Archivist']);
+            await expect(spark).toHaveAttribute('value', '7');
+            await expect(spark).toHaveAttribute('max', '20');
+            await expect(grudge).toHaveAttribute('value', '0');
+            const [pairBox, sparkBox, grudgeBox] = await Promise.all([pair.boundingBox(), spark.boundingBox(), grudge.boundingBox()]);
+            expect(pairBox.height).toBeGreaterThanOrEqual(40);
+            expect(sparkBox.height).toBeGreaterThanOrEqual(10);
+            expect(sparkBox.width).toBeGreaterThanOrEqual(40);
+            expect(sparkBox.y).toBeCloseTo(grudgeBox.y);
         });
 
         test('refreshes generated swipes and restores saved thoughts and bonds without another request', async ({ page }) => {
