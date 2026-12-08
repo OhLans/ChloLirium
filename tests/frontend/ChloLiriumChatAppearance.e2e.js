@@ -769,6 +769,43 @@ test('Older reply counts and live swipe controls have their own space below the 
     await expect(last.locator('.mes_text')).toContainText('The lantern is still lit.');
 });
 
+test('docked Top Info Bar uses one surface with legacy theme CSS at desktop and phone width', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 980 });
+    await seedConversation(page);
+    await page.evaluate(async () => (await import('/scripts/chlolirium/chat-toolbar/placement.js')).setToolbarPlacement('top'));
+
+    const drawer = await openAppearance(page);
+    await drawer.getByRole('button', { name: 'Theme & Colors', exact: true }).click();
+    const legacy = JSON.parse(await readFile(path.join(root, 'default/content/themes/Celestial Macaron.json'), 'utf8'));
+    legacy.name = 'Legacy toolbar tint';
+    legacy.custom_css = `
+        #extensionTopBar {
+            background: var(--SmartThemeChatTintColor) !important;
+            backdrop-filter: blur(10px) !important;
+            border: 1px solid var(--SmartThemeBorderColor) !important;
+            box-shadow: 0 0 4px #000 !important;
+        }
+    `;
+    await importAppearanceTheme(page, legacy);
+    await drawer.getByRole('combobox', { name: 'Theme preset' }).selectOption({ label: legacy.name });
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgba(23, 36, 55, 0.9)');
+
+    for (const [width, host, surface] of [
+        [1920, '#chlo-toolbar-nav-slot', '#rn-top-bar'],
+        [390, '#chlo-toolbar-native-slot', '#chlo-toolbar-native-slot'],
+    ]) {
+        await page.setViewportSize({ width, height: 980 });
+        const toolbar = page.locator(`${host} > #extensionTopBar`);
+        await expect(toolbar).toBeVisible();
+        await expect(toolbar).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+        await expect(toolbar).toHaveCSS('backdrop-filter', 'none');
+        await expect(toolbar).toHaveCSS('border-top-width', '0px');
+        await expect(toolbar).toHaveCSS('box-shadow', 'none');
+        await expect(page.locator(surface)).toHaveCSS('background-color', 'rgba(25, 30, 55, 0.4)');
+        await expect(page.locator(surface)).toHaveCSS('backdrop-filter', 'blur(10px)');
+    }
+});
+
 test('Detached turns use the available width without an outer frame, and reset restores the centered theme layout', async ({ page }) => {
     const lastId = await seedConversation(page, true);
     const drawer = await openAppearance(page);

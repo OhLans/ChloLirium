@@ -289,6 +289,15 @@ body:has(#sheld > #extensionTopBar.chlo-chat-toolbar) #sheld {
     backdrop-filter: none;
 }
 
+/* Docked controls sit on the app's glass strip. Older themes can paint #extensionTopBar directly. */
+:is(#chlo-toolbar-nav-slot, #chlo-toolbar-native-slot) > #extensionTopBar.chlo-chat-toolbar {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 0 !important;
+    box-shadow: none !important;
+}
+
 .chlo-toolbar-host #rn-chat-identity {
     --chlo-toolbar-portrait-size: var(--rn-switch-size, 24px);
     --chlo-toolbar-identity-gap: 7px;
