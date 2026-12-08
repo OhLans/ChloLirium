@@ -228,6 +228,141 @@ test('Document uses the chat panel controls and text palette at desktop and phon
     await expect.poll(async () => (await canvas(page)).filter).toBe('none');
 });
 
+test('speaker styles stay with each avatar and share controls across appearance menus', async ({ page, browser }) => {
+    test.setTimeout(60_000);
+    const user = path.join(dataRoot, 'default-user');
+    const characterPng = path.join(user, 'characters', 'qa-card.png');
+    const originalCard = await readFile(characterPng);
+    const fontFile = 'QA Font.woff2';
+    const fontPath = path.join(user, 'fonts', fontFile);
+    await rm(fontPath, { force: true });
+    for (const avatar of ['qa-persona.png', 'qa-guest.png']) {
+        await copyFile(characterPng, path.join(user, 'User Avatars', avatar));
+    }
+    await page.evaluate(async () => {
+        const { initPersona, setUserAvatar } = await import('/scripts/personas.js');
+        await initPersona('qa-persona.png', 'Lee', '', '');
+        await initPersona('qa-guest.png', 'Lee', '', '');
+        await setUserAvatar('qa-persona.png');
+    });
+    await seedConversation(page);
+    const addSpeakerMessages = async page => page.evaluate(async () => {
+        const app = await import('/script.js');
+        for (const speaker of [
+            { name: 'Lee', is_user: true, force_avatar: app.getThumbnailUrl('persona', 'qa-persona.png') },
+            { name: 'Lee', is_user: true, force_avatar: '/User Avatars/qa-guest.png' },
+            { name: 'Seraphina', is_user: false, original_avatar: 'qa-other.png' },
+        ]) {
+            const message = { is_system: false, mes: 'I heard the latch. "A visitor?"', send_date: '2026-01-01T10:00:00Z', ...speaker };
+            app.chat.push(message);
+            app.addOneMessage(message);
+        }
+    });
+    await addSpeakerMessages(page);
+
+    const drawer = await openInterfaceSettings(page, /^Chat Interface/);
+    const settings = drawer.locator('.chlo-speaker-settings');
+    const toggle = drawer.getByText('Speaker styles', { exact: true });
+    const speaker = settings.getByRole('combobox', { name: 'Speaker', exact: true });
+    const selectRole = name => settings.getByRole('button', { name, exact: true }).click();
+    const field = name => settings.getByLabel(name, { exact: true });
+    const turn = avatar => page.locator(`#chat > .mes[data-speaker-avatar="${avatar}"]`).last();
+    const character = turn('qa-card.png');
+    const secondCharacter = turn('qa-other.png');
+    const persona = turn('qa-persona.png');
+    const otherPersona = turn('qa-guest.png');
+
+    await toggle.click();
+    await selectRole('Character');
+    await expect(speaker).toHaveValue('qa-card.png');
+    await speaker.selectOption('');
+    await field('Text color').fill('#e2c4ac');
+    await speaker.selectOption('qa-card.png');
+    await field('Name color').fill('#c191a9');
+    await field('Dialogue color').fill('#d4a9cc');
+    await settings.getByText('Name font & effects', { exact: true }).click();
+    const listedFonts = page.waitForResponse(response => response.url().endsWith('/api/chat-fonts') && response.ok());
+    await field('Font source').selectOption('file');
+    expect(await (await listedFonts).json()).toEqual([]);
+    await copyFile(path.join(root, 'public/webfonts/NotoSans/NotoSans-Regular.woff2'), fontPath);
+    await settings.getByText('Name font & effects', { exact: true }).click();
+    await settings.getByText('Name font & effects', { exact: true }).click();
+    await expect(field('Font file').locator('option', { hasText: fontFile })).toHaveCount(1);
+    await field('Font file').selectOption(fontFile);
+    await expect(character.locator('.name_text')).toHaveCSS('font-family', /Chat font: QA Font\.woff2/);
+    expect(await page.evaluate(async () => (await document.fonts.load('bold 16px "Chat font: QA Font.woff2"')).map(font => font.status))).toEqual(['loaded']);
+    await field('Name effect').selectOption('glow');
+    await field('Effect color').fill('#b284dd');
+    await expect(character.locator('.name_text')).toHaveCSS('text-shadow', 'rgb(178, 132, 221) 0px 0px 6px');
+    await expect(character.locator('.mes_text q')).toHaveCSS('color', 'rgb(212, 169, 204)');
+    await expect(secondCharacter.locator('.mes_text p')).toHaveCSS('color', 'rgb(226, 196, 172)');
+    await expect(secondCharacter.locator('.name_text')).not.toHaveCSS('color', 'rgb(193, 145, 169)');
+
+    await selectRole('Persona');
+    await expect(speaker).toHaveValue('qa-persona.png');
+    await field('Text color').fill('#92c7b1');
+    await field('Name color').fill('#84bbd7');
+    await field('Dialogue color').fill('#acd4ec');
+    await page.route('https://fonts.googleapis.com/css2?**', route => route.fulfill({ contentType: 'text/css', body: '/* font request */' }));
+    const googleFont = page.waitForRequest(request => request.url().startsWith('https://fonts.googleapis.com/css2?'));
+    await field('Font source').selectOption('google');
+    await field('Font name').fill('Cormorant Garamond');
+    await field('Font name').press('Tab');
+    expect([...new URL((await googleFont).url()).searchParams]).toEqual([['family', 'Cormorant Garamond'], ['display', 'swap']]);
+    await expect(persona.locator('.name_text')).toHaveCSS('font-family', /Cormorant Garamond/);
+    await field('Name effect').selectOption('shadow');
+    await field('Shadow offset').press('End');
+    await expect(persona.locator('.name_text')).toHaveCSS('text-shadow', 'rgb(0, 0, 0) 12px 12px 6px');
+    await settings.getByText('Custom CSS', { exact: true }).click();
+    await field('Message CSS').fill('text-align: left;');
+    await field('Name CSS').fill('text-transform: uppercase;');
+    await field('Name CSS').press('Tab');
+    await expect(persona.locator('.mes_text p')).toHaveCSS('color', 'rgb(146, 199, 177)');
+    await expect(persona.locator('.mes_text q')).toHaveCSS('color', 'rgb(172, 212, 236)');
+    await expect(persona.locator('.name_text')).toHaveCSS('text-transform', 'uppercase');
+    await expect(otherPersona.locator('.name_text')).not.toHaveCSS('text-transform', 'uppercase');
+    await expect(otherPersona.locator('.mes_text q')).not.toHaveCSS('color', 'rgb(172, 212, 236)');
+
+    await drawer.getByRole('button', { name: 'Close User Settings' }).click();
+    await openAppearance(page);
+    await expect(drawer.locator('#chlo-speaker-target')).toHaveCount(1);
+    await expect(field('Name color')).toHaveValue('#84bbd7');
+    await selectRole('Character');
+    await expect(field('Font file')).toHaveValue(fontFile);
+    await expect(field('Name color')).toHaveValue('#c191a9');
+    await page.evaluate(async () => (await import('/script.js')).saveSettings());
+    const { power_user: saved } = JSON.parse(await readFile(path.join(user, 'settings.json'), 'utf8'));
+    expect(saved.speaker_styles).toMatchObject({
+        persona: { 'qa-persona.png': { nameColor: '#84bbd7', messageCss: 'text-align: left;', nameCss: 'text-transform: uppercase;' } },
+        character: { 'qa-card.png': { nameColor: '#c191a9', fontFile } },
+    });
+    expect(await readFile(characterPng)).toEqual(originalCard);
+    const theme = await page.evaluate(async () => (await import('/scripts/power-user.js')).getThemeObject('Speaker defaults'));
+    expect(theme.chat_appearance.speakerDefaults).toEqual({ persona: {}, character: { textColor: '#e2c4ac' } });
+    expect(theme).not.toHaveProperty('speaker_styles');
+
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    try {
+        const mobile = await phone.newPage();
+        await mobile.route('https://fonts.googleapis.com/css2?**', route => route.fulfill({ contentType: 'text/css', body: '' }));
+        await mobile.goto(url);
+        await waitReady(mobile);
+        await seedConversation(mobile);
+        await addSpeakerMessages(mobile);
+        const mobileDrawer = await openAppearance(mobile);
+        await mobileDrawer.getByText('Speaker styles', { exact: true }).click();
+        await expect(mobileDrawer.getByLabel('Name color', { exact: true })).toHaveValue('#84bbd7');
+        await expect(mobile.locator('#chat > .mes[data-speaker-avatar="qa-card.png"] .name_text').last()).toHaveCSS('color', 'rgb(193, 145, 169)');
+        const mobileSettings = mobileDrawer.locator('.chlo-speaker-settings');
+        expect(await mobileSettings.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+        await mobileDrawer.getByRole('button', { name: 'Reset Name color', exact: true }).click();
+        await expect(mobileDrawer.getByRole('button', { name: 'Reset Name color', exact: true })).toBeDisabled();
+        await expect(mobile.locator('#chat > .mes[data-speaker-avatar="qa-persona.png"] .name_text').last()).not.toHaveCSS('color', 'rgb(132, 187, 215)');
+    } finally {
+        await phone.close();
+    }
+});
+
 test('Interface settings and the shortcuts share appearance and restore it from an exported theme', async ({ page }) => {
     test.setTimeout(60_000);
     await seedConversation(page);

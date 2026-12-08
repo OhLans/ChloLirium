@@ -3,6 +3,7 @@ import { t } from '../../i18n.js';
 import { getThemeCharacter, power_user, setCharacterTheme } from '../../power-user.js';
 import { toolbarPlacementSetting } from '../chat-toolbar/placement.js';
 import { mountTrackerAppearanceControls } from '../story-tracker/appearance.js';
+import { mountSpeakerStyleSettings } from '../speaker-styles/settings.js';
 import { addChatSurfaceControl, addChatWindowControls, addMessageBadgeControls } from './chat-appearance.js';
 import { byId, button, check, element, group, icon, labelInput, move, nativeRange, selectRow } from './components.js';
 import { themeDisplayName } from './theme-data.js';
@@ -318,6 +319,7 @@ export function populateAppearance(pages, navRow, navigate) {
     friendlyValue(reading, take('messageLineHeight'), 'Line spacing', [
         ['Tight', '1.35em'], ['Default', 'calc(var(--mainFontSize) + .5rem)'], ['Roomy', '1.7em'],
     ]);
+    mountSpeakerStyleSettings(fold(chat, t`Speaker styles`));
     const paragraphs = fold(reading, 'Paragraph spacing').body;
     friendlyValue(paragraphs, take('mesParagraphSpacingTop'), 'Above paragraphs', [
         ['Tight', '0.2em'], ['Default', '0.4em'], ['Roomy', '0.8em'],

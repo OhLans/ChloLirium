@@ -197,6 +197,7 @@ import { mountCharacterToolbar } from './scripts/chlolirium/courtyard/features/c
 import { mountCharacterEditor, closeCharacterDefinitions } from './scripts/chlolirium/courtyard/features/character-panels/editor.js';
 import { mountPersonaDrawer } from './scripts/chlolirium/personas/index.js';
 import { initChloLirium } from './scripts/chlolirium/index.js';
+import { messageSpeakerAvatar } from './scripts/chlolirium/speaker-styles/model.js';
 import { prepareRecall, recordRecall, sameRecallSession } from './scripts/chlolirium/recall/generation.js';
 import { prepareTracker, recordTracker, trackerPresetContent } from './scripts/chlolirium/story-tracker/chronicle.js';
 import { compactPagination } from './scripts/chlolirium/compact-pagination.js';
@@ -2602,6 +2603,11 @@ export function updateMessageElement(mes, { messageId = chat.length - 1, message
         'is_system': !!mes.is_system,
         'bookmark_link': bookmarkLink,
         'force_avatar': !!mes.force_avatar,
+        'data-speaker-avatar': messageSpeakerAvatar(mes, {
+            soloAvatar: selected_group ? '' : characters[this_chid]?.avatar,
+            personas: power_user.personas,
+            origin: location.origin,
+        }) || null,
         'timestamp': timestamp,
         // ...(type ?? { type }),
         'type': mes.extra?.type ?? '',

@@ -1,0 +1,99 @@
+.chlo-speaker-settings {
+    gap: 5px;
+}
+
+.chlo-speaker-settings .chlo-appearance-segments > button {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.chlo-speaker-settings .chlo-appearance-choice > span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+#user-settings-block .chlo-appearance-choice #chlo-speaker-target {
+    flex-basis: 65%;
+    max-width: 65% !important;
+}
+
+.chlo-speaker-font-name {
+    display: grid;
+    gap: 5px;
+    padding-block: 4px;
+}
+
+#user-settings-block .chlo-speaker-font-name > input {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+}
+
+.chlo-speaker-color-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 34px;
+}
+
+.chlo-speaker-color-row > label {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    overflow-wrap: anywhere;
+}
+
+#user-settings-block .chlo-speaker-color-row input[type="color"] {
+    appearance: none;
+    box-sizing: border-box;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--settings-line);
+    border-radius: 50%;
+    background: transparent;
+    cursor: pointer;
+}
+
+.chlo-speaker-color-row input::-webkit-color-swatch-wrapper { padding: 0; }
+.chlo-speaker-color-row input::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.chlo-speaker-color-row input::-moz-color-swatch { border: 0; border-radius: 50%; }
+
+#user-settings-block .chlo-speaker-color-reset {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    min-width: 28px;
+    min-height: 28px;
+    border-color: transparent;
+    background: transparent;
+    font-size: .75em;
+}
+
+.chlo-speaker-extra {
+    border-block-start: 1px solid var(--settings-line);
+}
+
+.chlo-speaker-extra > .chlo-appearance-summary { padding-inline: 0; }
+.chlo-speaker-extra[open] > .chlo-appearance-summary > i { transform: rotate(180deg); }
+
+.chlo-speaker-extra-body,
+.chlo-speaker-css {
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+}
+
+.chlo-speaker-extra > .chlo-speaker-extra-body { padding-block-end: 7px; }
+
+#user-settings-block .chlo-speaker-css textarea {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    resize: vertical;
+    font-family: var(--monoFontFamily, monospace);
+}

@@ -1,3 +1,5 @@
+import { normalizeSpeakerDefaults } from '../../../speaker-styles/model.js';
+
 export const chatStyleClasses = ['flatchat', 'bubblechat', 'documentstyle', 'echostyle', 'whisperstyle', 'hushstyle', 'ripplestyle', 'tidestyle'];
 export const chatSurfaceChoices = [3, 4, 6];
 const alwaysDetached = [1, 7];
@@ -49,6 +51,7 @@ export function normalizeChatAppearance(value, style, legacyHide) {
 
     const appearance = { surface, hideAvatars, position: saved?.position === 'right' ? 'right' : 'center' };
     appearance.messageControls = normalizeMessageControls(saved?.messageControls);
+    if (saved && Object.hasOwn(saved, 'speakerDefaults')) appearance.speakerDefaults = normalizeSpeakerDefaults(saved.speakerDefaults);
     for (const [key, { min, max, fallback }] of Object.entries(chatSizeControls)) {
         const number = saved?.[key];
         appearance[key] = Number.isFinite(number) ? Math.min(max, Math.max(min, Math.round(number))) : fallback;

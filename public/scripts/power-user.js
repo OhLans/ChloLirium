@@ -4,6 +4,7 @@ import { settingsKey as moonlitSettingsKey } from './chlolirium/moonlit-echoes/s
 import { getToolbarPlacement, setToolbarPlacement, toolbarPlacementKey } from './chlolirium/chat-toolbar/placement.js';
 import { applyIdentityAppearance, identityAppearanceSnapshot } from './chlolirium/identity-switch/index.js';
 import { changeTrackerAppearance, trackerAppearanceSnapshot, trackerSettingsKey } from './chlolirium/story-tracker/appearance.js';
+import { normalizeSpeakerDefaults } from './chlolirium/speaker-styles/model.js';
 import { Fuse, Handlebars } from '../lib.js';
 
 import {
@@ -202,6 +203,7 @@ export const power_user = {
     mesIDDisplay_enabled: false,
     hideChatAvatars_enabled: false,
     chat_appearance: null,
+    speaker_styles: null,
     max_context_unlocked: false,
     message_token_count_enabled: false,
     expand_message_actions: false,
@@ -1522,6 +1524,7 @@ function mergeThemeState(base, preset) {
     const hasLayout = isThemeObject(preset.chat_appearance);
     const layout = hasLayout ? preset.chat_appearance : base.chat_appearance;
     next.chat_appearance = normalizeChatAppearance(layout, style, next.hideChatAvatars_enabled);
+    next.chat_appearance.speakerDefaults ??= base.chat_appearance.speakerDefaults;
     if (!hasLayout && typeof preset.hideChatAvatars_enabled === 'boolean' && style !== chat_styles.DOCUMENT) {
         if (preset.hideChatAvatars_enabled) next.chat_appearance.hideAvatars[style] = true;
         else delete next.chat_appearance.hideAvatars[style];
@@ -2676,6 +2679,7 @@ export function getThemeObject(name) {
     const theme = getBaseThemeObject(name);
     if (themeAppearance) theme[themeAppearanceKey] = themeAppearance.capture();
     theme.chat_appearance = normalizeChatAppearance(power_user.chat_appearance, power_user.chat_display, power_user.hideChatAvatars_enabled);
+    theme.chat_appearance.speakerDefaults ??= normalizeSpeakerDefaults();
     theme.story_tracker_appearance = trackerAppearanceSnapshot(extension_settings[trackerSettingsKey]?.appearance);
     theme.identity_appearance = identityAppearanceSnapshot();
     theme.top_info_bar_placement = getToolbarPlacement();
