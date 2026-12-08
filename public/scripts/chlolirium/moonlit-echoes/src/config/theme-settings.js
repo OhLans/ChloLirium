@@ -943,11 +943,8 @@ export const themeCustomSettings = [
 
                 #rightSendForm > div,
                 #leftSendForm > div,
-                #nonQRFormItems #options_button {
+                #chlo-chat-media-button {
                     font-size: 16px;
-                }
-                #nonQRFormItems #options_button {
-                    margin-right: 10px;
                 }
 
                 #leftSendForm>div {

@@ -7,6 +7,7 @@ export function initExtensionsDrawer(onManage) {
     const main = $('.chlo-extensions-main');
     const search = $('#chlo-extensions-search');
     const list = $('#chlo-extensions-list');
+    const launchers = [...$('#chlo-extensions-launchers').querySelectorAll('button')];
     const empty = $('#chlo-extensions-no-results');
     const inspector = $('#chlo-extensions-inspector');
     const scroll = $('#chlo-extensions-inspector-scroll');
@@ -78,7 +79,8 @@ export function initExtensionsDrawer(onManage) {
 
     function searchList() {
         const query = search.value.trim().toLocaleLowerCase();
-        const entries = [...panels.values()].filter(entry => !entry.managed);
+        const entries = [...launchers.map(button => ({ button, name: button.textContent.trim() })),
+            ...[...panels.values()].filter(entry => !entry.managed)];
         let count = 0;
         for (const entry of entries) {
             const matches = !query || entry.name.toLocaleLowerCase().includes(query);
@@ -182,11 +184,14 @@ export function initExtensionsDrawer(onManage) {
     }
     back.addEventListener('click', returnToList);
     $('#chlo-extensions-close-inspector').addEventListener('click', returnToList);
-    $('#chlo-extensions-close').addEventListener('click', () => {
+    function closeDrawer() {
+        if (!drawer.classList.contains('openDrawer')) return;
         toggle.click();
         const railButton = document.querySelector('#rn-left-rail [data-rn-key="extensions"]');
         (railButton?.getClientRects().length ? railButton : toggle).focus({ preventScroll: true });
-    });
+    }
+    $('#chlo-extensions-close').addEventListener('click', closeDrawer);
+    for (const launcher of launchers) launcher.addEventListener('click', closeDrawer);
     drawer.addEventListener('keydown', event => {
         if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented || event.target.closest('.select2-container--open')) return;
         event.preventDefault();

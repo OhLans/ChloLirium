@@ -136,6 +136,50 @@ test.beforeEach(async ({ page }) => {
     await waitReady(page);
 });
 
+test('composer separates media from wand shortcuts at desktop and phone width', async ({ page }) => {
+    test.setTimeout(60_000);
+    await seedConversation(page);
+    const wand = page.locator('#extensionsMenuButton');
+    const wandMenu = page.locator('#extensionsMenu');
+    const mediaButton = page.getByRole('button', { name: 'Chat media', exact: true });
+    const mediaMenu = page.getByRole('group', { name: 'Chat media', exact: true });
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(viewport);
+        const [wandBox, mediaBox] = await Promise.all([wand.boundingBox(), mediaButton.boundingBox()]);
+        expect(mediaBox.x).toBeGreaterThanOrEqual(wandBox.x + wandBox.width - 1);
+        expect(mediaBox.y + mediaBox.height / 2).toBeCloseTo(wandBox.y + wandBox.height / 2, 0);
+        await wand.click();
+        await expect(wandMenu.getByRole('button', { name: 'Chat appearance', exact: true })).toBeVisible();
+        await expect(wandMenu.getByRole('button', { name: 'Story Tracker', exact: true })).toBeVisible();
+        for (const name of ['Generate Image', 'Generate Caption', 'Narrate All Chat', 'Token Counter', 'Translate Chat', 'Translate Input',
+            'Show Gallery', 'Attach a File', 'Recall', 'Story Memory', 'Edit with instructions']) {
+            await expect(wandMenu.getByText(name, { exact: true })).toHaveCount(0);
+        }
+        await expect(page.locator('#options_button')).toHaveCount(0);
+        await expect(page.locator('#options')).toBeHidden();
+
+        await mediaButton.press('Enter');
+        await expect(wandMenu).toBeHidden();
+        await expect(mediaButton).toHaveAttribute('aria-expanded', 'true');
+        await expect(mediaMenu.getByRole('button')).toHaveText(['Show Gallery', 'Attach a File']);
+        await expect(mediaMenu).toBeInViewport({ ratio: 1 });
+        await expect(mediaMenu.getByRole('button', { name: 'Show Gallery' })).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(mediaMenu).toBeHidden();
+        await expect(mediaButton).toBeFocused();
+    }
+
+    await mediaButton.click();
+    const picker = page.waitForEvent('filechooser');
+    await mediaMenu.getByRole('button', { name: 'Attach a File' }).click();
+    expect(await (await picker).element().getAttribute('id')).toBe('file_form_input');
+    await expect(mediaMenu).toBeHidden();
+    await mediaButton.click();
+    await mediaMenu.getByRole('button', { name: 'Show Gallery' }).click();
+    await expect(page.locator('#gallery')).toBeVisible();
+    await expect(mediaMenu).toBeHidden();
+});
+
 test('Document uses the chat panel controls and text palette at desktop and phone width', async ({ page }) => {
     await seedConversation(page);
     const drawer = await openAppearance(page);

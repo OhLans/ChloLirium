@@ -2,31 +2,28 @@
     <button type="button" id="chlo-chat-appearance-action" class="chlo-wand-action" aria-controls="user-settings-block" aria-expanded="false">
         <i class="fa-solid fa-sliders" aria-hidden="true"></i><span data-i18n="Chat appearance">Chat appearance</span>
     </button>
-    <button type="button" id="chlo-memory-action" class="chlo-wand-action" aria-haspopup="dialog">
-        <i class="fa-solid fa-book" aria-hidden="true"></i><span data-i18n="Story Memory">Story Memory</span>
-    </button>
     <button type="button" id="chlo-tracker-action" class="chlo-wand-action" aria-controls="chlo-tracker">
         <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i><span>Story Tracker</span>
     </button>
-    <button type="button" id="chlo-recall-action" class="chlo-wand-action" aria-haspopup="dialog">
-        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span>Recall</span>
-    </button>
-    <button type="button" id="chlo-chat-editor-action" class="chlo-wand-action" aria-haspopup="dialog">
-        <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i><span>Edit with instructions</span>
-    </button>
     <div id="data_bank_wand_container" class="extension_container"></div>
-    <div id="attach_file_wand_container" class="extension_container"></div>
-    <div id="sd_wand_container" class="extension_container"></div>
-    <div id="caption_wand_container" class="extension_container"></div>
-    <div id="gallery_wand_container" class="extension_container"></div>
     <div id="tts_wand_container" class="extension_container"></div>
     <div id="screen_share_wand_container" class="extension_container"></div>
     <div id="prompt_inspector_wand_container" class="extension_container"></div>
     <div id="emulatorjs_wand_container" class="extension_container"></div>
     <div id="notebook_wand_container" class="extension_container"></div>
     <div id="chess_wand_container" class="extension_container"></div>
-    <div id="token_counter_wand_container" class="extension_container"></div>
     <div id="dice_wand_container" class="extension_container"></div>
     <div id="objective_wand_container" class="extension_container"></div>
+</div>
+<div id="chlo-chat-media-menu" class="options-content" role="group" aria-label="Chat media" data-i18n="[aria-label]Chat media" style="display: none;">
+    <div id="gallery_wand_container" class="extension_container"></div>
+    <div id="attach_file_wand_container" class="extension_container"></div>
+</div>
+<!-- Keep the extension mount points for integrations that use these actions directly. -->
+<div hidden>
+    <div id="sd_wand_container" class="extension_container"></div>
+    <div id="caption_wand_container" class="extension_container"></div>
+    <div id="tts_narrate_wand_container" class="extension_container"></div>
+    <div id="token_counter_wand_container" class="extension_container"></div>
     <div id="translate_wand_container" class="extension_container"></div>
 </div>

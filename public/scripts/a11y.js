@@ -19,7 +19,7 @@ const buttonSelectors = [
 ].join(', ');
 
 const listSelectors = [
-    '.options-content',
+    '.options-content:not([role])',
     '.list-group',
     '#rm_print_characters_block',
     '#rm_group_members',

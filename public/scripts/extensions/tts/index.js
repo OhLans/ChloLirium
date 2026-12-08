@@ -433,7 +433,7 @@ function addAudioControl() {
             <div id="tts_media_control" class="extensionsMenuExtensionButton "/></div>
             <span data-i18n="TTS Playback">TTS Playback</span>
         </div>`));
-    $('#tts_wand_container').append(applyLocale(`
+    $('#tts_narrate_wand_container').append(applyLocale(`
         <div id="ttsExtensionNarrateAll" class="list-group-item flex-container flexGap5">
             <div class="extensionsMenuExtensionButton fa-solid fa-radio"></div>
             <span data-i18n="Narrate All Chat">Narrate All Chat</span>

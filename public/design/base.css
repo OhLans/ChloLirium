@@ -1085,24 +1085,6 @@ body .panelControlBar {
     }
 }
 
-#options_button {
-    width: var(--bottomFormBlockSize);
-    height: var(--bottomFormBlockSize);
-    font-size: var(--bottomFormIconSize);
-    margin: 0;
-    border: none;
-    position: relative;
-    opacity: 0.7;
-    cursor: pointer;
-    z-index: 2001;
-    margin-left: 10px;
-    padding: 0;
-    transition: var(--animation-duration-2x);
-    display: flex;
-    align-items: center;
-    order: 2;
-}
-
 .font-family-reset {
     font-family: var(--mainFontFamily);
     font-size: var(--mainFontSize);
@@ -1111,6 +1093,7 @@ body .panelControlBar {
 
 #options,
 #extensionsMenu,
+#chlo-chat-media-menu,
 .popup .popper-modal {
     display: flex;
     z-index: 29999;
@@ -1123,7 +1106,13 @@ body .panelControlBar {
     padding: 2px;
 }
 
+#options[hidden],
+#chlo-chat-media-button[hidden] {
+    display: none !important;
+}
+
 #extensionsMenu,
+#chlo-chat-media-menu,
 .options-content {
     padding: 2px;
 }
@@ -1139,6 +1128,7 @@ body .panelControlBar {
 }
 
 #extensionsMenu,
+#chlo-chat-media-menu,
 #options .options-content {
     max-height: calc(100vh - calc(2 * var(--bottomFormBlockSize) + 10px));
     max-height: calc(100dvh - calc(2 * var(--bottomFormBlockSize) + 10px));
@@ -1163,10 +1153,29 @@ body .panelControlBar {
     background: none;
 }
 
-#extensionsMenuButton {
+#extensionsMenuButton,
+#chlo-chat-media-button {
     order: 4;
     padding: 1px;
 }
+
+#chlo-chat-media-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    min-height: 24px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    opacity: .8;
+}
+
+#chlo-chat-media-button:is(:hover, :focus-visible) { opacity: 1; }
+#chlo-chat-media-button:focus-visible { outline: 1px solid currentColor; }
 
 .options-content a,
 #extensionsMenu>.extension_container>div,

@@ -139,8 +139,9 @@ async function openChapter(page, name) {
 }
 
 async function editor(page) {
-    await page.locator('#extensionsMenuButton').click();
-    await page.locator('#extensionsMenu').getByRole('button', { name: 'Edit with instructions', exact: true }).click();
+    const rail = page.locator('#rn-left-rail [data-rn-key="extensions"]');
+    await (await rail.isVisible() ? rail : page.locator('#extensions-settings-button > .drawer-toggle')).click();
+    await page.locator('#rm_extensions_block').getByRole('button', { name: 'Edit with instructions', exact: true }).click();
     const drawer = page.getByRole('dialog', { name: 'Edit with instructions', exact: true });
     await expect(drawer).toBeVisible();
     return drawer;
@@ -350,7 +351,7 @@ test('keeps two batches moving, then resumes only unfinished batches in order af
     expect(peak).toBe(2);
 });
 
-test('an empty batch leaves later batches in review and the wand remembers the scope when reopened', async ({ page }) => {
+test('an empty batch leaves later batches in review and the editor remembers the scope when reopened', async ({ page }) => {
     const panel = await editor(page);
     await panel.getByRole('combobox', { name: 'Text to edit' }).selectOption('chat');
     await panel.getByLabel('What should change?').fill('Review both batches');

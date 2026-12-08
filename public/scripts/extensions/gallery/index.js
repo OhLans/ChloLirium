@@ -797,16 +797,18 @@ async function listGalleryCommand(args) {
     return JSON.stringify([]);
 }
 
-function addGalleryWandButton() {
-    const showGalleryContainer = document.getElementById('gallery_wand_container') || document.getElementById('extensionsMenu');
+function addGalleryMenuButton() {
+    const showGalleryContainer = document.getElementById('gallery_wand_container');
     if (!(showGalleryContainer instanceof HTMLElement)) {
         return;
     }
-    const showGalleryButton = document.createElement('div');
+    const showGalleryButton = document.createElement('button');
+    showGalleryButton.type = 'button';
     showGalleryButton.id = 'show_gallery_wand_button';
-    showGalleryButton.classList.add('list-group-item', 'flex-container', 'flexGap5');
-    const showGalleryIcon = document.createElement('div');
-    showGalleryIcon.classList.add('fa-solid', 'fa-sd-card', 'extensionsMenuExtensionButton');
+    showGalleryButton.classList.add('chlo-wand-action');
+    const showGalleryIcon = document.createElement('i');
+    showGalleryIcon.classList.add('fa-solid', 'fa-images');
+    showGalleryIcon.setAttribute('aria-hidden', 'true');
     const showGalleryText = document.createElement('span');
     showGalleryText.textContent = translate('Show Gallery');
     showGalleryButton.appendChild(showGalleryIcon);
@@ -849,5 +851,5 @@ export async function init() {
             text: translate('Show Gallery'),
         }),
     );
-    addGalleryWandButton();
+    addGalleryMenuButton();
 }

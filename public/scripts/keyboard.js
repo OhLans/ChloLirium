@@ -11,7 +11,6 @@ const interactableSelectors = [
     '.swipe_picker_block', // Swipe picker entries in the swipe history popup
     '.avatar-container', // Persona list blocks
     '.tag .tag_remove', // Remove button in removable tags
-    '#options a', // Option entries in the popup options menu
     '.mes_buttons .mes_button', // Small inline buttons on the chat messages
     '.extraMesButtons>div:not(.mes_button)', // The extra/extension buttons inline on the chat messages
     '.mes_reasoning_actions > .mes_button', // Actions in an open reasoning summary

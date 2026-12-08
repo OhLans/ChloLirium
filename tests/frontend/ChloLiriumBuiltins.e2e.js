@@ -240,6 +240,10 @@ test('Extensions keeps the left list beside working settings and discovers late 
     const vectors = drawer.getByRole('button', { name: 'Vector Storage', exact: true });
     await expect(drawer.locator('#chlo-extensions-list button').first()).toHaveText('Guided Generations Settings');
     const search = drawer.getByRole('searchbox');
+    await search.fill('story memory');
+    await expect(drawer.getByRole('button', { name: 'Story Memory', exact: true })).toBeVisible();
+    await expect(drawer.getByRole('button', { name: 'Recall', exact: true })).toBeHidden();
+    await expect(vectors).toBeHidden();
     await search.fill('vector');
     await expect(guided).toBeHidden();
     await expect(vectors).toBeVisible();

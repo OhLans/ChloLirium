@@ -110,11 +110,11 @@ input.extension_missing[type="checkbox"] {
     display: contents;
 }
 
-#extensionsMenu>div.extension_container:empty {
+:is(#extensionsMenu, #chlo-chat-media-menu) > .extension_container:empty {
     display: none;
 }
 
-#extensionsMenu > .chlo-wand-action {
+:is(#extensionsMenu, #chlo-chat-media-menu) .chlo-wand-action {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -128,7 +128,7 @@ input.extension_missing[type="checkbox"] {
     cursor: pointer;
 }
 
-#extensionsMenu > .chlo-wand-action:is(:hover, :focus-visible) {
+:is(#extensionsMenu, #chlo-chat-media-menu) .chlo-wand-action:is(:hover, :focus-visible) {
     background: color-mix(in srgb, var(--customThemeColor) 18%, transparent);
 }
 

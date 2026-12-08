@@ -20,7 +20,7 @@ function renderedSelection() {
 
 export function initChatEditor() {
     const action = '#chlo-chat-editor-action, [data-chat-edit-action]';
-    const launcher = '#extensionsMenuButton, .extraMesButtonsHint';
+    const launcher = '#extensions-settings-button > .drawer-toggle, #rn-left-rail [data-rn-key="extensions"], .extraMesButtonsHint';
     let highlighted, captured;
     function clear() {
         highlighted = captured = null;
@@ -31,7 +31,7 @@ export function initChatEditor() {
         if (selection) highlighted = selection;
     });
     document.addEventListener('pointerdown', event => {
-        // The composer and the wand may get focus before the action is
+        // The launcher may get focus before the action is
         // clicked. Keep the last highlight only until an unrelated gesture.
         if (event.target.closest(launcher)) captured = renderedSelection() ?? highlighted;
         else if (event.target.closest(action)) captured = renderedSelection() ?? captured ?? highlighted;

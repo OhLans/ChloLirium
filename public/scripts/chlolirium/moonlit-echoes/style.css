@@ -89,7 +89,7 @@ input[type='checkbox'] {
 .mes_button, .extraMesButtons > div {
     filter: drop-shadow(0px 0px 2px var(--SmartThemeBlurTintColor));
 }
-#options, #extensionsMenu, .popup .popper-modal, .list-group {
+#options, #extensionsMenu, #chlo-chat-media-menu, .popup .popper-modal, .list-group {
     box-shadow: 0 0 15px color-mix(in srgb, var(--SmartThemeBlurTintColor) 50%, transparent);
 }
 .menu_button {
@@ -2089,12 +2089,6 @@ body.ripplestyle {
     padding: 5px 10px;
     transition: all 0.8s ease;
     left: 0;
-
-    #options_button {
-        font-size: calc(var(--mainFontSize));
-        width: calc(var(--mainFontSize)* 0.9) !important;
-        height: calc(var(--mainFontSize)* 0.9) !important;
-    }
 }
 #leftSendForm {
     display: flex;
@@ -2150,6 +2144,7 @@ body.ripplestyle {
     width: calc(((100dvw - var(--sheldWidth)) / 2));
 }
 #extensionsMenu,
+#chlo-chat-media-menu,
 .options-content {
     padding: 5px 8px;
     box-shadow: 0 0 25px color-mix(in srgb, var(--SmartThemeBlurTintColor) 80%, transparent);

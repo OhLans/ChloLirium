@@ -109,9 +109,9 @@ async function openFixture(page) {
 }
 
 async function openMemory(page) {
-    await page.waitForLoadState('networkidle');
-    // Exercise the shortcut's action without Popper animations in data workflow tests.
-    await page.locator('#chlo-memory-action').dispatchEvent('click');
+    const rail = page.locator('#rn-left-rail [data-rn-key="extensions"]');
+    await (await rail.isVisible() ? rail : page.locator('#extensions-settings-button > .drawer-toggle')).click();
+    await page.locator('#rm_extensions_block').getByRole('button', { name: 'Story Memory', exact: true }).click();
     const panel = page.getByRole('dialog', { name: 'Story Memory' });
     await expect(panel).toBeVisible();
     return panel;

@@ -612,47 +612,64 @@ function autoConnectInputHandler() {
     saveSettingsDebounced();
 }
 
-async function addExtensionsButtonAndMenu() {
-    const buttonHTML = await renderTemplateAsync('wandButton');
-    const extensionsMenuHTML = await renderTemplateAsync('wandMenu');
+function bindComposerMenu(button, dropdown, keepOpen = '') {
+    let isDropdownVisible = false;
+    const popper = Popper.createPopper(button.get(0), dropdown.get(0), {
+        placement: 'top-start',
+    });
+    const keepOpenTargets = [`#${button.attr('id')}`, keepOpen].filter(Boolean).join(', ');
 
+    function closeMenu() {
+        if (!isDropdownVisible) return;
+        dropdown.stop(true, true).fadeOut(animation_duration);
+        isDropdownVisible = false;
+        button.attr('aria-expanded', 'false');
+    }
+
+    button.on('click', event => {
+        if (isDropdownVisible) {
+            closeMenu();
+            return;
+        }
+        dropdown.stop(true, true).fadeIn({
+            duration: animation_duration,
+            start: () => popper.forceUpdate(),
+        });
+        isDropdownVisible = true;
+        button.attr('aria-expanded', 'true');
+        popper.update();
+        if (event.originalEvent?.detail === 0) {
+            dropdown.find('button, [tabindex="0"]').filter(':visible:not(:disabled)').get(0)?.focus({ preventScroll: true });
+        }
+    });
+
+    $(document).on('click', event => {
+        if (isDropdownVisible && !$(event.target).closest(keepOpenTargets).length) closeMenu();
+    });
+    button.add(dropdown).on('keydown', event => {
+        if (!isDropdownVisible || event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        closeMenu();
+        button.get(0).focus({ preventScroll: true });
+    });
+    return closeMenu;
+}
+
+async function addExtensionsButtonAndMenu() {
+    const [buttonHTML, extensionsMenuHTML] = await Promise.all([renderTemplateAsync('wandButton'), renderTemplateAsync('wandMenu')]);
     $(document.body).append(extensionsMenuHTML);
     $('#leftSendForm').append(buttonHTML);
 
-    const button = $('#extensionsMenuButton');
-    const dropdown = $('#extensionsMenu');
-    let isDropdownVisible = false;
-
-    let popper = Popper.createPopper(button.get(0), dropdown.get(0), {
-        placement: 'top-start',
-    });
-
-    $(button).on('click', function () {
-        if (isDropdownVisible) {
-            dropdown.fadeOut(animation_duration);
-            isDropdownVisible = false;
-        } else {
-            dropdown.stop(true, true).fadeIn({
-                duration: animation_duration,
-                // Position the visible menu on the first frame of the reveal.
-                start: () => popper.forceUpdate(),
-            });
-            isDropdownVisible = true;
-        }
-        button.attr('aria-expanded', String(isDropdownVisible));
-        popper.update();
-    });
-
-    $('html').on('click', function (e) {
-        if (!isDropdownVisible) return;
-        const clickTarget = $(e.target);
-        const noCloseTargets = ['#sd_gen', '#extensionsMenuButton', '#roll_dice'];
-        if (!noCloseTargets.some(id => clickTarget.closest(id).length > 0)) {
-            dropdown.fadeOut(animation_duration);
-            isDropdownVisible = false;
-            button.attr('aria-expanded', 'false');
-        }
-    });
+    bindComposerMenu($('#extensionsMenuButton'), $('#extensionsMenu'), '#roll_dice');
+    const mediaButton = $('#chlo-chat-media-button');
+    const mediaMenu = $('#chlo-chat-media-menu');
+    const closeMediaMenu = bindComposerMenu(mediaButton, mediaMenu);
+    new MutationObserver(() => {
+        const hasActions = mediaMenu.find('.extension_container > *').length > 0;
+        if (!hasActions) closeMediaMenu();
+        mediaButton.prop('hidden', !hasActions);
+    }).observe(mediaMenu.get(0), { childList: true, subtree: true });
 }
 
 function notifyUpdatesInputHandler() {

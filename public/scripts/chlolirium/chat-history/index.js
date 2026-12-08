@@ -38,7 +38,7 @@ export function setChatHistoryOpen(open, { trigger = null, restoreFocus = false 
     const panel = drawer();
     const wasOpen = isChatHistoryOpen();
     if (open && !wasOpen) {
-        openingControl = trigger ?? document.getElementById('options_button');
+        openingControl = trigger ?? toolbarButton();
         $('.openDrawer:not(.pinnedOpen)').removeClass('openDrawer').addClass('closedDrawer');
         $('.openIcon:not(.drawerPinnedOpen)').removeClass('openIcon').addClass('closedIcon');
         addChatBackupsBrowser();
