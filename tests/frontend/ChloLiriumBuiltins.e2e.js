@@ -1859,6 +1859,77 @@ async function expectLorebookControlsOnOneLine(row) {
     })).toEqual({ count: 7, aligned: true, fits: true });
 }
 
+test('Lorebook Entries widen beside centered and right-aligned chat', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await page.evaluate(async () => {
+        const { power_user } = await import('/scripts/power-user.js');
+        power_user.chat_width = 48;
+        document.documentElement.style.setProperty('--sheldWidth', '48vw');
+    });
+    const positionChat = mode => page.evaluate(async position => {
+        const { power_user } = await import('/scripts/power-user.js');
+        const { applyChatAppearance } = await import('/scripts/chlolirium/moonlit-echoes/src/services/chat-controls.js');
+        power_user.chat_appearance.position = position;
+        applyChatAppearance(power_user);
+    }, mode);
+    await positionChat('center');
+    const chat = page.locator('#sheld');
+    const centered = await chat.boundingBox();
+    await positionChat('right');
+    const right = await chat.boundingBox();
+    await positionChat('center');
+
+    await page.locator('#rn-left-rail [data-rn-key="worldinfo"]').click();
+    const drawer = page.locator('#WorldInfo');
+    const library = drawer.getByRole('tabpanel', { name: 'Library' });
+    const libraryWidth = (await drawer.boundingBox()).width;
+    await library.getByRole('button', { name: 'City notes', exact: true }).click();
+    const entries = drawer.getByRole('tabpanel', { name: 'Entries' });
+    const open = entries.getByRole('button', { name: 'Harbor district', exact: true });
+    await expect(open).toBeVisible();
+    const list = await drawer.boundingBox();
+    expect(list.width).toBeGreaterThan(libraryWidth + 100);
+    const moved = await chat.boundingBox();
+    expect(moved.x).toBeGreaterThan(centered.x);
+    expect(moved.x).toBeCloseTo(list.x + list.width, 0);
+
+    await positionChat('right');
+    const rightBesideList = await chat.boundingBox();
+    expect(rightBesideList.x).toBeCloseTo(right.x, 0);
+    expect(rightBesideList.width).toBeCloseTo(right.width, 0);
+
+    await open.click();
+    const editor = drawer.getByRole('region', { name: 'Edit entry' });
+    await expect(editor).toBeVisible();
+    expect((await editor.boundingBox()).x).toBeCloseTo(list.x + list.width, 0);
+    for (const width of [1920, 1180]) {
+        await page.setViewportSize({ width, height: 900 });
+        const pane = await editor.boundingBox();
+        const beside = await chat.boundingBox();
+        expect(pane.width).toBeGreaterThanOrEqual(339);
+        expect(beside.x).toBeGreaterThanOrEqual(pane.x + pane.width - 1);
+        expect(beside.width).toBeGreaterThanOrEqual(319);
+        expect(width - (beside.x + beside.width)).toBeCloseTo(1920 - (right.x + right.width), 0);
+    }
+    await expect(page.locator('body')).toHaveAttribute('data-chat-position', 'right');
+
+    await page.setViewportSize({ width: 390, height: 840 });
+    await expect(entries).toBeHidden();
+    expect(await editor.evaluate(pane => {
+        const drawer = pane.parentElement;
+        const style = getComputedStyle(drawer);
+        return drawer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - pane.getBoundingClientRect().width;
+    })).toBeCloseTo(0, 0);
+    await editor.getByRole('button', { name: 'Cancel' }).click();
+    await expect(entries).toBeVisible();
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await drawer.getByRole('button', { name: 'Close Lorebooks' }).click();
+    await expect(drawer).not.toHaveClass(/openDrawer/);
+    const restored = await chat.boundingBox();
+    expect(restored.x).toBeCloseTo(right.x, 0);
+    expect(restored.width).toBeCloseTo(right.width, 0);
+});
+
 test('Lorebooks uses a docked library, compact entries, and a split editor with isolated drafts', async ({ page }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 1520, height: 900 });

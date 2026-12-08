@@ -1,7 +1,5 @@
 #WorldInfo.chlo-lorebooks {
     flex-flow: row nowrap;
-    --lore-books-width: var(--chlo-settings-width);
-    --lore-editor-width: min(510px, calc(100dvw - var(--chlo-settings-inset) - var(--lore-books-width) - 300px));
 }
 
 #WorldInfo.chlo-lorebooks.openDrawer {
@@ -653,12 +651,25 @@
     border-top: 1px solid var(--settings-line);
 }
 
-@media (min-width: 1180px) {
-    #WorldInfo.chlo-lorebooks.chlo-lorebooks-editing {
-        width: calc(var(--lore-books-width) + var(--lore-editor-width));
+@media (min-width: 1001px) {
+    body:has(#WorldInfo.openDrawer :is(#chlo-lore-entries, #chlo-lore-editor):not([hidden])) {
+        --lore-available-width: calc(100dvw - var(--chlo-settings-inset) - var(--chlo-chat-end-offset, 0px) - 320px);
+        --lore-books-width: min(clamp(470px, calc(var(--chlo-settings-width) + 144px), 620px),
+            calc(var(--lore-available-width) - var(--lore-editor-reserve, 0px)));
+        --chlo-open-drawer-width: calc(var(--lore-books-width) + var(--lore-editor-width, 0px));
     }
 
-    #WorldInfo .chlo-lore-main { flex: 0 0 var(--lore-books-width); }
+    #WorldInfo.chlo-lorebooks.openDrawer { width: var(--chlo-open-drawer-width, var(--chlo-settings-width)); }
+}
+
+@media (min-width: 1180px) {
+    /* Reserve the editor's minimum width before it opens so the list columns stay in place. */
+    body:has(#WorldInfo.openDrawer) { --lore-editor-reserve: 340px; }
+    body:has(#WorldInfo.chlo-lorebooks-editing.openDrawer) {
+        --lore-editor-width: min(510px, calc(var(--lore-available-width) - var(--lore-books-width)));
+    }
+
+    #WorldInfo.chlo-lorebooks-editing .chlo-lore-main { flex: 0 0 var(--lore-books-width); }
     #chlo-lore-editor { flex: 0 0 var(--lore-editor-width); }
 
     /* A new entry or an entry outside the current list page still needs its draft controls. */
@@ -670,15 +681,6 @@
 
     #WorldInfo:has(#chlo-lore-entries:not([hidden]) .chlo-lore-entry-button[aria-expanded="true"] ~ .chlo-lore-col-position[data-value="7"])
     #chlo-lore-editor .chlo-lore-rule-field:has(input[name="outletName"]) { display: flex; }
-
-    body:not(.movingUI):has(#WorldInfo.chlo-lorebooks-editing.openDrawer) {
-        --chlo-lore-right-edge: min(calc(100dvw - 300px), calc(var(--chlo-settings-inset) + var(--chlo-settings-width) + 510px));
-    }
-
-    body:not(.movingUI):has(#WorldInfo.chlo-lorebooks-editing.openDrawer) #sheld {
-        left: var(--chlo-lore-right-edge);
-        width: min(var(--sheldWidth), calc(100dvw - var(--chlo-lore-right-edge)));
-    }
 }
 
 @media (max-width: 1179px) {
