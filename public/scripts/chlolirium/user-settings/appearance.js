@@ -116,8 +116,20 @@ function manageThemes(root) {
     const themeSelect = byId('themes');
     const importFile = byId('ui_preset_import_file');
     if (!source || !themeSelect) return;
-    const row = element('div', 'chlo-appearance-manage');
-    const actions = fold(row, 'Theme actions', 'chlo-appearance-actions');
+    root.classList.add('chlo-appearance-theme-fields');
+    labelInput(themeSelect, 'Theme preset');
+    root.append(themeSelect);
+
+    const characterRow = element('div', 'chlo-appearance-character-theme');
+    const select = element('select');
+    select.id = 'chlo-character-theme';
+    const label = element('label');
+    label.htmlFor = select.id;
+    labelInput(select, t`Character theme`);
+    characterRow.append(label, select);
+    root.append(characterRow);
+
+    const actions = fold(root, 'Theme actions', 'chlo-appearance-actions');
     const options = [
         ['ui-preset-update-button', 'Save changes'],
         ['ui-preset-save-button', 'Save as new theme'],
@@ -134,28 +146,15 @@ function manageThemes(root) {
         });
         actions.body.append(action);
     }
-    labelInput(themeSelect, 'Theme preset');
-    row.prepend(themeSelect);
-    root.append(row);
     // Preserve the original actions and their handlers, including the file chooser.
     if (importFile) source.append(importFile);
-
-    const characterRow = element('div', 'chlo-appearance-choice');
-    characterRow.dataset.generalSettings = '';
-    const select = element('select');
-    select.id = 'chlo-character-theme';
-    const label = element('label');
-    label.htmlFor = select.id;
-    labelInput(select, t`Character theme`);
-    characterRow.append(label, select);
-    root.append(characterRow);
 
     function syncCharacter() {
         const character = getThemeCharacter();
         const choice = character && power_user.character_themes[character.avatar];
         select.disabled = !character;
         label.textContent = character ? t`Theme for ${character.name}` : t`Character theme`;
-        select.options[0].text = character ? t`None (use active theme)` : t`Open a character`;
+        select.options[0].text = character ? t`Use active theme` : t`Open a character`;
         select.value = choice && [...select.options].some(option => option.value === choice) ? choice : '';
     }
 

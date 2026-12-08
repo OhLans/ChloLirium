@@ -385,7 +385,7 @@ test('Interface settings and the shortcuts share appearance and restore it from 
     await drawer.getByText('Message badges & buttons', { exact: true }).click();
     await drawer.getByLabel('Badge color', { exact: true }).fill('#38526b');
     await drawer.getByRole('button', { name: 'Theme & Colors', exact: true }).click();
-    await expect(drawer.getByLabel('Character theme', { exact: true })).toBeHidden();
+    await expect(drawer.getByLabel('Character theme', { exact: true })).toBeEnabled();
     await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
 
     await openInterfaceSettings(page, /^Story Tracker /);
@@ -451,26 +451,46 @@ test('character themes keep the active theme and its live settings as the fallba
     await height.fill('88');
     await close.click();
 
-    await openInterfaceSettings(page, /^Theme & Colors/);
+    const wandColors = drawer.getByRole('button', { name: 'Theme & Colors', exact: true });
+    const closeWand = drawer.getByRole('button', { name: 'Close chat appearance' });
+    await openAppearance(page);
+    await wandColors.click();
     const active = drawer.getByLabel('Theme preset', { exact: true });
     const character = drawer.getByLabel('Character theme', { exact: true });
     const activeName = await active.inputValue();
-    await importAppearanceTheme(page, {
+    const characterTheme = {
         name: 'QA character theme',
         chat_display: 4, chat_width: 63,
         chat_appearance: { position: 'right', height: 71 },
         story_tracker_appearance: { spark: '#c4b8ff' },
-    });
+    };
+    await expect(character).toHaveCount(1);
     await expect(character).toHaveValue('');
+    await drawer.getByText('Theme actions', { exact: true }).click();
+    const chooser = page.waitForEvent('filechooser');
+    await drawer.getByRole('button', { name: 'Import theme', exact: true }).click();
+    await (await chooser).setFiles({
+        name: 'QA character theme.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(characterTheme)),
+    });
     await character.selectOption('QA character theme');
     await expect(active).toHaveValue(activeName);
     await expect(page.locator('body')).toHaveAttribute('data-chat-position', 'right');
     await expect(page.locator('body')).toHaveClass(/whisperstyle/);
+    await closeWand.click();
+
+    await openInterfaceSettings(page, /^Theme & Colors/);
+    await expect(character).toHaveValue('QA character theme');
+    const expectAlignedThemeFields = async () => {
+        const [accountField, characterField] = await Promise.all([active.boundingBox(), character.boundingBox()]);
+        expect(characterField.x).toBeCloseTo(accountField.x, 0);
+        expect(characterField.width).toBeCloseTo(accountField.width, 0);
+    };
+    await expectAlignedThemeFields();
     await close.click();
     await openAppearance(page);
     await expect(height).toHaveValue('71');
     await height.fill('74');
-    await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
+    await closeWand.click();
     await openInterfaceSettings(page, /^Theme & Colors/);
     await drawer.getByText('Theme actions', { exact: true }).click();
     const savedTheme = page.waitForResponse(response => response.url().endsWith('/api/themes/save') && response.ok());
@@ -507,11 +527,16 @@ test('character themes keep the active theme and its live settings as the fallba
     await selectCharacter('qa-card.png');
     await expect(page.locator('body')).toHaveAttribute('data-chat-position', 'right');
     await page.setViewportSize({ width: 390, height: 844 });
-    await openInterfaceSettings(page, /^Theme & Colors/);
+    await openAppearance(page);
+    await wandColors.click();
     await expect(character).toHaveValue('QA character theme');
-    await character.selectOption('');
+    await expectAlignedThemeFields();
+    await character.selectOption({ label: 'Use active theme' });
     await expect(active).toHaveValue(activeName);
     await expect(page.locator('body')).toHaveAttribute('data-chat-position', 'center');
+    await closeWand.click();
+    await openInterfaceSettings(page, /^Theme & Colors/);
+    await expect(character).toHaveValue('');
     await close.click();
     await openInterfaceSettings(page, /^Chat Interface/);
     await expect(height).toHaveValue('88');
