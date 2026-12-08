@@ -2006,6 +2006,147 @@ test('Lorebooks Library saves movable dividers between book cards', async ({ pag
 
     await list.getByRole('button', { name: 'Delete divider: Story notes' }).click();
     await expect(titles).toHaveText(['City notes', 'Eldoria', 'QA Ledger', 'Travel handbook']);
+    await page.evaluate(async () => {
+        const { deleteWorldInfo, loadWorldInfo, saveWorldInfo } = await import('/scripts/world-info.js');
+        await saveWorldInfo('Travel notes', await loadWorldInfo('Travel handbook'), true, { checkResponse: true });
+        await deleteWorldInfo('Travel handbook');
+        await (await import('/script.js')).saveSettings();
+    });
+});
+
+test('Lorebook entry dividers persist by book and page without changing entry order', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 1520, height: 900 });
+    const bookName = 'Entry divider fixture';
+    const records = Array.from({ length: 12 }, (_, uid) => ({
+        uid, comment: `Travel stop ${uid + 1}`, key: [`Stop ${uid + 1}`], content: `Notes for stop ${uid + 1}.`, order: 120 - uid, displayIndex: uid,
+    }));
+    await page.evaluate(async ({ records, bookName }) => {
+        const { saveWorldInfo, updateWorldInfoList } = await import('/scripts/world-info.js');
+        const { accountStorage } = await import('/scripts/util/AccountStorage.js');
+        accountStorage.setItem('WI_PerPage', '10');
+        await saveWorldInfo(bookName, { entries: Object.fromEntries(records.map(entry => [entry.uid, entry])) }, true, { checkResponse: true });
+        await updateWorldInfoList();
+        await (await import('/script.js')).saveSettings();
+    }, { records, bookName });
+
+    const rail = page.locator('#rn-left-rail [data-rn-key="worldinfo"]');
+    const drawer = page.locator('#WorldInfo');
+    const entries = drawer.getByRole('tabpanel', { name: 'Entries' });
+    const list = entries.locator('#world_popup_entries_list');
+    const titles = list.locator('.chlo-lore-row-title, .chlo-lore-divider-title');
+    const dialog = page.locator('dialog[open]');
+    const firstPage = records.slice(0, 10).map(entry => entry.comment);
+    const lastPage = records.slice(10).map(entry => entry.comment);
+
+    async function addDivider(title) {
+        await entries.getByRole('button', { name: 'Add divider' }).click();
+        await dialog.locator('.popup-input').fill(title);
+        await dialog.getByRole('button', { name: 'Add divider' }).click();
+        await expect(list.getByText(title, { exact: true })).toBeVisible();
+    }
+
+    async function saveBookWith(action) {
+        const saved = page.waitForResponse(response => response.url().endsWith('/api/worldinfo/edit') && response.ok());
+        await action();
+        await saved;
+    }
+
+    await rail.click();
+    await drawer.getByRole('button', { name: bookName, exact: true }).click();
+    await expect(titles).toHaveText(firstPage);
+    await addDivider('Town walks');
+    const handle = list.getByRole('button', { name: 'Move divider: Town walks' });
+    await expect(titles).toHaveText(['Town walks', ...firstPage]);
+    await saveBookWith(() => handle.press('ArrowDown'));
+    await expect(titles).toHaveText([firstPage[0], 'Town walks', ...firstPage.slice(1)]);
+
+    const grip = await handle.boundingBox();
+    const target = await list.getByRole('group', { name: firstPage[2], exact: true }).boundingBox();
+    const x = grip.x + grip.width / 2;
+    await saveBookWith(async () => {
+        await page.mouse.move(x, grip.y + grip.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(x, target.y + target.height - 4, { steps: 20 });
+        await page.mouse.up();
+    });
+    const arranged = [...firstPage.slice(0, 3), 'Town walks', ...firstPage.slice(3)];
+    await expect(titles).toHaveText(arranged);
+    await expect(entries.locator('.chlo-page-count')).toHaveText('1–10 of 12');
+
+    await entries.getByRole('button', { name: 'Search entries', exact: true }).click();
+    await entries.getByRole('searchbox').fill('Travel stop 1');
+    await expect(handle).toHaveCount(0);
+    await entries.getByRole('searchbox').press('Escape');
+    await expect(titles).toHaveText(arranged);
+    await entries.getByRole('button', { name: 'Next page' }).click();
+    await expect(titles).toHaveText(lastPage);
+    await addDivider('Country walks');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const phoneHandle = list.getByRole('button', { name: 'Move divider: Country walks' });
+    const touch = await page.context().newCDPSession(page);
+    await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+    const phoneGrip = await phoneHandle.boundingBox();
+    const phoneTarget = await list.getByRole('group', { name: lastPage[1], exact: true }).boundingBox();
+    const touchX = Math.round(phoneGrip.x + phoneGrip.width / 2);
+    const startY = Math.round(phoneGrip.y + phoneGrip.height / 2);
+    const endY = Math.round(phoneTarget.y + phoneTarget.height - 4);
+    await saveBookWith(async () => {
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: touchX, y: startY }] });
+        for (let step = 1; step <= 12; step++) {
+            const y = Math.round(startY + (endY - startY) * step / 12);
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: touchX, y }] });
+        }
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    });
+    await expect(titles).toHaveText([...lastPage, 'Country walks']);
+    expect(await entries.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+
+    await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await page.setViewportSize({ width: 1520, height: 900 });
+    await page.reload();
+    await page.waitForFunction(async () => (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
+    const library = drawer.getByRole('tabpanel', { name: 'Library' });
+    if (!await library.isVisible()) await rail.click();
+    await library.getByRole('button', { name: bookName, exact: true }).click();
+    await expect(titles).toHaveText(arranged);
+    await entries.getByRole('button', { name: 'Next page' }).click();
+    await expect(titles).toHaveText([...lastPage, 'Country walks']);
+    await saveBookWith(() => list.getByRole('button', { name: 'Delete divider: Country walks' }).click());
+    await expect(titles).toHaveText(lastPage);
+
+    const saved = JSON.parse(await readFile(path.join(dataRoot, 'default-user/worlds', `${bookName}.json`), 'utf8'));
+    expect(saved.chloEntryDividers).toEqual([{ id: expect.any(String), title: 'Town walks', anchor: '3', side: 'before' }]);
+    expect(Object.values(saved.entries)).toEqual(records.map(entry => expect.objectContaining(entry)));
+
+    await entries.getByRole('button', { name: 'Previous page' }).click();
+    await entries.getByLabel('Sort and manage').click();
+    await entries.getByLabel('Sort entries').selectOption({ label: 'Custom' });
+    await entries.getByLabel('Sort and manage').click();
+    const entryGrip = await list.getByRole('group', { name: firstPage[0], exact: true }).locator('.drag-handle').boundingBox();
+    const entryTarget = await list.getByRole('group', { name: firstPage[1], exact: true }).boundingBox();
+    const gripX = entryGrip.x + entryGrip.width / 2;
+    await saveBookWith(async () => {
+        await page.mouse.move(gripX, entryGrip.y + entryGrip.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(gripX, entryTarget.y + entryTarget.height - 4, { steps: 20 });
+        await page.mouse.up();
+    });
+    await expect(titles).toHaveText([firstPage[1], firstPage[0], ...arranged.slice(2)]);
+
+    await drawer.getByRole('tab', { name: 'Library' }).click();
+    await library.getByRole('button', { name: 'City notes', exact: true }).click();
+    await expect(entries.getByRole('button', { name: 'Harbor district' })).toBeVisible();
+    await expect(list.locator('.chlo-lore-divider')).toHaveCount(0);
+    await page.evaluate(async name => {
+        const { deleteWorldInfo } = await import('/scripts/world-info.js');
+        const { accountStorage } = await import('/scripts/util/AccountStorage.js');
+        await deleteWorldInfo(name);
+        accountStorage.removeItem('WI_PerPage');
+        accountStorage.removeItem('world_info_sort_order');
+        await (await import('/script.js')).saveSettings();
+    }, bookName);
 });
 
 test('Lorebooks uses a docked library, compact entries, and a split editor with isolated drafts', async ({ page }) => {

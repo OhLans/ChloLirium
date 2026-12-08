@@ -23,7 +23,8 @@ import { StructuredCloneMap } from './util/StructuredCloneMap.js';
 import { renderTemplateAsync } from './templates.js';
 import { t } from './i18n.js';
 import { accountStorage } from './util/AccountStorage.js';
-import { initLorebookDrawer, refreshLorebookLibrary, showLorebookEntriesTab, updateLorebookEntryList, createLorebookRow, mountLorebookEntry, dismissLorebookEntry } from './chlolirium/lorebooks/drawer.js';
+import { initLorebookDrawer, refreshLorebookLibrary, showLorebookEntriesTab, updateLorebookEntryList, createLorebookRow, mountLorebookEntry, dismissLorebookEntry, renderEntryDividers } from './chlolirium/lorebooks/drawer.js';
+import { releaseEntryDividerAnchor } from './chlolirium/lorebooks/entry-dividers.js';
 import { retargetLorebookDividers } from './chlolirium/lorebooks/library-dividers.js';
 import { getOrCreatePersonaDescriptor, setPersonaDescription, user_avatar } from './personas.js';
 import { getActiveSceneReply } from './group-chats.js';
@@ -2453,6 +2454,7 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
         startPage = Math.floor(uidIndex / perPage) + 1;
     }
 
+    let entryDividers;
     $('#world_info_pagination').pagination({
         dataSource: getDataArray,
         pageSize: Number(accountStorage.getItem(storageKey)) || perPageDefault,
@@ -2461,7 +2463,7 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
         pageNumber: startPage,
         position: 'bottom',
         ...compactPagination(t`entry`, t`entries`),
-        callback: function (/** @type {object[]} */ page) {
+        callback: function (/** @type {object[]} */ page, { pageNumber, pageSize, totalNumber }) {
             worldEntriesList.empty();
             const isCustomOrder = $('#world_info_sort_order').find(':selected').data('rule') === 'custom';
             const rows = page.map(entry => {
@@ -2481,6 +2483,12 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
                 });
             });
             worldEntriesList.append(rows);
+            entryDividers = renderEntryDividers(data, {
+                firstPage: pageNumber === 1,
+                lastPage: pageNumber * pageSize >= totalNumber,
+                searching: !!$('#world_info_search').val(),
+                save: change => saveLorebookEntryEdit(name, data, change),
+            });
         },
         afterSizeSelectorChange: function (e) {
             accountStorage.setItem(storageKey, e.target.value);
@@ -2690,30 +2698,34 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
     }
 
     worldEntriesList.sortable({
-        items: '.world_entry',
+        items: '.world_entry, .chlo-lore-divider',
         delay: getSortableDelay(),
-        handle: '.drag-handle',
-        stop: async function (_event, _ui) {
-            const orderedRows = worldEntriesList.children('.world_entry');
-            const displayIndices = orderedRows.toArray().map(row => data.entries[$(row).data('uid')]?.displayIndex ?? 0).sort((a, b) => a - b);
-            orderedRows.each(function (index) {
-                const uid = $(this).data('uid');
+        handle: '.drag-handle, .chlo-lore-divider-handle',
+        cancel: 'input, textarea, select, option, button:not(.chlo-lore-divider-handle)',
+        axis: 'y',
+        tolerance: 'pointer',
+        update: async function (_event, { item }) {
+            if (item.hasClass('chlo-lore-divider')) {
+                entryDividers.reorder();
+                return;
+            }
 
-                // Update the display index in the data array
-                const item = data.entries[uid];
-
-                if (!item) {
-                    console.debug(`Could not find entry with uid ${uid}`);
-                    return;
-                }
-
-                item.displayIndex = displayIndices[index];
-                setWIOriginalDataValue(data, uid, 'extensions.display_index', item.displayIndex);
-            });
-
-            console.table(Object.keys(data.entries).map(uid => data.entries[uid]).map(x => ({ uid: x.uid, key: x.key.join(','), displayIndex: x.displayIndex })));
-
-            await saveWorldInfo(name, data);
+            const orderedUids = worldEntriesList.children('.world_entry').toArray().map(row => $(row).data('uid'));
+            entryDividers.redraw();
+            try {
+                await saveLorebookEntryEdit(name, data, next => {
+                    const uids = orderedUids.filter(uid => Object.hasOwn(next.entries, uid));
+                    const indices = uids.map(uid => next.entries[uid].displayIndex ?? uid).sort((a, b) => a - b);
+                    for (const [index, uid] of uids.entries()) {
+                        next.entries[uid].displayIndex = indices[index];
+                        setWIOriginalDataValue(next, uid, 'extensions.display_index', indices[index]);
+                    }
+                });
+            } catch (error) {
+                console.error('Could not save lorebook entry order', error);
+                toastr.error(t`Could not save the lorebook entry order.`);
+                if (request === lorebookSelectionRequest) await updateEditor(navigation_option.previous);
+            }
         },
     });
 
@@ -3933,6 +3945,7 @@ async function removeLorebookEntry(name, data, uid) {
     await saveLorebookEntryEdit(name, data, next => {
         delete next.entries[uid];
         deleteWIOriginalDataValue(next, uid);
+        releaseEntryDividerAnchor(next, uid);
     });
     if (currentLorebookName() === name) await updateEditor(navigation_option.previous);
     return true;
@@ -4188,6 +4201,7 @@ export async function deleteWorldInfoEntry(data, uid, { silent = false } = {}) {
     if (!silent && !await confirmWorldInfoEntryRemoval(entry, uid)) return false;
 
     delete data.entries[uid];
+    releaseEntryDividerAnchor(data, uid);
     return true;
 }
 
@@ -6247,6 +6261,7 @@ export async function moveWorldInfoEntry(sourceName, targetName, uid, { deleteOr
             delete sourceData.entries[entryUidString];
             // Remove from originalData if it exists
             deleteWIOriginalDataValue(sourceData, entryUidString);
+            releaseEntryDividerAnchor(sourceData, entryUidString);
             // TODO: setWIOriginalDataValue
             console.debug(`[WI Move] Removed entry UID ${entryUidString} from source '${sourceName}'.`);
         }

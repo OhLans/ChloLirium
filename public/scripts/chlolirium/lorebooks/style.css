@@ -158,7 +158,7 @@
 .chlo-lore-entry-tools {
     position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) repeat(3, auto);
+    grid-template-columns: minmax(0, 1fr) repeat(4, auto);
     align-items: center;
     gap: 4px;
     padding-block-end: 6px;
