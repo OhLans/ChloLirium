@@ -2003,6 +2003,7 @@ test('Lorebooks uses a docked library, compact entries, and a split editor with 
 });
 
 test('Lorebooks opens a linked book and uses a single-pane editor on narrow screens', async ({ page }) => {
+    const title = '[CHAPTER 001] Trail guide to the northern watchtower';
     await page.setViewportSize({ width: 390, height: 840 });
     await page.evaluate(async () => (await import('/scripts/world-info.js')).openWorldInfoEditor('Travel notes'));
     const drawer = page.locator('#WorldInfo');
@@ -2014,7 +2015,7 @@ test('Lorebooks opens a linked book and uses a single-pane editor on narrow scre
     const editor = drawer.getByRole('region', { name: 'New entry' });
     await expect(editor).toBeVisible();
     await expect(entries).toBeHidden();
-    await editor.getByRole('textbox', { name: 'Title' }).fill('Trail guide');
+    await editor.getByRole('textbox', { name: 'Title' }).fill(title);
     await editor.getByRole('textbox', { name: /Content/ }).fill('Keep to the marked route.');
     await editor.getByRole('tab', { name: 'Activation' }).click();
     await expect(editor.getByRole('checkbox', { name: 'Entry enabled' })).toBeChecked();
@@ -2030,13 +2031,25 @@ test('Lorebooks opens a linked book and uses a single-pane editor on narrow scre
     await search.press('Escape');
     await expect(search).toBeHidden();
     await expect(entries.getByRole('button', { name: /Trail guide/ })).toBeVisible();
-    const row = entries.getByRole('group', { name: 'Trail guide' });
+    const row = entries.getByRole('group', { name: title, exact: true });
+    const open = row.getByRole('button', { name: title, exact: true });
     await expect(row.getByRole('combobox', { name: 'Strategy' })).toBeVisible();
     await expect(row.getByRole('combobox', { name: 'Position' })).toBeVisible();
     await expect(row.getByRole('spinbutton', { name: 'Depth' })).toBeDisabled();
     await expect(row.getByRole('spinbutton', { name: 'Order' })).toHaveValue('77');
-    await expectLorebookControlsOnOneLine(row);
-    await row.getByRole('button', { name: 'Trail guide' }).click();
+    for (const width of [390, 1520]) {
+        await page.setViewportSize({ width, height: 840 });
+        await expectLorebookControlsOnOneLine(row);
+        const titleLayout = await open.locator('.chlo-lore-row-title').evaluate(element => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            return { lines: range.getClientRects().length, overflow: element.scrollWidth - element.clientWidth };
+        });
+        expect(titleLayout.lines).toBeGreaterThan(1);
+        expect(titleLayout.overflow).toBeLessThanOrEqual(1);
+    }
+    await page.setViewportSize({ width: 390, height: 840 });
+    await open.click();
     const existing = drawer.getByRole('region', { name: 'Edit entry' });
     await existing.getByRole('tab', { name: 'Activation' }).click();
     await expect(existing.getByRole('spinbutton', { name: 'Insertion order' })).toHaveValue('77');
