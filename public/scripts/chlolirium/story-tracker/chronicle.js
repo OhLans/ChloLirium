@@ -622,7 +622,7 @@ function presetTrackerBlocks(type) {
 }
 
 /** Facts are returned for a single writer request, never registered as a global extension prompt. */
-export async function prepareTracker(type, signal, skipRecall = false) {
+export async function prepareTracker(type, signal, skipRecall = false, newUserMessage = null) {
     const { enabled, features, agentPrompts, sendThoughts } = trackerOptions();
     if (!enabled || !Object.values(features).some(Boolean) || !supported.has(type) || !stories().length) return null;
     const session = trackerSession();
@@ -660,9 +660,17 @@ export async function prepareTracker(type, signal, skipRecall = false) {
     const selected = selectedReviews(story);
     const records = replacing ? selected.filter(row => row.end < last) : selected;
     const state = projectStory(story, records);
-    const blocks = Object.fromEntries(Object.entries(buildTrackerBlocks(state, flashbacks, sendThoughts, features))
+    const review = records.at(-1);
+    // Match the preceding assistant reply so an unreviewed swipe cannot send an older thought.
+    const shareThoughts = Boolean(sendThoughts && features.thoughts && type === 'normal'
+        && newUserMessage?.is_user && !newUserMessage.is_system && chat.at(-1) === newUserMessage
+        && review?.update.thoughts?.length && state.thoughts.length
+        && !chat[review.end].is_user && (review.length === undefined || review.length === chat[review.end].mes.length)
+        && !chat.slice(review.end + 1, -1).some(isProse));
+    const blocks = Object.fromEntries(Object.entries(buildTrackerBlocks(state, flashbacks, shareThoughts, features))
         .filter(([id, content]) => content && (!placement || placement.has(id))));
-    return { valid, current, story, blocks, features, presetBlocks: placement ? blocks : null,
+    return { valid, current, story, blocks, features: { ...features, thoughts: shareThoughts && !!blocks['chlo-tracker-cast'] },
+        presetBlocks: placement ? blocks : null,
         text: placement ? '' : Object.values(blocks).join('\n\n'), reviewedThrough: records.at(-1)?.end, flashbacks, note };
 }
 

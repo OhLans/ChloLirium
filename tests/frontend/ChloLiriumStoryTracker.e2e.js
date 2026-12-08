@@ -490,7 +490,7 @@ test('sends the preset blocks and confirms their delivery from the accepted chat
     await panel.getByRole('button', { name: 'Close Story Tracker' }).click();
     let settings = await trackerSettings(page);
     await settings.getByLabel('Tracking connection').selectOption('tracker-qa');
-    await settings.getByLabel('Include character thoughts in chat prompts').check();
+    await settings.getByLabel('Thought sharing').selectOption('next-message');
     await settings.getByText('Appearance', { exact: true }).click();
     await settings.getByLabel('Sent checkmark').fill('#29aa61');
     await settings.getByRole('button', { name: 'Open Tracker' }).click();
@@ -502,7 +502,7 @@ test('sends the preset blocks and confirms their delivery from the accepted chat
     }
     expect(sent).toContain(memoryText);
     expect(sent).not.toContain(presetContext);
-    await expect(check).toHaveAttribute('title', /Sent to chat: Timeline, Flashbacks, Cast, Bonds & Thoughts/);
+    await expect(check).toHaveAttribute('title', /Sent to chat: Timeline, Flashbacks, Cast & Bonds/);
     await expect(check).toHaveCSS('color', 'rgb(41, 170, 97)');
     await expect(panel.locator('[data-part=clock]')).toContainText('09:10');
     const review = requests.find(req => req.all.includes(reviewInstruction));
@@ -623,7 +623,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         test('switches tracker sections independently and keeps the saved data for disabled sections', async ({ page }) => {
             let settings = await trackerSettings(page);
             const feature = name => settings.getByRole('checkbox', { name, exact: true });
-            const sharing = () => settings.getByLabel('Include character thoughts in chat prompts');
+            const sharing = () => settings.getByLabel('Thought sharing');
             for (const name of ['Timeline', 'Cast', 'Thoughts', 'Bonds', 'Flashbacks']) {
                 await expect(feature(name)).toBeChecked();
                 await feature(name).uncheck();
@@ -700,6 +700,83 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             expect(sparkBox.height).toBeGreaterThanOrEqual(10);
             expect(sparkBox.width).toBeGreaterThanOrEqual(40);
             expect(sparkBox.y).toBeCloseTo(grudgeBox.y);
+        });
+
+        test('shares only the selected reply thought on a new message', async ({ page }) => {
+            const panel = await tracker(page);
+            await panel.locator('[name=import]').setInputFiles({ name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(seed)) });
+            const close = panel.getByRole('button', { name: 'Close Story Tracker' });
+            const thoughts = panel.locator('[data-part=thoughts]');
+            const last = page.locator('#chat .last_mes');
+            const delivery = panel.locator('[data-part=delivery]');
+            const status = panel.locator('[data-part=status]');
+            await close.click();
+            let settings = await trackerSettings(page);
+            await settings.getByLabel('Tracking connection').selectOption('tracker-qa');
+            await settings.getByLabel('Flashbacks', { exact: true }).uncheck();
+            await expect(settings.getByLabel('Thought sharing')).toHaveValue('tracker-only');
+            await settings.getByLabel('Thought sharing').selectOption('next-message');
+            await settings.getByRole('button', { name: 'Open Tracker' }).click();
+
+            await reply(page, 'Tell me about the stolen lunch.', phone);
+            await expect(thoughts).toContainText(privateThought);
+            expect(latestWriter()).not.toContain('"thoughts":');
+            await expect(delivery).toHaveAttribute('title', /^Sent to chat: Timeline, Cast & Bonds ·/);
+
+            await reply(page, 'Other scene: wait by the door.', phone);
+            expect(latestWriter()).toContain(privateThought);
+            await expect(status).toContainText('Reviewed through message #4.');
+            await panel.getByRole('button', { name: 'Collapse Story Tracker' }).click();
+            const swipe = async direction => {
+                await page.waitForFunction(async () => (await import('/script.js')).isSwipingAllowed());
+                await last.locator('.swipe_' + direction).click();
+            };
+            await swipe('right');
+            await expect(last.locator('.mes_text')).toContainText(swipeReplies[0].text);
+            expect(latestWriter()).not.toContain('"thoughts":');
+            expect(latestWriter()).toContain('"relationships":');
+            await expect(thoughts).toContainText(swipeReplies[0].thought);
+
+            await swipe('right');
+            await expect(thoughts).toContainText(swipeReplies[1].thought);
+            expect(latestWriter()).not.toContain('"thoughts":');
+            const beforeBrowsing = requests.length;
+            await swipe('left');
+            await expect(thoughts).toContainText(swipeReplies[0].thought);
+            expect(requests).toHaveLength(beforeBrowsing);
+
+            await reply(page, 'Other scene: I reach for the window.', phone);
+            expect(latestWriter()).toContain(swipeReplies[0].thought);
+            expect(latestWriter()).not.toContain(swipeReplies[1].thought);
+            await expect(delivery).toHaveAttribute('title', /^Sent to chat: Timeline, Cast, Bonds & Thoughts ·/);
+            await expect(last.locator('.mes_text')).not.toContainText(swipeReplies[0].thought);
+            await expect(status).toContainText('Reviewed through message #6.');
+
+            for (const type of ['continue', 'regenerate', 'normal']) {
+                const before = requests.filter(request => request.model === 'qa/writer').length;
+                await page.evaluate(async type => {
+                    document.getElementById('send_textarea').value = '';
+                    await (await import('/script.js')).Generate(type);
+                }, type);
+                expect(requests.filter(request => request.model === 'qa/writer')).toHaveLength(before + 1);
+                expect(latestWriter()).not.toContain('"thoughts":');
+            }
+
+            await close.click();
+            settings = await trackerSettings(page);
+            await settings.getByLabel('Thought sharing').selectOption('tracker-only');
+            await expect(settings.getByRole('checkbox', { name: 'Thoughts', exact: true })).toBeChecked();
+            await settings.getByRole('button', { name: 'Open Tracker' }).click();
+            await swipe('right');
+            await expect(thoughts).toContainText(swipeReplies[1].thought);
+            expect(latestWriter()).not.toContain('"thoughts":');
+            await reply(page, 'Other scene: I open the window.', phone);
+            expect(latestWriter()).not.toContain('"thoughts":');
+            expect(latestWriter()).toContain('"sceneCast":');
+            await expect(delivery).toHaveAttribute('title', /^Sent to chat: Timeline, Cast & Bonds ·/);
+            await expect(thoughts).toContainText(privateThought);
+            await expect.poll(async () => JSON.parse(await readFile(path.join(userRoot, 'settings.json'), 'utf8'))
+                .extension_settings.chloStoryTracker.sendThoughts).toBe(false);
         });
 
         test('refreshes generated swipes and restores saved thoughts and bonds without another request', async ({ page }) => {

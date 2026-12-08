@@ -4455,13 +4455,14 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         'quiet',
         'continue',
     ];
-    //for normal messages sent from user..
+    let newUserMessage;
+    // Keep the submitted message identity for request-scoped tracker thoughts.
     if ((textareaText != '' || (hasPendingFileAttachment() && !noAttachTypes.includes(type))) && !automatic_trigger && type !== 'quiet' && !dryRun && !depth) {
         // If user message contains no text other than bias - send as a system message
         if (messageBias && !removeMacros(textareaText)) {
             sendSystemMessage(system_message_types.GENERIC, ' ', { bias: messageBias });
         } else {
-            await sendMessageAsUser(textareaText, messageBias);
+            newUserMessage = await sendMessageAsUser(textareaText, messageBias);
         }
     } else if (textareaText == '' && !automatic_trigger && !dryRun && [undefined, 'normal'].includes(type) && main_api == 'openai' && oai_settings.send_if_empty.trim().length > 0 && !depth) {
         // Use send_if_empty if set and the user message is empty. Only when sending messages normally
@@ -4585,7 +4586,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
 
     const [recall, tracker] = !dryRun ? await Promise.all([
         !depth ? prepareRecall(type, abortController.signal, automatic_trigger) : null,
-        prepareTracker(type, abortController.signal, automatic_trigger || Boolean(depth)).catch(() => null),
+        prepareTracker(type, abortController.signal, automatic_trigger || Boolean(depth), newUserMessage).catch(() => null),
     ]) : [null, null];
 
     // Adjust token limit for Horde
@@ -5401,7 +5402,8 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             examplesCount: main_api !== 'openai' ? (pinExmString ? mesExamplesArray.length : count_exm_add) : oaiMessageExamples.length,
         };
 
-        if ((recall && !sameRecallSession(recall.session)) || (tracker && !tracker.valid())) {
+        if ((recall && !sameRecallSession(recall.session))
+            || (tracker && (!tracker.valid() || (tracker.features.thoughts && !tracker.current())))) {
             unblockGeneration(type);
             return;
         }

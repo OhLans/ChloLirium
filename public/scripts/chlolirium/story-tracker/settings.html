@@ -6,7 +6,12 @@
         <h4>Tracking</h4>
         <label class="chlo-tracker-check"><input type="checkbox" name="enabled" data-option> Enable Story Tracker</label>
         <label class="chlo-tracker-check"><input type="checkbox" name="includePreset" data-option> Share the full preset with the tracking model</label>
-        <label class="chlo-tracker-check"><input type="checkbox" name="sendThoughts" data-option> Include character thoughts in chat prompts</label>
+        <label class="chlo-tracker-field">Thought sharing
+            <select name="sendThoughts">
+                <option value="tracker-only">Tracker only</option>
+                <option value="next-message">On new messages</option>
+            </select>
+        </label>
     </section>
     <section class="chlo-tracker-settings-group" aria-labelledby="chlo-tracker-features">
         <h4 id="chlo-tracker-features">Features</h4>

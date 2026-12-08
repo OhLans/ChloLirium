@@ -408,7 +408,9 @@ function renderSettings() {
     const options = trackerOptions();
     for (const input of settingsPanel.querySelectorAll('[data-option]')) input.checked = options[input.name];
     for (const input of settingsPanel.querySelectorAll('[data-feature]')) input.checked = options.features[input.name];
-    settingsField('sendThoughts').disabled = !options.features.thoughts;
+    const sharing = settingsField('sendThoughts');
+    sharing.value = options.sendThoughts ? 'next-message' : 'tracker-only';
+    sharing.disabled = !options.features.thoughts;
     const story = trackerStory();
     settingsPart('story').hidden = !story;
     if (settingsStory !== story) {
@@ -437,6 +439,7 @@ function bindSettings() {
     mountTrackerAppearanceControls(settingsPart('appearance').querySelector('.chlo-tracker-section-body'));
     settingsPanel.addEventListener('change', ({ target }) => {
         if (target.matches('[data-option]')) changeTrackerOptions({ [target.name]: target.checked });
+        if (target.matches('select[name="sendThoughts"]')) changeTrackerOptions({ sendThoughts: target.value === 'next-message' });
         if (target.matches('[data-feature]')) changeTrackerOptions({ features: { [target.name]: target.checked } });
         if (!target.matches('[data-story-option]')) return;
         const session = trackerSession();
