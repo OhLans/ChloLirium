@@ -956,8 +956,8 @@ body .panelControlBar {
 
 #leftSendForm {
     order: 1;
+    column-gap: 6px;
     padding-left: 2px;
-
 }
 
 #rightSendForm {
@@ -1163,8 +1163,8 @@ body .panelControlBar {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 24px;
-    min-height: 24px;
+    width: var(--bottomFormBlockSize);
+    height: var(--bottomFormBlockSize);
     border: 0;
     border-radius: 5px;
     background: transparent;
@@ -1196,6 +1196,7 @@ body .panelControlBar {
 #extensionsMenu>.extension_container>div,
 #extensionsMenu>div:not(.extension_container),
 .options-content a,
+.options-content .chlo-wand-action,
 .list-group-item {
     opacity: 0.5;
 }
@@ -1203,6 +1204,7 @@ body .panelControlBar {
 #extensionsMenu>.extension_container>div:hover,
 #extensionsMenu>div:not(.extension_container):hover,
 .options-content a:hover,
+.options-content .chlo-wand-action:is(:hover, :focus-visible),
 .list-group-item:hover {
     opacity: 1;
 }

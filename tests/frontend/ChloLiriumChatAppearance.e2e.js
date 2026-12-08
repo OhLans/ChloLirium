@@ -146,11 +146,19 @@ test('composer separates media from wand shortcuts at desktop and phone width', 
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
         await page.setViewportSize(viewport);
         const [wandBox, mediaBox] = await Promise.all([wand.boundingBox(), mediaButton.boundingBox()]);
-        expect(mediaBox.x).toBeGreaterThanOrEqual(wandBox.x + wandBox.width - 1);
+        expect(mediaBox.x - (wandBox.x + wandBox.width)).toBeGreaterThanOrEqual(5);
+        expect(mediaBox.width).toBeCloseTo(wandBox.width, 0);
+        expect(mediaBox.height).toBeCloseTo(wandBox.height, 0);
         expect(mediaBox.y + mediaBox.height / 2).toBeCloseTo(wandBox.y + wandBox.height / 2, 0);
         await wand.click();
-        await expect(wandMenu.getByRole('button', { name: 'Chat appearance', exact: true })).toBeVisible();
-        await expect(wandMenu.getByRole('button', { name: 'Story Tracker', exact: true })).toBeVisible();
+        const dataBank = wandMenu.locator('#manageAttachments');
+        await expect(dataBank).toBeVisible();
+        const dataBankOpacity = await dataBank.evaluate(action => getComputedStyle(action).opacity);
+        for (const name of ['Chat appearance', 'Story Tracker']) {
+            const action = wandMenu.getByRole('button', { name, exact: true });
+            await expect(action).toBeVisible();
+            await expect(action).toHaveCSS('opacity', dataBankOpacity);
+        }
         for (const name of ['Generate Image', 'Generate Caption', 'Narrate All Chat', 'Token Counter', 'Translate Chat', 'Translate Input',
             'Show Gallery', 'Attach a File', 'Recall', 'Story Memory', 'Edit with instructions']) {
             await expect(wandMenu.getByText(name, { exact: true })).toHaveCount(0);
