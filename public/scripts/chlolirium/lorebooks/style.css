@@ -83,7 +83,6 @@
 }
 
 .chlo-lore-page,
-.chlo-lore-library-books,
 .chlo-lore-card,
 .chlo-lore-editor-page {
     display: grid;
@@ -132,9 +131,7 @@
     min-width: 0;
 }
 
-.chlo-lore-line h4 { margin-inline-end: auto; }
 .chlo-lore-line select { flex: 1; }
-.chlo-lore-spread { flex-wrap: wrap; }
 
 #WorldInfo :is(select, .select2-container, textarea) {
     min-width: 0;
@@ -145,6 +142,20 @@
 #WorldInfo #world_info { width: 100%; }
 
 #WorldInfo .chlo-lore-search { margin: 0; }
+
+.chlo-lore-library-tools,
+.chlo-lore-library-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.chlo-lore-library-tools .chlo-lore-search { flex: 1 1 6.25rem; min-width: 0; gap: 7px; padding-inline: 9px; }
+.chlo-lore-library-tools .chlo-lore-search input { padding-block: 8px; }
+.chlo-lore-library-actions { margin-inline-start: auto; }
+.chlo-lore-library-actions > button { min-height: 36px; }
 
 .chlo-lore-entry-tools {
     position: relative;
@@ -232,6 +243,8 @@
     overflow: visible;
 }
 
+#chlo-lore-books { gap: 7px; }
+
 #WorldInfo #world_popup_entries_list:empty,
 #WorldInfo #world_popup_entries_list:empty::before,
 #chlo-lore-entry-empty:empty,
@@ -244,10 +257,10 @@
     gap: 10px;
     width: 100%;
     min-width: 0;
-    min-height: 44px;
-    padding: 8px 10px;
+    min-height: 58px;
+    padding: 9px 11px;
     border: 1px solid var(--settings-line);
-    border-radius: 8px;
+    border-radius: 11px;
     text-align: start;
     background: var(--settings-surface);
     color: inherit;
@@ -262,7 +275,29 @@
     border-color: color-mix(in srgb, var(--settings-accent) 47%, var(--settings-line));
 }
 
-.chlo-lore-row-icon { color: var(--settings-accent); }
+.chlo-lore-book > .chlo-lore-row-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 35px;
+    height: 35px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--settings-accent) 16%, transparent);
+    color: var(--settings-accent);
+}
+
+.chlo-lore-book > .fa-chevron-right { font-size: .75em; opacity: .7; }
+.chlo-lore-book:has(.chlo-lore-badge) {
+    border-color: color-mix(in srgb, var(--settings-accent) 52%, var(--settings-line));
+}
+
+.chlo-lore-book-title {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 1.04em;
+    font-weight: 600;
+}
 
 .chlo-lore-row-title {
     min-width: 0;
@@ -273,10 +308,10 @@
 }
 
 .chlo-lore-badge {
-    flex: none;
-    border-radius: 5px;
-    padding: 2px 5px;
-    background: color-mix(in srgb, var(--settings-accent) 18%, transparent);
+    display: block;
+    margin-block-start: 3px;
+    color: color-mix(in srgb, currentColor 77%, transparent);
+    font-weight: 400;
 }
 
 .chlo-lore-entry-grid {
@@ -520,6 +555,7 @@
 #chlo-lore-editor-activation .chlo-lore-keywords small { text-align: start; }
 
 .chlo-lore-placement { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.chlo-lore-placement > label { align-content: space-between; }
 .chlo-lore-placement > label:nth-child(-n+2) { grid-column: 1 / -1; }
 #chlo-lore-editor-activation input[style*="visibility: hidden"] { visibility: visible !important; opacity: .45; }
 #chlo-lore-editor-activation :is(select, input[type="number"]) { width: 100% !important; max-width: 100%; }
@@ -625,6 +661,16 @@
 
     #WorldInfo .chlo-lore-main { flex: 0 0 var(--lore-books-width); }
     #chlo-lore-editor { flex: 0 0 var(--lore-editor-width); }
+
+    /* A new entry or an entry outside the current list page still needs its draft controls. */
+    #WorldInfo:has(#chlo-lore-entries:not([hidden]) .chlo-lore-entry-button[aria-expanded="true"]) #chlo-lore-editor {
+        .chlo-lore-inline-option { display: none; }
+        .chlo-lore-trigger-chance { grid-column: 1 / -1; max-width: 11rem; }
+        .chlo-lore-rule-field:has(input[name="outletName"]) { display: none; }
+    }
+
+    #WorldInfo:has(#chlo-lore-entries:not([hidden]) .chlo-lore-entry-button[aria-expanded="true"] ~ .chlo-lore-col-position[data-value="7"])
+    #chlo-lore-editor .chlo-lore-rule-field:has(input[name="outletName"]) { display: flex; }
 
     body:not(.movingUI):has(#WorldInfo.chlo-lorebooks-editing.openDrawer) {
         --chlo-lore-right-edge: min(calc(100dvw - 300px), calc(var(--chlo-settings-inset) + var(--chlo-settings-width) + 510px));

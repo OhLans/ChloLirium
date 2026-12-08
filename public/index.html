@@ -2701,33 +2701,18 @@
                         <button type="button" id="chlo-lore-settings-tab" role="tab" aria-selected="false" aria-controls="chlo-lore-settings" tabindex="-1">Settings</button>
                     </div>
                     <section id="chlo-lore-library" class="chlo-settings-scroll chlo-lore-page" role="tabpanel" aria-labelledby="chlo-lore-library-tab" tabindex="0">
-                        <section class="chlo-lore-card">
-                            <h4>This chat</h4>
-                            <div class="chlo-lore-line">
-                                <select id="chlo-lore-chat-book" aria-label="Lorebook attached to this chat"></select>
-                                <button id="chlo-lore-open-chat-book" type="button" class="chlo-settings-button" hidden>Open</button>
-                            </div>
-                            <p id="chlo-lore-chat-note" class="chlo-lore-muted"></p>
-                        </section>
-                        <details id="WIMultiSelector" class="chlo-lore-card">
-                            <summary>Active in all chats <span id="chlo-lore-global-count" class="chlo-lore-muted"></span></summary>
-                            <select id="world_info" aria-label="Lorebooks active in all chats" multiple>
-                                <option value="" data-i18n="-- World Info not found --">-- World Info not found --</option>
-                            </select>
-                        </details>
-                        <section class="chlo-lore-library-books">
-                            <div class="chlo-lore-line chlo-lore-spread">
-                                <h4>All lorebooks <span id="chlo-lore-book-count" class="chlo-lore-muted"></span></h4>
-                                <button type="button" id="world_import_button" class="chlo-settings-button">Import</button>
+                        <div class="chlo-lore-library-tools">
+                            <label class="chlo-settings-search-row chlo-lore-search">
+                                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                                <input type="search" id="chlo-lore-book-search" placeholder="Search…" aria-label="Find a lorebook">
+                            </label>
+                            <div class="chlo-lore-library-actions">
+                                <button type="button" id="world_import_button" class="chlo-settings-button" aria-label="Import lorebook">Import</button>
                                 <button type="button" id="world_create_button" class="chlo-settings-button chlo-lore-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i> New book</button>
                             </div>
                             <input type="file" id="world_import_file" accept=".json,.lorebook,.png" name="avatar" hidden>
-                            <label class="chlo-settings-search-row chlo-lore-search">
-                                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                                <input type="search" id="chlo-lore-book-search" placeholder="Find a lorebook…" aria-label="Find a lorebook">
-                            </label>
-                            <div id="chlo-lore-books"></div>
-                        </section>
+                        </div>
+                        <div id="chlo-lore-books"></div>
                     </section>
                     <section id="chlo-lore-entries" class="chlo-settings-scroll chlo-lore-page" role="tabpanel" aria-labelledby="chlo-lore-entries-tab" tabindex="0" hidden>
                         <div id="world_popup">
@@ -2765,7 +2750,7 @@
                                                 <option data-order="desc" data-field="probability" value="12" data-i18n="Trigger% ↘">Trigger% ↘</option>
                                             </select>
                                         </label>
-                                        <p class="chlo-lore-muted">Sorting changes this list. To change insertion order, edit an entry or choose Apply sort to insertion order.</p>
+                                        <p class="chlo-lore-muted">Sorting changes this list. Use Order in the entry row or apply the sort to change insertion order.</p>
                                         <div class="chlo-lore-action-row">
                                             <button type="button" id="world_refresh" class="chlo-settings-button">Refresh</button>
                                             <button type="button" id="world_backfill_memos" class="chlo-settings-button">Fill empty titles</button>
@@ -2794,6 +2779,20 @@
                         </div>
                     </section>
                     <section id="chlo-lore-settings" class="chlo-settings-scroll chlo-lore-page" role="tabpanel" aria-labelledby="chlo-lore-settings-tab" tabindex="0" hidden>
+                        <section class="chlo-lore-card">
+                            <h4>This chat</h4>
+                            <div class="chlo-lore-line">
+                                <select id="chlo-lore-chat-book" aria-label="Lorebook attached to this chat"></select>
+                                <button id="chlo-lore-open-chat-book" type="button" class="chlo-settings-button" hidden>Open</button>
+                            </div>
+                            <p id="chlo-lore-chat-note" class="chlo-lore-muted"></p>
+                        </section>
+                        <details id="WIMultiSelector" class="chlo-lore-card">
+                            <summary>Active in all chats <span id="chlo-lore-global-count" class="chlo-lore-muted"></span></summary>
+                            <select id="world_info" aria-label="Lorebooks active in all chats" multiple>
+                                <option value="" data-i18n="-- World Info not found --">-- World Info not found --</option>
+                            </select>
+                        </details>
                         <section class="chlo-lore-card">
                             <h4>Global activation</h4>
                             <p class="chlo-lore-muted">Defaults for scanning messages, matching keywords, and fitting active lore into context.</p>

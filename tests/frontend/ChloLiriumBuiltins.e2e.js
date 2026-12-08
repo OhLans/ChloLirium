@@ -1860,12 +1860,21 @@ async function expectLorebookControlsOnOneLine(row) {
 }
 
 test('Lorebooks uses a docked library, compact entries, and a split editor with isolated drafts', async ({ page }) => {
+    test.setTimeout(60_000);
     await page.setViewportSize({ width: 1520, height: 900 });
     await page.locator('#rn-left-rail [data-rn-key="worldinfo"]').click();
     const drawer = page.locator('#WorldInfo');
     const library = drawer.getByRole('tabpanel', { name: 'Library' });
     await expect(library).toBeVisible();
-    await expect(library.getByText('Open a chat to attach a lorebook.')).toBeVisible();
+    await expect(library.locator('#chlo-lore-chat-book, #WIMultiSelector')).toHaveCount(0);
+    const chooser = page.waitForEvent('filechooser');
+    await library.getByRole('button', { name: 'Import lorebook' }).click();
+    expect(await (await chooser).element().getAttribute('id')).toBe('world_import_file');
+    await library.getByRole('button', { name: 'New book' }).click();
+    const newBook = page.locator('dialog[open]');
+    await expect(newBook).toContainText('Create a new World Info');
+    await newBook.locator('.popup-button-cancel').click();
+    await expect(newBook).toHaveCount(0);
     await library.getByRole('searchbox', { name: 'Find a lorebook' }).fill('city');
     await expect(library.getByRole('button', { name: 'Travel notes' })).toHaveCount(0);
     await library.getByRole('button', { name: 'City notes' }).click();
@@ -1918,8 +1927,30 @@ test('Lorebooks uses a docked library, compact entries, and a split editor with 
     await expect(content).toHaveValue('Ships dock beneath the lanterns.');
     await content.fill('The harbor lanterns are blue.');
     await editor.getByRole('tab', { name: 'Activation' }).click();
+    await expect(editor.locator('.chlo-lore-placement input[name="order"]')).toBeHidden();
+    await expect(editor.locator('.chlo-lore-placement input[name="depth"]')).toBeHidden();
+    await expect(editor.locator('.chlo-lore-placement select:visible')).toHaveCount(0);
+    await expect(editor.getByRole('checkbox', { name: 'Entry enabled' })).toHaveCount(0);
+    const entrySearch = entries.getByRole('searchbox', { name: 'Search entries' });
+    await entries.getByRole('button', { name: 'Search entries', exact: true }).click();
+    await entrySearch.fill('Bell tower');
+    await expect(harborRow).toHaveCount(0);
     await expect(editor.getByRole('spinbutton', { name: 'Insertion order' })).toHaveValue('92');
-    await expect(editor.getByRole('spinbutton', { name: 'Depth' })).toHaveValue('5');
+    await entrySearch.press('Escape');
+    await expect(harborRow).toBeVisible();
+    await expect(editor.locator('.chlo-lore-placement input[name="order"]')).toBeHidden();
+    const advanced = editor.getByText('Advanced activation rules', { exact: true });
+    await advanced.click();
+    const outlet = editor.locator('input[name="outletName"]');
+    await expect(outlet).toBeHidden();
+    await position.selectOption('7');
+    await expect(outlet).toBeVisible();
+    await position.selectOption('4:2');
+    await expect(outlet).toBeHidden();
+    await advanced.click();
+    await editor.getByText('Manage entry', { exact: true }).click();
+    await expect(editor.getByRole('button', { name: 'Duplicate', exact: true })).toBeVisible();
+    await expect(editor.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0);
     const chance = editor.getByRole('spinbutton', { name: 'Trigger chance (%)' });
     await expect(chance).toHaveValue('40');
     await chance.fill('34');
@@ -1951,11 +1982,24 @@ test('Lorebooks uses a docked library, compact entries, and a split editor with 
     await expect(recursionLevel).toBeHidden();
     await editor.getByRole('checkbox', { name: 'Delay until recursion' }).check();
     await expect(recursionLevel).toBeVisible();
-    await expect(editor.getByLabel('Entry enabled')).not.toBeChecked();
+    await expect(editor.getByRole('checkbox', { name: 'Entry enabled' })).toHaveCount(0);
     await editor.getByRole('button', { name: 'Cancel' }).click();
     await drawer.getByRole('tab', { name: 'Settings' }).click();
-    await expect(drawer.getByRole('tabpanel', { name: 'Settings' }).locator('#world_info_depth')).toBeVisible();
+    const settings = drawer.getByRole('tabpanel', { name: 'Settings' });
+    await expect(settings.locator('#world_info_depth')).toBeVisible();
+    await expect(settings.getByText('Open a chat to attach a lorebook.')).toBeVisible();
+    const globallyActive = settings.locator('#WIMultiSelector');
+    await globallyActive.getByText('Active in all chats', { exact: true }).click();
+    await globallyActive.locator('.select2').getByRole('searchbox').click();
+    await page.locator('#select2-world_info-results').getByRole('option', { name: 'City notes', exact: true }).click();
+    await globallyActive.locator('summary').click();
     await expect(entries).toBeHidden();
+    await drawer.getByRole('tab', { name: 'Library' }).click();
+    await expect(library.getByRole('button', { name: 'City notes Global', exact: true })).toBeVisible();
+    await drawer.getByRole('tab', { name: 'Settings' }).click();
+    await globallyActive.locator('summary').click();
+    await globallyActive.getByRole('button', { name: 'Remove all items' }).click();
+    await expect(globallyActive.locator('select')).toHaveValues([]);
 });
 
 test('Lorebooks opens a linked book and uses a single-pane editor on narrow screens', async ({ page }) => {
@@ -1972,6 +2016,9 @@ test('Lorebooks opens a linked book and uses a single-pane editor on narrow scre
     await expect(entries).toBeHidden();
     await editor.getByRole('textbox', { name: 'Title' }).fill('Trail guide');
     await editor.getByRole('textbox', { name: /Content/ }).fill('Keep to the marked route.');
+    await editor.getByRole('tab', { name: 'Activation' }).click();
+    await expect(editor.getByRole('checkbox', { name: 'Entry enabled' })).toBeChecked();
+    await editor.getByRole('spinbutton', { name: 'Insertion order' }).fill('77');
     await editor.getByRole('button', { name: 'Save entry' }).click();
     await expect(entries.getByRole('button', { name: /Trail guide/ })).toBeVisible();
     const search = entries.getByRole('searchbox', { name: 'Search entries' });
@@ -1987,7 +2034,13 @@ test('Lorebooks opens a linked book and uses a single-pane editor on narrow scre
     await expect(row.getByRole('combobox', { name: 'Strategy' })).toBeVisible();
     await expect(row.getByRole('combobox', { name: 'Position' })).toBeVisible();
     await expect(row.getByRole('spinbutton', { name: 'Depth' })).toBeDisabled();
+    await expect(row.getByRole('spinbutton', { name: 'Order' })).toHaveValue('77');
     await expectLorebookControlsOnOneLine(row);
+    await row.getByRole('button', { name: 'Trail guide' }).click();
+    const existing = drawer.getByRole('region', { name: 'Edit entry' });
+    await existing.getByRole('tab', { name: 'Activation' }).click();
+    await expect(existing.getByRole('spinbutton', { name: 'Insertion order' })).toHaveValue('77');
+    await existing.getByRole('button', { name: 'Cancel' }).click();
     const trash = row.getByRole('button', { name: 'Delete entry' });
     const confirmation = page.locator('dialog[open]');
     await trash.click();
@@ -2016,17 +2069,23 @@ test('Lorebooks can attach a book to the current chat without activating it glob
         await ctx.selectCharacterById(ctx.characters.findIndex(c => c.name === 'Lorebook QA Guide'));
     });
     await page.locator('#rn-left-rail [data-rn-key="worldinfo"]').click();
-    const library = page.locator('#WorldInfo').getByRole('tabpanel', { name: 'Library' });
-    const attached = library.getByLabel('Lorebook attached to this chat');
+    const drawer = page.locator('#WorldInfo');
+    const library = drawer.getByRole('tabpanel', { name: 'Library' });
+    const settingsTab = drawer.getByRole('tab', { name: 'Settings' });
+    const settings = drawer.getByRole('tabpanel', { name: 'Settings' });
+    await settingsTab.click();
+    const attached = settings.getByLabel('Lorebook attached to this chat');
     await expect(attached).toBeEnabled();
     await attached.selectOption('City notes');
+    await drawer.getByRole('tab', { name: 'Library' }).click();
     await expect(library.getByRole('button', { name: 'City notes This chat' })).toBeVisible();
     expect(await page.evaluate(async () => {
         const { selected_world_info } = await import('/scripts/world-info.js');
         return selected_world_info.includes('City notes');
     })).toBe(false);
-    await library.getByRole('button', { name: 'Open', exact: true }).click();
-    await expect(page.locator('#WorldInfo').getByRole('tabpanel', { name: 'Entries' }).getByRole('button', { name: /Harbor district/ })).toBeVisible();
+    await settingsTab.click();
+    await settings.getByRole('button', { name: 'Open', exact: true }).click();
+    await expect(drawer.getByRole('tabpanel', { name: 'Entries' }).getByRole('button', { name: /Harbor district/ })).toBeVisible();
 });
 
 test('Compact Backgrounds gallery docks beside chat and keeps folder tools available', async ({ page }) => {

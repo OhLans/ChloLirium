@@ -97,24 +97,24 @@ export function initLorebookDrawer({ getChatBook, setChatBook }) {
         const { name, hasChat } = getChatBook();
         const options = Array.from(bookSelect.options).filter(option => option.value !== '');
         const global = new Set(Array.from(globalSelect.selectedOptions, option => option.text));
-        const matches = options.filter(option => option.text.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()));
-        byId('chlo-lore-book-count').textContent = options.length ? `· ${options.length}` : '';
+        const query = search.value.trim().toLocaleLowerCase();
+        const matches = options.filter(option => option.text.toLocaleLowerCase().includes(query));
         byId('chlo-lore-global-count').textContent = global.size ? `· ${global.size}` : '';
-        list.replaceChildren();
+        const books = document.createDocumentFragment();
         if (!matches.length) {
-            list.append(node('p', 'chlo-lore-muted', options.length ? t`No lorebooks match your search.` : t`Create or import a lorebook to begin.`));
+            books.append(node('p', 'chlo-lore-muted', options.length ? t`No lorebooks match your search.` : t`Create or import a lorebook to begin.`));
         }
         for (const option of matches) {
             const button = node('button', 'chlo-lore-book');
             button.type = 'button';
-            const title = node('span', 'chlo-lore-row-title', option.text);
+            const title = node('span', 'chlo-lore-book-title', option.text);
             const badges = [hasChat && option.text === name ? t`This chat` : '', global.has(option.text) ? t`Global` : ''].filter(Boolean);
-            button.append(icon('book', 'chlo-lore-row-icon'), title);
-            if (badges.length) button.append(node('small', 'chlo-lore-badge', badges.join(' · ')));
-            button.append(icon('chevron-right'));
+            if (badges.length) title.append(node('small', 'chlo-lore-badge', badges.join(' · ')));
+            button.append(icon('book-open', 'chlo-lore-row-icon'), title, icon('chevron-right'));
             button.addEventListener('click', () => openBook(option));
-            list.append(button);
+            books.append(button);
         }
+        list.replaceChildren(books);
     }
 
     renderLibrary = () => {
@@ -437,13 +437,16 @@ function layoutEditor(row, activationSelected) {
     enabled.addEventListener('change', () => toggle.click());
     const enabledLabel = node('label', 'checkbox_label chlo-lore-enabled', t`Entry enabled`);
     enabledLabel.prepend(enabled);
-    controls.append(
+    const inlineFields = [
         field(t`Trigger strategy`, strategy),
         field(t`Insert at`, position),
         field(t`Depth`, row.querySelector('input[name="depth"]')),
         field(t`Insertion order`, row.querySelector('input[name="order"]')),
-        field(t`Trigger chance (%)`, row.querySelector('input[name="probability"]')),
-    );
+    ];
+    for (const control of [enabledLabel, ...inlineFields]) control.classList.add('chlo-lore-inline-option');
+    const chance = field(t`Trigger chance (%)`, row.querySelector('input[name="probability"]'));
+    chance.classList.add('chlo-lore-trigger-chance');
+    controls.append(...inlineFields, chance);
     const keywords = legacyForm.querySelector('[name="keywordsAndLogicBlock"]');
     keywords.classList.add('chlo-lore-keywords');
     const advanced = node('details', 'chlo-lore-card chlo-lore-advanced');
@@ -457,6 +460,7 @@ function layoutEditor(row, activationSelected) {
         const original = legacyHeading.querySelector(selector);
         const button = node('button', 'chlo-settings-button', text);
         button.type = 'button';
+        if (selector === '.delete_entry_button') button.classList.add('chlo-lore-inline-option');
         button.addEventListener('click', () => original.click());
         actionRow.append(button);
     }
