@@ -85,6 +85,7 @@ import { accountStorage } from './util/AccountStorage.js';
 import { COMETAPI_IGNORE_PATTERNS, IGNORE_SYMBOL, MEDIA_DISPLAY, MEDIA_TYPE } from './constants.js';
 import { syncNanoGptProvidersForModel, syncOpenRouterProvidersForModel, updateNanoGptProvidersWarning, updateOpenRouterProvidersWarning } from './textgen-models.js';
 import { pickChatCompletionPreset } from './chlolirium/presets/model.js';
+import { withBananaMilkPromptLabels } from './chlolirium/presets/banana-milk.js';
 import { preparePresetImport } from './chlolirium/presets/import.js';
 import { createChatLoomResolver } from './chlolirium/presets/loom-runtime.js';
 
@@ -4350,7 +4351,7 @@ function loadOpenAISettings(data, settings) {
     openai_setting_names = data.openai_setting_names;
     openai_settings = data.openai_settings;
     openai_settings.forEach(function (item, i) {
-        openai_settings[i] = JSON.parse(item);
+        openai_settings[i] = withBananaMilkPromptLabels(JSON.parse(item));
     });
 
     $('#settings_preset_openai').empty();
@@ -4365,6 +4366,7 @@ function loadOpenAISettings(data, settings) {
     openai_setting_names = settingNames;
 
     migrateChatCompletionSettings(settings);
+    settings = withBananaMilkPromptLabels(settings);
 
     for (const key of Object.keys(default_settings)) {
         oai_settings[key] = settings[key] ?? default_settings[key];

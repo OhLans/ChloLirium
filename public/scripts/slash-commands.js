@@ -6452,17 +6452,11 @@ function setPromptEntryCallback(args, targetState) {
         return promptOrderEntry.enabled;
     };
 
-    identifiersList.forEach(promptID => {
+    const states = identifiersList.flatMap(promptID => {
         const promptOrderEntry = promptManager.getPromptOrderEntry(promptManager.activeCharacter, promptID);
-        const counts = promptManager.tokenHandler.getCounts();
-
-        counts[promptID] = null;
-        promptOrderEntry.enabled = getPromptOrderEntryState(promptOrderEntry);
+        return promptOrderEntry ? [[promptID, getPromptOrderEntryState(promptOrderEntry)]] : [];
     });
-
-    // no need to render for each identifier
-    promptManager.render();
-    promptManager.saveServiceSettings();
+    if (states.length) promptManager.setPromptStates(states);
     return '';
 }
 

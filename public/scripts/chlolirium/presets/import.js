@@ -1,6 +1,7 @@
 import { presetCover } from './presentation.js';
 import { parseLoomText } from './loom-macros.js';
 import { convertLoomRegex } from './loom-regex.js';
+import { withBananaMilkPromptLabels } from './banana-milk.js';
 
 const markers = {
     chat_history: 'chatHistory', world_info_before: 'worldInfoBefore', world_info_after: 'worldInfoAfter',
@@ -109,5 +110,5 @@ export function preparePresetImport(input, defaults) {
     if (value.prompt_order?.[0]?.identifier) value = { ...value, prompt_order: [{ character_id: 100001, order: value.prompt_order }] };
     const cover = presetCover(value);
     if (cover) value = { ...value, chlo_preset: { ...value.chlo_preset, cover } };
-    return value;
+    return withBananaMilkPromptLabels(value);
 }

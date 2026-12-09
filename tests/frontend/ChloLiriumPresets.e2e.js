@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pickPromptPreset } from '../../public/scripts/chlolirium/presets/model.js';
+import { bananaMilkReasoning, bananaMilkOptions } from '../../public/scripts/chlolirium/presets/banana-milk.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const errors = new WeakMap();
@@ -115,6 +116,93 @@ const dragHandle = async (page, handle, point) => {
     await page.mouse.move(point.x, point.y, { steps: 18 });
     await page.mouse.up();
 };
+
+test('the wand opens draggable BananaMilk switches backed by the active prompt order', async ({ page }) => {
+    test.setTimeout(60_000);
+    const { claude, gemini } = bananaMilkReasoning;
+    const fixture = [
+        ...claude.map(id => [id, 'Claude prompt', true]),
+        ...gemini.map(id => [id, 'Gemini prompt', false]),
+        ...bananaMilkOptions.map(({ id, label }, index) => [id, index >= 3 ? label + ' (Claude)' : label, index % 2 === 0]),
+        ['other', 'Unrelated prompt', true],
+    ];
+    const preset = {
+        prompts: fixture.map(([identifier, name]) => ({ identifier, name, content: 'Fixture prompt.', role: 'system' })),
+        prompt_order: [{ character_id: 100001, order: fixture.map(([identifier, , enabled]) => ({ identifier, enabled })) }],
+    };
+    const name = 'Scene Runner QA';
+    await page.locator('#openai_preset_import_file').setInputFiles({ name: name + '.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(preset)) });
+    await expect(page.locator('.chlo-preset-card.selected')).toContainText(name);
+    const activeBlocks = () => page.evaluate(async ids => {
+        const { promptManager } = await import('/scripts/openai.js');
+        return promptManager.getPromptsForCharacter(promptManager.activeCharacter, true)
+            .map(prompt => prompt.identifier).filter(id => ids.includes(id));
+    }, fixture.map(([id]) => id));
+    const wand = page.locator('#extensionsMenuButton');
+    const open = async () => {
+        await wand.click();
+        await page.locator('#extensionsMenu').getByRole('button', { name: 'Preset Controls', exact: true }).click();
+    };
+    await open();
+    const widget = page.getByRole('region', { name: 'Preset Controls' });
+    await expect(widget).toContainText(name);
+    const chooseClaude = widget.getByRole('button', { name: 'Claude Reasoning' });
+    const chooseGemini = widget.getByRole('button', { name: 'Gemini Reasoning' });
+    const limit = widget.getByRole('switch', { name: 'Reasoning Limit (Gemini 4 HNC)' });
+    const demons = widget.getByRole('switch', { name: 'Demons of Delusion (Gemini)' });
+    const judge = widget.getByRole('switch', { name: 'Judge: Resistance Roll' });
+    const teeth = widget.getByRole('switch', { name: 'Teeth: Consequences' });
+    await expect(chooseClaude).toHaveAttribute('aria-pressed', 'true');
+    await demons.check();
+    await judge.check();
+    await chooseGemini.click();
+    await expect(chooseGemini).toHaveAttribute('aria-pressed', 'true');
+    await expect(limit).toBeChecked();
+    await expect(teeth).toBeChecked();
+    expect(await activeBlocks()).toEqual([...gemini, ...bananaMilkOptions.map(option => option.id), 'other']);
+    await chooseClaude.click();
+    await limit.uncheck();
+    await expect(chooseClaude).toHaveAttribute('aria-pressed', 'true');
+    expect(await activeBlocks()).toEqual([...claude, ...bananaMilkOptions.slice(1).map(option => option.id), 'other']);
+
+    await page.locator('#send_textarea').fill('A draft while the widget is open.');
+    await expect(widget).toBeVisible();
+    const grip = widget.getByRole('button', { name: 'Move Preset Controls' });
+    const original = await widget.boundingBox();
+    const handle = await grip.boundingBox();
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + 450, handle.y + 130, { steps: 6 });
+    await page.mouse.up();
+    const moved = await widget.boundingBox();
+    expect(moved.x).toBeGreaterThan(original.x);
+    await grip.press('ArrowDown');
+    await expect.poll(async () => (await widget.boundingBox()).y).toBeGreaterThan(moved.y);
+    await grip.press('Escape');
+    await expect(widget).toBeHidden();
+    await expect(wand).toBeFocused();
+    await open();
+    await expect(chooseClaude).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#send_textarea')).toHaveValue('A draft while the widget is open.');
+
+    await page.locator('[data-rn-key="aiconfig"]').click();
+    await page.locator('#openai-tab-btn-prompts').click();
+    const judgeRow = page.locator(`[data-pm-identifier="${bananaMilkOptions[3].id}"]`);
+    await expect(judgeRow).toContainText('Judge: Resistance Roll');
+    await expect(judgeRow).not.toContainText('(Claude)');
+    await judgeRow.locator('.prompt-manager-toggle-action').click();
+    await expect(judge).not.toBeChecked();
+    await page.locator('[data-rn-key="aiconfig"]').click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const phone = await widget.boundingBox();
+    expect(phone.x + phone.width).toBeLessThanOrEqual(390);
+    expect(phone.y + phone.height).toBeLessThanOrEqual(844);
+    await chooseGemini.click();
+    await expect(chooseGemini).toHaveAttribute('aria-pressed', 'true');
+    await expect(judge).not.toBeChecked();
+    await expect(limit).not.toBeChecked();
+    await expect(demons).toBeChecked();
+});
 
 test('configuration keeps the native drawer width and a single vertical library', async ({ page }) => {
     await expect(page.locator('#openai-tab-content-presets')).toHaveClass(/active/);

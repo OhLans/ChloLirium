@@ -447,12 +447,7 @@ class PromptManager {
         this.handleToggle = (event) => {
             const promptID = event.target.closest('.' + this.configuration.prefix + 'prompt_manager_prompt').dataset.pmIdentifier;
             const promptOrderEntry = this.getPromptOrderEntry(this.activeCharacter, promptID);
-            const counts = this.tokenHandler.getCounts();
-
-            counts[promptID] = null;
-            promptOrderEntry.enabled = !promptOrderEntry.enabled;
-            this.render();
-            this.saveServiceSettings();
+            if (promptOrderEntry) this.setPromptStates([[promptID, !promptOrderEntry.enabled]]);
         };
 
         // Open edit form and load selected prompt
@@ -1325,6 +1320,25 @@ class PromptManager {
      */
     getPromptOrderEntry(character, identifier) {
         return this.getPromptOrderForCharacter(character).find(entry => entry.identifier === identifier) ?? null;
+    }
+
+    /**
+     * Update a set of prompt switches before refreshing token counts or saving.
+     * @param {Array<[string, boolean]>} states Prompt identifiers and their desired state
+     * @returns {boolean} Whether the changes were applied
+     */
+    setPromptStates(states) {
+        const changes = states.map(([id, enabled]) => [this.getPromptOrderEntry(this.activeCharacter, id), enabled]);
+        if (changes.some(([entry]) => !entry)) return false;
+        const counts = this.tokenHandler.getCounts();
+        for (const [entry, enabled] of changes) {
+            entry.enabled = enabled;
+            counts[entry.identifier] = null;
+        }
+        this.render();
+        this.saveServiceSettings();
+        void eventSource.emit(event_types.PROMPT_STATES_CHANGED);
+        return true;
     }
 
     /**

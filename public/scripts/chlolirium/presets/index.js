@@ -4,6 +4,7 @@ import { escapeHtml } from '../../utils.js';
 import { initPresetActions, updatePresetActions } from './actions.js';
 import { editPresetCover } from './covers.js';
 import { presetBlockCount, presetCover } from './presentation.js';
+import { initPresetQuickControls } from './quick-controls.js';
 import { initConfigurationWorkspace } from './shell.js';
 import { confirmPromptSwitch } from './workspace.js';
 
@@ -117,5 +118,6 @@ export function initPresetPanel() {
     new MutationObserver(render).observe(select, { childList: true, subtree: true, characterData: true });
     render();
     initConfigurationWorkspace();
+    initPresetQuickControls();
     initialized = true;
 }

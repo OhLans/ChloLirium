@@ -2,6 +2,7 @@ import { eventSource, event_types } from '../../events.js';
 import { extension_settings } from '../../extensions.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { download } from '../../utils.js';
+import { bindFloatingPanelDrag } from '../../util/floating-panel.js';
 import { world_names } from '../../world-info.js';
 import { changeTrackerAppearance, mountTrackerAppearanceControls, trackerAppearance, trackerEvents } from './appearance.js';
 import { addTimeline, availableTimelines, changeTrackerOptions, continueTimeline, correctTimelineClock, detachTimeline, exportTimeline,
@@ -42,7 +43,7 @@ function position(x, y) {
 
 function clampPosition() {
     if (widget.hidden) return;
-    const { x, y } = drag?.point ?? trackerAppearance();
+    const { x, y } = drag.point ?? trackerAppearance();
     if (Number.isFinite(x) && Number.isFinite(y)) position(x, y);
     else Object.assign(widget.style, { left: '', top: '', right: '' });
 }
@@ -78,10 +79,7 @@ function setCollapsed(folded) {
 
 function closeTracker() {
     widget.hidden = true;
-    if (drag) {
-        widget.querySelector('header').releasePointerCapture(drag.id);
-        drag = null;
-    }
+    drag.cancel();
 }
 
 function renderDelivery(story, delivery, enabled, hasFeatures) {
@@ -248,37 +246,7 @@ function render() {
 }
 
 function installDrag() {
-    const header = widget.querySelector('header');
-    const handle = button('move');
-    header.addEventListener('pointerdown', e => {
-        if (drag || !e.isPrimary || e.button !== 0) return;
-        const control = e.target.closest('button');
-        if (control && control !== handle) return;
-        const rect = widget.getBoundingClientRect();
-        drag = { id: e.pointerId, x: e.clientX - rect.x, y: e.clientY - rect.y };
-        header.setPointerCapture(e.pointerId);
-    });
-    header.addEventListener('pointermove', e => {
-        if (drag?.id !== e.pointerId) return;
-        drag.point = position(e.clientX - drag.x, e.clientY - drag.y);
-    });
-    const finish = e => {
-        if (drag?.id !== e.pointerId) return;
-        const { point } = drag;
-        drag = null;
-        if (point) changeTrackerAppearance(point);
-    };
-    header.addEventListener('pointerup', finish);
-    header.addEventListener('pointercancel', finish);
-    header.addEventListener('lostpointercapture', finish);
-    handle.addEventListener('keydown', e => {
-        const step = e.shiftKey ? 30 : 8;
-        const shift = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
-        if (!shift) return;
-        e.preventDefault();
-        const rect = widget.getBoundingClientRect();
-        changeTrackerAppearance(position(rect.x + shift[0], rect.y + shift[1]));
-    });
+    drag = bindFloatingPanelDrag(widget, { move: position, commit: changeTrackerAppearance });
     window.addEventListener('resize', () => {
         if (!frame) frame = requestAnimationFrame(() => { frame = null; clampPosition(); });
     });

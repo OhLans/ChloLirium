@@ -1,0 +1,38 @@
+<section id="chlo-preset-controls" class="chlo-preset-controls" aria-labelledby="chlo-preset-controls-title" hidden>
+    <header>
+        <button type="button" class="chlo-preset-controls-icon" data-action="move" title="Drag or use arrow keys to move the widget" aria-label="Move Preset Controls">
+            <i class="fa-solid fa-grip-vertical" aria-hidden="true"></i>
+        </button>
+        <div class="chlo-preset-controls-heading">
+            <h2 id="chlo-preset-controls-title" data-i18n="Preset Controls">Preset Controls</h2>
+            <small data-preset-name></small>
+        </div>
+        <button type="button" class="chlo-preset-controls-icon" data-action="close" aria-label="Close Preset Controls">
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+    </header>
+    <div class="chlo-preset-controls-body">
+        <p data-empty data-i18n="Select your BananaMilk Scene Runner preset to use these controls.">Select your BananaMilk Scene Runner preset to use these controls.</p>
+        <div data-controls hidden>
+            <fieldset>
+                <legend data-i18n="Reasoning">Reasoning</legend>
+                <div class="chlo-preset-reasoning">
+                    <button type="button" data-mode="claude" aria-pressed="false" aria-label="Claude Reasoning">Claude</button>
+                    <button type="button" data-mode="gemini" aria-pressed="false" aria-label="Gemini Reasoning">Gemini</button>
+                </div>
+                <small data-reasoning-status role="status"></small>
+            </fieldset>
+            <fieldset>
+                <legend data-i18n="Optional prompts">Optional prompts</legend>
+                <div class="chlo-preset-option-list">
+                    {{#each options}}
+                    <label class="chlo-preset-option">
+                        <span>{{label}}</span>
+                        <input type="checkbox" role="switch" data-prompt-id="{{id}}">
+                    </label>
+                    {{/each}}
+                </div>
+            </fieldset>
+        </div>
+    </div>
+</section>
