@@ -1,38 +1,53 @@
-<section id="chlo-preset-controls" class="chlo-preset-controls" aria-labelledby="chlo-preset-controls-title" hidden>
+<section id="chlo-preset-controls" class="chlo-preset-controls" aria-labelledby="chlo-preset-controls-caption" hidden>
     <header>
         <button type="button" class="chlo-preset-controls-icon" data-action="move" title="Drag or use arrow keys to move the widget" aria-label="Move Preset Controls">
             <i class="fa-solid fa-grip-vertical" aria-hidden="true"></i>
         </button>
+        <img class="chlo-lavender-mark" src="/scripts/chlolirium/presets/lavender-milk.webp" width="48" height="48" alt="">
         <div class="chlo-preset-controls-heading">
-            <h2 id="chlo-preset-controls-title" data-i18n="Preset Controls">Preset Controls</h2>
-            <small data-preset-name></small>
+            <h2>Lavender Milk</h2>
+            <small id="chlo-preset-controls-caption" data-i18n="Preset Controls">Preset Controls</small>
         </div>
+        <button type="button" class="chlo-preset-controls-organize" data-action="organize" title="Organize sections and blocks">
+            <i class="fa-solid fa-layer-group" aria-hidden="true"></i><span data-i18n="Organize">Organize</span>
+        </button>
         <button type="button" class="chlo-preset-controls-icon" data-action="close" aria-label="Close Preset Controls">
             <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
     </header>
     <div class="chlo-preset-controls-body">
-        <p data-empty data-i18n="Select your BananaMilk Scene Runner preset to use these controls.">Select your BananaMilk Scene Runner preset to use these controls.</p>
-        <div data-controls hidden>
-            <fieldset>
-                <legend data-i18n="Reasoning">Reasoning</legend>
-                <div class="chlo-preset-reasoning">
+        <p data-part="empty" data-i18n="Select Lavender Milk to use these controls.">Select Lavender Milk to use these controls.</p>
+        <nav data-part="sections" class="chlo-preset-sections" aria-label="Preset sections" hidden></nav>
+        <section data-part="submenu" aria-labelledby="chlo-preset-section-title" hidden>
+            <button type="button" class="chlo-preset-sections-back" data-action="sections">
+                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="All sections">All sections</span>
+            </button>
+            <h3 id="chlo-preset-section-title" data-part="section-title" tabindex="-1"></h3>
+            <div data-part="reasoning" hidden>
+                <div class="chlo-preset-reasoning" role="group" aria-label="Reasoning bundle">
                     <button type="button" data-mode="claude" aria-pressed="false" aria-label="Claude Reasoning">Claude</button>
                     <button type="button" data-mode="gemini" aria-pressed="false" aria-label="Gemini Reasoning">Gemini</button>
                 </div>
-                <small data-reasoning-status role="status"></small>
-            </fieldset>
-            <fieldset>
-                <legend data-i18n="Optional prompts">Optional prompts</legend>
-                <div class="chlo-preset-option-list">
-                    {{#each options}}
-                    <label class="chlo-preset-option">
-                        <span>{{label}}</span>
-                        <input type="checkbox" role="switch" data-prompt-id="{{id}}">
-                    </label>
-                    {{/each}}
-                </div>
-            </fieldset>
-        </div>
+                <small data-part="reasoning-status" role="status"></small>
+            </div>
+            <div data-part="blocks" class="chlo-preset-option-list"></div>
+            <p data-part="empty-section" data-i18n="No blocks in this section yet." hidden>No blocks in this section yet.</p>
+        </section>
     </div>
+    <footer data-part="footer" hidden>
+        <div class="chlo-preset-controls-feedback">
+            <small data-part="status" role="status"></small>
+            <button type="button" data-action="undo" data-i18n="Undo" hidden>Undo</button>
+        </div>
+        <div class="chlo-preset-controls-actions">
+            <button type="button" data-action="clear" data-i18n="Clear all">Clear all</button>
+            <button type="button" data-action="save" data-i18n="Save preset">Save preset</button>
+        </div>
+    </footer>
+    <template data-part="section-template">
+        <button type="button" class="chlo-preset-section-button"><span></span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+    </template>
+    <template data-part="block-template">
+        <label class="chlo-preset-option"><span></span><input type="checkbox"></label>
+    </template>
 </section>

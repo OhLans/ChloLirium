@@ -1,23 +1,24 @@
 .chlo-preset-controls {
     --preset-controls-ink: var(--SmartThemeBodyColor, #f0edf3);
-    --preset-controls-accent: var(--customThemeColor, var(--SmartThemeQuoteColor, #e7cb8f));
+    --preset-controls-accent: color-mix(in srgb, #c0a3ce 72%, var(--customThemeColor, #d6a5a9));
     --preset-controls-edge: color-mix(in srgb, var(--preset-controls-ink) 24%, transparent);
     --preset-controls-line: color-mix(in srgb, var(--preset-controls-ink) 12%, transparent);
     --preset-controls-field: color-mix(in srgb, var(--preset-controls-ink) 6%, transparent);
-    --preset-controls-tint: color-mix(in srgb, var(--chlo-panel-tint, #27252d) 85%, var(--SmartThemeChatTintColor, #25232c));
+    --preset-controls-selected: color-mix(in srgb, var(--preset-controls-accent) 30%, transparent);
+    --preset-controls-tint: color-mix(in srgb, var(--chlo-panel-tint, #27252d) 82%, #483742);
     position: fixed;
     z-index: 2101;
     display: flex;
     flex-direction: column;
-    inline-size: min(320px, calc(100vw - 20px));
+    inline-size: min(374px, calc(100vw - 20px));
     max-block-size: var(--preset-controls-height, calc(100dvh - var(--topBarBlockSize, 48px) - 20px));
     overflow: hidden;
     border: 1px solid var(--preset-controls-edge);
     border-radius: 20px;
     color: var(--preset-controls-ink);
-    background: var(--preset-controls-tint);
+    background-color: var(--preset-controls-tint);
     backdrop-filter: var(--chlo-panel-filter, blur(18px));
-    box-shadow: inset 0 1px 1px rgba(255,255,255,.25), inset 0 -1px 1px rgba(255,255,255,.11), 0 9px 28px rgba(0,0,0,.24);
+    box-shadow: inset 0 1px 1px rgba(255,255,255,.19), 0 9px 28px rgba(0,0,0,.24);
 }
 
 .chlo-preset-controls[hidden],
@@ -27,24 +28,34 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    padding: 9px 10px 6px;
+    padding: 10px 11px 9px 8px;
     cursor: grab;
     touch-action: none;
     user-select: none;
 }
 
 .chlo-preset-controls > header:active { cursor: grabbing; }
-.chlo-preset-controls-heading { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
-.chlo-preset-controls-heading small,
-.chlo-preset-controls [data-reasoning-status] { opacity: .8; }
-.chlo-preset-controls h2 { margin: 0; font: 600 1.12em Georgia, serif; }
+.chlo-preset-controls .chlo-lavender-mark {
+    flex: none;
+    inline-size: clamp(36px, 12vw, 48px);
+    block-size: auto;
+}
 
+.chlo-preset-controls-heading { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.chlo-preset-controls h2,
+.chlo-preset-controls h3 {
+    margin: 0;
+    font: 600 1.25em Georgia, serif;
+}
+
+.chlo-preset-controls h3 { margin: 8px 0; font-size: 1.1em; }
+.chlo-preset-controls small { opacity: .8; }
 .chlo-preset-controls button { font: inherit; color: inherit; cursor: pointer; }
-.chlo-preset-controls button:disabled { opacity: .5; cursor: default; }
+.chlo-preset-controls button:disabled { opacity: .45; cursor: default; }
 .chlo-preset-controls-icon {
     display: grid;
     place-items: center;
-    inline-size: 32px;
+    inline-size: 30px;
     block-size: 32px;
     flex: none;
     padding: 0;
@@ -53,39 +64,82 @@
     border-radius: 8px;
 }
 
-.chlo-preset-controls-icon:hover { background: var(--preset-controls-field); }
-.chlo-preset-controls-icon[data-action="move"] { inline-size: 24px; cursor: inherit; }
-
-.chlo-preset-controls-body { padding: 3px 12px 12px; overflow: auto; overscroll-behavior: contain; }
-.chlo-preset-controls-body p { margin: 5px 0 0; }
-.chlo-preset-controls fieldset {
-    padding: 0;
-    margin: 5px 0 0;
-    border: 0;
-    min-inline-size: 0;
+.chlo-preset-controls-icon[data-action="move"] { inline-size: 19px; cursor: inherit; }
+.chlo-preset-controls-icon:hover { background-color: var(--preset-controls-field); }
+.chlo-preset-controls .chlo-preset-controls-organize {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-block-size: 31px;
+    padding: 4px 8px;
+    border: 1px solid var(--preset-controls-line);
+    border-radius: 8px;
+    background-color: var(--preset-controls-field);
+    white-space: nowrap;
+    font-size: .85em;
 }
 
-.chlo-preset-controls legend { margin-block-end: 6px; padding: 0; font-weight: 600; }
-.chlo-preset-controls fieldset + fieldset { margin-block-start: 13px; }
-.chlo-preset-reasoning { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.chlo-preset-controls-body {
+    min-block-size: 0;
+    padding: 2px 12px 10px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+
+.chlo-preset-controls-body p { margin: 5px 0 0; }
+.chlo-preset-sections {
+    display: grid;
+    gap: 4px;
+}
+
+.chlo-preset-section-button,
+.chlo-preset-sections-back {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-align: start;
+    min-block-size: 34px;
+    padding: 5px 9px;
+    border: 1px solid var(--preset-controls-line);
+    border-radius: 8px;
+    background-color: var(--preset-controls-field);
+}
+
+.chlo-preset-section-button { justify-content: space-between; overflow-wrap: anywhere; }
+.chlo-preset-section-button i,
+.chlo-preset-sections-back i { color: var(--preset-controls-accent); font-size: .8em; }
+.chlo-preset-section-button:hover,
+.chlo-preset-sections-back:hover,
+.chlo-preset-controls-organize:hover { background-color: var(--preset-controls-selected); }
+.chlo-preset-sections-back { background-color: transparent; }
+
+.chlo-preset-reasoning {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    margin-block-end: 8px;
+}
+
 .chlo-preset-reasoning > button {
     min-block-size: 38px;
     padding: 5px 8px;
     border: 1px solid var(--preset-controls-line);
     border-radius: 9px;
-    background: var(--preset-controls-field);
+    background-color: var(--preset-controls-field);
 }
 
 .chlo-preset-reasoning > button[aria-pressed="true"] {
     border-color: var(--preset-controls-accent);
-    background: color-mix(in srgb, var(--preset-controls-accent) 24%, transparent);
+    background-color: var(--preset-controls-selected);
 }
 
-.chlo-preset-controls [data-reasoning-status]:not(:empty) { display: block; margin-block-start: 5px; }
-.chlo-preset-option-list {
+.chlo-preset-controls [data-part="reasoning-status"]:not(:empty) { display: block; margin-block-end: 7px; }
+.chlo-preset-option-list:not(:empty) {
     border: 1px solid var(--preset-controls-line);
     border-radius: 10px;
-    background: var(--preset-controls-field);
+    background-color: var(--preset-controls-field);
 }
 
 .chlo-preset-option {
@@ -94,7 +148,7 @@
     justify-content: space-between;
     gap: 10px;
     min-block-size: 38px;
-    padding: 5px 9px;
+    padding: 6px 9px;
     overflow-wrap: anywhere;
     cursor: pointer;
 }
@@ -102,37 +156,66 @@
 .chlo-preset-option + .chlo-preset-option { border-block-start: 1px solid var(--preset-controls-line); }
 .chlo-preset-option:has(input:disabled) { opacity: .5; cursor: default; }
 .chlo-preset-option input[type="checkbox"] {
-    appearance: none;
-    display: block;
     flex: none;
-    inline-size: 32px;
-    block-size: 18px;
+    inline-size: 17px;
+    block-size: 17px;
     margin: 0;
-    padding: 2px;
-    border: 1px solid var(--preset-controls-edge);
-    border-radius: 99px;
-    background: transparent;
+    /* Moonlit Echoes applies round checkboxes globally with important rules. */
+    border: 1px solid var(--preset-controls-edge) !important;
+    border-radius: 4px !important;
+    background-color: transparent;
+    outline: none;
     box-shadow: none;
     filter: none;
     transform: none;
     cursor: inherit;
 }
 
-.chlo-preset-option input[type="checkbox"]::before {
-    display: block;
-    inline-size: 12px;
-    block-size: 12px;
-    border-radius: 50%;
-    background: var(--preset-controls-ink);
-    content: "";
-    clip-path: none;
-    box-shadow: none;
-    transform: none;
-    transition: none;
+.chlo-preset-option input[type="checkbox"]:checked { background-color: var(--preset-controls-accent) !important; }
+.chlo-preset-option input[type="checkbox"]::before { box-shadow: inset 1em 1em #302437; }
+
+.chlo-preset-controls > footer {
+    flex: none;
+    padding: 8px 12px 11px;
+    border-block-start: 1px solid var(--preset-controls-line);
 }
 
-.chlo-preset-option input:checked { background: var(--preset-controls-accent); }
-.chlo-preset-option input[type="checkbox"]:checked::before { margin-inline-start: auto; transform: none; }
+.chlo-preset-controls-feedback:has(small:empty):not(:has(button:not([hidden]))) { display: none; }
+.chlo-preset-controls-feedback {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-block-end: 5px;
+}
+
+.chlo-preset-controls-feedback button {
+    padding: 2px 5px;
+    border: 0;
+    background-color: transparent;
+    text-decoration: underline;
+}
+
+.chlo-preset-controls-actions {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    gap: 8px;
+}
+
+.chlo-preset-controls-actions button {
+    min-block-size: 36px;
+    padding: 5px 8px;
+    border: 1px solid var(--preset-controls-line);
+    border-radius: 8px;
+    background-color: var(--preset-controls-field);
+}
+
+.chlo-preset-controls-actions button[data-action="save"] {
+    background-color: var(--preset-controls-accent);
+    border-color: transparent;
+    color: #302437;
+    font-weight: 600;
+}
 
 .chlo-preset-controls :is(button, input):focus-visible {
     outline: 2px solid var(--preset-controls-accent);

@@ -117,20 +117,39 @@ const dragHandle = async (page, handle, point) => {
     await page.mouse.up();
 };
 
-test('the wand opens draggable BananaMilk switches backed by the active prompt order', async ({ page }) => {
+test('Lavender Milk opens every configurable divider and saves its live block choices', async ({ page, presetProfile }) => {
     test.setTimeout(60_000);
     const { claude, gemini } = bananaMilkReasoning;
+    const reasoning = 'section-bm-reasoning';
+    const enchantments = 'section-bm-other-enhancements';
+    const groups = [
+        { id: 'instructions', label: 'Core Instructions' },
+        { id: 'sfw', label: 'SFW' },
+        { id: enchantments, label: 'Other Enchantments' },
+        { id: 'agency', label: 'Character Agency' },
+        { id: reasoning, label: 'Reasoning' },
+        { id: 'context', label: 'Context & structure' },
+    ];
     const fixture = [
-        ...claude.map(id => [id, 'Claude prompt', true]),
-        ...gemini.map(id => [id, 'Gemini prompt', false]),
-        ...bananaMilkOptions.map(({ id, label }, index) => [id, index >= 3 ? label + ' (Claude)' : label, index % 2 === 0]),
-        ['other', 'Unrelated prompt', true],
+        [claude[0], '🩹 Claude patch', true, enchantments],
+        [claude[1], 'Claude prompt', true, reasoning],
+        ...gemini.map((id, i) => [id, 'Gemini prompt ' + i, false, i === 0 ? reasoning : enchantments]),
+        ...bananaMilkOptions.map(({ id, label }, i) => [
+            id, i >= 3 ? label + ' (Claude)' : label, i % 2 === 0, [reasoning, enchantments, enchantments, reasoning, 'agency'][i],
+        ]),
+        ['sfw-character', '・🪞 Character Realism', true, 'sfw'],
+        ['core', 'Core block', true, 'instructions'],
+        ['protected', 'Context wrapper', true, 'context'],
     ];
     const preset = {
         prompts: fixture.map(([identifier, name]) => ({ identifier, name, content: 'Fixture prompt.', role: 'system' })),
         prompt_order: [{ character_id: 100001, order: fixture.map(([identifier, , enabled]) => ({ identifier, enabled })) }],
+        chlo_preset: { editor_layout: {
+            groups, group_order: groups.map(group => group.id),
+            assignments: Object.fromEntries(fixture.map(([id, , , group]) => [id, group])),
+        } },
     };
-    const name = 'Scene Runner QA';
+    const name = 'Lavender Milk';
     await page.locator('#openai_preset_import_file').setInputFiles({ name: name + '.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(preset)) });
     await expect(page.locator('.chlo-preset-card.selected')).toContainText(name);
     const activeBlocks = () => page.evaluate(async ids => {
@@ -146,24 +165,40 @@ test('the wand opens draggable BananaMilk switches backed by the active prompt o
     await open();
     const widget = page.getByRole('region', { name: 'Preset Controls' });
     await expect(widget).toContainText(name);
+    await expect(widget.locator('img.chlo-lavender-mark')).toHaveJSProperty('complete', true);
+    expect(await widget.locator('img.chlo-lavender-mark').evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+    const select = title => widget.getByRole('button', { name: title, exact: true }).click();
+    const back = () => select('All sections');
+    await expect(widget.getByRole('navigation', { name: 'Preset sections' }).getByRole('button')).toHaveText(groups.slice(0, -1).map(group => group.label));
+    await select('SFW');
+    await expect(widget.getByRole('checkbox')).toHaveCount(1);
+    const realism = widget.getByRole('checkbox', { name: '🪞 Character Realism' });
+    await expect(realism).toBeChecked();
+    await expect(realism).toHaveCSS('border-radius', '4px');
+    await expect(realism).toHaveCSS('border-top-width', '1px');
+    await back();
+    await select('Other Enchantments');
+    await widget.getByRole('checkbox', { name: 'Demons of Delusion (Gemini)' }).check();
+    await back();
+    await select('Reasoning');
     const chooseClaude = widget.getByRole('button', { name: 'Claude Reasoning' });
     const chooseGemini = widget.getByRole('button', { name: 'Gemini Reasoning' });
-    const limit = widget.getByRole('switch', { name: 'Reasoning Limit (Gemini 4 HNC)' });
-    const demons = widget.getByRole('switch', { name: 'Demons of Delusion (Gemini)' });
-    const judge = widget.getByRole('switch', { name: 'Judge: Resistance Roll' });
-    const teeth = widget.getByRole('switch', { name: 'Teeth: Consequences' });
+    const limit = widget.getByRole('checkbox', { name: 'Reasoning Limit (Gemini 4 HNC)' });
+    const judge = widget.getByRole('checkbox', { name: 'Judge: Resistance Roll' });
     await expect(chooseClaude).toHaveAttribute('aria-pressed', 'true');
-    await demons.check();
     await judge.check();
     await chooseGemini.click();
     await expect(chooseGemini).toHaveAttribute('aria-pressed', 'true');
     await expect(limit).toBeChecked();
-    await expect(teeth).toBeChecked();
-    expect(await activeBlocks()).toEqual([...gemini, ...bananaMilkOptions.map(option => option.id), 'other']);
+    expect(await activeBlocks()).toEqual([...gemini, ...bananaMilkOptions.map(option => option.id), 'sfw-character', 'core', 'protected']);
     await chooseClaude.click();
     await limit.uncheck();
     await expect(chooseClaude).toHaveAttribute('aria-pressed', 'true');
-    expect(await activeBlocks()).toEqual([...claude, ...bananaMilkOptions.slice(1).map(option => option.id), 'other']);
+    const beforeClear = await activeBlocks();
+    await select('Clear all');
+    expect(await activeBlocks()).toEqual(['protected']);
+    await select('Undo');
+    expect(await activeBlocks()).toEqual(beforeClear);
 
     await page.locator('#send_textarea').fill('A draft while the widget is open.');
     await expect(widget).toBeVisible();
@@ -185,14 +220,15 @@ test('the wand opens draggable BananaMilk switches backed by the active prompt o
     await expect(chooseClaude).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#send_textarea')).toHaveValue('A draft while the widget is open.');
 
-    await page.locator('[data-rn-key="aiconfig"]').click();
-    await page.locator('#openai-tab-btn-prompts').click();
+    await select('Organize');
+    await expect(widget).toBeHidden();
+    await expect(page.locator('#openai-tab-btn-prompts')).toHaveAttribute('aria-pressed', 'true');
     const judgeRow = page.locator(`[data-pm-identifier="${bananaMilkOptions[3].id}"]`);
     await expect(judgeRow).toContainText('Judge: Resistance Roll');
     await expect(judgeRow).not.toContainText('(Claude)');
     await judgeRow.locator('.prompt-manager-toggle-action').click();
+    await open();
     await expect(judge).not.toBeChecked();
-    await page.locator('[data-rn-key="aiconfig"]').click();
     await page.setViewportSize({ width: 390, height: 844 });
     const phone = await widget.boundingBox();
     expect(phone.x + phone.width).toBeLessThanOrEqual(390);
@@ -201,7 +237,15 @@ test('the wand opens draggable BananaMilk switches backed by the active prompt o
     await expect(chooseGemini).toHaveAttribute('aria-pressed', 'true');
     await expect(judge).not.toBeChecked();
     await expect(limit).not.toBeChecked();
+    await back();
+    await select('Other Enchantments');
+    const demons = widget.getByRole('checkbox', { name: 'Demons of Delusion (Gemini)' });
     await expect(demons).toBeChecked();
+    await select('Save preset');
+    await expect(widget.getByText('Preset saved.', { exact: true })).toBeVisible();
+    const saved = JSON.parse(await readFile(path.join(presetProfile.dataRoot, 'default-user', 'OpenAI Settings', name + '.json'), 'utf8'));
+    const order = saved.prompt_order.find(row => row.character_id === 100001).order;
+    expect(order.filter(block => fixture.some(([id]) => id === block.identifier) && block.enabled).map(block => block.identifier)).toEqual(await activeBlocks());
 });
 
 test('configuration keeps the native drawer width and a single vertical library', async ({ page }) => {
