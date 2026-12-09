@@ -53,15 +53,14 @@ function nameFont(style, files, families) {
     return (genericFonts.has(style.fontFamily) ? style.fontFamily : cssString(style.fontFamily)) + ', var(--mainFontFamily)';
 }
 
-function nameShadow(style) {
-    if (style.nameEffect === 'none') return 'none';
-    const blur = style.effectBlur ?? effectBlur.defaultValue;
-    if (style.nameEffect === 'glow') return `0 0 ${blur}px ${style.effectColor ?? 'currentColor'}`;
-    if (style.nameEffect === 'shadow') {
+function nameShadows(style) {
+    const shadows = [];
+    if (style.glow) shadows.push(`0 0 ${style.glowBlur ?? effectBlur.defaultValue}px ${style.glowColor ?? 'currentColor'}`);
+    if (style.shadow) {
         const distance = style.shadowDistance ?? shadowDistance.defaultValue;
-        return `${distance}px ${distance}px ${blur}px ${style.effectColor ?? '#000000'}`;
+        shadows.push(`${distance}px ${distance}px ${style.shadowBlur ?? effectBlur.defaultValue}px ${style.shadowColor ?? '#000000'}`);
     }
-    return '';
+    return shadows;
 }
 
 function addStyleRule(rules, selector, properties, css = '') {
@@ -83,11 +82,24 @@ function addStyleRule(rules, selector, properties, css = '') {
 function addSpeakerRules(rules, selector, style, files, families) {
     addStyleRule(rules, selector + ' .mes_text', { color: style.textColor }, style.messageCss);
     addStyleRule(rules, selector + ' .mes_text q', { color: style.dialogueColor });
-    addStyleRule(rules, selector + ' .name_text', {
+    const nameSelector = selector + ' .name_text';
+    const shadows = nameShadows(style);
+    addStyleRule(rules, nameSelector, {
         color: style.nameColor,
         'font-family': nameFont(style, files, families),
-        'text-shadow': nameShadow(style),
+        '--chlo-speaker-name-scale': style.nameSize === undefined ? '' : String(style.nameSize / 100),
+        'text-shadow': style.gradient ? 'none' : shadows.join(', ') || (style.glow === false || style.shadow === false ? 'none' : ''),
     }, style.nameCss);
+    if (style.gradient === undefined) return;
+    const start = style.gradientStart ?? 'currentColor';
+    const end = style.gradientEnd ?? 'var(--SmartThemeQuoteColor, currentColor)';
+    addStyleRule(rules, nameSelector + ' > .chlo-speaker-name-fill', {
+        'background-image': style.gradient ? `linear-gradient(90deg, ${start}, ${end})` : 'none',
+        'background-clip': style.gradient ? 'text' : '',
+        '-webkit-text-fill-color': style.gradient ? 'transparent' : 'currentColor',
+        // Drop shadows stay behind the clipped gradient glyphs.
+        filter: (style.gradient && shadows.map(shadow => `drop-shadow(${shadow})`).join(' ')) || 'none',
+    });
 }
 
 function syncGoogleFonts(families) {

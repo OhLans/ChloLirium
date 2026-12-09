@@ -5,7 +5,7 @@ import { user_avatar } from '../../personas.js';
 import { power_user } from '../../power-user.js';
 import { rgbaToHex } from '../moonlit-echoes/src/utils/color.js';
 import { button, element, icon, labelInput } from '../user-settings/components.js';
-import { effectBlur, shadowDistance } from './model.js';
+import { effectBlur, nameSize, shadowDistance } from './model.js';
 import { getSpeakerStyle, initSpeakerStyles, setSpeakerStyle } from './index.js';
 
 function choice(parent, label, input) {
@@ -62,16 +62,21 @@ export function mountSpeakerStyleSettings({ body, details }) {
         setSpeakerStyle(role, target[role] ?? '', { [key]: value });
     }
 
+    function resetButton(key, label) {
+        const reset = button(t`Reset ${label}`, () => {
+            update(key, undefined);
+            refresh({ refreshFiles: false });
+        }, 'rotate-left');
+        reset.classList.add('chlo-speaker-color-reset');
+        return reset;
+    }
+
     const colorRows = [];
-    function colorField(parent, key, label, themeColor) {
+    function colorField(parent, key, label, themeColor, fallback) {
         const input = element('input');
         input.type = 'color';
         labelInput(input, label);
-        const reset = button(t`Reset ${label}`, () => {
-            update(key, undefined);
-            refresh();
-        }, 'rotate-left');
-        reset.classList.add('chlo-speaker-color-reset');
+        const reset = resetButton(key, label);
         input.addEventListener('input', () => {
             update(key, input.value);
             reset.disabled = false;
@@ -81,12 +86,14 @@ export function mountSpeakerStyleSettings({ body, details }) {
         field.append(element('span', '', label), input);
         row.append(field, reset);
         parent.append(row);
-        colorRows.push({ key, input, reset, themeColor });
+        colorRows.push({ key, input, reset, themeColor, fallback });
+        return input;
     }
 
     colorField(body, 'textColor', t`Text color`, '--SmartThemeBodyColor');
     colorField(body, 'dialogueColor', t`Dialogue color`, '--SmartThemeQuoteColor');
-    colorField(body, 'nameColor', t`Name color`, '--SmartThemeBodyColor');
+    const nameColor = colorField(body, 'nameColor', t`Name color`, '--SmartThemeBodyColor');
+    nameColor.addEventListener('change', () => refresh({ refreshFiles: false }));
 
     function subsection(title) {
         const details = element('details', 'chlo-speaker-extra');
@@ -114,15 +121,8 @@ export function mountSpeakerStyleSettings({ body, details }) {
     const fontHelp = element('p', 'chlo-appearance-note');
     typography.append(fontHelp);
 
-    const effect = selectField(typography, t`Name effect`, [
-        ['', t`Default`], ['none', t`None`], ['glow', t`Glow`], ['shadow', t`Shadow`],
-    ]);
-    const effects = element('div', 'chlo-speaker-extra-body');
-    typography.append(effects);
-    colorField(effects, 'effectColor', t`Effect color`, '--SmartThemeBodyColor');
-
     const sliders = [];
-    function effectSlider(label, key, bounds) {
+    function sliderField(parent, label, key, bounds, unit = 'px') {
         const slider = element('input');
         slider.type = 'range';
         slider.min = String(bounds.min);
@@ -130,17 +130,45 @@ export function mountSpeakerStyleSettings({ body, details }) {
         const value = element('output', 'chlo-sizing-value');
         const row = element('label', 'chlo-appearance-slider');
         row.append(element('span', '', label), value, slider);
-        effects.append(row);
+        const reset = resetButton(key, label);
+        const group = element('div', 'chlo-speaker-slider');
+        group.append(row, reset);
+        parent.append(group);
         labelInput(slider, label);
         slider.addEventListener('input', () => {
             update(key, slider.valueAsNumber);
-            value.value = `${slider.value}px`;
+            value.value = slider.value + unit;
+            reset.disabled = false;
         });
-        sliders.push({ key, slider, value, bounds });
-        return row;
+        sliders.push({ key, slider, value, reset, bounds, unit });
     }
-    effectSlider(t`Effect blur`, 'effectBlur', effectBlur);
-    const distance = effectSlider(t`Shadow offset`, 'shadowDistance', shadowDistance);
+    sliderField(typography, t`Name size`, 'nameSize', nameSize, '%');
+
+    const effects = [];
+    function effectGroup(key, label) {
+        const group = element('div', 'chlo-speaker-extra-body chlo-speaker-effect');
+        const select = selectField(group, label, [['', t`Default`], ['on', t`On`], ['off', t`Off`]]);
+        const fields = element('div', 'chlo-speaker-extra-body');
+        group.append(fields);
+        typography.append(group);
+        select.addEventListener('change', () => {
+            update(key, select.value === '' ? undefined : select.value === 'on');
+            refresh({ refreshFiles: false });
+        });
+        effects.push({ key, select, fields });
+        return fields;
+    }
+
+    const glow = effectGroup('glow', t`Glow`);
+    colorField(glow, 'glowColor', t`Glow color`, '--SmartThemeBodyColor', style => style.nameColor);
+    sliderField(glow, t`Glow blur`, 'glowBlur', effectBlur);
+    const shadow = effectGroup('shadow', t`Shadow`);
+    colorField(shadow, 'shadowColor', t`Shadow color`, '--SmartThemeBodyColor', () => '#000000');
+    sliderField(shadow, t`Shadow blur`, 'shadowBlur', effectBlur);
+    sliderField(shadow, t`Shadow offset`, 'shadowDistance', shadowDistance);
+    const gradient = effectGroup('gradient', t`Gradient`);
+    colorField(gradient, 'gradientStart', t`Gradient start color`, '--SmartThemeBodyColor', style => style.nameColor);
+    colorField(gradient, 'gradientEnd', t`Gradient end color`, '--SmartThemeQuoteColor');
 
     const { fields: cssBody } = subsection(t`Custom CSS`);
     cssBody.append(element('p', 'chlo-appearance-note', t`Enter CSS properties directly. Changes apply when you leave the field.`));
@@ -166,12 +194,9 @@ export function mountSpeakerStyleSettings({ body, details }) {
         const current = getSpeakerStyle(role, avatar);
         const effective = { ...getSpeakerStyle(role), ...current };
         const theme = getComputedStyle(document.documentElement);
-        for (const { key, input, reset, themeColor } of colorRows) {
-            const fallback = key === 'effectColor'
-                ? (effective.nameEffect === 'shadow' ? '#000000' : effective.nameColor)
-                : undefined;
+        for (const { key, input, reset, themeColor, fallback } of colorRows) {
             const hex = rgbaToHex(theme.getPropertyValue(themeColor).trim())?.slice(0, 7);
-            input.value = effective[key] ?? fallback ?? (/^#[\da-f]{6}$/i.test(hex) ? hex : '#ffffff');
+            input.value = effective[key] ?? fallback?.(effective) ?? (/^#[\da-f]{6}$/i.test(hex) ? hex : '#ffffff');
             reset.disabled = !current[key];
         }
         source.value = current.fontSource ?? '';
@@ -183,13 +208,15 @@ export function mountSpeakerStyleSettings({ body, details }) {
         localFont.parentElement.hidden = source.value !== 'file';
         fontHelp.hidden = source.value !== 'file';
         if (refreshFiles) showFontFiles(current.fontFile);
-        effect.value = current.nameEffect ?? '';
-        effect.options[0].text = avatar ? t`Use role default` : t`Use theme effect`;
-        effects.hidden = !['glow', 'shadow'].includes(effect.value);
-        distance.hidden = effect.value !== 'shadow';
-        for (const { key, slider, value, bounds } of sliders) {
+        for (const { key, select, fields } of effects) {
+            select.value = current[key] === undefined ? '' : current[key] ? 'on' : 'off';
+            select.options[0].text = avatar ? t`Use role default` : t`Default`;
+            fields.hidden = effective[key] !== true;
+        }
+        for (const { key, slider, value, reset, bounds, unit } of sliders) {
             slider.value = String(effective[key] ?? bounds.defaultValue);
-            value.value = `${slider.value}px`;
+            value.value = slider.value + unit;
+            reset.disabled = current[key] === undefined;
         }
         for (const { key, textarea } of cssFields) {
             if (document.activeElement !== textarea) textarea.value = current[key] ?? '';
@@ -245,10 +272,6 @@ export function mountSpeakerStyleSettings({ body, details }) {
     });
     family.addEventListener('change', () => update('fontFamily', family.value));
     localFont.addEventListener('change', () => update('fontFile', localFont.value));
-    effect.addEventListener('change', () => {
-        update('nameEffect', effect.value);
-        refresh({ refreshFiles: false });
-    });
     details.addEventListener('toggle', () => {
         if (!details.open) return;
         refreshTargets();

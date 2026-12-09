@@ -1,11 +1,12 @@
 import { chatFontType } from '../../../shared/chat-fonts.js';
 
 export const speakerRoles = ['persona', 'character'];
-export const speakerColors = ['textColor', 'dialogueColor', 'nameColor', 'effectColor'];
+const speakerColors = ['textColor', 'dialogueColor', 'nameColor', 'glowColor', 'shadowColor', 'gradientStart', 'gradientEnd'];
 export const nameFontSources = ['theme', 'installed', 'file', 'google'];
-export const nameEffects = ['none', 'glow', 'shadow'];
+const nameEffects = ['glow', 'shadow', 'gradient'];
 export const effectBlur = { min: 0, max: 30, defaultValue: 6 };
 export const shadowDistance = { min: 0, max: 12, defaultValue: 2 };
+export const nameSize = { min: 70, max: 200, defaultValue: 100 };
 
 function isRecord(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -18,17 +19,26 @@ function nonemptyText(value, maxLength) {
 export function normalizeSpeakerStyle(value) {
     const style = {};
     for (const key of speakerColors) {
-        if (typeof value?.[key] === 'string' && /^#[\da-f]{6}$/i.test(value[key])) style[key] = value[key].toLowerCase();
+        const color = value?.[key] ?? (['glowColor', 'shadowColor'].includes(key) ? value?.effectColor : undefined);
+        if (typeof color === 'string' && /^#[\da-f]{6}$/i.test(color)) style[key] = color.toLowerCase();
     }
     if (nameFontSources.includes(value?.fontSource)) style.fontSource = value.fontSource;
     const fontFamily = nonemptyText(value?.fontFamily, 100);
     if (fontFamily) style.fontFamily = fontFamily.replace(/\s+/g, ' ');
     if (chatFontType(value?.fontFile)) style.fontFile = value.fontFile;
 
-    if (nameEffects.includes(value?.nameEffect)) style.nameEffect = value.nameEffect;
-    for (const [key, { min, max }] of [['effectBlur', effectBlur], ['shadowDistance', shadowDistance]]) {
-        if (typeof value?.[key] === 'number' && Number.isFinite(value[key])) {
-            style[key] = Math.min(max, Math.max(min, Math.round(value[key])));
+    // Choosing an effect in older settings also disabled the other effect.
+    const legacy = ['none', 'glow', 'shadow'].includes(value?.nameEffect);
+    for (const key of nameEffects) {
+        if (typeof value?.[key] === 'boolean') style[key] = value[key];
+        else if (legacy && key !== 'gradient') style[key] = value.nameEffect === key;
+    }
+    for (const [key, { min, max }, fallback] of [
+        ['nameSize', nameSize], ['glowBlur', effectBlur, value?.effectBlur], ['shadowBlur', effectBlur, value?.effectBlur], ['shadowDistance', shadowDistance],
+    ]) {
+        const number = value?.[key] ?? fallback;
+        if (typeof number === 'number' && Number.isFinite(number)) {
+            style[key] = Math.min(max, Math.max(min, Math.round(number)));
         }
     }
     for (const key of ['messageCss', 'nameCss']) {

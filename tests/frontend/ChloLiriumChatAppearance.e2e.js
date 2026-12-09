@@ -291,9 +291,26 @@ test('speaker styles stay with each avatar and share controls across appearance 
     await field('Font file').selectOption(fontFile);
     await expect(character.locator('.name_text')).toHaveCSS('font-family', /Chat font: QA Font\.woff2/);
     expect(await page.evaluate(async () => (await document.fonts.load('bold 16px "Chat font: QA Font.woff2"')).map(font => font.status))).toEqual(['loaded']);
-    await field('Name effect').selectOption('glow');
-    await field('Effect color').fill('#b284dd');
+    await field('Glow').selectOption('on');
+    await field('Glow color').fill('#b284dd');
     await expect(character.locator('.name_text')).toHaveCSS('text-shadow', 'rgb(178, 132, 221) 0px 0px 6px');
+    await field('Shadow').selectOption('on');
+    await field('Shadow color').fill('#253648');
+    const characterName = character.locator('.name_text');
+    await expect(characterName).toHaveCSS('text-shadow', 'rgb(178, 132, 221) 0px 0px 6px, rgb(37, 54, 72) 2px 2px 6px');
+    const baseSize = await characterName.evaluate(name => parseFloat(getComputedStyle(name).fontSize));
+    await field('Name size').fill('150');
+    await expect.poll(async () => await characterName.evaluate(name => parseFloat(getComputedStyle(name).fontSize)) / baseSize).toBeCloseTo(1.5, 2);
+    await field('Gradient').selectOption('on');
+    await field('Gradient start color').fill('#eaba96');
+    await field('Gradient end color').fill('#c191a9');
+    const gradientName = characterName.locator('.chlo-speaker-name-fill');
+    await expect(gradientName).toHaveCSS('background-image', 'linear-gradient(90deg, rgb(234, 186, 150), rgb(193, 145, 169))');
+    await expect(gradientName).toHaveCSS('filter', 'drop-shadow(rgb(178, 132, 221) 0px 0px 6px) drop-shadow(rgb(37, 54, 72) 2px 2px 6px)');
+    await expect(secondCharacter.locator('.chlo-speaker-name-fill')).toHaveCSS('background-image', 'none');
+    await field('Shadow').selectOption('off');
+    await expect(gradientName).toHaveCSS('filter', 'drop-shadow(rgb(178, 132, 221) 0px 0px 6px)');
+    await field('Shadow').selectOption('on');
     await expect(character.locator('.mes_text q')).toHaveCSS('color', 'rgb(212, 169, 204)');
     await expect(secondCharacter.locator('.mes_text p')).toHaveCSS('color', 'rgb(226, 196, 172)');
     await expect(secondCharacter.locator('.name_text')).not.toHaveCSS('color', 'rgb(193, 145, 169)');
@@ -310,7 +327,7 @@ test('speaker styles stay with each avatar and share controls across appearance 
     await field('Font name').press('Tab');
     expect([...new URL((await googleFont).url()).searchParams]).toEqual([['family', 'Cormorant Garamond'], ['display', 'swap']]);
     await expect(persona.locator('.name_text')).toHaveCSS('font-family', /Cormorant Garamond/);
-    await field('Name effect').selectOption('shadow');
+    await field('Shadow').selectOption('on');
     await field('Shadow offset').press('End');
     await expect(persona.locator('.name_text')).toHaveCSS('text-shadow', 'rgb(0, 0, 0) 12px 12px 6px');
     await settings.getByText('Custom CSS', { exact: true }).click();
@@ -334,7 +351,8 @@ test('speaker styles stay with each avatar and share controls across appearance 
     const { power_user: saved } = JSON.parse(await readFile(path.join(user, 'settings.json'), 'utf8'));
     expect(saved.speaker_styles).toMatchObject({
         persona: { 'qa-persona.png': { nameColor: '#84bbd7', messageCss: 'text-align: left;', nameCss: 'text-transform: uppercase;' } },
-        character: { 'qa-card.png': { nameColor: '#c191a9', fontFile } },
+        character: { 'qa-card.png': { nameColor: '#c191a9', fontFile, nameSize: 150, glow: true, shadow: true, gradient: true,
+            glowColor: '#b284dd', shadowColor: '#253648', gradientStart: '#eaba96', gradientEnd: '#c191a9' } },
     });
     expect(await readFile(characterPng)).toEqual(originalCard);
     const theme = await page.evaluate(async () => (await import('/scripts/power-user.js')).getThemeObject('Speaker defaults'));
@@ -353,6 +371,9 @@ test('speaker styles stay with each avatar and share controls across appearance 
         await mobileDrawer.getByText('Speaker styles', { exact: true }).click();
         await expect(mobileDrawer.getByLabel('Name color', { exact: true })).toHaveValue('#84bbd7');
         await expect(mobile.locator('#chat > .mes[data-speaker-avatar="qa-card.png"] .name_text').last()).toHaveCSS('color', 'rgb(193, 145, 169)');
+        const mobileGradient = mobile.locator('#chat > .mes[data-speaker-avatar="qa-card.png"] .chlo-speaker-name-fill').last();
+        await expect(mobileGradient).toHaveCSS('background-image', 'linear-gradient(90deg, rgb(234, 186, 150), rgb(193, 145, 169))');
+        await expect(mobileGradient).toHaveCSS('-webkit-text-fill-color', 'rgba(0, 0, 0, 0)');
         const mobileSettings = mobileDrawer.locator('.chlo-speaker-settings');
         expect(await mobileSettings.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
         await mobileDrawer.getByRole('button', { name: 'Reset Name color', exact: true }).click();

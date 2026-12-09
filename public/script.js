@@ -2614,7 +2614,9 @@ export function updateMessageElement(mes, { messageId = chat.length - 1, message
     });
 
     messageElement.find('.avatar img').attr('src', avatarImg);
-    messageElement.find('.ch_name .name_text').text(mes.name);
+    const nameText = messageElement.find('.ch_name .name_text');
+    const nameFill = nameText.find('.chlo-speaker-name-fill');
+    (nameFill.length ? nameFill : nameText).text(mes.name);
     messageElement.find('.timestamp').text(timestamp).attr('title', `${mes.extra?.api ? mes.extra.api + ' - ' : ''}${mes.extra?.model ?? ''}`);
     renderMessageNumber(messageElement, messageId);
     renderMessageTokenCount(messageElement.find('.tokenCounterDisplay')[0], tokenCount);

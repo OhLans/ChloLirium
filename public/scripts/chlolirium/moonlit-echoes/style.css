@@ -3350,10 +3350,10 @@ body.hushstyle {
 - - - - - - - - - - - - - - - - - */
 
 #chat .mes[is_user="false"] .name_text {
-    font-size: var(--charNameFontSize, 0.95rem) !important;
+    font-size: calc(var(--charNameFontSize, 0.95rem) * var(--chlo-speaker-name-scale, 1)) !important;
 }
 #chat .mes[is_user="true"] .name_text {
-    font-size: var(--userNameFontSize, 0.95rem) !important;
+    font-size: calc(var(--userNameFontSize, 0.95rem) * var(--chlo-speaker-name-scale, 1)) !important;
 }
 
 #chat .mes_text p {

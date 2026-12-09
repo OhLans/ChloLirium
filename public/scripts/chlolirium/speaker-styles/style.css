@@ -90,6 +90,18 @@
 
 .chlo-speaker-extra > .chlo-speaker-extra-body { padding-block-end: 7px; }
 
+.chlo-speaker-effect {
+    border-block-start: 1px solid var(--settings-line);
+    padding-block-start: 7px;
+}
+
+.chlo-speaker-slider {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 9px;
+}
+
 #user-settings-block .chlo-speaker-css textarea {
     width: 100%;
     min-width: 0;
