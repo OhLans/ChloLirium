@@ -5,6 +5,7 @@ import { effectBlur, normalizeSpeakerOverrides, normalizeSpeakerStyle, shadowDis
 
 const genericFonts = new Set(['serif', 'sans-serif', 'monospace', 'system-ui', 'cursive', 'fantasy']);
 const googleFonts = new Map();
+const gradientDirection = CSS.supports('background-image', 'linear-gradient(90deg in oklab, red, green)') ? '90deg in oklab' : '90deg';
 let sheet;
 let declaration;
 let renderFrame;
@@ -93,12 +94,22 @@ function addSpeakerRules(rules, selector, style, files, families) {
     if (style.gradient === undefined) return;
     const start = style.gradientStart ?? 'currentColor';
     const end = style.gradientEnd ?? 'var(--SmartThemeQuoteColor, currentColor)';
-    addStyleRule(rules, nameSelector + ' > .chlo-speaker-name-fill', {
-        'background-image': style.gradient ? `linear-gradient(90deg, ${start}, ${end})` : 'none',
+    const gradientSelector = nameSelector + ' > .chlo-speaker-name-gradient';
+    addStyleRule(rules, gradientSelector, {
+        display: style.gradient ? 'inline-block' : 'inline',
+        position: style.gradient ? 'relative' : 'static',
+        isolation: style.gradient ? 'isolate' : 'auto',
+    });
+    addStyleRule(rules, gradientSelector + '::before', {
+        // Paint both shadows behind the fill without filtering the glyphs or each other.
+        content: style.gradient && shadows.length ? 'attr(data-speaker-label) / ""' : 'none',
+        'text-shadow': style.gradient ? shadows.join(', ') : '',
+    });
+    addStyleRule(rules, nameSelector + ' .chlo-speaker-name-fill', {
+        'background-image': style.gradient ? `linear-gradient(${gradientDirection}, ${start}, ${end})` : 'none',
         'background-clip': style.gradient ? 'text' : '',
         '-webkit-text-fill-color': style.gradient ? 'transparent' : 'currentColor',
-        // Drop shadows stay behind the clipped gradient glyphs.
-        filter: (style.gradient && shadows.map(shadow => `drop-shadow(${shadow})`).join(' ')) || 'none',
+        'text-shadow': style.gradient ? 'none' : '',
     });
 }
 
