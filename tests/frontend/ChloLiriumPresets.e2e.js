@@ -176,6 +176,50 @@ test('Lavender Milk opens every configurable divider and saves its live block ch
     await expect(realism).toBeChecked();
     await expect(realism).toHaveCSS('border-radius', '4px');
     await expect(realism).toHaveCSS('border-top-width', '1px');
+    const save = widget.getByRole('button', { name: 'Save preset', exact: true });
+    await expect(save).toHaveCSS('background-color', 'rgb(174, 149, 149)');
+    await expect(save).toHaveCSS('color', 'lab(0 0 0)');
+
+    const theme = await page.evaluate(async () => {
+        const { getThemeObject } = await import('/scripts/power-user.js');
+        const snapshot = getThemeObject('QA widget theme');
+        return {
+            ...snapshot,
+            blur_tint_color: 'rgba(24, 35, 47, 0.8)',
+            main_text_color: 'rgb(234, 239, 246)',
+            border_color: 'rgb(67, 87, 109)',
+            chlo_appearance: {
+                ...snapshot.chlo_appearance,
+                customThemeColor: 'rgb(39, 78, 110)',
+                customBgColor1: 'rgba(132, 169, 208, 0.15)',
+                customBgColor2: 'rgba(132, 169, 208, 0.08)',
+                'Drawer-iconColor': 'rgb(152, 187, 219)',
+                customScrollbarColor: 'rgb(95, 122, 158)',
+            },
+        };
+    });
+    await wand.click();
+    await page.locator('#extensionsMenu').getByRole('button', { name: 'Chat appearance', exact: true }).click();
+    const appearance = page.locator('#user-settings-block');
+    await appearance.getByRole('button', { name: 'Theme & Colors', exact: true }).click();
+    await page.locator('#ui_preset_import_file').setInputFiles({
+        name: theme.name + '.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(theme)),
+    });
+    const themePicker = appearance.getByRole('combobox', { name: 'Theme preset', exact: true });
+    await expect(themePicker.locator('option').filter({ hasText: theme.name })).toHaveCount(1);
+    await themePicker.selectOption({ label: theme.name });
+    await expect(widget).toBeVisible();
+    await expect(widget).toHaveCSS('background-color', 'rgba(24, 35, 47, 0.8)');
+    await expect(widget).toHaveCSS('color', 'rgb(234, 239, 246)');
+    await expect(widget).toHaveCSS('border-top-color', 'rgb(67, 87, 109)');
+    await expect(widget.locator('.chlo-preset-controls-body')).toHaveCSS('scrollbar-color', 'rgb(95, 122, 158) rgba(0, 0, 0, 0)');
+    await expect(widget.locator('.chlo-preset-option-list')).toHaveCSS('background-color', 'rgba(132, 169, 208, 0.08)');
+    await expect(widget.locator('.chlo-preset-controls-organize i')).toHaveCSS('color', 'rgb(152, 187, 219)');
+    await expect(widget.getByRole('button', { name: 'Clear all', exact: true })).toHaveCSS('background-color', 'rgba(132, 169, 208, 0.15)');
+    await expect(save).toHaveCSS('background-color', 'rgb(39, 78, 110)');
+    await expect(save).toHaveCSS('color', 'lab(100 0 0)');
+    await expect(realism).toHaveCSS('background-color', 'rgb(39, 78, 110)');
+    await appearance.getByRole('button', { name: 'Close chat appearance' }).click();
     await back();
     await select('Other Enchantments');
     await widget.getByRole('checkbox', { name: 'Demons of Delusion (Gemini)' }).check();
@@ -233,6 +277,7 @@ test('Lavender Milk opens every configurable divider and saves its live block ch
     const phone = await widget.boundingBox();
     expect(phone.x + phone.width).toBeLessThanOrEqual(390);
     expect(phone.y + phone.height).toBeLessThanOrEqual(844);
+    await expect(save).toHaveCSS('background-color', 'rgb(39, 78, 110)');
     await chooseGemini.click();
     await expect(chooseGemini).toHaveAttribute('aria-pressed', 'true');
     await expect(judge).not.toBeChecked();

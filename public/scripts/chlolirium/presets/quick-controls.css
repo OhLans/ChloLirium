@@ -1,11 +1,11 @@
 .chlo-preset-controls {
-    --preset-controls-ink: var(--SmartThemeBodyColor, #f0edf3);
-    --preset-controls-accent: color-mix(in srgb, #c0a3ce 72%, var(--customThemeColor, #d6a5a9));
-    --preset-controls-edge: color-mix(in srgb, var(--preset-controls-ink) 24%, transparent);
-    --preset-controls-line: color-mix(in srgb, var(--preset-controls-ink) 12%, transparent);
-    --preset-controls-field: color-mix(in srgb, var(--preset-controls-ink) 6%, transparent);
-    --preset-controls-selected: color-mix(in srgb, var(--preset-controls-accent) 30%, transparent);
-    --preset-controls-tint: color-mix(in srgb, var(--chlo-panel-tint, #27252d) 82%, #483742);
+    --preset-controls-ink: var(--SmartThemeBodyColor);
+    --preset-controls-accent: var(--customThemeColor, var(--SmartThemeQuoteColor));
+    /* Switch between light and dark ink using the accent's perceptual lightness. */
+    --preset-controls-on-accent: lab(from var(--preset-controls-accent) calc(max(0, sign(50 - l)) * 100) 0 0);
+    --preset-controls-line: var(--SmartThemeBorderColor);
+    --preset-controls-field: var(--customBgColor1, color-mix(in srgb, var(--preset-controls-ink) 6%, transparent));
+    --preset-controls-selected: color-mix(in srgb, var(--preset-controls-accent) 30%, var(--preset-controls-field));
     position: fixed;
     z-index: 2101;
     display: flex;
@@ -13,12 +13,12 @@
     inline-size: min(374px, calc(100vw - 20px));
     max-block-size: var(--preset-controls-height, calc(100dvh - var(--topBarBlockSize, 48px) - 20px));
     overflow: hidden;
-    border: 1px solid var(--preset-controls-edge);
+    border: 1px solid var(--preset-controls-line);
     border-radius: 20px;
     color: var(--preset-controls-ink);
-    background-color: var(--preset-controls-tint);
-    backdrop-filter: var(--chlo-panel-filter, blur(18px));
-    box-shadow: inset 0 1px 1px rgba(255,255,255,.19), 0 9px 28px rgba(0,0,0,.24);
+    background-color: var(--chlo-panel-tint);
+    backdrop-filter: var(--chlo-panel-filter);
+    box-shadow: 0 9px 28px var(--SmartThemeShadowColor);
 }
 
 .chlo-preset-controls[hidden],
@@ -51,6 +51,7 @@
 .chlo-preset-controls h3 { margin: 8px 0; font-size: 1.1em; }
 .chlo-preset-controls small { opacity: .8; }
 .chlo-preset-controls button { font: inherit; color: inherit; cursor: pointer; }
+.chlo-preset-controls button i { color: var(--Drawer-iconColor, currentColor); }
 .chlo-preset-controls button:disabled { opacity: .45; cursor: default; }
 .chlo-preset-controls-icon {
     display: grid;
@@ -86,6 +87,7 @@
     overflow: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
+    scrollbar-color: var(--customScrollbarColor, var(--preset-controls-ink)) transparent;
 }
 
 .chlo-preset-controls-body p { margin: 5px 0 0; }
@@ -109,7 +111,7 @@
 
 .chlo-preset-section-button { justify-content: space-between; overflow-wrap: anywhere; }
 .chlo-preset-section-button i,
-.chlo-preset-sections-back i { color: var(--preset-controls-accent); font-size: .8em; }
+.chlo-preset-sections-back i { font-size: .8em; }
 .chlo-preset-section-button:hover,
 .chlo-preset-sections-back:hover,
 .chlo-preset-controls-organize:hover { background-color: var(--preset-controls-selected); }
@@ -139,7 +141,7 @@
 .chlo-preset-option-list:not(:empty) {
     border: 1px solid var(--preset-controls-line);
     border-radius: 10px;
-    background-color: var(--preset-controls-field);
+    background-color: var(--customBgColor2, var(--preset-controls-field));
 }
 
 .chlo-preset-option {
@@ -161,7 +163,7 @@
     block-size: 17px;
     margin: 0;
     /* Moonlit Echoes applies round checkboxes globally with important rules. */
-    border: 1px solid var(--preset-controls-edge) !important;
+    border: 1px solid color-mix(in srgb, var(--preset-controls-ink) 25%, var(--preset-controls-line)) !important;
     border-radius: 4px !important;
     background-color: transparent;
     outline: none;
@@ -172,7 +174,7 @@
 }
 
 .chlo-preset-option input[type="checkbox"]:checked { background-color: var(--preset-controls-accent) !important; }
-.chlo-preset-option input[type="checkbox"]::before { box-shadow: inset 1em 1em #302437; }
+.chlo-preset-option input[type="checkbox"]::before { box-shadow: inset 1em 1em var(--preset-controls-on-accent); }
 
 .chlo-preset-controls > footer {
     flex: none;
@@ -213,11 +215,11 @@
 .chlo-preset-controls-actions button[data-action="save"] {
     background-color: var(--preset-controls-accent);
     border-color: transparent;
-    color: #302437;
+    color: var(--preset-controls-on-accent);
     font-weight: 600;
 }
 
 .chlo-preset-controls :is(button, input):focus-visible {
-    outline: 2px solid var(--preset-controls-accent);
+    outline: 2px solid var(--customThemeColor2, var(--preset-controls-accent));
     outline-offset: -2px;
 }
