@@ -112,7 +112,7 @@
 .chlo-preset-section-button {
     justify-content: space-between;
     overflow-wrap: anywhere;
-    background-color: var(--preset-controls-selected);
+    background-color: color-mix(in srgb, var(--preset-controls-accent) 16%, transparent);
 }
 
 .chlo-preset-section-button:hover { border-color: var(--preset-controls-accent-border); }

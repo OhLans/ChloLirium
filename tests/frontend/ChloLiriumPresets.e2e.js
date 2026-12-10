@@ -177,15 +177,15 @@ test('Lavender Milk opens every configurable divider and saves its live block ch
     await expect(realism).toHaveCSS('border-radius', '4px');
     await expect(realism).toHaveCSS('border-top-width', '1px');
     const save = widget.getByRole('button', { name: 'Save preset', exact: true });
-    const accentFill = (accent, base = 'transparent') => page.evaluate(({ accent, base }) => {
+    const accentFill = (accent, percent = 30) => page.evaluate(({ accent, percent }) => {
         const sample = document.createElement('span');
         sample.hidden = true;
-        sample.style.backgroundColor = `color-mix(in srgb, ${accent} 30%, ${base})`;
+        sample.style.backgroundColor = `color-mix(in srgb, ${accent} ${percent}%, transparent)`;
         document.body.append(sample);
         const color = getComputedStyle(sample).backgroundColor;
         sample.remove();
         return color;
-    }, { accent, base });
+    }, { accent, percent });
     await expect(save).toHaveCSS('background-color', await accentFill('rgb(174, 149, 149)'));
 
     const theme = await page.evaluate(async () => {
@@ -233,7 +233,7 @@ test('Lavender Milk opens every configurable divider and saves its live block ch
     await back();
     await expect(widget.getByRole('button', { name: 'SFW', exact: true })).toHaveCSS(
         'background-color',
-        await accentFill('rgb(39, 78, 110)', 'rgba(132, 169, 208, 0.15)'),
+        await accentFill('rgb(39, 78, 110)', 16),
     );
     await select('Other Enchantments');
     await widget.getByRole('checkbox', { name: 'Demons of Delusion (Gemini)' }).check();
