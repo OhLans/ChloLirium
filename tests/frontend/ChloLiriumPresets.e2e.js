@@ -1332,6 +1332,8 @@ test('stateful Loom import generates through native controls with either macro e
     await page.locator('[data-rn-key="regex"]').click();
     const regexDrawer = page.locator('#chlo-regex-drawer');
     await regexDrawer.getByRole('group', { name: 'Filter scripts by scope' }).getByRole('button', { name: 'Preset', exact: true }).click();
+    await regexDrawer.getByText('Notes / Active mind note', { exact: true }).locator('xpath=ancestor::section[1]')
+        .locator('.chlo-regex-section-toggle').click();
     await regexDrawer.getByRole('button', { name: 'Notes / Active mind note', exact: true }).click();
     const regexEditor = regexDrawer.locator('form.chlo-regex-inline-editor');
     await expect(regexEditor.locator('.regex_script_name')).toBeVisible();

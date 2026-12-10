@@ -15,7 +15,7 @@ export function createRegexDrawer(root, { getLayout, saveLayout, toggleDrawer, m
     const search = $('#chlo-regex-search');
     const newEditor = $('#chlo-regex-new-editor');
     const orderLists = Object.fromEntries(scopes.map(scope => [scope, $(`#${orderListIds[scope]}`)]));
-    const collapsed = new Set();
+    const expandedSections = new Set();
     let scope = 'all';
     let view = 'sections';
     let rows = [];
@@ -156,7 +156,7 @@ export function createRegexDrawer(root, { getLayout, saveLayout, toggleDrawer, m
                 const heading = section.querySelector('.chlo-regex-section-toggle');
                 const list = section.querySelector('.chlo-regex-section-rows');
                 const name = names.get(id) ?? 'Ungrouped';
-                const expanded = query !== '' || !collapsed.has(id);
+                const expanded = query !== '' || expandedSections.has(id);
                 section.dataset.sectionId = id;
                 heading.setAttribute('aria-expanded', String(expanded));
                 section.querySelector('.chlo-regex-section-name').textContent = name;
@@ -208,7 +208,7 @@ export function createRegexDrawer(root, { getLayout, saveLayout, toggleDrawer, m
         } else if (action === 'remove-section') {
             draft.sections = draft.sections.filter(item => item !== section);
             draft.assignments = Object.fromEntries(Object.entries(draft.assignments).filter(([, sectionId]) => sectionId !== id));
-            collapsed.delete(id);
+            expandedSections.delete(id);
         } else {
             const index = draft.sections.indexOf(section);
             const target = index + (action === 'section-up' ? -1 : 1);
@@ -244,8 +244,8 @@ export function createRegexDrawer(root, { getLayout, saveLayout, toggleDrawer, m
             const list = section.querySelector('.chlo-regex-section-rows');
             list.hidden = !list.hidden;
             button.setAttribute('aria-expanded', String(!list.hidden));
-            if (list.hidden) collapsed.add(section.dataset.sectionId);
-            else collapsed.delete(section.dataset.sectionId);
+            if (list.hidden) expandedSections.delete(section.dataset.sectionId);
+            else expandedSections.add(section.dataset.sectionId);
             updateBulk();
         } else if (button?.classList.contains('chlo-regex-row-tools') && rowNode) {
             const row = rows.find(item => item.node === rowNode);
@@ -276,10 +276,9 @@ export function createRegexDrawer(root, { getLayout, saveLayout, toggleDrawer, m
         const draft = layout();
         const id = event.target.value;
         draft.assignments = { ...draft.assignments };
-        if (id) {
-            draft.assignments[row.key] = id;
-            collapsed.delete(id);
-        } else delete draft.assignments[row.key];
+        if (id) draft.assignments[row.key] = id;
+        else delete draft.assignments[row.key];
+        expandedSections.add(id || defaultSection(row).id);
         saveLayout(draft);
         setRowTools(row, false);
         render();
@@ -373,8 +372,15 @@ export function createRegexDrawer(root, { getLayout, saveLayout, toggleDrawer, m
                 if (save.disabled || permissions.owners[editScope] !== editorScope) return;
                 save.disabled = true;
                 try {
-                    if (await onSave() && activeEditor?.node === editor) {
+                    const savedId = await onSave();
+                    if (savedId && activeEditor?.node === editor) {
                         closeEditor();
+                        const newRow = !editKey && rows.find(row => row.key === key(editScope, savedId));
+                        const section = newRow && newRow.node.closest('.chlo-regex-section');
+                        if (section) {
+                            expandedSections.add(section.dataset.sectionId);
+                            render();
+                        }
                         refocus();
                     }
                 } finally {

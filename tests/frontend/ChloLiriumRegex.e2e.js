@@ -67,6 +67,7 @@ test.afterAll(async () => {
 
 const drawer = page => page.locator('#chlo-regex-drawer');
 const row = (page, id) => drawer(page).locator(`[data-regex-id="${id}"]`);
+const sectionToggleFor = (page, id) => row(page, id).locator('xpath=ancestor::section[1]').locator('.chlo-regex-section-toggle');
 const scopes = page => drawer(page).getByRole('group', { name: 'Filter scripts by scope' });
 const bulkScopes = page => drawer(page).getByRole('group', { name: 'Enable or disable scripts by scope' });
 const scopeSwitch = (page, scope) => bulkScopes(page).getByRole('switch', { name: `Toggle ${scope} regex rules` });
@@ -146,6 +147,16 @@ test('Regex and AI Configuration slide out beside a visible rail and chat', asyn
     expect((await drawer(page).boundingBox()).width).toBeCloseTo(responseWidth, 0);
     await expect(chat).toBeVisible();
     await expect.poll(() => chatGap(drawer(page))).toBeCloseTo(0, 0);
+    const presetGroup = sectionToggleFor(page, 'preset-regex');
+    await expect(presetGroup).toHaveAttribute('aria-expanded', 'false');
+    await expect(row(page, 'preset-regex')).toBeHidden();
+    const search = drawer(page).getByRole('searchbox');
+    await search.fill('Preset-only cleanup');
+    await expect(row(page, 'preset-regex')).toBeVisible();
+    await search.clear();
+    await expect(row(page, 'preset-regex')).toBeHidden();
+    await presetGroup.click();
+    await expect(row(page, 'preset-regex')).toBeVisible();
     // The narrower column still accommodates a wide chat without overlapping it.
     await page.evaluate(() => document.body.style.setProperty('--sheldWidth', '70vw'));
     await expect.poll(() => chatGap(drawer(page))).toBeCloseTo(0, 0);
@@ -154,6 +165,11 @@ test('Regex and AI Configuration slide out beside a visible rail and chat', asyn
     await expect(aiNav).toHaveAttribute('aria-expanded', 'true');
     await expect.poll(() => dockedX(responseDrawer)).toBeLessThan(1);
     await expect.poll(() => chatGap(responseDrawer)).toBeCloseTo(0, 0);
+    await regexNav.click();
+    await expect(presetGroup).toHaveAttribute('aria-expanded', 'true');
+    await expect(row(page, 'preset-regex')).toBeVisible();
+    await presetGroup.click();
+    await expect(row(page, 'preset-regex')).toBeHidden();
 });
 
 test('sections survive reload, search their names, and leave the underlying rules intact', async ({ page }) => {
@@ -164,6 +180,7 @@ test('sections survive reload, search their names, and leave the underlying rule
     await expect(row(page, 'loom-widget').locator('xpath=ancestor::section[1]').locator('.chlo-regex-section-name')).toHaveText('Regex QA / Widgets');
     await addSection(page, 'Layout & widgets');
     await addSection(page, 'Prose cleanup');
+    await sectionToggleFor(page, 'widget').click();
     await row(page, 'widget').getByRole('button', { name: 'Script tools' }).click();
     await row(page, 'widget').getByLabel('Section').selectOption({ label: 'Layout & widgets' });
     await expect(drawer(page).locator('.chlo-regex-section').filter({ hasText: 'Layout & widgets' }).locator('[data-regex-id="widget"]')).toBeVisible();
@@ -177,6 +194,7 @@ test('sections survive reload, search their names, and leave the underlying rule
     await page.locator('[data-rn-key="regex"]').click();
     await expect(row(page, 'widget').locator('xpath=ancestor::section[1]')).toContainText('Layout & widgets');
     await scopes(page).getByRole('button', { name: 'Preset', exact: true }).click();
+    await sectionToggleFor(page, 'preset-regex').click();
     await expect(row(page, 'preset-regex')).toBeVisible();
     await expect(row(page, 'widget')).toHaveCount(0);
     await expect(presetBlocked(page)).toBeVisible();
@@ -190,6 +208,7 @@ test('sections survive reload, search their names, and leave the underlying rule
 test('inline editing keeps the rule in its section; only Run order changes execution', async ({ page }) => {
     await ready(page);
     await page.locator('[data-rn-key="regex"]').click();
+    await sectionToggleFor(page, 'widget').click();
     await row(page, 'widget').getByRole('button', { name: 'Render scene widget' }).click();
     await row(page, 'widget').getByLabel('Replace With').fill('[Scene widget]');
     await row(page, 'widget').getByRole('button', { name: 'Save script' }).click();
@@ -236,7 +255,17 @@ test('the native toolbar opens the same drawer on a small screen', async ({ page
     expect(new Set(switchPositions.map(button => button.top)).size).toBe(1);
     const filterPosition = await scopes(page).boundingBox();
     expect(switchPositions[0].top).toBeGreaterThan(filterPosition.y + filterPosition.height);
-    await expect(row(page, 'widget')).toBeVisible();
+    const presetGroup = sectionToggleFor(page, 'preset-regex');
+    await expect(presetGroup).toHaveAttribute('aria-expanded', 'false');
+    await expect(row(page, 'preset-regex')).toBeHidden();
+    await presetGroup.click();
+    await expect(row(page, 'preset-regex')).toBeVisible();
+    await drawer(page).getByRole('button', { name: 'Close Regex' }).click();
+    await expect(drawer(page)).toBeHidden();
+    await page.locator('#regex-drawer-button > button').click();
+    await expect(presetGroup).toHaveAttribute('aria-expanded', 'true');
+    await expect(row(page, 'preset-regex')).toBeVisible();
+    await expect(sectionToggleFor(page, 'normalize')).toHaveAttribute('aria-expanded', 'false');
     await drawer(page).getByText('+ New script', { exact: true }).click();
     await drawer(page).getByRole('button', { name: 'Global script', exact: true }).click();
     const newScript = drawer(page).locator('#chlo-regex-new-editor');
@@ -285,6 +314,8 @@ test('the All switch saves individual rule states without changing preset permis
     await expect(presetBlocked(page)).toBeHidden();
     await expect.poll(applyRules).toBe(globalOnly.replace('sample', 'preset'));
     await scopes(page).getByRole('button', { name: 'All', exact: true }).click();
+    await sectionToggleFor(page, 'normalize').click();
+    await sectionToggleFor(page, 'preset-regex').click();
     await expect(master).toHaveAttribute('data-mixed', '');
     await master.click();
     await expect.poll(applyRules).toBe('A   sample [note]');
@@ -295,6 +326,8 @@ test('the All switch saves individual rule states without changing preset permis
     await expect.poll(async () => JSON.parse(await readFile(settingsPath, 'utf8')).extension_settings.regex.every(rule => rule.disabled)).toBe(true);
     await ready(page);
     await open();
+    await sectionToggleFor(page, 'preset-regex').click();
+    await sectionToggleFor(page, 'markers').click();
     await expect(master).not.toBeChecked();
     await expect(row(page, 'preset-regex').getByRole('switch')).toHaveAttribute('aria-checked', 'false');
     await master.click();
@@ -404,6 +437,7 @@ test('the drawer attributes installed and declared sources without guessing from
     await expect(title('book-regex')).toHaveText('Test Codex');
     await expect(row(page, 'book-regex').locator('.chlo-regex-source')).toHaveText('Lorebook: Test Codex');
     await expect(title('lookalike')).toHaveText('Ungrouped');
+    await sectionToggleFor(page, 'lookalike').click();
     await row(page, 'lookalike').getByRole('button', { name: 'Script tools' }).click();
     await expect(row(page, 'lookalike').locator('.chlo-regex-source-detail')).toHaveText('Global settings · original source unknown');
 });

@@ -928,7 +928,7 @@ async function onRegexEditorOpenClick(existingId, scriptType, inline = true) {
             return false;
         }
         await saveRegexScript(newRegexScript, index, scriptType);
-        return true;
+        return newRegexScript.id;
     };
     if (inline) {
         drawer.openEditor(editorHtml[0], scope, existingId, save);
