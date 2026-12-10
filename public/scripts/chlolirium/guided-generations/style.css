@@ -1,0 +1,668 @@
+dialog.gg-popup {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    background: transparent;
+    color: var(--SmartThemeBodyColor);
+}
+
+dialog.gg-popup::backdrop {
+    background-color: var(--SmartThemeShadowColor);
+}
+
+.gg-popup-content {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    box-sizing: border-box;
+    width: min(600px, calc(100vw - 24px));
+    max-height: min(680px, calc(100dvh - 24px));
+    padding: 16px;
+    overflow-y: auto;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 12px;
+    color: var(--SmartThemeBodyColor);
+    background-color: var(--chlo-panel-tint);
+    backdrop-filter: var(--chlo-panel-filter);
+    box-shadow: 0 4px 8px var(--SmartThemeShadowColor);
+}
+
+.gg-popup-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--SmartThemeBorderColor);
+    padding-bottom: 10px;
+    margin-bottom: 15px;
+}
+
+.gg-popup-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.gg-popup-checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.95em;
+    cursor: pointer;
+    user-select: none;
+}
+
+.gg-popup-checkbox input {
+    margin: 0;
+}
+
+.gg-popup-header h2 {
+    margin: 0;
+    font-size: 1.5em;
+    color: var(--SmartThemeBodyColor);
+}
+
+.gg-popup-close {
+    font-size: 24px;
+    font-weight: bold;
+    cursor: pointer;
+    color: var(--SmartThemeBodyColor);
+}
+
+.gg-popup-close:hover {
+    color: var(--SmartThemeBorderColor);
+}
+
+.gg-popup-body {
+    margin-bottom: 20px;
+}
+
+.gg-popup-section {
+    margin-bottom: 15px; /* Space between sections */
+}
+
+.gg-popup-note {
+    font-size: 0.9em;
+    opacity: 0.9;
+    margin-top: 6px;
+}
+
+.gg-popup-section h3 {
+    margin-bottom: 8px; /* Space below heading */
+    margin-top: 0; /* Remove default top margin */
+    font-size: 1.1em; /* Slightly larger heading */
+    color: var(--SmartThemeBodyColor); /* Use theme color */
+    border-bottom: 1px solid var(--SmartThemeBorderColor); /* Optional separator */
+    padding-bottom: 4px; /* Space above border */
+}
+
+.gg-option-group {
+    display: flex; /* Arrange options in a row */
+    flex-wrap: wrap; /* Allow options to wrap */
+    gap: 8px; /* Space between options */
+}
+
+.gg-option {
+    background-color: var(--chlo-panel-tint);
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 5px;
+    padding: 8px 12px;
+    cursor: pointer;
+    position: relative;
+    transition: background-color 0.2s ease;
+}
+
+.gg-option:hover {
+    background-color: var(--ac-style-color-hoveredBackground, var(--SmartThemeBotMesBlurTintColor));
+}
+
+.gg-option.selected {
+    background-color: var(--SmartThemeUserMesBlurTintColor);
+    color: var(--SmartThemeBodyColor);
+    border: 1px solid var(--SmartThemeBorderColor);
+}
+
+.gg-option-title {
+    font-weight: 500;
+}
+
+.gg-suboptions {
+    display: none;
+    position: absolute;
+    left: 0;
+    top: 100%;
+    background-color: var(--chlo-panel-tint);
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 5px;
+    padding: 5px 0;
+    z-index: 10;
+    min-width: 200px;
+    box-shadow: 0 2px 5px var(--SmartThemeShadowColor);
+}
+
+.gg-option:hover .gg-suboptions {
+    display: block;
+}
+
+.gg-suboption {
+    padding: 8px 12px;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+
+.gg-suboption:hover {
+    background-color: var(--ac-style-color-hoveredBackground, var(--SmartThemeBotMesBlurTintColor));
+}
+
+.gg-suboption.selected {
+    background-color: var(--SmartThemeUserMesBlurTintColor);
+    color: var(--SmartThemeBodyColor);
+}
+
+.gg-popup-footer {
+    display: flex;
+    flex-wrap: wrap; /* Allows items to wrap to the next line */
+    justify-content: flex-end; /* Aligns buttons to the right, adjust as needed */
+    gap: 10px; /* Adds some space between buttons */
+    padding-top: 10px; /* Add some space above the buttons */
+}
+
+.gg-popup-footer .gg-button {
+    min-width: 100px; /* Adjust as needed */
+}
+
+.gg-corrections-popup-content {
+    max-width: 800px;
+}
+
+.gg-corrections-message-wrap {
+    position: relative;
+}
+
+/* Persistent highlight layer. Shown only when the textarea is blurred — while
+   the textarea has focus the native selection is authoritative and this layer
+   is hidden, so they never compete. Geometry matches the textarea exactly so the
+   yellow sits on the correct text. */
+.gg-corrections-message-overlay {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    padding: 8px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 5px;
+    font: inherit;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    word-break: break-word;
+    color: var(--SmartThemeBodyColor);
+    background: var(--SmartThemeBlurTintColor);
+    pointer-events: none;
+    z-index: 1;
+    overflow: hidden;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    display: none;
+}
+
+.gg-corrections-message-overlay::-webkit-scrollbar {
+    display: none;
+}
+
+.gg-corrections-message {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    padding: 8px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 5px;
+    font: inherit;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    word-break: break-word;
+    resize: vertical;
+    overflow: auto;
+}
+
+/* Recolor the native selection inside the corrections textarea so the
+   highlighted text matches the persistent overlay color. */
+.gg-corrections-message::selection {
+    background-color: color-mix(in srgb, var(--gg-accent) 45%, transparent);
+    color: var(--SmartThemeBodyColor);
+}
+
+.gg-corrections-message::-moz-selection {
+    background-color: color-mix(in srgb, var(--gg-accent) 45%, transparent);
+    color: var(--SmartThemeBodyColor);
+}
+
+.gg-corrections-selection {
+    background-color: color-mix(in srgb, var(--gg-accent) 45%, transparent);
+    color: var(--SmartThemeBodyColor);
+}
+
+.gg-corrections-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.gg-corrections-nav-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.gg-corrections-info {
+    flex: 1;
+    text-align: center;
+    font-weight: 500;
+}
+
+.gg-button {
+    padding: 8px 16px;
+    border-radius: 5px;
+    border: none;
+    cursor: pointer;
+    font-weight: 500;
+    transition: opacity 0.2s ease;
+}
+
+.gg-button-primary {
+    background-color: var(--SmartThemeUserMesBlurTintColor);
+    color: var(--SmartThemeBodyColor);
+}
+
+.gg-button-secondary {
+    background-color: var(--SmartThemeChatTintColor);
+    color: var(--SmartThemeBodyColor);
+    border: 1px solid var(--SmartThemeBorderColor);
+}
+
+.gg-button:hover {
+    opacity: 0.9;
+}
+
+/* Fun Popup Styles */
+.gg-fun-prompts-container {
+    display: flex;
+    flex-direction: column;
+    gap: 12px; /* Space between each prompt row */
+}
+
+.gg-fun-prompt-row {
+    display: flex;
+    align-items: center;
+    gap: 12px; /* Space between button and description */
+}
+
+.gg-fun-button {
+    flex-shrink: 0; /* Prevent the button from shrinking */
+    width: 180px; /* Fixed width for the button */
+    padding: 8px 12px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background-color 0.2s, border-color 0.2s;
+    background-color: var(--SmartThemeBg);
+    color: var(--SmartThemeBodyColor);
+    font-family: inherit;
+    text-align: center;
+    font-weight: bold;
+}
+
+.gg-fun-button:hover {
+    background-color: var(--SmartThemeHover);
+    border-color: var(--gg-accent);
+}
+
+.gg-fun-prompt-description {
+    font-size: 0.9em;
+    color: var(--SmartThemeBodyColor);
+    opacity: 0.9;
+}
+
+.gg-popup-footer {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 20px;
+    padding-top: 15px;
+    border-top: 1px solid var(--SmartThemeBorderColor);
+}
+
+.gg-button-secondary {
+    padding: 8px 16px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 4px;
+    background-color: var(--SmartThemeBg);
+    color: var(--SmartThemeBodyColor);
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+.gg-button-secondary:hover {
+    background-color: var(--SmartThemeHover);
+}
+
+/* Tracker Styles - Uniform for all tracker types */
+/* Target both original and SillyTavern's prefixed versions */
+.situational-tracker-details,
+.custom-situational-tracker-details {
+    margin: 0;
+    padding: 0 15px 0 15px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 8px;
+    background-color: var(--chlo-panel-tint);
+    transition: all 0.3s ease;
+    box-shadow: 0 2px 4px var(--SmartThemeShadowColor);
+}
+
+.situational-tracker-details:hover,
+.custom-situational-tracker-details:hover {
+    border-color: var(--gg-accent);
+    box-shadow: 0 4px 12px var(--SmartThemeShadowColor);
+    transform: translateY(-1px);
+}
+
+.situational-tracker-details summary,
+.custom-situational-tracker-details summary {
+    cursor: pointer;
+    font-weight: bold;
+    color: var(--SmartThemeBodyColor);
+    user-select: none;
+    padding: 0;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+}
+
+.situational-tracker-details summary:hover,
+.custom-situational-tracker-details summary:hover {
+    color: var(--gg-accent);
+    text-shadow: 0 0 8px var(--gg-accent);
+}
+
+.situational-tracker-details summary::-webkit-details-marker,
+.custom-situational-tracker-details summary::-webkit-details-marker {
+    color: var(--gg-accent);
+    margin-right: 10px;
+    transition: transform 0.2s ease;
+}
+
+/* Enhanced triangle styling for better visibility */
+.situational-tracker-details[open] summary::-webkit-details-marker,
+.custom-situational-tracker-details[open] summary::-webkit-details-marker {
+    transform: rotate(90deg);
+}
+
+/* Fallback for browsers that don't support webkit-details-marker */
+.situational-tracker-details summary::before,
+.custom-situational-tracker-details summary::before {
+    content: '▶';
+    color: var(--gg-accent);
+    margin-right: 10px;
+    transition: transform 0.2s ease;
+    display: inline-block;
+}
+
+.situational-tracker-details[open] summary::before,
+.custom-situational-tracker-details[open] summary::before {
+    transform: rotate(90deg);
+}
+
+.situational-tracker-details > div,
+.custom-situational-tracker-details > div {
+    margin-top: 0;
+    color: var(--SmartThemeBodyColor);
+    line-height: 1.5;
+    padding: 0 15px 0 15px;
+    background-color: var(--SmartThemeChatTintColor);
+    border-radius: 6px;
+    border-left: 4px solid var(--gg-accent);
+    box-shadow: inset 0 1px 3px var(--SmartThemeShadowColor);
+}
+
+/* Simple spacing between multiple trackers */
+.situational-tracker-details + .situational-tracker-details,
+.custom-situational-tracker-details + .custom-situational-tracker-details {
+    margin-top: 8px;
+}
+
+/* Responsive adjustments for smaller screens */
+@media (max-width: 768px) {
+    .situational-tracker-details,
+    .custom-situational-tracker-details {
+        margin: 10px 0;
+        padding: 12px;
+    }
+
+    .situational-tracker-details > div,
+    .custom-situational-tracker-details > div {
+        padding: 12px;
+        font-size: 0.85em;
+    }
+}
+
+.gg-group-picker-dialog {
+    position: fixed;
+    z-index: 100000;
+    background-color: var(--chlo-panel-tint);
+    color: var(--SmartThemeBodyColor);
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 10px;
+    box-shadow: 0 4px 8px var(--SmartThemeShadowColor);
+    -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength));
+    backdrop-filter: blur(var(--SmartThemeBlurStrength));
+    width: min(360px, 92vw);
+    /* Cap height so the dialog never fills the whole viewport; remaining
+       overflow scrolls inside the list. Bottom is set dynamically by
+       groupSelection.js to float above the GG action-button row. */
+    max-height: 60vh;
+    overflow-y: auto;
+    padding: 12px 14px 14px;
+}
+
+.gg-group-picker-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 8px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--SmartThemeBorderColor);
+}
+
+.gg-group-picker-header h3 {
+    margin: 0;
+    font-size: 1.1em;
+    color: var(--SmartThemeBodyColor);
+}
+
+.gg-group-picker-close {
+    background: transparent;
+    border: none;
+    color: var(--SmartThemeBodyColor);
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 4px;
+}
+
+.gg-group-picker-close:hover {
+    color: var(--SmartThemeBorderColor);
+}
+
+.gg-group-picker-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.gg-group-picker-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.gg-group-picker-item:hover,
+.gg-group-picker-item:focus-visible {
+    background-color: var(--white30a, rgba(255, 255, 255, 0.07));
+    outline: none;
+}
+
+.gg-group-picker-item--muted {
+    opacity: 0.45;
+}
+
+.gg-group-picker-avatar {
+    flex: 0 0 auto;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    object-fit: cover;
+    object-position: center;
+    box-shadow: 0 0 5px var(--black50a);
+}
+
+body.square-avatars .gg-group-picker-avatar {
+    border-radius: 2px;
+}
+
+.gg-group-picker-name {
+    flex: 1 1 auto;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#chlo-guided-generations,
+.gg-popup,
+.gg-group-picker-dialog,
+.custom-situational-tracker-details {
+    --gg-accent: var(--customThemeColor, var(--SmartThemeQuoteColor));
+}
+
+#chlo-guided-generations {
+    color: var(--SmartThemeBodyColor);
+    background-color: var(--chlo-panel-tint);
+    backdrop-filter: var(--chlo-panel-filter);
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 16px;
+    inline-size: min(580px, calc(100vw - 24px));
+    max-block-size: min(680px, calc(100dvh - 24px));
+    padding: 14px;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+#chlo-guided-generations[open] {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+#chlo-guided-generations::backdrop {
+    background: var(--SmartThemeShadowColor);
+}
+
+#chlo-guided-generations .chlo-settings-header {
+    justify-content: space-between;
+}
+
+.chlo-gg-tabs, .chlo-gg-shortcuts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.chlo-gg-shortcuts {
+    justify-content: center;
+    padding: 4px 8px;
+}
+
+.chlo-gg-tabs button[aria-pressed="true"] {
+    background-color: color-mix(in srgb, var(--gg-accent) 24%, transparent);
+}
+
+.chlo-gg-content {
+    overflow: auto;
+    min-block-size: 0;
+    scrollbar-color: var(--customScrollbarColor, auto) transparent;
+}
+
+.chlo-gg-actions, .chlo-gg-settings {
+    display: grid;
+    gap: 6px;
+}
+
+.chlo-gg-actions button {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    text-align: start;
+    min-block-size: 38px;
+}
+
+.chlo-gg-actions i {
+    inline-size: 1.3em;
+    text-align: center;
+    color: var(--Drawer-iconColor, currentColor);
+}
+
+#chlo-guided-generations [hidden],
+.chlo-gg-shortcuts[hidden],
+.chlo-gg-shortcuts [hidden] {
+    display: none;
+}
+
+.chlo-gg-settings details {
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 8px;
+    padding: 8px;
+    background-color: var(--customBgColor2, transparent);
+}
+
+.chlo-gg-settings summary {
+    cursor: pointer;
+    padding: 3px;
+}
+
+.chlo-gg-settings details[open] > summary {
+    margin-block-end: 6px;
+    color: var(--gg-accent);
+}
+
+.chlo-gg-settings details details {
+    margin: 4px 0;
+}
+
+.chlo-gg-field {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 5px 12px;
+    padding: 5px 3px;
+}
+
+.chlo-gg-field :is(input, select) { margin: 0; max-inline-size: 100%; }
+.chlo-gg-field textarea { inline-size: 100%; min-inline-size: 0; resize: vertical; }
+.gg-popup-content :is(textarea, select, input) { max-inline-size: 100%; }

@@ -11,6 +11,12 @@ export const integratedFeatures = [
     { id: 'chlo-emoji-picker', folders: ['Extension-EmojiPicker'], titles: ['Emoji Picker'] },
     { id: 'chlo-quick-persona', folders: ['Extension-QuickPersona'], titles: ['Quick Persona'] },
     {
+        id: 'chlo-guided-generations',
+        folders: ['GuidedGenerations-Extension', 'GuidedGenerations'],
+        titles: ['Guided Generations Extension', 'Guided Generations'],
+        repos: ['Samueras/GuidedGenerations-Extension'],
+    },
+    {
         id: 'quick-reply',
         folders: ['SillyTavern-QuickRepliesDrawer', 'QuickRepliesDrawer', 'DwarvenQuickReplies', 'QuickRepliesDwarven'],
         titles: ['Quick Replies Drawer', 'Dwarven Quick Replies', 'Quick Replies Dwarven'],

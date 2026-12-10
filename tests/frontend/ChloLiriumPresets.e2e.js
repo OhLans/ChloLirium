@@ -1471,3 +1471,125 @@ test('provider switching preserves shared settings and a named proxy survives re
     await expect(drawer.locator('#custom_model_id')).toHaveValue(initial.model);
     expect(await shared(page)).toEqual(initial);
 });
+
+test('Guided Generations uses one native view and sends guide and reply requests', async ({ page }) => {
+    test.setTimeout(60_000);
+    const requests = [];
+    await page.route('**/api/backends/chat-completions/generate', async route => {
+        const data = route.request().postDataJSON();
+        requests.push(data);
+        const prompt = data.messages.map(message => message.content).join('\n');
+        let text = 'The archivist opens the door.';
+        if (prompt.includes('Qa proofread')) text = 'Proofread draft.';
+        else if (prompt.includes('pure thought only')) text = 'The archivist remembers the key.';
+        else if (prompt.includes('Identify every logical')) text = 'The archivist unlocks the side door.';
+        else if (prompt.includes('Use the side door')) text = 'The archivist opens the side door.';
+        if (prompt.includes('QA continuation')) text = 'The lamp stays lit.';
+        if (prompt.includes('QA tracker analysis')) text = 'One key found.';
+        if (prompt.includes('QA tracker update')) text = 'Keys: 2';
+        await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: text }, finish_reason: 'stop' }] } });
+    });
+    const before = await page.evaluate(async () => {
+        const ctx = SillyTavern.getContext();
+        const form = new FormData();
+        form.set('ch_name', 'Guided QA Archivist');
+        form.set('description', 'An archivist in a quiet library.');
+        form.set('first_mes', 'The reading room is open.');
+        const response = await fetch('/api/characters/create', { method: 'POST', headers: ctx.getRequestHeaders({ omitContentType: true }), body: form });
+        if (!response.ok) throw new Error('Could not create Guided Generations QA character');
+        await ctx.getCharacters();
+        await ctx.selectCharacterById(ctx.characters.findIndex(card => card.name === 'Guided QA Archivist'), { switchMenu: false });
+        const script = await import('/script.js');
+        script.setOnlineStatus('Connected');
+        const { oai_settings } = await import('/scripts/openai.js');
+        return structuredClone(oai_settings);
+    });
+
+    const dialog = page.getByRole('dialog', { name: 'Guided Generations' });
+    const open = async tab => {
+        await page.locator('#extensionsMenuButton').click();
+        await page.locator('#extensionsMenu').getByRole('button', { name: 'Guided Generations', exact: true }).click();
+        await dialog.getByRole('button', { name: tab, exact: true }).click();
+    };
+    const close = () => dialog.getByRole('button', { name: 'Close Guided Generations' }).click();
+    const composer = page.locator('#send_textarea');
+    await open('Settings');
+    await dialog.getByText('Composer shortcuts', { exact: true }).click();
+    await dialog.getByRole('checkbox', { name: 'Show shortcuts in the composer' }).check();
+    await dialog.getByText('Automatic guides', { exact: true }).click();
+    await dialog.getByRole('checkbox', { name: 'Thinking', exact: true }).check();
+    await dialog.getByRole('checkbox', { name: 'Show guide notes in chat' }).uncheck();
+    await dialog.getByText('Prompt templates', { exact: true }).click();
+    await dialog.getByText('Spellchecker', { exact: true }).last().click();
+    const spellcheck = dialog.getByRole('region', { name: 'Settings' }).getByLabel('Prompt', { exact: true }).filter({ visible: true });
+    await spellcheck.fill('Qa proofread {{input}}');
+    await expect(dialog.getByRole('checkbox', { name: 'Use prompts.json' }).filter({ visible: true })).not.toBeChecked();
+    await close();
+    await expect(page.locator('.chlo-gg-shortcuts').getByRole('button', { name: 'Guided Response', exact: true })).toBeVisible();
+
+    await composer.fill('Draft to proofread.');
+    await open('Tools');
+    await dialog.getByRole('button', { name: 'Spellchecker', exact: true }).click();
+    await expect(composer).toHaveValue('Proofread draft.');
+    expect(requests[0].messages).toEqual(expect.arrayContaining([{ role: 'user', content: 'Qa proofread Draft to proofread.' }]));
+    expect(requests[0].messages.map(message => message.content).join('\n')).not.toContain('An archivist in a quiet library.');
+
+    await composer.fill('Guide the reply | with a quiet ending.');
+    await open('Generation');
+    await dialog.getByRole('button', { name: 'Guided Response', exact: true }).click();
+    await expect(page.locator('#chat .mes_text').last()).toContainText('The archivist opens the door.');
+    await expect(composer).toHaveValue('Guide the reply | with a quiet ending.');
+    expect(requests).toHaveLength(3);
+    const replyPrompt = requests[2].messages.map(message => message.content).join('\n');
+    expect(replyPrompt).toContain('Guide the reply | with a quiet ending.');
+    expect(replyPrompt).toContain('The archivist remembers the key.');
+    expect(await page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings)).toEqual(before);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open('Persistent guides');
+    await expect(dialog.getByRole('button', { name: 'Stat Tracker', exact: true })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Flush guides', exact: true })).toBeVisible();
+    const bounds = await dialog.boundingBox();
+    expect(bounds.width).toBeLessThan(390);
+    expect(bounds.height).toBeLessThan(844);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('#chlo-guided-generations')).toHaveCount(1);
+
+    await open('Settings');
+    await dialog.getByRole('checkbox', { name: 'Separated Thinking after replies and swipes' }).check();
+    await close();
+    await composer.fill('Use the side door.');
+    await open('Generation');
+    await dialog.getByRole('button', { name: 'Guided Swipe', exact: true }).click();
+    await expect(page.locator('#chat .mes_text').last()).toContainText('The archivist unlocks the side door.', { timeout: 15_000 });
+    const swipes = await page.evaluate(() => SillyTavern.getContext().chat.at(-1).swipes);
+    expect(swipes).toEqual([
+        'The archivist opens the door.',
+        'The archivist opens the side door.',
+        'The archivist unlocks the side door.',
+    ]);
+    expect(requests).toHaveLength(5);
+    await expect(composer).toHaveValue('Use the side door.');
+
+    await composer.fill('QA continuation | Keep it short.');
+    await open('Generation');
+    await dialog.getByRole('button', { name: 'Guided Continue', exact: true }).click();
+    await expect(page.locator('#chat .mes_text').last()).toContainText('The lamp stays lit.');
+    expect(requests[5].messages.map(message => message.content).join('\n')).toContain('QA continuation | Keep it short.');
+    await open('Generation');
+    await dialog.getByRole('button', { name: 'Undo last continuation', exact: true }).click();
+    await expect(page.locator('#chat .mes_text').last()).toHaveText('The archivist unlocks the side door.');
+
+    await open('Persistent guides');
+    await dialog.getByRole('button', { name: 'Stat Tracker', exact: true }).click();
+    const tracker = page.locator('.gg-popup').filter({ has: page.getByRole('heading', { name: 'Tracker Configuration' }) });
+    await tracker.getByRole('checkbox', { name: 'Enable Tracker', exact: true }).check();
+    await tracker.locator('#trackerMessageCount').fill('2');
+    await tracker.locator('#trackerGuidePrompt').fill('QA tracker analysis');
+    await tracker.locator('#trackerTrackerPrompt').fill('QA tracker update');
+    await tracker.getByRole('button', { name: 'Run Stat Tracker', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => SillyTavern.getContext().chatMetadata.script_injects?.tracker?.value)).toContain('Keys: 2');
+    expect(requests).toHaveLength(8);
+    await expect(page.locator('#chat .mes_text').last()).toContainText('Keys: 2');
+});

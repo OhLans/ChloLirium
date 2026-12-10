@@ -197,6 +197,7 @@ import { mountCharacterToolbar } from './scripts/chlolirium/courtyard/features/c
 import { mountCharacterEditor, closeCharacterDefinitions } from './scripts/chlolirium/courtyard/features/character-panels/editor.js';
 import { mountPersonaDrawer } from './scripts/chlolirium/personas/index.js';
 import { initChloLirium } from './scripts/chlolirium/index.js';
+import { runAutomaticGuides } from './scripts/chlolirium/guided-generations/automation.js';
 import { messageSpeakerAvatar } from './scripts/chlolirium/speaker-styles/model.js';
 import { prepareRecall, recordRecall, sameRecallSession } from './scripts/chlolirium/recall/generation.js';
 import { prepareTracker, recordTracker, trackerPresetContent } from './scripts/chlolirium/story-tracker/chronicle.js';
@@ -4471,6 +4472,8 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         // Use send_if_empty if set and the user message is empty. Only when sending messages normally
         await sendMessageAsUser(oai_settings.send_if_empty.trim(), messageBias);
     }
+
+    await runAutomaticGuides(type, dryRun, automatic_trigger, depth, abortController.signal);
 
     let {
         description,
@@ -9894,9 +9897,10 @@ function formatSwipeCounter(current, total) {
  * @param {ChatMessage} [params.message=chat[chat.length - 1]] The chat message to swipe.
  * @param {number} [params.forceMesId] The message id to swipe.
  * @param {number} [params.forceSwipeId] The target swipe_id. When out of range, it will be looped or clamped.
+ * @param {boolean} [params.forceGeneration] Generate a new alternative when explicitly requested.
  * @param {number} [params.forceDuration] Overwrites the default swipe duration.
  */
-export async function swipe(event, direction, { source, repeated, message = chat[chat.length - 1], forceMesId, forceSwipeId, forceDuration } = {}) {
+export async function swipe(event, direction, { source, repeated, message = chat[chat.length - 1], forceMesId, forceSwipeId, forceDuration, forceGeneration } = {}) {
     if (chat.length === 0) {
         console.warn('Swipe was called on an empty chat.');
         return;
@@ -10344,7 +10348,7 @@ export async function swipe(event, direction, { source, repeated, message = chat
             //Update the swipe_id.
             chat[mesId].swipe_id = newSwipeId;
 
-            const overswipe = getOverswipeBehavior(mesId);
+            const overswipe = forceGeneration ? OVERSWIPE_BEHAVIOR.REGENERATE : getOverswipeBehavior(mesId);
 
             //Cancel the generation.
             if (overswipe == OVERSWIPE_BEHAVIOR.NONE) {

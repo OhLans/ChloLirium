@@ -1,0 +1,90 @@
+import { runLiteralScript } from './utils/literalScript.js';
+/**
+ * @file Contains the logic for the Guided Response button.
+ */
+import { extension_settings, isGroupChat, setPreviousImpersonateInput, getPreviousImpersonateInput, debugLog, getPromptValue, fillPromptTemplate, pickGroupMember } from './persistentGuides/guideExports.js'; // Import from central hub
+
+const extensionName = 'GuidedGenerations-Extension';
+
+const guidedResponse = async () => {
+    const textarea = document.getElementById('send_textarea');
+    if (!textarea) {
+        console.error('[GuidedGenerations][Response] Textarea #send_textarea not found.');
+        return;
+    }
+    const originalInput = textarea.value; // Get current input
+
+    // --- Get Setting ---
+    const injectionRole = extension_settings[extensionName]?.injectionEndRole ?? 'system'; // Get the role setting
+
+    // Save the input state using the shared function
+    setPreviousImpersonateInput(originalInput);
+
+    let stscriptCommand;
+
+    // Use user-defined guided response prompt override
+    const promptTemplate = await getPromptValue('promptGuidedResponse', '', {
+        settings: extension_settings[extensionName],
+    });
+    const filledPrompt = fillPromptTemplate(promptTemplate, { input: originalInput });
+    const depth = extension_settings[extensionName]?.depthPromptGuidedResponse ?? 0;
+
+    // For group chats, ask the user which member should respond. If GRS is
+    // installed, this delegates to it; otherwise GG's own selector is used.
+    // Resolves null when the user cancels.
+    let selectedMember = null;
+    if (isGroupChat()) {
+        selectedMember = await pickGroupMember();
+        if (!selectedMember) {
+            debugLog('[Response] Group selection cancelled; aborting guided response (no generation).');
+            return;
+        }
+    }
+
+    if (selectedMember) {
+        const { name, chid, triggerArg } = selectedMember;
+        debugLog(`[Response] Group member selected: ${name} (chid ${chid}, trigger arg ${triggerArg}).`);
+        stscriptCommand =
+            `// Group chat logic (JS selection, safe trigger)|
+/inject id=instruct position=chat ephemeral=true scan=true depth=${depth} role=${injectionRole} {{gg-prompt}}|
+/trigger await=true ${triggerArg}|
+`;
+    } else {
+        stscriptCommand =
+            `// Single character logic|
+/inject id=instruct position=chat ephemeral=true scan=true depth=${depth} role=${injectionRole} {{gg-prompt}}|
+/trigger await=true|
+`;
+    }
+
+    // Execute the main stscript command
+    if (typeof SillyTavern !== 'undefined' && typeof SillyTavern.getContext === 'function') {
+        const context = SillyTavern.getContext();
+        try {
+            await runLiteralScript(context, stscriptCommand, { prompt: context.substituteParams(filledPrompt) });
+            debugLog('[Response] Executed Command:', stscriptCommand); // Log the command
+        } catch (error) {
+            console.error(`[GuidedGenerations][Response] Error executing Guided Response stscript: ${error}`);
+        } finally {
+            // Always restore the input field from the shared state
+            const restoredInput = getPreviousImpersonateInput();
+            textarea.value = restoredInput;
+            textarea.dispatchEvent(new Event('input', { bubbles: true }));
+            if (typeof SillyTavern === 'undefined' || typeof SillyTavern.getContext !== 'function') {
+                debugLog(`[Response] Restoring input field after context error: "${restoredInput}"`);
+            }
+        }
+    } else {
+        console.error('[GuidedGenerations][Response] SillyTavern context is not available.');
+        // Even if context isn't available, attempt restore if textarea exists
+        if (textarea) {
+            const restoredInput = getPreviousImpersonateInput();
+            debugLog(`[Response] Restoring input field after context error: "${restoredInput}"`);
+            textarea.value = restoredInput;
+            textarea.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+    }
+};
+
+// Export the function
+export { guidedResponse };
