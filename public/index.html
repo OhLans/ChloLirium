@@ -3825,22 +3825,22 @@
                     </label>
                     <div class="chlo-settings-scroll">
                         <div id="chlo-extensions-launchers">
-                            <button type="button" id="chlo-recall-action" class="chlo-extension-row" aria-haspopup="dialog">
+                            <button type="button" id="chlo-recall-action" class="chlo-extension-row" aria-controls="chlo-extensions-inspector" aria-expanded="false">
                                 <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
                                 <span data-i18n="Recall">Recall</span>
                                 <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
                             </button>
-                            <button type="button" id="chlo-memory-action" class="chlo-extension-row" aria-haspopup="dialog">
+                            <button type="button" id="chlo-memory-action" class="chlo-extension-row" aria-controls="chlo-extensions-inspector" aria-expanded="false">
                                 <i class="fa-solid fa-book" aria-hidden="true"></i>
                                 <span data-i18n="Story Memory">Story Memory</span>
                                 <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
                             </button>
-                            <button type="button" id="chlo-chat-editor-action" class="chlo-extension-row" aria-haspopup="dialog">
+                            <button type="button" id="chlo-chat-editor-action" class="chlo-extension-row" aria-controls="chlo-extensions-inspector" aria-expanded="false">
                                 <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
                                 <span data-i18n="Edit with instructions">Edit with instructions</span>
                                 <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
                             </button>
-                            <button type="button" id="chlo-guided-generations-settings" class="chlo-extension-row" aria-haspopup="dialog">
+                            <button type="button" id="chlo-guided-generations-settings" class="chlo-extension-row" aria-controls="chlo-extensions-inspector" aria-expanded="false">
                                 <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
                                 <span>Guided Generations</span>
                                 <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
@@ -3859,14 +3859,14 @@
                 </div>
                 <section id="chlo-extensions-inspector" aria-labelledby="chlo-extensions-inspector-title" hidden>
                     <header class="chlo-settings-header">
-                        <button type="button" id="chlo-extensions-back" class="chlo-settings-button" aria-label="Back to extensions" data-i18n="[aria-label]Back to extensions" hidden>
+                        <button type="button" id="chlo-extensions-back" class="chlo-settings-button" aria-label="Back to extensions" data-i18n="[aria-label]Back to extensions">
                             <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
                         </button>
                         <h3 id="chlo-extensions-inspector-title" tabindex="-1"></h3>
                         <button type="button" id="chlo-extensions-popout" class="chlo-settings-button" aria-label="Open summary in a floating window" title="Open summary in a floating window" data-i18n="[aria-label]Open summary in a floating window;[title]Open summary in a floating window" hidden>
                             <i class="fa-solid fa-window-restore" aria-hidden="true"></i>
                         </button>
-                        <button type="button" id="chlo-extensions-close-inspector" class="chlo-settings-button" aria-label="Close extension settings" data-i18n="[aria-label]Close extension settings">
+                        <button type="button" id="chlo-extensions-close-inspector" class="chlo-settings-button" aria-label="Close extensions" data-i18n="[aria-label]Close extensions">
                             <i class="fa-solid fa-xmark" aria-hidden="true"></i>
                         </button>
                     </header>
@@ -3927,6 +3927,7 @@
                                 </div>
                             </section>
                         </div>
+                        <div id="chlo-extensions-page" hidden></div>
                         <div id="chlo-extensions-hosts">
                             <div id="extensions_settings">
                                 <div id="assets_container" class="extension_container"></div>

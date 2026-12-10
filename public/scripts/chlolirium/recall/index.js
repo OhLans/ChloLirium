@@ -1,4 +1,5 @@
 import { eventSource, event_types, isGenerating, saveChatConditional } from '../../../script.js';
+import { showExtensionTool } from '../extensions/drawer.js';
 import { chatLabel, clearQueuedRecall, prepareRecallArchive, queueRecall, queuedRecall, recallEmbedding, recallLastReply, recallRequest, recallScope, recallSession, sameRecallSession, setRecallScope, sourceLabel, sourcePointer } from './generation.js';
 
 let drawer, mounting, session, opened, searchJob;
@@ -262,9 +263,9 @@ async function mount() {
     return mounting;
 }
 
-export async function openRecall() {
+export async function openRecall(showInDrawer) {
     await mount();
-    if (drawer.open) return;
+    if (!showExtensionTool(drawer, showInDrawer)) return;
     opened?.abort();
     opened = new AbortController();
     session = recallSession();
@@ -276,7 +277,6 @@ export async function openRecall() {
     role('search').reset();
     role('linked').open = false;
     showQueued();
-    drawer.showModal();
     if (session) {
         field('query').focus();
         void listChats(session);

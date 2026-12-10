@@ -1,4 +1,5 @@
 import { eventSource, event_types } from '../../events.js';
+import { openExtensionPage } from '../extensions/drawer.js';
 
 function messageIndex(element) {
     const value = element?.closest('#chat .mes')?.getAttribute('mesid');
@@ -49,7 +50,8 @@ export function initChatEditor() {
         let selection = renderedSelection() ?? captured ?? highlighted;
         if (selection && (!selection.element.isConnected || (index !== undefined && index !== selection.index))) selection = null;
         clear();
-        void import('./index.js').then(editor => editor.openChatEditor({ index, selection }))
-            .catch(error => toastr.error(error.message || 'Couldn’t open the editing agent.'));
+        const open = showInDrawer => import('./index.js').then(editor => editor.openChatEditor({ index, selection, showInDrawer }));
+        const opened = button.id === 'chlo-chat-editor-action' ? openExtensionPage(button, open) : open();
+        void opened.catch(error => toastr.error(error.message || 'Couldn’t open the editing agent.'));
     });
 }

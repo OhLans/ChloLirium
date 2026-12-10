@@ -205,12 +205,13 @@ test('native settings stay inside the left drawer and extensions omit integrated
     expect(names.some(name => /Moonlit|Identity Switch|Chat Completion Tabs|Emoji Picker|Quick Persona/.test(name))).toBe(false);
 });
 
-test('Extensions keeps the left list beside working settings and discovers late extension panels', async ({ page }) => {
+test('Extensions keeps working settings in one drawer and discovers late extension panels', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1000 });
     const drawer = page.locator('#rm_extensions_block');
     const rail = page.locator('#rn-left-rail');
     const launcher = rail.locator('[data-rn-key="extensions"]');
     const detail = drawer.locator('#chlo-extensions-inspector');
+    const back = detail.getByRole('button', { name: 'Back to extensions' });
     const chat = page.locator('#sheld');
     const centeredChat = await chat.boundingBox();
     await rail.locator('[data-rn-key="api"]').click();
@@ -251,19 +252,20 @@ test('Extensions keeps the left list beside working settings and discovers late 
     await guided.click();
     const hint = drawer.getByRole('textbox', { name: 'Draft hint' });
     await hint.fill('Kept while switching');
+    await back.click();
+    await expect(guided).toBeFocused();
     await vectors.click();
     await expect(detail.getByRole('heading', { name: 'Vector Storage' })).toBeVisible();
     await expect(detail.locator('#vectors_source')).toBeVisible();
     await expect(hint).toBeHidden();
     const railEdge = await rail.evaluate(el => el.getBoundingClientRect().right);
-    const listBounds = await drawer.locator('.chlo-extensions-main').boundingBox();
-    await expect.poll(async () => (await detail.boundingBox()).x).toBeGreaterThanOrEqual(listBounds.x + listBounds.width - 1);
-    const detailBounds = await detail.boundingBox();
-    expect(listBounds.width).toBeCloseTo(normalWidth, 0);
-    expect(detailBounds.width).toBeLessThanOrEqual(460);
-    expect(listBounds.x).toBeGreaterThanOrEqual(railEdge - 1);
-    expect((await chat.boundingBox()).x).toBeGreaterThanOrEqual(detailBounds.x + detailBounds.width - 2);
+    await expect(drawer.locator('.chlo-extensions-main')).toBeHidden();
+    const drawerBounds = await drawer.boundingBox();
+    expect(drawerBounds.width).toBeCloseTo(normalWidth, 0);
+    expect(drawerBounds.x).toBeGreaterThanOrEqual(railEdge - 1);
+    expect((await chat.boundingBox()).x).toBeCloseTo(centeredChat.x, 0);
 
+    await back.click();
     await drawer.getByRole('button', { name: 'Summarize', exact: true }).click();
     await expect(detail.getByRole('heading', { name: 'Summarize' })).toBeVisible();
     await expect(detail.locator('#memory_settings > .inline-drawer > .inline-drawer-header')).toBeHidden();
@@ -278,6 +280,7 @@ test('Extensions keeps the left list beside working settings and discovers late 
     await drawer.getByRole('button', { name: 'Summarize', exact: true }).click();
     await expect(detail.locator('#memory_contents')).toBeVisible();
 
+    await back.click();
     await guided.click();
     await expect(hint).toHaveValue('Kept while switching');
     await page.evaluate(() => document.getElementById('extension_settings_GuidedGenerations-Extension').remove());
@@ -287,6 +290,50 @@ test('Extensions keeps the left list beside working settings and discovers late 
     await expect(launcher).toBeFocused();
     await expect(launcher).toHaveAttribute('aria-expanded', 'false');
 });
+
+for (const width of [1920, 390]) {
+    test(`Extensions opens each built-in tool in the same drawer at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        const drawer = page.locator('#rm_extensions_block');
+        const main = drawer.locator('.chlo-extensions-main');
+        const detail = drawer.locator('#chlo-extensions-inspector');
+        const back = detail.getByRole('button', { name: 'Back to extensions' });
+        const rail = page.locator('#rn-left-rail [data-rn-key="extensions"]');
+        await (await rail.isVisible() ? rail : page.locator('#extensions-settings-button > .drawer-toggle')).click();
+        await expect(main).toBeVisible();
+        const initialWidth = (await drawer.boundingBox()).width;
+        const tools = [
+            ['Recall', '#chlo-recall-drawer[open] [data-role="unavailable"]'],
+            ['Story Memory', '#chlo-memory-drawer[open] select[name="book"]'],
+            ['Edit with instructions', '#chlo-chat-editor[open] [data-part="unavailable"]'],
+            ['Guided Generations', '#chlo-guided-generations[open] .chlo-gg-settings summary'],
+            ['Story Tracker', '#story_tracker_container input[type="checkbox"]'],
+            ['Summarize', '#summary_source'],
+        ];
+        for (const [name, content] of tools) {
+            const row = main.getByRole('button', { name, exact: true });
+            await row.click();
+            await expect(main).toBeHidden();
+            await expect(detail.getByRole('heading', { name, exact: true })).toBeVisible();
+            await expect(detail.locator(content).first()).toBeVisible();
+            await expect(page.locator('dialog:modal')).toHaveCount(0);
+            expect((await drawer.boundingBox()).width).toBeCloseTo(initialWidth, 0);
+            if (name === 'Guided Generations') {
+                await expect(detail.getByRole('button', { name: 'Settings', exact: true })).toHaveAttribute('aria-pressed', 'true');
+                await page.keyboard.press('Escape');
+            } else {
+                await back.click();
+            }
+            await expect(row).toBeFocused();
+            await expect(detail).toBeHidden();
+        }
+        await main.getByRole('button', { name: 'Close extensions' }).click();
+        await page.locator('#extensionsMenuButton').click();
+        await page.locator('#extensionsMenu').getByRole('button', { name: 'Guided Generations', exact: true }).click();
+        await expect(page.locator('#chlo-guided-generations:modal').getByRole('button', { name: 'Generation', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.locator('#chlo-guided-generations')).toHaveCount(1);
+    });
+}
 
 test('Extensions hides optional tools and legacy connections on narrow screens until requested', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });

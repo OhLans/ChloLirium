@@ -1,5 +1,19 @@
 import { t } from '../../i18n.js';
 
+let showPage;
+
+export async function openExtensionPage(launcher, openTool) {
+    await showPage?.(launcher, openTool);
+}
+
+export function showExtensionTool(dialog, showInDrawer) {
+    if (showInDrawer) return showInDrawer(dialog);
+    if (dialog.open) return false;
+    if (dialog.parentElement !== document.body) document.body.append(dialog);
+    dialog.showModal();
+    return true;
+}
+
 export function initExtensionsDrawer(onManage) {
     const drawer = document.getElementById('rm_extensions_block');
     const toggle = document.querySelector('#extensions-settings-button > .drawer-toggle');
@@ -13,12 +27,12 @@ export function initExtensionsDrawer(onManage) {
     const scroll = $('#chlo-extensions-inspector-scroll');
     const title = $('#chlo-extensions-inspector-title');
     const management = $('#chlo-extensions-management');
+    const page = $('#chlo-extensions-page');
     const hosts = $('#chlo-extensions-hosts');
     const manage = $('#chlo-extensions-manage');
     const back = $('#chlo-extensions-back');
     const popout = $('#chlo-extensions-popout');
     const tabs = [...management.querySelectorAll('[data-extensions-tab]')];
-    const compact = matchMedia('(max-width: 1179px)');
 
     const slots = new Map([
         ['summarize_container', { name: t`Summarize`, icon: 'fa-align-left', rank: 1, flat: true, popout: true }],
@@ -38,33 +52,37 @@ export function initExtensionsDrawer(onManage) {
     let selection = null;
     let refreshQueued = false;
     let fromManage = false;
-
-    function syncLayout() {
-        main.inert = compact.matches && selection !== null;
-    }
+    let pageDialog;
+    let pageRequest;
 
     function select(next, focus = true, viaManage = false) {
         const previous = panels.get(selection);
         previous?.panel.removeAttribute('data-chlo-extension-active');
+        const previousButton = previous?.button ?? (launchers.includes(selection) ? selection : null);
         if (focus && inspector.contains(document.activeElement)) document.activeElement.blur();
         selection = next;
+        pageRequest = null;
+        const dialog = pageDialog;
+        pageDialog = null;
+        if (dialog?.open) dialog.close();
         const entry = panels.get(next);
+        const launcher = launchers.includes(next) ? next : null;
         fromManage = Boolean(entry && (viaManage || entry.managed));
         const isManage = next === managementView;
-        const open = isManage || Boolean(entry);
+        const open = isManage || Boolean(entry || launcher);
         manage.setAttribute('aria-expanded', String(isManage || fromManage));
         for (const { button } of panels.values()) button.setAttribute('aria-expanded', String(button === entry?.button));
-        drawer.classList.toggle('chlo-extensions-inspecting', open);
+        for (const button of launchers) button.setAttribute('aria-expanded', String(button === launcher));
+        main.hidden = open;
         inspector.hidden = !open;
         management.hidden = !isManage;
+        page.hidden = !launcher;
         popout.hidden = !entry?.popout;
-        back.hidden = !(fromManage || (open && compact.matches));
-        syncLayout();
         if (!open) {
-            if (focus) (!previous?.button.isConnected || previous.button.hidden || previous.managed ? manage : previous.button).focus({ preventScroll: true });
+            if (focus) (!previousButton?.isConnected || previousButton.hidden || previous?.managed ? manage : previousButton).focus({ preventScroll: true });
             return;
         }
-        title.textContent = isManage ? t`Manage extensions` : entry.name;
+        title.textContent = isManage ? t`Manage extensions` : entry?.name ?? launcher.textContent.trim();
         if (isManage) onManage();
         if (entry) {
             entry.panel.setAttribute('data-chlo-extension-active', '');
@@ -76,6 +94,32 @@ export function initExtensionsDrawer(onManage) {
         scroll.scrollTop = 0;
         if (focus) title.focus({ preventScroll: true });
     }
+
+    showPage = async (launcher, openTool) => {
+        if (!launchers.includes(launcher) || !drawer.classList.contains('openDrawer')) return;
+        if (selection === launcher) return;
+        select(launcher);
+        // A lazy tool may finish loading after the user has left its page.
+        const request = {};
+        pageRequest = request;
+        try {
+            await openTool(dialog => {
+                if (pageRequest !== request || !drawer.classList.contains('openDrawer') || dialog.open) return false;
+                if (dialog.parentElement !== page) page.append(dialog);
+                pageDialog = dialog;
+                dialog.show();
+                return true;
+            });
+        } finally {
+            if (pageRequest === request && !pageDialog) select(null);
+        }
+    };
+
+    page.addEventListener('close', event => {
+        if (event.target !== pageDialog || pageDialog.open) return;
+        const focused = document.activeElement;
+        closeDrawer(inspector.contains(focused) || focused === document.body);
+    }, true);
 
     function searchList() {
         const query = search.value.trim().toLocaleLowerCase();
@@ -148,7 +192,7 @@ export function initExtensionsDrawer(onManage) {
                 }
             }
         }
-        const missing = selection && selection !== managementView && !seen.has(selection);
+        const missing = panels.has(selection) && !seen.has(selection);
         if (missing) {
             const wasManaged = fromManage;
             select(wasManaged ? managementView : null, wasManaged && drawer.classList.contains('openDrawer'));
@@ -179,19 +223,24 @@ export function initExtensionsDrawer(onManage) {
         });
     }
     popout.addEventListener('click', () => $('#summaryExtensionPopoutButton')?.click());
+    function canLeavePage() {
+        return !pageDialog?.open || pageDialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    }
+
     function returnToList() {
-        select(fromManage ? managementView : null);
+        if (canLeavePage()) select(fromManage ? managementView : null);
     }
     back.addEventListener('click', returnToList);
-    $('#chlo-extensions-close-inspector').addEventListener('click', returnToList);
-    function closeDrawer() {
-        if (!drawer.classList.contains('openDrawer')) return;
+    function closeDrawer(restoreFocus = true) {
+        if (!drawer.classList.contains('openDrawer') || !canLeavePage()) return;
         toggle.click();
-        const railButton = document.querySelector('#rn-left-rail [data-rn-key="extensions"]');
-        (railButton?.getClientRects().length ? railButton : toggle).focus({ preventScroll: true });
+        if (restoreFocus) {
+            const railButton = document.querySelector('#rn-left-rail [data-rn-key="extensions"]');
+            (railButton?.getClientRects().length ? railButton : toggle).focus({ preventScroll: true });
+        }
     }
-    $('#chlo-extensions-close').addEventListener('click', closeDrawer);
-    for (const launcher of launchers) launcher.addEventListener('click', closeDrawer);
+    $('#chlo-extensions-close').addEventListener('click', () => closeDrawer());
+    $('#chlo-extensions-close-inspector').addEventListener('click', () => closeDrawer());
     drawer.addEventListener('keydown', event => {
         if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented || event.target.closest('.select2-container--open')) return;
         event.preventDefault();
@@ -199,12 +248,6 @@ export function initExtensionsDrawer(onManage) {
         if (selection !== null) returnToList();
         else $('#chlo-extensions-close').click();
     });
-    compact.addEventListener('change', () => {
-        back.hidden = !(fromManage || (selection !== null && compact.matches));
-        syncLayout();
-        if (main.inert && main.contains(document.activeElement)) title.focus({ preventScroll: true });
-    });
-
     new MutationObserver(() => {
         const open = drawer.classList.contains('openDrawer');
         toggle.setAttribute('aria-expanded', String(open));

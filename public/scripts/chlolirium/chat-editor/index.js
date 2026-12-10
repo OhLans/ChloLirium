@@ -2,6 +2,7 @@ import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, getReq
 import { extension_settings, getContext } from '../../extensions.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { applyTextEdits, CHAT_EDIT_REVISION, editedTurn, getEditTurnRole, isEditableTurn, matchesEditSource } from '../../../shared/chat-edit-patches.js';
+import { showExtensionTool } from '../extensions/drawer.js';
 import { makeEditingRequest, reviewEditBatch } from './agent.js';
 import { approvedChanges, EditBatchResponseError, editBatchInput, exactSelection, parseMessageNumbers, planReview } from './plan.js';
 
@@ -541,11 +542,11 @@ async function mount() {
     return mounting;
 }
 
-export async function openChatEditor({ index, selection } = {}) {
+export async function openChatEditor({ index, selection, showInDrawer } = {}) {
     const expected = activeSession();
     await mount();
-    if (drawer.open) return;
     if (expected && !ownsSession(expected)) return;
+    if (drawer.open) return;
     session = expected;
     endReview();
     status();
@@ -553,7 +554,7 @@ export async function openChatEditor({ index, selection } = {}) {
     setup.reset();
     part('unavailable').hidden = !!session;
     drawReview();
-    drawer.showModal();
+    if (!showExtensionTool(drawer, showInDrawer)) return;
     if (!session) return;
 
     connectionOptions();

@@ -359,16 +359,18 @@ test('an empty batch leaves later batches in review and the editor remembers the
     await expect(panel.getByRole('status')).toContainText('2 suggested changes.');
     expect(requests.map(request => request.editable[0].message).sort((a, b) => a - b)).toEqual([1, 10]);
     const completed = await panel.getByRole('status').textContent();
+    const closeExtensions = page.locator('#chlo-extensions-inspector').getByRole('button', { name: 'Close extensions' });
     const close = panel.getByRole('button', { name: 'Close editing agent' });
-    await close.click();
+    await closeExtensions.click();
     await editor(page);
     await expect(panel.getByRole('combobox', { name: 'Text to edit' })).toHaveValue('chat');
     expect(completed).toContain('Reviewed 6 messages in 2 batches.');
-    await close.click();
+    await closeExtensions.click();
 
     const message = page.locator('#chat .mes[mesid="1"]');
     await message.locator('.extraMesButtonsHint').click();
     await message.getByRole('button', { name: 'Edit with instructions' }).click();
+    await expect(page.locator('#chlo-chat-editor:modal')).toBeVisible();
     await expect(panel.getByRole('combobox', { name: 'Text to edit' })).toHaveValue('messages');
     await expect(panel.getByLabel('Message numbers')).toHaveValue('1');
     await panel.getByLabel('What should change?').fill('Review this reply without changes');

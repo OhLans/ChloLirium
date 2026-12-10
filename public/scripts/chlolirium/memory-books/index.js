@@ -3,6 +3,7 @@ import { extensionNames, extension_settings, getContext } from '../../extensions
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
 import { loadWorldInfo, METADATA_KEY, readWorldInfoRevision, world_names } from '../../world-info.js';
+import { openExtensionPage } from '../extensions/drawer.js';
 import { runMemoryJob, sourceEntries } from './agents.js';
 import { contextForScene, isMemoryEntry, memoryEntries, recoverSavedCoverage, saveDraft, savedSource, sourceDigest } from './book.js';
 import { cleanKeywords, DEFAULT_SCENE_TITLE_FORMAT, entryKeywords, entryMode, entryTier, MAX_PREVIOUS_SUMMARIES, nextCheckpoint, orderMemoryEntries, sceneContextOptions, storyMessages } from './model.js';
@@ -623,15 +624,14 @@ function whenReady() {
     return mounting;
 }
 
-async function openMemory() {
+async function openMemory(showInDrawer) {
     await whenReady();
-    if (drawer.open) return;
+    if (!showInDrawer(drawer)) return;
     const session = currentSession();
     field('book').replaceChildren(option('', 'Choose a Lorebook'), ...(world_names ?? []).map(name => option(name, name)));
     field('book').value = bookName(session);
     fillSettings(session);
     updateReceipts(session);
-    drawer.showModal();
     referencePicker.reset(session, world_names ?? [], bookName(session));
     updateRange();
     await refreshBook();
@@ -642,7 +642,9 @@ export function initMemoryBooks() {
     style.rel = 'stylesheet';
     style.href = new URL('./style.css', import.meta.url).href;
     document.head.append(style);
-    document.getElementById('chlo-memory-action')?.addEventListener('click', () => void openMemory().catch(error => toastr.error(error.message, 'Story Memory')));
+    document.getElementById('chlo-memory-action')?.addEventListener('click', event => {
+        void openExtensionPage(event.currentTarget, openMemory).catch(error => toastr.error(error.message, 'Story Memory'));
+    });
     document.getElementById('chat')?.addEventListener('click', event => {
         const marker = event.target.closest('[data-memory-marker]');
         const session = currentSession();

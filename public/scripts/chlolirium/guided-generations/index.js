@@ -1,5 +1,6 @@
 import { isGenerating } from '../../../script.js';
 import { getContext } from '../../extensions.js';
+import { openExtensionPage, showExtensionTool } from '../extensions/drawer.js';
 import { actionGroups } from './actions.js';
 import { initGuidedAutomation } from './automation.js';
 import { getGuidedSettings } from './settings-state.js';
@@ -104,13 +105,13 @@ async function mountView() {
 }
 
 let viewMount;
-async function openGuidedGenerations(panel) {
+async function openGuidedGenerations(panel, showInDrawer) {
     viewMount ??= mountView().catch(error => {
         viewMount = null;
         throw error;
     });
     await viewMount;
-    if (!view.open) view.showModal();
+    if (!showExtensionTool(view, showInDrawer)) return;
     const tab = [...view.querySelectorAll('nav button')].find(button => button.dataset.panel === panel);
     tab?.click();
     tab?.focus();
@@ -131,9 +132,11 @@ export function initGuidedGenerations() {
     document.getElementById('nonQRFormItems')?.after(shortcuts);
     refreshShortcuts();
 
-    for (const [id, panel] of [['chlo-guided-generations-action', 'Generation'], ['chlo-guided-generations-settings', settingsTitle]]) {
-        document.getElementById(id)?.addEventListener('click', () => {
-            void openGuidedGenerations(panel).catch(error => toastr.error(error.message));
-        });
-    }
+    document.getElementById('chlo-guided-generations-action')?.addEventListener('click', () => {
+        void openGuidedGenerations('Generation').catch(error => toastr.error(error.message));
+    });
+    document.getElementById('chlo-guided-generations-settings')?.addEventListener('click', event => {
+        void openExtensionPage(event.currentTarget, show => openGuidedGenerations(settingsTitle, show))
+            .catch(error => toastr.error(error.message));
+    });
 }

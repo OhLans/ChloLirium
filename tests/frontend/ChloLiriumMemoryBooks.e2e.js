@@ -351,11 +351,10 @@ test('imported memory numbers determine the list and the inputs for arcs and cha
     const saved = await entries();
     expect(saved.find(entry => entry.comment === '[ARC 003] - Crossing arc')).toMatchObject({ stmbSourceEntryUids: ['4', '2'] });
     expect(saved.find(entry => entry.comment === '[CHAPTER 001] - The crossing')).toMatchObject({ stmbSourceEntryUids: ['9', '3'] });
-    await panel.getByRole('button', { name: 'Close Story Memory' }).click();
+    await page.locator('#chlo-extensions-inspector').getByRole('button', { name: 'Close extensions' }).click();
     const expectedTitles = [...originalTitles, '004 - Lantern return', '[ARC 003] - Crossing arc', '[CHAPTER 001] - The crossing'];
     await expect(loreRows).toHaveText(expectedTitles);
-    // The navigator can collapse an unpinned dock while the Story Memory
-    // dialog has focus. Reopen the dock without reselecting/reloading the book.
+    // Reopen the Lorebooks drawer without reselecting or reloading the book.
     if (!await loreRows.first().isVisible()) await page.locator('#rn-left-rail [data-rn-key="worldinfo"]').click();
     await expect(loreContent).toHaveValue('Keep the lights on at dusk.');
     await loreEditor.getByRole('button', { name: 'Save entry', exact: true }).click();
