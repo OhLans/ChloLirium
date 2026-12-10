@@ -177,8 +177,16 @@ test('Lavender Milk opens every configurable divider and saves its live block ch
     await expect(realism).toHaveCSS('border-radius', '4px');
     await expect(realism).toHaveCSS('border-top-width', '1px');
     const save = widget.getByRole('button', { name: 'Save preset', exact: true });
-    await expect(save).toHaveCSS('background-color', 'rgb(174, 149, 149)');
-    await expect(save).toHaveCSS('color', 'lab(0 0 0)');
+    const accentFill = (accent, base = 'transparent') => page.evaluate(({ accent, base }) => {
+        const sample = document.createElement('span');
+        sample.hidden = true;
+        sample.style.backgroundColor = `color-mix(in srgb, ${accent} 30%, ${base})`;
+        document.body.append(sample);
+        const color = getComputedStyle(sample).backgroundColor;
+        sample.remove();
+        return color;
+    }, { accent, base });
+    await expect(save).toHaveCSS('background-color', await accentFill('rgb(174, 149, 149)'));
 
     const theme = await page.evaluate(async () => {
         const { getThemeObject } = await import('/scripts/power-user.js');
@@ -216,11 +224,17 @@ test('Lavender Milk opens every configurable divider and saves its live block ch
     await expect(widget.locator('.chlo-preset-option-list')).toHaveCSS('background-color', 'rgba(132, 169, 208, 0.08)');
     await expect(widget.locator('.chlo-preset-controls-organize i')).toHaveCSS('color', 'rgb(152, 187, 219)');
     await expect(widget.getByRole('button', { name: 'Clear all', exact: true })).toHaveCSS('background-color', 'rgba(132, 169, 208, 0.15)');
-    await expect(save).toHaveCSS('background-color', 'rgb(39, 78, 110)');
-    await expect(save).toHaveCSS('color', 'lab(100 0 0)');
+    const saveFill = await accentFill('rgb(39, 78, 110)');
+    await expect(save).toHaveCSS('background-color', saveFill);
+    await expect(save).toHaveCSS('color', 'rgb(234, 239, 246)');
+    await expect(save).toHaveCSS('font-weight', '400');
     await expect(realism).toHaveCSS('background-color', 'rgb(39, 78, 110)');
     await appearance.getByRole('button', { name: 'Close chat appearance' }).click();
     await back();
+    await expect(widget.getByRole('button', { name: 'SFW', exact: true })).toHaveCSS(
+        'background-color',
+        await accentFill('rgb(39, 78, 110)', 'rgba(132, 169, 208, 0.15)'),
+    );
     await select('Other Enchantments');
     await widget.getByRole('checkbox', { name: 'Demons of Delusion (Gemini)' }).check();
     await back();
@@ -277,7 +291,7 @@ test('Lavender Milk opens every configurable divider and saves its live block ch
     const phone = await widget.boundingBox();
     expect(phone.x + phone.width).toBeLessThanOrEqual(390);
     expect(phone.y + phone.height).toBeLessThanOrEqual(844);
-    await expect(save).toHaveCSS('background-color', 'rgb(39, 78, 110)');
+    await expect(save).toHaveCSS('background-color', saveFill);
     await chooseGemini.click();
     await expect(chooseGemini).toHaveAttribute('aria-pressed', 'true');
     await expect(judge).not.toBeChecked();

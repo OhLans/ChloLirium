@@ -6,6 +6,7 @@
     --preset-controls-line: var(--SmartThemeBorderColor);
     --preset-controls-field: var(--customBgColor1, color-mix(in srgb, var(--preset-controls-ink) 6%, transparent));
     --preset-controls-selected: color-mix(in srgb, var(--preset-controls-accent) 30%, var(--preset-controls-field));
+    --preset-controls-accent-border: color-mix(in srgb, var(--preset-controls-accent) 50%, var(--preset-controls-line));
     position: fixed;
     z-index: 2101;
     display: flex;
@@ -106,13 +107,17 @@
     padding: 5px 9px;
     border: 1px solid var(--preset-controls-line);
     border-radius: 8px;
-    background-color: var(--preset-controls-field);
 }
 
-.chlo-preset-section-button { justify-content: space-between; overflow-wrap: anywhere; }
+.chlo-preset-section-button {
+    justify-content: space-between;
+    overflow-wrap: anywhere;
+    background-color: var(--preset-controls-selected);
+}
+
+.chlo-preset-section-button:hover { border-color: var(--preset-controls-accent-border); }
 .chlo-preset-section-button i,
 .chlo-preset-sections-back i { font-size: .8em; }
-.chlo-preset-section-button:hover,
 .chlo-preset-sections-back:hover,
 .chlo-preset-controls-organize:hover { background-color: var(--preset-controls-selected); }
 .chlo-preset-sections-back { background-color: transparent; }
@@ -213,11 +218,11 @@
 }
 
 .chlo-preset-controls-actions button[data-action="save"] {
-    background-color: var(--preset-controls-accent);
-    border-color: transparent;
-    color: var(--preset-controls-on-accent);
-    font-weight: 600;
+    background-color: color-mix(in srgb, var(--preset-controls-accent) 30%, transparent);
+    border-color: var(--preset-controls-accent-border);
 }
+
+.chlo-preset-controls-actions button[data-action="save"]:enabled:hover { border-color: var(--preset-controls-accent); }
 
 .chlo-preset-controls :is(button, input):focus-visible {
     outline: 2px solid var(--customThemeColor2, var(--preset-controls-accent));
