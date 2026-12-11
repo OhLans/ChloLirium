@@ -205,6 +205,34 @@ test('composer separates media from wand shortcuts at desktop and phone width', 
     await expect(mediaMenu).toBeHidden();
 });
 
+test('the wand opens bulk message deletion on desktop and phone', async ({ page }) => {
+    const messageCount = (await seedConversation(page, true)) + 1;
+    const messages = page.locator('#chat > .mes');
+    const wand = page.locator('#extensionsMenuButton');
+    const menu = page.locator('#extensionsMenu');
+    const controls = page.locator('#dialogue_del_mes');
+
+    await wand.click();
+    await menu.getByRole('button', { name: 'Delete messages', exact: true }).click();
+    await expect(menu).toBeHidden();
+    await expect(controls).toBeVisible();
+    await messages.nth(messageCount - 2).click();
+    await expect(messages.filter({ has: page.locator('.del_checkbox:checked') })).toHaveCount(2);
+    await controls.getByText('Cancel', { exact: true }).click();
+    await expect(messages).toHaveCount(messageCount);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await wand.click();
+    await menu.getByRole('button', { name: 'Delete messages', exact: true }).click();
+    await expect(menu).toBeHidden();
+    await expect(controls).toBeVisible();
+    await messages.nth(messageCount - 2).click();
+    await expect(messages).toHaveCount(messageCount);
+    await controls.getByText('Delete', { exact: true }).click();
+    await expect(messages).toHaveCount(messageCount - 2);
+    await expect(wand).toBeVisible();
+});
+
 test('Document uses the chat panel controls and text palette at desktop and phone width', async ({ page }) => {
     await seedConversation(page);
     const drawer = await openAppearance(page);

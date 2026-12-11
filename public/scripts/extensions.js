@@ -662,6 +662,7 @@ async function addExtensionsButtonAndMenu() {
     $('#leftSendForm').append(buttonHTML);
 
     bindComposerMenu($('#extensionsMenuButton'), $('#extensionsMenu'), '#roll_dice');
+    $('#chlo-delete-messages-action').on('click', () => $('#option_delete_mes').trigger('click'));
     const mediaButton = $('#chlo-chat-media-button');
     const mediaMenu = $('#chlo-chat-media-menu');
     const closeMediaMenu = bindComposerMenu(mediaButton, mediaMenu);
