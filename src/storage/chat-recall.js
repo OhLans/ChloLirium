@@ -1,3 +1,4 @@
+import { isCarry } from '../../public/shared/story-memory.js';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open, readdir } from 'node:fs/promises';
@@ -89,6 +90,15 @@ function sameStat(a, b) {
     return a.ino === b.ino && a.dev === b.dev && a.size === b.size && a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs;
 }
 
+function chapterSettings(meta = {}) {
+    const { book, auto, summaryContext, referenceEntries, interval, summaryLimit } = meta.chloMemoryBooks ?? {};
+    const workspace = { ...meta.chloMemory };
+    delete workspace.snooze;
+    delete workspace.dismissed;
+    return { persona: meta.persona, world_info: meta.world_info, chloMemory: workspace,
+        chloMemoryBooks: { book, auto, summaryContext, referenceEntries, interval, summaryLimit } };
+}
+
 async function scan(file, stat, headerOnly) {
     // Refuse the symlink at open time too if a transcript was moved while listing.
     const handle = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
@@ -97,7 +107,7 @@ async function scan(file, stat, headerOnly) {
         if (!sameStat(stat, await handle.stat())) return null;
         input = handle.createReadStream({ encoding: 'utf8', autoClose: false });
         const lines = createInterface({ input, crlfDelay: Infinity });
-        let header;
+        let header, lastDate;
         let index = 0;
         const anchors = [];
         const messages = [];
@@ -127,7 +137,10 @@ async function scan(file, stat, headerOnly) {
                 continue;
             }
 
-            messages[position] = { name, role, text: turn.mes, hash };
+            lastDate = turn.send_date;
+            const carry = isCarry(turn);
+            messages[position] = { name, role, text: turn.mes, hash, ...(carry && { carry }) };
+            if (carry) continue;
             for (const passage of splitRecallPassages(turn.mes)) {
                 const words = tokens(passage.text);
                 if (!words.length) continue;
@@ -138,7 +151,9 @@ async function scan(file, stat, headerOnly) {
         if (!live || !sameStat(stat, live)) return null;
         const ids = readIdentity(header, anchors);
         const scope = header?.chat_metadata?.chloRecall;
-        return { ids, scope, messages, passages, revision: revision(stat) };
+        return { ids, scope, messages, passages, lastDate, integrity: header?.chat_metadata?.integrity,
+            memory: header?.chat_metadata?.chloMemory, summaries: header?.chat_metadata?.chloMemoryBooks,
+            chapterSettings: chapterSettings(header?.chat_metadata ?? {}), revision: revision(stat) };
     } finally {
         input?.destroy();
         await handle.close();

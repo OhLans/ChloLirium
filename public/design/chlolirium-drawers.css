@@ -130,7 +130,7 @@ html:has(body:not(.movingUI) #right-nav-panel.fillRight) {
         #rm_extensions_block.chlo-extensions,
         #chlo-quick-replies-drawer.fillLeft,
         #select_chat_popup.chlo-chat-history
-    ).openDrawer, #extensionSideBar.visible) #sheld {
+    ).openDrawer, #extensionSideBar.visible, #chlo-workspace.open) #sheld {
         --chlo-chat-dock-edge: calc(var(--chlo-settings-inset) + var(--chlo-open-drawer-width, var(--chlo-settings-width)));
         left: max(var(--chlo-settings-chat-edge), var(--chlo-chat-dock-edge));
         right: var(--chlo-chat-end-offset, auto);

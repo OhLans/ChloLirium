@@ -1,11 +1,12 @@
-import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, getRequestHeaders, isGenerating, main_api, saveSettings, saveSettingsDebounced } from '../../../script.js';
+import { selectFlashbacks } from '../memory/flashbacks.js';
+import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, isGenerating, main_api, saveSettings, saveSettingsDebounced } from '../../../script.js';
 import { extension_settings, getContext } from '../../extensions.js';
 import { oai_settings, promptManager } from '../../openai.js';
 import { getCharaFilename, getStringHash, splitRecursive } from '../../utils.js';
 import { METADATA_KEY, readWorldInfoRevision, world_info, world_names } from '../../world-info.js';
-import { chooseFlashbacks, missingThoughtNote, observeBondHistory, observeStory, retryStoryThought } from './agent.js';
-import { applyBondUpdates, bondRoster, bondsInRoster, buildTrackerBlocks, defaultTrackerFeatures, flashbackEntries, focusUntrackedBonds, foldTrackerUpdate,
-    normalizeBonds, parseTimeline, privateThoughts, readBondHistory, readFlashbackIds, retainBackgroundBonds, trackerBlockLabels, trackerFormat } from './model.js';
+import { missingThoughtNote, observeBondHistory, observeStory, retryStoryThought } from './agent.js';
+import { applyBondUpdates, bondRoster, bondsInRoster, buildTrackerBlocks, defaultTrackerFeatures, focusUntrackedBonds, foldTrackerUpdate,
+    normalizeBonds, parseTimeline, privateThoughts, readBondHistory, retainBackgroundBonds, trackerBlockLabels, trackerFormat } from './model.js';
 import { trackerAgentPrompts, trackerAgentPromptText } from './prompts.js';
 import { trackerEvents, trackerSettingsKey as key } from './appearance.js';
 export { changeTrackerAppearance, trackerAppearance, trackerEvents } from './appearance.js';
@@ -17,7 +18,6 @@ const maxBondReviewChars = 24_000;
 const bondReviewVersion = 4;
 const emptyTrackerBlocks = Object.fromEntries(Object.keys(trackerBlockLabels).map(id => [id, '']));
 let active, timer, error, lastRead, lastDelivery;
-let preparedQuery;
 let preparation = new AbortController();
 let reviewRevision = 0;
 let failedRevision;
@@ -93,7 +93,6 @@ function resetRuntime() {
     failedRevision = undefined;
     failedHistoryRevision = undefined;
     waitingForNewMessage = false;
-    preparedQuery = null;
     lastDelivery = null;
     lastRead = null;
 }
@@ -598,16 +597,6 @@ function queueUpdate() {
     timer = setTimeout(reviewWhenIdle, 0);
 }
 
-export async function readFlashbackBook(book, signal) {
-    if (!world_names?.includes(book)) throw new Error('That flashback Lorebook is no longer available.');
-    const response = await fetch('/api/worldinfo/get', {
-        method: 'POST', headers: getRequestHeaders(), cache: 'no-store', signal,
-        body: JSON.stringify({ name: book }),
-    });
-    if (!response.ok) throw new Error('Couldn’t open the flashback Lorebook.');
-    return flashbackEntries(await response.json());
-}
-
 export function exportTimeline(story) {
     const { clock, events, cast, bonds } = projectStory(story);
     return { format: trackerFormat, name: story.name, flashbackBook: story.book, clock, events, cast, bonds };
@@ -635,21 +624,12 @@ export async function prepareTracker(type, signal, skipRecall = false, newUserMe
     const replacing = type === 'swipe' && isProse(chat[last]) && !chat[last].is_user;
     let flashbacks = [];
     let note = '';
-    if (features.flashbacks && story.book && !skipRecall && (!placement || placement.has('chlo-tracker-flashbacks'))) {
+    if (!chat_metadata.chloMemory?.configured && features.flashbacks && story.book && !skipRecall && (!placement || placement.has('chlo-tracker-flashbacks'))) {
         try {
-            const limit = AbortSignal.any([scope, AbortSignal.timeout(9500)]);
-            const entries = await readFlashbackBook(story.book, limit);
             const lastTurn = replacing ? last - 1 : last;
             const turns = sourceRows(Math.max(0, lastTurn - 6), lastTurn, true).slice(-3)
                 .map(turn => ({ ...turn, text: turn.text.slice(-4200) }));
-            if (entries.length && turns.length && owns(session, story)) {
-                const candidates = entries.map(({ text: _text, ...card }) => card);
-                const fingerprint = getStringHash(JSON.stringify([story.book, story.profile, agentPrompts.flashbacks, candidates, turns]));
-                const entry = preparedQuery?.story === story && preparedQuery.fingerprint === fingerprint
-                    ? preparedQuery.ids : await chooseFlashbacks(story.profile, turns, candidates, limit, agentPrompts);
-                flashbacks = readFlashbackIds(entry, entries);
-                if (owns(session, story)) preparedQuery = { story, fingerprint, ids: entry };
-            }
+            flashbacks = await selectFlashbacks(story, story.book, story.profile, agentPrompts, turns, scope);
         } catch (e) {
             note = e.name === 'TimeoutError' ? 'Flashback search timed out for this reply.' : 'Flashback search wasn’t available for this reply.';
         }

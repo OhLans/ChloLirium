@@ -221,6 +221,14 @@ async function trackerSettings(page) {
 
 const latestWriter = () => requests.findLast(req => req.model === 'qa/writer')?.all ?? '';
 
+// Existing installations may have a saved Flashbacks preference in the tracker.
+async function legacyFlashbacks(page, flashbacks) {
+    await page.evaluate(async flashbacks => {
+        const { changeTrackerOptions } = await import('/scripts/chlolirium/story-tracker/chronicle.js');
+        changeTrackerOptions({ features: { flashbacks } });
+    }, flashbacks);
+}
+
 test('recovers offscreen bonds from saved story sources and adds only new days to the timeline', async ({ page }) => {
     const bookFile = path.join(userRoot, 'worlds', book + '.json');
     const lore = JSON.parse(await readFile(bookFile, 'utf8'));
@@ -323,7 +331,7 @@ test.describe('tracker with a Russian browser locale', () => {
 
         const settings = await trackerSettings(page);
         const open = settings.getByRole('button', { name: 'Open Tracker' });
-        await settings.getByRole('checkbox', { name: 'Flashbacks', exact: true }).uncheck();
+        await legacyFlashbacks(page, false);
         await open.click();
         const panel = page.getByRole('region', { name: 'Story Tracker' });
         const close = panel.getByRole('button', { name: 'Close Story Tracker' });
@@ -585,10 +593,14 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await save.click();
             const recall = 'Select up to two genuinely useful past memories';
             const flashbackLine = 'Favor memories about questions the reader has just asked.';
-            await choice.selectOption('flashbacks');
-            const flashbacks = await instructions.inputValue() + '\n' + flashbackLine;
-            await instructions.fill(flashbacks);
-            await save.click();
+            await expect(choice.locator('option[value=flashbacks]')).toHaveCount(0);
+            const flashbacks = await page.evaluate(async line => {
+                const { trackerAgentPrompts } = await import('/scripts/chlolirium/story-tracker/prompts.js');
+                const { setTrackerAgentPrompt } = await import('/scripts/chlolirium/story-tracker/chronicle.js');
+                const prompt = trackerAgentPrompts.flashbacks.text + '\n' + line;
+                setTrackerAgentPrompt('flashbacks', prompt);
+                return prompt;
+            }, flashbackLine);
             await expect.poll(async () => JSON.parse(await readFile(path.join(userRoot, 'settings.json'), 'utf8'))
                 .extension_settings.chloStoryTracker.agentPrompts).toEqual({ history, thoughts, flashbacks });
 
@@ -624,7 +636,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             let settings = await trackerSettings(page);
             const feature = name => settings.getByRole('checkbox', { name, exact: true });
             const sharing = () => settings.getByLabel('Thought sharing');
-            for (const name of ['Timeline', 'Cast', 'Thoughts', 'Bonds', 'Flashbacks']) {
+            await expect(feature('Flashbacks')).toHaveCount(0);
+            await legacyFlashbacks(page, false);
+            for (const name of ['Timeline', 'Cast', 'Thoughts', 'Bonds']) {
                 await expect(feature(name)).toBeChecked();
                 await feature(name).uncheck();
             }
@@ -668,7 +682,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await close.click();
             settings = await trackerSettings(page);
             await feature('Bonds').uncheck();
-            await feature('Flashbacks').check();
+            await legacyFlashbacks(page, true);
             await expect(settings.getByRole('button', { name: 'Update now' })).toBeDisabled();
             await expect.poll(async () => JSON.parse(await readFile(path.join(userRoot, 'settings.json'), 'utf8'))
                 .extension_settings.chloStoryTracker.features).toEqual({ timeline: false, cast: false, thoughts: false, bonds: false, flashbacks: true });
@@ -713,7 +727,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await close.click();
             let settings = await trackerSettings(page);
             await settings.getByLabel('Tracking connection').selectOption('tracker-qa');
-            await settings.getByLabel('Flashbacks', { exact: true }).uncheck();
+            await legacyFlashbacks(page, false);
             await expect(settings.getByLabel('Thought sharing')).toHaveValue('tracker-only');
             await settings.getByLabel('Thought sharing').selectOption('next-message');
             await settings.getByRole('button', { name: 'Open Tracker' }).click();
@@ -1002,7 +1016,12 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
 
             await panel.getByRole('button', { name: 'Close Story Tracker' }).click();
             const settings = await trackerSettings(page);
-            await expect(settings.getByLabel('Flashback Lorebook')).toHaveValue(book);
+            await expect(settings.getByLabel('Flashback Lorebook')).toHaveCount(0);
+            expect(await page.evaluate(async () => {
+                const { preferences } = await import('/scripts/chlolirium/memory/story.js');
+                const { recallSession } = await import('/scripts/chlolirium/recall/generation.js');
+                return preferences(recallSession()).flashbook;
+            })).toBe(book);
             await settings.getByLabel('Tracking connection').selectOption('tracker-qa');
             await expect(settings.getByLabel('Update after each message')).toBeChecked();
             const date = settings.getByLabel('Correct story date');

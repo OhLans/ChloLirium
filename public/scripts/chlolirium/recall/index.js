@@ -34,7 +34,12 @@ function showQueued() {
     role('last-list').replaceChildren(...last.map(label => create('li', label)));
 }
 
-function providerLabel({ source } = recallEmbedding()) {
+function selectedProvider() {
+    if (session?.metadata.chloMemory?.configured && recallScope(session).embedding) return recallScope(session).embedding;
+    return recallEmbedding();
+}
+
+function providerLabel({ source } = selectedProvider()) {
     if (source === 'transformers') return 'the local embedding model';
     if (source === 'openai') return 'OpenAI';
     if (source === 'openrouter') return 'OpenRouter';
@@ -53,12 +58,13 @@ function updateEmbeddingNote() {
             : 'Set Vector Storage to a local model, OpenAI, or OpenRouter to search by meaning. Words and phrases still work.';
     const savedProvider = recallScope(session).embedding;
     const savedLabel = savedProvider && providerLabel(savedProvider);
-    const changed = savedLabel && (savedProvider.source !== recallEmbedding().source || savedProvider.model !== recallEmbedding().model);
+    const changed = savedLabel && (savedProvider.source !== selectedProvider().source || savedProvider.model !== selectedProvider().model);
     role('auto-note').textContent = field('automatic').value === 'meaning'
         ? changed
             ? 'Currently uses ' + savedLabel + '. Saving these settings again will use ' + (provider || 'your new embedding settings') + ' instead.'
             : 'Recall prepares the linked chats as you write. It uses ' + (provider || 'a supported embedding provider') + ' for their passages and cues from this chat.'
-        : 'Automatic recall searches only the linked chats. It can add up to two passages to a reply.';
+        : session?.metadata.chloMemory?.configured ? 'Memory applies the automatic token budget to relevant excerpts and summaries.'
+            : 'Automatic recall searches only the linked chats. It can add up to two passages to a reply.';
 }
 
 function selectSource(source, full, expected) {
@@ -127,7 +133,7 @@ async function search(event) {
 
     try {
         const { results, fallback, missingLinks } = await recallRequest(expected, 'search', {
-            query, mode, linked: field('where').value === 'linked', embedding: recallEmbedding(),
+            query, mode, linked: field('where').value === 'linked', embedding: selectedProvider(),
         }, signal);
         if (!openFor(expected) || signal.aborted) return;
         role('results').replaceChildren(...results.map(source => searchRow(source, expected, signal)));
@@ -199,8 +205,8 @@ async function saveLinks() {
         return;
     }
 
-    const scope = { avatar: expected.avatar, file: expected.file, automatic, links };
-    if (automatic === 'meaning') scope.embedding = recallEmbedding();
+    const scope = { ...recallScope(expected), avatar: expected.avatar, file: expected.file, automatic, links };
+    if (automatic === 'meaning') scope.embedding = selectedProvider();
     const restore = setRecallScope(expected, scope);
     const button = action('save-links');
     const options = [button, field('automatic'), ...role('chats').querySelectorAll('input')];

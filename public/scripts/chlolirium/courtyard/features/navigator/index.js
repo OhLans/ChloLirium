@@ -71,6 +71,14 @@ const LEFT_NAV = [
         panel: '#rm_extensions_block',
     },
     {
+        key: 'memory',
+        title: 'Memory',
+        disclosure: true,
+        click: '#chlo-workspace-wand',
+        icon: '#chlo-workspace-wand i',
+        panel: '#chlo-workspace',
+    },
+    {
         key: 'quickreplies',
         title: 'Quick Replies',
         disclosure: true,

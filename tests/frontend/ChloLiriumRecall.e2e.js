@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
     page.setDefaultTimeout(10_000);
     dataRoot = await mkdtemp(path.join(tmpdir(), 'chlo-recall-'));
     const user = path.join(dataRoot, 'default-user');
-    for (const dir of ['characters', 'chats/archivist', 'chats/other']) await mkdir(path.join(user, dir), { recursive: true });
+    for (const dir of ['characters', 'chats/archivist', 'chats/other', 'worlds']) await mkdir(path.join(user, dir), { recursive: true });
     for (const file of ['archivist.png', 'other.png']) {
         await copyFile(path.join(root, 'default/content/default_Seraphina.png'), path.join(user, 'characters', file));
     }
@@ -39,6 +39,11 @@ test.beforeEach(async ({ page }) => {
     await write('archivist', 'Chapter 02', turn, 'earlier', { swipes: [turn, 'unused alternate swipe'], swipe_id: 0 });
     await write('archivist', 'Alternate Timeline', 'The lingonberry cookies were part of a formal ceremony.', 'alternate');
     await write('other', 'Another Character', 'The lingonberry cookies were bought in a secret shop.', 'other');
+
+    await writeFile(path.join(user, 'worlds', 'Orchard.json'), JSON.stringify({ entries: {
+        0: { uid: 0, key: ['blue tin'], comment: 'Gift', content: 'The blue tin was his first gift.' },
+        1: { uid: 1, key: ['wrong'], comment: 'A piano', content: 'The piano was left behind.' },
+    } }));
 
     const config = path.join(dataRoot, 'config.yaml');
     await copyFile(path.join(root, 'default/config.yaml'), config);
@@ -112,9 +117,174 @@ function prompt() {
     return requests.at(-1)?.messages.map(item => item.content).join('\n') ?? '';
 }
 
+test('assistant edits and summarization require approval, and stale summaries stay out of automatic recall', async ({ page }) => {
+    const file = path.join(dataRoot, 'default-user', 'worlds', 'Orchard.json');
+    const read = async () => JSON.parse(await readFile(file, 'utf8')).entries;
+    const revised = 'His first gift was a tin.';
+    const content = 'The morning plan involved golden apples and a picnic.';
+    const writers = [];
+    await page.route('**/api/backends/chat-completions/generate', async route => {
+        const { messages } = route.request().postDataJSON();
+        const system = messages[0].content;
+        let output;
+        if (system.includes('private story editor')) {
+            const { question } = JSON.parse(messages.at(-1).content);
+            output = question.includes('edit') ? { answer: 'Here is a shorter draft.', proposal: { uid: 0, content: revised } }
+                : { answer: 'Ready to schedule.', proposal: { interval: 1, book: 'Orchard', summaryLimit: 120 } };
+        } else if (system.includes('within 120 tokens')) {
+            output = { title: 'The picnic', content, keywords: ['golden apples'] };
+        } else {
+            writers.push(JSON.stringify(messages));
+            return route.fallback();
+        }
+        await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: JSON.stringify(output) } }] } });
+    });
+    await page.evaluate(async () => {
+        const { oai_settings } = await import('/scripts/openai.js');
+        oai_settings.chat_completion_source = 'openrouter';
+        oai_settings.openrouter_model = 'qa/roleplay';
+        (await import('/script.js')).setOnlineStatus('Connected');
+        document.getElementById('chlo-workspace-wand').click();
+    });
+    const panel = page.locator('#chlo-workspace');
+    await panel.getByLabel('Assistant Lorebook').selectOption('Orchard');
+    await panel.getByLabel('Ask Memory').fill('Can you edit Gift to make it shorter?');
+    await panel.getByLabel('Send to Memory').click();
+    await panel.getByText('Review Lorebook edit').click();
+    await expect(panel.locator('#mw-details')).toContainText(revised);
+    expect((await read())[0].content).not.toBe(revised);
+    await panel.getByText('Save edit').click();
+    await expect.poll(async () => (await read())[0].content).toBe(revised);
+    await panel.getByLabel('Ask Memory').fill('Summarize every message in Orchard.');
+    await panel.getByLabel('Send to Memory').click();
+    await expect(panel.getByText('Ready to schedule.')).toBeVisible();
+    expect((await read())[2]).toBeUndefined();
+    await panel.getByText('Apply settings').click();
+    await expect.poll(async () => (await read())[2]?.content).toBe(content);
+    expect((await read())[2]).toMatchObject({ disable: true, STMB_start: 0, STMB_end: 0 });
+    await panel.getByText('Memory settings', { exact: true }).click();
+    await panel.locator('#mw-details summary').filter({ hasText: 'Story Memory' }).click();
+    await panel.getByLabel('Write automatic summaries').uncheck();
+    await panel.getByText('Save settings', { exact: true }).click();
+    await expect(panel.locator('#mw-side')).toBeHidden();
+    await reply(page, 'Where did we get golden apples?');
+    expect(writers.at(-1)).toContain(content);
+    expect(writers.at(-1)).not.toContain('Ready to schedule');
+    await panel.getByText('Inspector').click();
+    await panel.locator('.mw-row').filter({ hasText: 'The picnic' }).click();
+    await panel.getByText('Open original scene').click();
+    await expect(panel.locator('#mw-details')).toContainText('A new morning. What should we cook?');
+    await panel.getByLabel('Back to Memory').click();
+    await panel.getByText('Library', { exact: true }).click();
+    await panel.getByText('Start next chapter').click();
+    await panel.getByText('Create & open chat').click();
+    await expect.poll(() => page.evaluate(() => SillyTavern.getContext().chatId)).toBe('Chapter 04');
+    await reply(page, 'What happened to the golden apples?');
+    expect(writers.at(-1)).toContain(content);
+    await panel.getByText('Inspector').click();
+    await panel.locator('.mw-row').filter({ hasText: 'The picnic' }).click();
+    await panel.getByText('Open original scene').click();
+    await expect(panel.locator('#mw-details')).toContainText('A new morning. What should we cook?');
+    const chapter = path.join(dataRoot, 'default-user', 'chats', 'archivist', 'Chapter 03.jsonl');
+    const previous = await readFile(chapter, 'utf8');
+    await writeFile(chapter, previous.replace('A new morning. What should we cook?', 'Changed scene.'));
+
+    await reply(page, 'Did you find the golden apples?');
+    expect(writers.at(-1)).not.toContain(content);
+});
+
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     test.describe(viewport.width === 390 ? 'phone' : 'desktop', () => {
         test.use({ viewport, hasTouch: viewport.width === 390, isMobile: viewport.width === 390 });
+
+        test('Memory docks independently and continues the selected reply in the next chapter', async ({ page }) => {
+            const rail = page.locator('#rn-left-rail [data-rn-key="extensions"]');
+            await (await rail.isVisible() ? rail : page.locator('#extensions-settings-button > .drawer-toggle')).click();
+            await page.locator('#chlo-workspace-action').click();
+            const panel = page.locator('#chlo-workspace');
+            await expect(panel.getByLabel('Ask Memory')).toBeVisible();
+            await panel.getByText('Set up linked chapters').click();
+            await expect(panel.getByRole('checkbox', { name: 'Chapter 02' })).toBeChecked();
+            await expect(panel.getByRole('checkbox', { name: 'Alternate Timeline' })).not.toBeChecked();
+            await panel.getByText('Save settings').click();
+            await expect(panel.locator('#mw-side')).toBeHidden();
+            await page.evaluate(async () => {
+                const { oai_settings } = await import('/scripts/openai.js');
+                oai_settings.chat_completion_source = 'openrouter';
+                oai_settings.openrouter_model = 'qa/roleplay';
+                (await import('/script.js')).setOnlineStatus('Connected');
+            });
+            await panel.getByLabel('Ask Memory').fill('Do you remember the lingonberry cookies?');
+            await panel.getByLabel('Send to Memory').click();
+            await expect(panel.getByText('I remember our conversation.')).toBeVisible();
+            expect(prompt()).toContain(line);
+            expect(prompt()).not.toContain('formal ceremony');
+            await panel.getByLabel('Ask Memory').fill('Can you summarize chapter 2?');
+            await panel.getByLabel('Send to Memory').click();
+            await expect(panel.getByText('I remember our conversation.')).toHaveCount(2);
+            expect(prompt()).toContain(opening);
+            expect(prompt()).not.toContain('formal ceremony');
+            await panel.getByText('Library', { exact: true }).click();
+            await panel.getByText('Start next chapter').click();
+            await expect(panel.getByLabel('New chat title')).toHaveValue('Chapter 04');
+            if (viewport.width > 1000) {
+                const box = await panel.boundingBox();
+                const chat = await page.locator('#sheld').boundingBox();
+                expect(chat.x).toBeGreaterThanOrEqual(box.x + box.width - 1);
+            }
+            await panel.getByText('Create & open chat').click();
+            await expect.poll(() => page.evaluate(() => SillyTavern.getContext().chatId)).toBe('Chapter 04');
+            expect(await page.evaluate(() => SillyTavern.getContext().chat.map(row => row.mes))).toEqual(['A new morning. What should we cook?']);
+            expect(requests).toHaveLength(2);
+            await reply(page, 'Do you remember the lingonberry cookies?');
+            expect(prompt()).toContain(line);
+            expect(prompt()).not.toContain('formal ceremony');
+            await panel.getByText('Inspector').click();
+            await panel.locator('.mw-row').filter({ hasText: 'Chapter 02' }).first().click();
+            await expect(panel.locator('#mw-details')).toContainText(line);
+            await panel.getByText('Open original').click();
+            await expect(panel.locator('#mw-details')).toContainText(opening);
+        });
+
+        test('Memory opens its tools and uses flashbacks without a tracker or a chat overlay', async ({ page }) => {
+            const panel = page.locator('#chlo-workspace');
+            const rail = page.locator('#rn-left-rail [data-rn-key="memory"]');
+            if (await rail.isVisible()) await rail.click();
+            else await page.locator('#chlo-workspace-wand').evaluate(button => button.click());
+            await expect(panel.getByLabel('Ask Memory')).toBeVisible();
+            await panel.getByText('Library', { exact: true }).click();
+            for (const [title, control] of [['Story Memory', '[name=book]'], ['Recall', '[name=query]']]) {
+                await panel.getByText(title, { exact: true }).click();
+                const tool = panel.locator('#mw-tool dialog[open]');
+                await expect(tool).toBeVisible();
+                await expect(tool.locator(control)).toBeVisible();
+                await expect(page.locator('dialog:modal')).toHaveCount(0);
+                await panel.getByLabel('Back to Memory').click();
+            }
+            await panel.getByText('Flashbacks', { exact: true }).click();
+            await panel.getByLabel('Recall relevant flashbacks').check();
+            await panel.getByLabel('Flashback Lorebook').selectOption('Orchard');
+            await panel.getByText('Assistant and chapters').click();
+            await panel.getByLabel('Chapter reminder in tokens').fill('1');
+            await panel.getByText('Save settings', { exact: true }).click();
+            await expect(panel.locator('#mw-side')).toBeHidden();
+            await panel.getByLabel('Close Memory').click();
+            const reminder = page.locator('#chlo-chapter-notice');
+            await expect(reminder).toBeVisible();
+            await reminder.getByText('Start next chapter', { exact: false }).click();
+            await expect(panel.getByLabel('New chat title')).toHaveValue('Chapter 04');
+            await panel.getByLabel('Back to Memory').click();
+            await panel.getByLabel('Close Memory').click();
+            await reminder.getByText('Remind me later').click();
+            await expect(reminder).toBeHidden();
+            await page.route('**/api/backends/chat-completions/generate', async route => {
+                if (!JSON.stringify(route.request().postDataJSON().messages).includes('Select up to two genuinely useful past memories')) return route.fallback();
+                await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: '{"ids":["0"]}' } }] } });
+            });
+            await reply(page, 'What was in the blue tin?');
+            expect(prompt().split('The blue tin was his first gift.')).toHaveLength(2);
+            expect(prompt()).not.toContain('The piano was left behind.');
+        });
 
         test('searches original passages, attaches once, and automatically recalls only linked chapters', async ({ page }) => {
             const panel = await recall(page);

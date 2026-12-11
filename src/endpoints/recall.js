@@ -1,3 +1,5 @@
+import { qdrantIndex, qdrantStatus } from '../storage/memory-qdrant.js';
+import { createChapter, snapshotDigest } from '../storage/memory-chapters.js';
 import path from 'node:path';
 import express from 'express';
 import { isRecallFile, listRecallFiles, MAX_FULL_RECALL_LENGTH, readRecallBatch, readRecallChat, recallDirectory, recallSource, recallWordMatcher, resolveRecallSource } from '../storage/chat-recall.js';
@@ -63,10 +65,46 @@ function handle(action) {
     };
 }
 
+router.post('/qdrant', handle(() => qdrantStatus()));
+
+router.post('/chapter', handle((body, { directory }) => createChapter(directory, body)));
+
+router.post('/check', handle(async (body, { directory, signal }) => {
+    const scope = await savedScope(body, directory);
+    if (!Array.isArray(body.ranges) || body.ranges.length > 64) return 400;
+    const valid = [];
+    for (const [i, range] of body.ranges.entries()) {
+        signal.throwIfAborted();
+        if (!scope?.links.has(range?.file)) continue;
+        const snapshot = await readRecallChat(directory, range.file);
+        if (snapshot?.ids.includes(scope.links.get(range.file)) && range.digest && snapshotDigest(snapshot, range.start, range.end) === range.digest) valid.push(i);
+    }
+    return { valid };
+}));
+
+router.post('/scene', handle(async (body, { directory }) => {
+    const range = body.range;
+    const scope = await savedScope(body, directory);
+    if (!scope?.links.has(range?.file) || !range.digest) return 404;
+    const snapshot = await readRecallChat(directory, range.file);
+    if (!snapshot?.ids.includes(scope.links.get(range.file)) || snapshotDigest(snapshot, range.start, range.end) !== range.digest) return 404;
+    const turns = [];
+    let length = 0;
+    for (let index = range.start; index <= range.end; index++) {
+        const row = snapshot.messages[index];
+        if (!row || row.carry) continue;
+        length += row.text.length;
+        if (length > 1000000) return 413;
+        turns.push({ index, speaker: row.name, text: row.text });
+    }
+    return { turns };
+}));
+
 router.post('/chats', handle(async (body, { directory, signal }) => {
     if (body.scopeOnly === true) {
         if (!isRecallFile(body.file)) return 400;
-        return { saved: (await readRecallChat(directory, body.file, true))?.scope ?? null };
+        const snapshot = await readRecallChat(directory, body.file, true);
+        return { saved: snapshot?.scope ?? null, memory: snapshot?.memory, summaries: snapshot?.summaries };
     }
     const chats = [];
     for await (const { file, snapshot } of readRecallBatch(directory, await listRecallFiles(directory), true, signal)) {
@@ -84,7 +122,7 @@ async function savedScope(body, directory) {
     for (const ref of scope.links) {
         if (isRecallFile(ref?.file) && ref.file !== body.file && typeof ref.identity === 'string') links.set(ref.file, ref.identity);
     }
-    return { links, mode: scope.automatic, embedding: scope.embedding };
+    return { links, mode: scope.automatic, embedding: scope.embedding, qdrant: scope.qdrant === true };
 }
 
 function isCurrent(directory, file, snapshot) {
@@ -96,17 +134,25 @@ router.post('/prepare', handle(async (body, { directory, directories, signal }) 
     if (!scope?.links.size || !['words', 'meaning'].includes(scope.mode)) return { ready: false };
     const provider = scope.mode === 'meaning' && resolveProvider(directories, scope.embedding);
     const index = provider && recallVectorIndex({ vectorsDirectory: directories.vectors, owner: path.basename(directory), provider });
+    let remote = index && scope.qdrant && qdrantIndex(directories.vectors, path.basename(directory), provider.key);
     for await (const { file, snapshot } of readRecallBatch(directory, [...scope.links.keys()], false, signal)) {
         if (!snapshot.ids.includes(scope.links.get(file))) continue;
         if (index && snapshot.passages.length) {
             try {
-                await index.prepare(file, snapshot, signal, isCurrent(directory, file, snapshot));
+                const entries = await index.prepare(file, snapshot, signal, isCurrent(directory, file, snapshot));
+                if (remote) {
+                    try {
+                        await remote.prepare(file, entries, boundedSignal(signal, 30_000));
+                    } catch {
+                        remote = null;
+                    }
+                }
             } catch {
                 return { ready: false };
             }
         }
     }
-    return { ready: scope.mode === 'words' || !!index };
+    return { ready: scope.mode === 'words' || !!index, qdrant: Boolean(remote) };
 }));
 
 function addResult(best, entry, limit) {
@@ -146,14 +192,15 @@ router.post('/search', handle(async (body, { directory, directories, signal }) =
     const linked = automatic || body.linked === true;
     const scope = linked ? await savedScope(body, directory) : null;
     const mode = automatic ? scope?.mode : body.mode;
-    const files = linked ? [...(scope?.links.keys() ?? [])] : await listRecallFiles(directory);
+    let files = linked ? [...(scope?.links.keys() ?? [])] : await listRecallFiles(directory);
+    if (linked && !automatic && body.chapter) files = files.filter(file => file === body.chapter);
     if (!files.length || (automatic && mode !== 'words' && mode !== 'meaning')) return { results: [] };
 
     const embeddingProvider = mode === 'meaning' ? resolveProvider(directories, automatic ? scope.embedding : body.embedding) : null;
-    const meaningSignal = automatic ? boundedSignal(signal, 320) : signal;
+    const meaningSignal = automatic ? boundedSignal(signal, scope?.qdrant ? 1100 : 650) : signal;
     let meaning = embeddingProvider && recallEmbeddingSearch({
         vectorsDirectory: directories.vectors, owner: path.basename(directory), provider: embeddingProvider,
-        query: automatic ? query.slice(-2000) : query, automatic, signal: meaningSignal,
+        query: automatic ? query.slice(-2000) : query, automatic, signal: meaningSignal, qdrant: scope?.qdrant,
     });
     let fallback = mode === 'meaning' && !meaning;
     const scoreWords = recallWordMatcher(query, automatic);
@@ -182,7 +229,15 @@ router.post('/search', handle(async (body, { directory, directories, signal }) =
                 ? similarity >= 0.76 || (similarity >= 0.63 && word.matched >= 2)
                 : similarity >= 0.38;
             const score = Math.max(word.score, hasMeaning ? Math.min(0.95, similarity * 0.88 + word.matched * 0.025) : 0);
-            if (score > 0) addResult(best, { ...recallSource(file, snapshot, passage), score, key: passage.key }, limit);
+            if (score > 0) addResult(best, { ...recallSource(file, snapshot, passage), score, reason: word.score && hasMeaning ? 'Keywords and meaning' : word.score ? 'Keyword match' : 'Semantic match', key: passage.key }, limit);
+        }
+        // A request for a chapter recap often contains no distinctive search terms.
+        if (linked && !automatic && body.chapter && body.overview && snapshot.passages.length) {
+            const count = Math.min(6, snapshot.passages.length);
+            for (let i = 0; i < count; i++) {
+                const passage = snapshot.passages[Math.round(i * (snapshot.passages.length - 1) / Math.max(1, count - 1))];
+                addResult(best, { ...recallSource(file, snapshot, passage), score: 0, reason: 'Chapter sample', key: passage.key }, limit);
+            }
         }
     }
     return {

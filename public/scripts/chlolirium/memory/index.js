@@ -1,0 +1,537 @@
+import { chat, eventSource, event_types, getThumbnailUrl, openCharacterChat, saveChatConditional } from '../../../script.js';
+import { user_avatar } from '../../personas.js';
+import { getTokenCountAsync } from '../../tokenizers.js';
+import { lastStoryTurn, storyMessages, sourceDigest } from '../../../shared/story-memory.js';
+import { memoryReceipt, queueRecall, recallRequest, recallSession, sameRecallSession } from '../recall/generation.js';
+import { trackerStory } from '../story-tracker/chronicle.js';
+import { openMemory } from '../memory-books/index.js';
+import { chatLabel, checkSession, nextChapter, observeChapter, preferences, saveStory, scheduleSummaries, storyIndex } from './story.js';
+import { ask, applyEdit, clearConversation, conversation, markApplied } from './assistant.js';
+import { sourceKey, sourceTitle } from './retrieval.js';
+import { bookChoices, showSettings } from './settings.js';
+import { button, field, icon, node, report, row, section } from './controls.js';
+
+let root, body, side, details, actions, tool, form, notice, refreshNotice;
+let current, view = 'assistant', panel, mounted, asking;
+const find = selector => root.querySelector(selector);
+const extensions = () => document.querySelector('#rm_extensions_block.openDrawer');
+const visible = () => root.classList.contains('open');
+const setExpanded = value => document.querySelectorAll('button[aria-controls="chlo-workspace"]').forEach(el => el.setAttribute('aria-expanded', String(value)));
+
+function closeDetails() {
+    const dialog = tool.querySelector('dialog[open]');
+    if (dialog && !dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) return false;
+    dialog?.close();
+    if (dialog && current?.session && !asking) void refreshIndex(current).catch(report);
+    for (const item of body.querySelectorAll('.mw-row[aria-pressed=true]')) {
+        if (view === 'inspector') item.removeAttribute('aria-pressed');
+    }
+    side.hidden = true;
+    panel = null;
+    find('#mw-side [data-mw=pin]').setAttribute('aria-pressed', 'false');
+    return true;
+}
+
+function close() {
+    if (!closeDetails()) return;
+    root.hidden = true;
+    root.classList.remove('open');
+    setExpanded(false);
+}
+
+function show(title) {
+    if (!closeDetails()) return false;
+    if (extensions()) document.getElementById('chlo-extensions-close').click();
+    panel = {};
+    side.hidden = false;
+    tool.hidden = true;
+    details.hidden = false;
+    details.replaceChildren();
+    actions.replaceChildren();
+    find('#mw-title').textContent = title;
+    find('#mw-title').focus({ preventScroll: true });
+    details.scrollTop = 0;
+    return true;
+}
+
+async function openTool(name, mount) {
+    if (!show(name)) return;
+    const request = panel;
+    await mount(dialog => {
+        if (panel !== request || dialog.open || !visible()) return false;
+        details.hidden = true;
+        tool.hidden = false;
+        tool.replaceChildren(dialog);
+        dialog.addEventListener('close', () => {
+            if (panel === request && !dialog.open) {
+                closeDetails();
+                if (current?.session && !asking) void refreshIndex(current).catch(report);
+                else render();
+            }
+        }, { once: true });
+        dialog.show();
+        return true;
+    });
+}
+
+function settings(start) {
+    if (!current?.index || !show('Memory settings')) return;
+    const owner = current;
+    const request = panel;
+    showSettings({ ...owner, details, actions, done: saved => {
+        if (owner !== current || panel !== request) return;
+        closeDetails();
+        render();
+        if (saved) {
+            refreshNotice();
+            find('#mw-status').textContent = 'Settings saved';
+        }
+    } }, start);
+}
+
+function swipeLabel(turn) {
+    return turn?.swipes?.length > 1 ? 'Swipe ' + (1 + (turn.swipe_id ?? 0)) + '/' + turn.swipes.length : '';
+}
+
+function continuity(text) {
+    const line = node('div', '', 'mw-continuity');
+    line.append(icon('circle-check'), node('span', text));
+    details.append(line);
+}
+
+function chapter() {
+    if (!current?.index || !show('Next chapter')) return;
+    const { session, index } = current;
+    const last = lastStoryTurn(chat);
+    if (last < 0) {
+        details.append(node('p', 'Write a story message first.'));
+        return;
+    }
+    const turn = chat[last];
+    const preview = JSON.stringify([last, turn.mes, turn.swipe_id]);
+    const input = field(details, 'New chat title', 'text', index.next);
+    input.maxLength = 180;
+    const card = node('div', '', 'mw-box');
+    const heading = node('div', '', 'mw-flex');
+    const portrait = node('img');
+    portrait.src = turn.is_user ? getThumbnailUrl('persona', user_avatar) : getThumbnailUrl('avatar', session.avatar);
+    portrait.alt = '';
+    portrait.onerror = () => { portrait.hidden = true; };
+    heading.append(portrait, node('strong', turn.name, 'mw-accent'), node('small', swipeLabel(turn)));
+    card.append(heading, node('p', turn.mes));
+    const link = node('small', ' Linked to ' + chatLabel(session.file) + ' · #' + last);
+    link.prepend(icon('link'));
+    details.append(node('small', 'Based on your chapter titles'), node('hr'), node('h4', 'Carry over last message'), card, link, node('hr'), node('h4', 'Continuity'));
+    continuity((index.links.length + 1) + ' linked, including this chapter');
+    if (trackerStory()) continuity('Continue Story Tracker timeline');
+    if (session.metadata.world_info) continuity('Keep Lorebook · ' + session.metadata.world_info);
+    const prefs = preferences(session);
+    const summarize = prefs.book ? field(details, 'Save remaining messages to ' + prefs.book, 'checkbox', prefs.auto) : null;
+    const status = node('small');
+    details.append(status);
+    actions.append(button('Cancel', closeDetails), button('Create & open chat', async el => {
+        status.textContent = summarize?.checked ? 'Finishing the summary…' : 'Saving chapter…';
+        el.textContent = 'Creating…';
+        try {
+            await nextChapter(session, index, input.value.trim(), preview, summarize?.checked);
+        } finally {
+            status.textContent = '';
+            el.textContent = 'Create & open chat';
+        }
+    }, true));
+}
+
+function library({ session, index }) {
+    const chapters = section(body, 'Chapters', true);
+    chapters.querySelector('summary').prepend(icon('book-open'), '  ');
+    for (const link of index.links) {
+        chapters.append(row(chatLabel(link.file), 'book-open', async () => {
+            checkSession(session);
+            const { chats } = await recallRequest(session, 'chats', {});
+            checkSession(session);
+            if (!chats.some(c => c.file === link.file && c.matches.includes(link.identity))) throw new Error('Review your chapter links.');
+            await openCharacterChat(chatLabel(link.file));
+        }));
+    }
+    const active = row(chatLabel(session.file), 'book-open', () => settings('links'), 'Current');
+    active.setAttribute('aria-pressed', 'true');
+    chapters.append(active, row('Link chapters', 'link', () => settings('links')));
+    const start = button('Start next chapter', chapter, true);
+    start.prepend(icon('plus'), '  ');
+    start.classList.add('mw-start');
+    body.append(start, node('hr'),
+        row('Story Memory', 'book', () => openTool('Story Memory', openMemory)),
+        row('Recall', 'magnifying-glass', async () => openTool('Recall', (await import('../recall/index.js')).openRecall)),
+        row('Flashbacks', 'clock-rotate-left', () => settings('flashbacks')),
+        row('Storylines', 'list', () => storylines(session)));
+}
+
+function storylines(session) {
+    if (!show('Storylines')) return;
+    const options = preferences(session);
+    options.threads = options.threads.map(item => ({ ...item }));
+    const input = field(details, 'Promise, plan or open question', 'text', '');
+    input.maxLength = 500;
+    const list = node('div');
+    function draw() {
+        list.replaceChildren();
+        for (const item of options.threads) {
+            const check = field(list, item.text, 'checkbox', item.done);
+            check.onchange = () => { item.done = check.checked; };
+            list.append(button('Remove', () => {
+                options.threads = options.threads.filter(other => other !== item);
+                draw();
+            }));
+        }
+    }
+    details.append(button('Add storyline', () => {
+        if (!input.value.trim()) return;
+        options.threads = [...options.threads, { text: input.value.trim(), id: crypto.randomUUID(), done: false }];
+        input.value = '';
+        draw();
+    }), node('small', 'Check completed storylines to stop recalling them.'), list);
+    draw();
+    actions.append(button('Save storylines', async () => {
+        checkSession(session);
+        await saveStory(session, current.index, { ...preferences(session), threads: options.threads });
+        if (sameRecallSession(session)) closeDetails();
+    }, true));
+}
+
+async function source(session, ref) {
+    if (!show('Original message')) return;
+    const request = panel;
+    details.append(node('small', chatLabel(ref.file) + ' · #' + ref.index));
+    const original = await recallRequest(session, 'source', { source: ref, full: true });
+    if (panel !== request) return;
+    details.append(node('strong', original.name, 'mw-accent'), node('p', original.text));
+    actions.append(button('Use excerpt', () => attach(session, ref, false)));
+    if (original.canAttachFull) actions.append(button('Use full message', () => attach(session, ref, true), true));
+}
+
+function attach(session, ref, full) {
+    checkSession(session);
+    queueRecall(session, ref, full);
+    toastr.success('Queued once for the next reply.', 'Memory');
+}
+
+async function originalScene(session, item) {
+    checkSession(session);
+    const { range } = item;
+    const request = panel;
+    const local = range.file === session.file;
+    const turns = local ? storyMessages(chat, range.start, range.end)
+        : (await recallRequest(session, 'scene', { range }, current.controller.signal)).turns;
+    if (request !== panel) return;
+    if (local && sourceDigest(turns) !== range.digest) throw new Error('The original scene has changed.');
+    if (!show('Original scene')) return;
+    details.append(node('small', chatLabel(range.file)));
+    for (const turn of turns) {
+        details.append(node('strong', turn.speaker + ' · #' + turn.index, 'mw-accent'), node('p', turn.text));
+    }
+    actions.append(button('Memory details', () => inspect(session, item)));
+}
+
+function inspect(session, item) {
+    if (!show('Memory details')) return;
+    details.append(node('h4', sourceTitle(item)), node('small', item.skip || 'Sent to chat'), node('p', item.text, 'mw-box mw-accent'));
+    if (item.saved) details.append(node('small', 'Original excerpt · ' + item.before + ' tokens → Sent · ' + item.after + ' tokens'));
+    if (item.original) section(details, 'Full excerpt').append(node('p', item.original));
+    details.append(node('hr'), node('h4', 'Why it matched'), node('p', item.reason || 'Manual reference'));
+    if (item.matches?.length) details.append(node('small', item.matches.join(' · ')));
+    details.append(node('hr'), node('h4', 'Source'));
+    if (item.hash) details.append(node('small', chatLabel(item.file) + ' · ' + item.name + ' · #' + item.index));
+    if (item.thread) details.append(node('small', 'Storylines'));
+    if (item.book) details.append(node('small', item.book + ' · Entry ' + item.uid));
+    if (item.range) details.append(node('small', chatLabel(item.file) + ' · Messages ' + item.range.start + '–' + item.range.end));
+    const key = sourceKey(item);
+    const excluded = preferences(session).exclusions.includes(key);
+    actions.append(button(excluded ? 'Restore' : 'Exclude', async () => {
+        checkSession(session);
+        const settings = session.metadata.chloMemory ??= {};
+        const previous = settings.exclusions ?? [];
+        settings.exclusions = excluded ? previous.filter(id => id !== key) : [...previous, key];
+        await saveChatConditional(() => sameRecallSession(session));
+        if (sameRecallSession(session)) closeDetails();
+    }));
+    if (item.range) actions.append(button('Open original scene', () => originalScene(session, item), true));
+    if (item.hash) actions.append(button('Open original', () => source(session, item), true));
+}
+
+function inspector({ session }) {
+    const receipt = memoryReceipt(session);
+    const selected = swipeLabel(chat[lastStoryTurn(chat)]);
+    body.append(node('h4', 'Last reply'), node('small', [chatLabel(session.file), selected].filter(Boolean).join(' · ')), node('hr'), node('h4', 'Memory budget'));
+    const budget = receipt?.budget ?? preferences(session).budget;
+    const bar = node('progress');
+    bar.max = budget || 1;
+    bar.value = receipt?.tokens || 0;
+    body.append(node('div', (receipt?.tokens || 0) + ' / ' + budget + ' tokens'), bar);
+    if (receipt) {
+        const saved = receipt.sources.reduce((sum, item) => sum + (item.saved || 0), 0);
+        if (saved) body.append(node('small', 'Excerpts saved about ' + saved + ' tokens.'));
+        for (const line of receipt.notes) body.append(node('small', line));
+        body.append(node('hr'), node('h4', 'Sent to chat'));
+        for (const item of receipt.sources) {
+            const entry = row(sourceTitle(item), item.hash ? 'quote-left' : 'book-open', () => {
+                inspect(session, item);
+                entry.setAttribute('aria-pressed', 'true');
+            }, String(item.tokens ?? '–'));
+            entry.querySelector('span').append(node('small', item.reason || 'Manual reference'));
+            body.append(entry);
+        }
+        if (receipt.skipped.length) {
+            const skipped = section(body, 'Skipped · ' + receipt.skipped.length);
+            for (const item of receipt.skipped) skipped.append(row(sourceTitle(item), 'minus', () => inspect(session, item), item.skip));
+        }
+    }
+    if (!receipt?.sources.length) body.append(node('p', 'No memories sent for this reply.'));
+    body.append(node('small', 'Automatic costs include the reference instructions. Manual attachments are separate.'));
+}
+
+function proposalCard(session, index, item) {
+    const proposal = item.proposal;
+    const card = node('div', '', 'mw-box');
+    if (proposal.interval) {
+        card.append(node('strong', 'Story Memory'), node('p', 'Every ' + proposal.interval + ' messages\nSummary target · ' + proposal.summaryLimit + ' tokens'));
+        const select = field(card, 'Lorebook', 'select', proposal.book, bookChoices());
+        card.append(node('small', 'Includes earlier unsummarized messages. Each batch uses the Story Memory connection.'));
+        card.append(button('Apply settings', async () => {
+            await saveStory(session, index, { ...preferences(session), ...proposal, auto: true, book: select.value });
+            markApplied(session);
+            scheduleSummaries();
+            render();
+        }, true));
+    } else {
+        card.append(button('Review Lorebook edit', async () => {
+            if (!show('Review edit')) return;
+            const request = panel;
+            const [before, after] = await Promise.all([proposal.before, proposal.content].map(text => getTokenCountAsync(text)));
+            if (request !== panel) return;
+            details.append(node('h4', proposal.book + ' · ' + proposal.title), node('small', before + ' → ' + after + ' tokens'),
+                node('h4', 'Original'), node('p', proposal.before), node('h4', 'Proposed'), node('p', proposal.content, 'mw-box'));
+            actions.append(button('Cancel', closeDetails), button('Save edit', async () => {
+                await applyEdit(session, proposal);
+                markApplied(session);
+                if (sameRecallSession(session)) {
+                    closeDetails();
+                    render();
+                }
+            }, true));
+        }));
+    }
+    return card;
+}
+
+function assistant({ session, index }) {
+    const history = conversation(session);
+    const line = node('small', ' Private conversation', 'mw-private');
+    line.prepend(icon('lock'));
+    body.append(line);
+    if (!history.length) {
+        body.append(node('h4', 'Ask about your story'), node('p', 'Find an earlier scene, review Lorebook entries or change your summary schedule.'));
+        if (!session.metadata.chloMemory?.configured) body.append(row('Set up linked chapters', 'link', () => settings('links')));
+    }
+    const book = field(body, 'Assistant Lorebook', 'select', current.book ?? preferences(session).book, bookChoices());
+    book.onchange = () => { current.book = book.value; };
+    for (const item of history) {
+        body.append(node('div', item.question, 'mw-me'), node('strong', '✧  Memory', 'mw-accent'), node('p', item.answer));
+        if (item.sources.length) {
+            const sources = section(body, 'Sources · ' + item.sources.length);
+            for (const ref of item.sources) sources.append(row(chatLabel(ref.file) + ' · #' + ref.index, 'book-open', () => source(session, ref)));
+            if (item === history.at(-1)) {
+                const controls = node('div', '', 'mw-flex');
+                const first = item.sources[0];
+                controls.append(button('View source', () => source(session, first)), button('Use in next reply', () => attach(session, first, false)));
+                body.append(controls);
+            }
+        }
+        if (item.applied) body.append(node('small', 'Changes applied'));
+        if (item === history.at(-1) && item.proposal && !item.applied) body.append(proposalCard(session, index, item));
+    }
+    if (history.length && !asking) body.append(button('Clear conversation', () => {
+        if (confirm('Clear this private conversation?')) {
+            clearConversation(session);
+            render();
+        }
+    }));
+    if (!history.length) body.append(button('Review token use', () => {
+        const input = form.querySelector('textarea');
+        if (!input.value.trim()) input.value = 'Which summaries or Lorebook entries could we shorten to save tokens without losing important details?';
+        input.focus();
+    }));
+    if (asking) body.append(node('p', 'Checking story sources…'));
+    body.scrollTop = body.scrollHeight;
+}
+
+function render() {
+    const session = current?.session;
+    const index = current?.index;
+    body.replaceChildren();
+    for (const tab of root.querySelectorAll('nav button')) tab.setAttribute('aria-pressed', String(tab.dataset.mw === view));
+    form.hidden = view !== 'assistant' || !index;
+    form.querySelector('button').disabled = !!asking;
+    find('[data-mw=links]').textContent = (index?.label || 'Chapters') + '  ⌄';
+    find('#mw-status').textContent = index ? (session.metadata.chloMemory?.configured ? index.links.length + ' linked' : 'Review links') : '';
+    if (!session) return body.append(node('p', 'Open a character chat to use Memory.'));
+    if (!index) return body.append(node('small', 'Reading chapters…'));
+    ({ assistant, library, inspector })[view](current);
+}
+
+async function refreshIndex(owner) {
+    const index = await storyIndex(owner.session, owner.controller.signal);
+    if (current !== owner) return;
+    owner.index = index;
+    render();
+}
+
+async function load() {
+    current?.controller.abort();
+    const owner = current = { session: recallSession(), controller: new AbortController() };
+    asking = false;
+    form.reset();
+    render();
+    if (owner.session) await refreshIndex(owner);
+}
+
+async function send(event) {
+    event.preventDefault();
+    const input = form.querySelector('textarea');
+    const question = input.value.trim();
+    if (!question || asking || !current?.index) return;
+    const owner = current;
+    const { session, index, controller } = owner;
+    checkSession(session);
+    asking = true;
+    input.value = '';
+    render();
+    try {
+        await ask(session, question, index, owner.book ?? preferences(session).book, controller.signal);
+    } catch (error) {
+        if (current === owner && !input.value) input.value = question;
+        throw error;
+    } finally {
+        if (current === owner) {
+            asking = false;
+            render();
+        }
+    }
+}
+
+function bind() {
+    body = find('#mw-body');
+    side = find('#mw-side');
+    details = find('#mw-details');
+    tool = find('#mw-tool');
+    actions = find('#mw-actions');
+    form = find('#mw-ask');
+    form.addEventListener('submit', event => send(event).catch(report));
+    form.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.target.matches('textarea')) {
+            event.preventDefault();
+            form.requestSubmit();
+        }
+    });
+    root.addEventListener('click', event => {
+        const target = event.target.closest('[data-mw]');
+        if (!target) return;
+        const action = target.dataset.mw;
+        if (action === 'pin') target.setAttribute('aria-pressed', String(target.getAttribute('aria-pressed') !== 'true'));
+        else if (action === 'close') close();
+        else if (action === 'back') closeDetails();
+        else if (action === 'settings' || action === 'links') settings(action);
+        else {
+            if (!find('#mw-side [data-mw=pin][aria-pressed=true]') && !closeDetails()) return;
+            view = action;
+            render();
+        }
+    });
+    root.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!side.hidden) closeDetails();
+        else close();
+    });
+}
+
+async function toggle(preview = false) {
+    if (!mounted) mounted = fetch(new URL('./workspace.html', import.meta.url)).then(async response => {
+        if (!response.ok) throw new Error('Could not open Memory.');
+        root.innerHTML = await response.text();
+        bind();
+    }).catch(error => { mounted = null; throw error; });
+    await mounted;
+    if (visible() && !preview) return close();
+    root.hidden = false;
+    root.classList.add('open');
+    setExpanded(true);
+    if (!asking || !sameRecallSession(current?.session)) await load();
+    else render();
+    if (preview) chapter();
+}
+
+function reminder(session, options, total) {
+    notice.hidden = !session;
+    if (!session) return;
+    async function dismiss(later) {
+        checkSession(session);
+        const config = session.metadata.chloMemory ??= {};
+        if (later) config.snooze = total + 5000;
+        else config.dismissed = true;
+        notice.hidden = true;
+        await saveChatConditional(() => sameRecallSession(session));
+    }
+    const close = button('×', () => dismiss(false));
+    close.setAttribute('aria-label', 'Dismiss chapter reminder');
+    const info = node('span');
+    info.append(node('strong', total.toLocaleString('en-US') + ' story tokens'), node('small', 'Ready for another chapter?'));
+    notice.replaceChildren(icon('book-open'), info,
+        button('Remind me later', () => dismiss(true)), button('Start next chapter →', () => toggle(true), true), close);
+}
+
+export function initWorkspace() {
+    root = document.getElementById('chlo-workspace');
+    notice = document.getElementById('chlo-chapter-notice');
+    const css = node('link');
+    css.rel = 'stylesheet';
+    css.href = new URL('./style.css', import.meta.url).href;
+    document.head.append(css);
+    document.addEventListener('click', event => {
+        const launcher = event.target.closest('#chlo-workspace-action,#chlo-workspace-wand');
+        if (launcher) {
+            if (launcher.id === 'chlo-workspace-wand' && extensions()) document.getElementById('chlo-extensions-close').click();
+            void toggle().catch(report);
+        } else if (visible() && event.target.closest('.drawer-toggle:not([aria-controls="rm_extensions_block"]), .chlo-extension-row, #chlo-extensions-manage')) {
+            close();
+        }
+    });
+    document.addEventListener('pointerdown', event => {
+        if (!visible() || event.target.closest('#chlo-workspace,#chlo-chapter-notice,#rm_extensions_block,#rn-shell,#extensionsMenu,.popup,.drawer-toggle')) return;
+        if (find('#mw-side [data-mw=pin][aria-pressed=true]')) return;
+        if (!side.hidden) closeDetails();
+        if (!find('[data-mw=pin][aria-pressed=true]')) close();
+    });
+    refreshNotice = observeChapter(reminder);
+    eventSource.on(event_types.CHAT_CHANGED, () => {
+        current?.controller.abort();
+        current = null;
+        if (mounted && side) closeDetails();
+        view = 'assistant';
+        if (visible()) void load().catch(report);
+        document.getElementById('mw-from')?.remove();
+        const ref = chat[0]?.extra?.chloContinuation;
+        if (ref) {
+            const link = button('Continued from ' + chatLabel(ref.file), async () => {
+                if (!visible()) await toggle();
+                view = 'library';
+                render();
+            });
+            link.id = 'mw-from';
+            document.querySelector('#chat')?.prepend(link);
+        }
+    });
+    eventSource.on(event_types.GENERATION_ENDED, () => {
+        if (visible() && view === 'inspector') render();
+    });
+}

@@ -1,0 +1,132 @@
+body {
+    --mw-primary: clamp(310px, 23vw, 430px);
+    --mw-detail: clamp(340px, 26vw, 500px);
+    --mw-space: 0px;
+}
+body:has(#chlo-workspace.open) {
+    --chlo-open-drawer-width: calc(var(--mw-space) + var(--mw-primary) + var(--mw-extra, 0px));
+}
+body:has(#chlo-workspace.open #mw-side:not([hidden])) {
+    --mw-extra: var(--mw-detail);
+}
+body:has(#rm_extensions_block.openDrawer):has(#chlo-workspace.open #mw-side[hidden]) {
+    --mw-space: var(--chlo-settings-width);
+}
+#chlo-workspace, #chlo-chapter-notice {
+    --mw-accent: var(--customThemeColor, var(--SmartThemeQuoteColor));
+    --mw-line: color-mix(in srgb, var(--SmartThemeBodyColor) 17%, transparent);
+    --mw-soft: color-mix(in srgb, var(--mw-accent) 15%, transparent);
+    --mw-strong: color-mix(in srgb, var(--mw-accent) 30%, transparent);
+    color: var(--SmartThemeBodyColor);
+}
+#chlo-workspace[hidden], #chlo-workspace [hidden], #chlo-chapter-notice[hidden] { display: none !important; }
+#chlo-workspace {
+    display: flex;
+    position: fixed;
+    top: var(--topBarBlockSize);
+    left: calc(var(--chlo-settings-inset) + var(--mw-space));
+    height: calc(100dvh - var(--topBarBlockSize));
+    z-index: 3010;
+    background: var(--chlo-panel-tint);
+    backdrop-filter: var(--chlo-panel-filter);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
+    overflow-wrap: anywhere;
+}
+#chlo-workspace .mw-pane {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    width: var(--mw-primary);
+    min-height: 0;
+    border-inline-end: 1px solid var(--mw-line);
+}
+#chlo-workspace #mw-side { width: var(--mw-detail); }
+#chlo-workspace .mw-pane > header,
+#chlo-workspace :is(.mw-story, .mw-flex, #mw-actions, #mw-ask, nav) {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+#chlo-workspace .mw-pane > header { padding: 14px 12px 10px 16px; }
+#chlo-workspace h3 { margin: 0; flex: 1; border-inline-start: 3px solid var(--mw-accent); padding-inline-start: 9px; }
+#chlo-workspace .mw-story { justify-content: space-between; padding: 0 16px 10px; }
+#chlo-workspace nav, #mw-ask, #chlo-workspace .mw-box, #chlo-workspace .mw-me {
+    border: 1px solid var(--mw-line);
+    border-radius: 9px;
+    padding: 12px;
+}
+#chlo-workspace nav { margin-inline: 16px; padding: 3px; gap: 2px; }
+#chlo-workspace .mw-scroll {
+    padding: 14px 16px;
+    flex: 1 1 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    min-height: 0;
+}
+#chlo-workspace .mw-scroll > * { margin: 0 0 10px; }
+#chlo-workspace .mw-scroll :is(p, .mw-me, .mw-box) { line-height: 1.48; white-space: pre-wrap; }
+#chlo-workspace .mw-scroll :is(h4,summary) { font-weight: 600; margin-block: 8px; }
+#chlo-workspace .mw-scroll summary { cursor: pointer; }
+#chlo-workspace .mw-scroll label { display: block; margin-block: 10px; }
+#chlo-workspace .mw-scroll :is(select,input:not([type=checkbox]),textarea) { width: 100%; margin-top: 5px; }
+#chlo-workspace .mw-scroll small { display: block; opacity: .8; }
+#chlo-workspace .mw-me { margin-left: 9%; background: var(--mw-soft); }
+#chlo-workspace .mw-pane > footer { padding: 10px 16px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--mw-line); }
+#chlo-workspace #mw-actions:empty { display: none; }
+#chlo-workspace #mw-ask { padding: 6px; margin-top: 8px; }
+#mw-ask textarea { flex: 1; min-width: 0; padding: 5px; border: 0; background: transparent; color: inherit; resize: vertical; font: inherit; max-height: 20dvh; }
+#chlo-workspace button:not(.menu_button), #chlo-chapter-notice button, #mw-from {
+    appearance: none;
+    color: inherit;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    min-width: 30px;
+    min-height: 32px;
+    padding: 6px;
+    cursor: pointer;
+    font: inherit;
+}
+#chlo-workspace nav button, #mw-actions button { flex: 1; }
+#chlo-workspace button.mw-btn, #chlo-workspace button[data-mw=links] { border-color: var(--mw-line); padding-inline: 10px; }
+#chlo-workspace button.mw-row {
+    display: flex; width: 100%; align-items: center; gap: 10px; text-align: left;
+    padding: 10px 8px; border-bottom-color: var(--mw-line); margin: 0;
+}
+#chlo-workspace .mw-row span, #chlo-chapter-notice > span { flex: 1; }
+#chlo-workspace button i, #chlo-workspace .mw-accent { color: var(--mw-accent); }
+#chlo-workspace button:is(.mw-primary,[aria-pressed=true]), #chlo-chapter-notice button.mw-primary {
+    background: var(--mw-strong);
+    border-color: color-mix(in srgb, var(--mw-accent) 40%, transparent);
+}
+#chlo-workspace button:hover, #chlo-chapter-notice button:hover { background-color: var(--mw-soft); }
+#chlo-workspace button:disabled { opacity: .6; cursor: default; }
+#chlo-workspace progress { width: 100%; height: 7px; accent-color: var(--mw-accent); }
+#chlo-workspace .mw-scroll hr { border: 0; border-top: 1px solid var(--mw-line); margin: 18px 0; }
+#chlo-workspace .mw-box > p:last-child { margin: 8px 0 0; }
+#chlo-workspace .mw-flex > img { width: 36px; height: 36px; object-fit: cover; border-radius: 50%; }
+#chlo-workspace .mw-flex > small { margin-left: auto; }
+#chlo-workspace .mw-flex > button { flex: auto; font-size: .9em; }
+#chlo-workspace .mw-row small { font-size: .86em; }
+#chlo-workspace .mw-start { width: 100%; margin-top: 4px; }
+#chlo-workspace .mw-continuity { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
+#chlo-workspace .mw-continuity i, #chlo-chapter-notice > i { color: var(--mw-accent); }
+#chlo-workspace #mw-body .mw-private { display: flex; gap: 8px; align-items: center; margin: 6px 0 18px; }
+#chlo-workspace .mw-private::before, #chlo-workspace .mw-private::after { content: ''; height: 1px; background: var(--mw-line); flex: 1; }
+#chlo-chapter-notice small { display: block; opacity: .8; }
+#mw-tool { flex: 1; min-height: 0; padding: 0 14px; }
+#mw-tool > dialog { position: static; width: 100%; height: 100%; max-height: 100%; border: 0; padding: 0; margin: 0; background: transparent; backdrop-filter: none; }
+#mw-tool > dialog > header:not(:has([data-action=discard]:not([hidden]))), #mw-tool > dialog > header :is(h2,[data-action=close]) { display:none; }
+#chlo-chapter-notice {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    white-space: normal;
+    margin: 6px; padding: 9px 12px; border: 1px solid var(--mw-line); border-radius: 10px;
+    background: var(--chlo-panel-tint); backdrop-filter: var(--chlo-panel-filter);
+}
+#mw-from { margin: 0 auto; display: block; text-decoration: underline; font-size: .88em; }
+@media (max-width: 1000px) {
+    #chlo-workspace { left: 0; width: 100dvw; }
+    #chlo-workspace .mw-pane, #chlo-workspace #mw-side { width: 100%; }
+    #chlo-workspace:has(#mw-side:not([hidden])) > :first-child { display: none; }
+    #chlo-chapter-notice > span { flex-basis: 100%; }
+}

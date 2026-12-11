@@ -3,7 +3,6 @@ import { extension_settings } from '../../extensions.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { download } from '../../utils.js';
 import { bindFloatingPanelDrag } from '../../util/floating-panel.js';
-import { world_names } from '../../world-info.js';
 import { changeTrackerAppearance, mountTrackerAppearanceControls, trackerAppearance, trackerEvents } from './appearance.js';
 import { addTimeline, availableTimelines, changeTrackerOptions, continueTimeline, correctTimelineClock, detachTimeline, exportTimeline,
     projectStory, setTrackerAgentPrompt, trackerFeedback, trackerOptions, trackerReviewEnabled, trackerSession, trackerStory,
@@ -187,7 +186,8 @@ function render() {
     const session = trackerSession();
     const story = trackerStory(session);
     const storyChanged = shownStory !== story;
-    const hasFeatures = Object.values(features).some(Boolean);
+    const hasFeatures = trackerReviewEnabled({ enabled: true, features })
+        || (features.flashbacks && story?.book && !session?.metadata.chloMemory?.configured);
     part('empty').hidden = !!story;
     part('story').hidden = !story;
     part('install').hidden = !session;
@@ -335,7 +335,7 @@ function bindAgentPromptSettings() {
     const scope = status.textContent;
     const response = settingsPart('agent-prompt-format');
     const drafts = new Map();
-    populate(picker, Object.entries(trackerAgentPrompts).map(([id, prompt]) => [id, prompt.label]), 'review');
+    populate(picker, Object.entries(trackerAgentPrompts).filter(([id]) => id !== 'flashbacks').map(([id, prompt]) => [id, prompt.label]), 'review');
 
     function renderPrompt() {
         const id = picker.value;
@@ -346,7 +346,7 @@ function bindAgentPromptSettings() {
         if (editor.value !== value) editor.value = value;
         save.disabled = value === saved;
         restore.disabled = value === builtIn && saved === builtIn;
-        const request = id === 'history' || id === 'flashbacks' ? id : 'review';
+        const request = id === 'history' ? id : 'review';
         response.textContent = trackerAgentResponseFormat(request, features);
     }
 
@@ -391,10 +391,6 @@ function renderSettings() {
     const choices = [['', 'Use current chat connection'], ...profiles.map(profile => [profile.id, profile.name])];
     if (story.profile && !profiles.some(profile => profile.id === story.profile)) choices.push([story.profile, 'Missing tracking connection']);
     populate(settingsField('profile'), choices, story.profile);
-    const books = world_names ?? [];
-    const bookChoices = [['', 'None'], ...books.map(book => [book, book])];
-    if (story.book && !books.includes(story.book)) bookChoices.push([story.book, 'Missing: ' + story.book]);
-    populate(settingsField('book'), bookChoices, story.book);
     settingsField('automatic').checked = story.automatic !== false;
     const feedback = trackerFeedback(story);
     settingsPanel.querySelector('[data-action="update"]').disabled = feedback.busy || !trackerReviewEnabled(options);

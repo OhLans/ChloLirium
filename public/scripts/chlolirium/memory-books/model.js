@@ -4,15 +4,7 @@ export const DEFAULT_SCENE_TITLE_FORMAT = '[000] - {{title}}';
 export const MAX_PREVIOUS_SUMMARIES = 7;
 const TIER_NAMES = ['scene', 'arc', 'chapter', 'book', 'legend', 'series', 'epic'];
 
-export function storyMessages(chat, start = 0, end = chat.length - 1) {
-    const messages = [];
-    for (let index = start; index <= end && index < chat.length; index++) {
-        const message = chat[index];
-        if (!message || message.is_system || typeof message.mes !== 'string' || !message.mes.trim()) continue;
-        messages.push({ index, speaker: message.name ?? '', user: !!message.is_user, text: message.mes });
-    }
-    return messages;
-}
+export { storyMessages } from '../../../shared/story-memory.js';
 
 export function nextCheckpoint(counts, endCovered, first, rollover) {
     let total = 0;

@@ -48,6 +48,10 @@ body.rivelle-navigator-icons-enabled [data-rn-key="extensions"] .rn-native-visua
     --rni-icon: url("../../assets/icons/extensions.svg");
 }
 
+body.rivelle-navigator-icons-enabled [data-rn-key="memory"] .rn-native-visual {
+    --rni-icon: var(--cl-lucide-brain, url("../../assets/icons/world-info.svg"));
+}
+
 body.rivelle-navigator-icons-enabled [data-rn-key="quickreplies"] .rn-native-visual {
     --rni-icon: url("../../assets/icons/quick-replies.svg");
 }

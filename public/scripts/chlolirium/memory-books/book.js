@@ -1,4 +1,4 @@
-import { getStringHash } from '../../utils.js';
+import { sourceDigest } from '../../../shared/story-memory.js';
 import { createWorldInfoEntry, readWorldInfoRevision, commitWorldInfoRevision, nextWorldInfoDisplayIndex } from '../../world-info.js';
 import { applyMode, entryTier, memoryTitleForSave, orderMemoryEntries, selectPreviousSceneSummaries, storyMessages } from './model.js';
 
@@ -10,9 +10,7 @@ export function memoryEntries(book) {
     return Object.values(book?.entries ?? {}).filter(isMemoryEntry);
 }
 
-export function sourceDigest(source) {
-    return String(getStringHash(JSON.stringify(source)));
-}
+export { sourceDigest };
 
 export function belongsToSession(entry, session) {
     return entry.chloMemory?.owner

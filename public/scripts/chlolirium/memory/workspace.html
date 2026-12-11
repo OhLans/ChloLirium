@@ -1,0 +1,32 @@
+<aside class="mw-pane" aria-label="Memory">
+    <header>
+        <h3>Memory</h3>
+        <button data-mw="pin" aria-label="Pin Memory" title="Pin Memory" aria-pressed="false"><i class="fa-solid fa-thumbtack"></i></button>
+        <button data-mw="close" aria-label="Close Memory"><i class="fa-solid fa-xmark"></i></button>
+    </header>
+    <div class="mw-story"><button data-mw="links"></button><small id="mw-status"></small></div>
+    <nav aria-label="Memory views">
+        <button data-mw="assistant">Assistant</button>
+        <button data-mw="library">Library</button>
+        <button data-mw="inspector">Inspector</button>
+    </nav>
+    <div id="mw-body" class="mw-scroll"></div>
+    <footer>
+        <button data-mw="settings"><i class="fa-solid fa-gear"></i> Memory settings</button>
+        <form id="mw-ask">
+            <textarea rows="1" placeholder="Ask Memory…" aria-label="Ask Memory" maxlength="4000" required></textarea>
+            <button type="submit" aria-label="Send to Memory"><i class="fa-solid fa-paper-plane"></i></button>
+        </form>
+    </footer>
+</aside>
+<aside class="mw-pane" id="mw-side" hidden aria-labelledby="mw-title">
+    <header>
+        <button data-mw="back" aria-label="Back to Memory"><i class="fa-solid fa-arrow-left"></i></button>
+        <h3 id="mw-title" tabindex="-1"></h3>
+        <button data-mw="pin" aria-label="Pin details" title="Pin details" aria-pressed="false"><i class="fa-solid fa-thumbtack"></i></button>
+        <button data-mw="back" aria-label="Close details"><i class="fa-solid fa-xmark"></i></button>
+    </header>
+    <div class="mw-scroll" id="mw-details"></div>
+    <div id="mw-tool" hidden></div>
+    <footer id="mw-actions"></footer>
+</aside>

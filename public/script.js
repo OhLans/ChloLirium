@@ -4504,7 +4504,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
     }
 
     // First message in fresh 1-on-1 chat reacts to user/character settings changes
-    if (chat.length) {
+    if (chat.length && !chat[0].extra?.chloContinuation) {
         chat[0].mes = substituteParams(chat[0].mes);
     }
 
@@ -4765,9 +4765,9 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
     }
 
     const trackerText = tracker?.current() ? tracker.text : '';
-    const requestPrompts = recall || trackerText ? {
+    const requestPrompts = recall?.text || trackerText ? {
         ...extension_prompts,
-        ...(recall ? { chlo_recall: { value: recall.text, position: extension_prompt_types.IN_CHAT, depth: 1, role: extension_prompt_roles.SYSTEM } } : {}),
+        ...(recall?.text ? { chlo_recall: { value: recall.text, position: extension_prompt_types.IN_CHAT, depth: 1, role: extension_prompt_roles.SYSTEM } } : {}),
         ...(trackerText ? { chlo_story_tracker: { value: trackerText, position: extension_prompt_types.IN_CHAT, depth: 1, role: extension_prompt_roles.SYSTEM } } : {}),
     } : undefined;
 
@@ -5425,8 +5425,11 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
 
         console.debug(`pushed prompt bits to itemizedPrompts array. Length is now: ${itemizedPrompts.length}`);
 
-        recordRecall(recall, generate_data.prompt ?? generate_data.input);
-        const requestOptions = { jsonSchema, onChatCompletionAccepted: tracker ? messages => recordTracker(tracker, messages) : undefined };
+        if (main_api !== 'openai') recordRecall(recall, generate_data.prompt ?? generate_data.input);
+        const requestOptions = { jsonSchema, onChatCompletionAccepted: tracker || recall ? messages => {
+            recordRecall(recall, messages);
+            if (tracker) recordTracker(tracker, messages);
+        } : undefined };
 
         if (isStreamingEnabled() && type !== 'quiet') {
             continue_mag = promptReasoning.removePrefix(continue_mag);
@@ -7797,7 +7800,7 @@ async function getChatResult(current) {
     if (!current()) return;
     if (freshChat) await eventSource.emit(event_types.CHAT_CREATED);
 
-    if (current() && chat.length === 1) {
+    if (current() && chat.length === 1 && !chat[0].extra?.chloContinuation) {
         const chat_id = (chat.length - 1);
         await eventSource.emit(event_types.MESSAGE_RECEIVED, chat_id, 'first_message');
         if (!current()) return;
@@ -9856,7 +9859,7 @@ export async function createOrEditCharacter(e) {
                 message.mes &&
                 !selected_group &&
                 !chat_metadata.tainted &&
-                (chat.length === 0 || (chat.length === 1 && !chat[0].is_user && !chat[0].is_system));
+                (chat.length === 0 || (chat.length === 1 && !chat[0].is_user && !chat[0].is_system && !chat[0].extra?.chloContinuation));
 
             if (shouldRegenerateMessage) {
                 chat.splice(0, chat.length, message);
@@ -12020,6 +12023,7 @@ jQuery(async function () {
             '#toast-container',
             '.select2-results',
             '#extensionTopBarChatManager',
+            '#chlo-workspace',
         ];
 
         for (const id of forbiddenTargets) {

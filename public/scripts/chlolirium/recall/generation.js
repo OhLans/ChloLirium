@@ -62,7 +62,13 @@ export function prepareRecallArchive(force = false) {
 }
 
 export function initRecallHistory() {
-    eventSource.on(event_types.CHAT_CHANGED, () => prepareRecallArchive());
+    eventSource.on(event_types.CHAT_CHANGED, () => {
+        lastRecall = undefined;
+        prepareRecallArchive();
+    });
+    for (const type of [event_types.MESSAGE_EDITED, event_types.MESSAGE_DELETED, event_types.MESSAGE_SWIPED]) {
+        eventSource.on(type, () => { lastRecall = undefined; });
+    }
     eventSource.on(event_types.APP_READY, () => prepareRecallArchive());
     eventSource.on(event_types.GENERATION_ENDED, () => prepareRecallArchive());
 }
@@ -76,9 +82,12 @@ export async function recallRequest(session, action, body, signal) {
         signal,
     });
     if (!response.ok) {
-        const message = response.status === 404 && action === 'source'
-            ? 'That message was changed, moved, or deleted. Search again to use the latest copy.'
-            : 'Couldn’t load Recall. Try again.';
+        const message = action === 'scene' ? 'Scene unavailable. Check that the original messages and chapter links still match.'
+            : action === 'chapter'
+                ? response.status === 409 ? 'That title is already in use.' : response.status === 412 ? 'The last saved message changed. Refresh the preview.' : 'Could not create the chapter. Check its title.'
+                : response.status === 404 && action === 'source'
+                    ? 'That message was changed, moved, or deleted. Search again to use the latest copy.'
+                    : 'Couldn’t load Recall. Try again.';
         throw Object.assign(new Error(message), { status: response.status });
     }
     return await response.json();
@@ -89,6 +98,7 @@ export function chatLabel(file) {
 }
 
 export function sourceLabel(source) {
+    if (source.book || source.thread) return source.title;
     return chatLabel(source.file) + ' · ' + (source.name || (source.role === 'user' ? 'User' : 'Character')) + ' · Message #' + source.index;
 }
 
@@ -114,7 +124,8 @@ export function recallLastReply(session) {
 
 function wrapExcerpts(sources) {
     const quotes = sources.map(source => ({
-        chat: chatLabel(source.file),
+        chat: source.file ? chatLabel(source.file) : undefined,
+        memory: source.title,
         message: source.index,
         speaker: source.name,
         role: source.role,
@@ -134,9 +145,21 @@ export async function prepareRecall(type, signal, manualOnly = false) {
     if (!replyTypes.has(type)) return null;
     const session = recallSession();
     if (!session) return null;
+    lastRecall = undefined;
     const pick = queuedRecall(session);
     const scope = recallScope(session);
     const automatic = !manualOnly && type === 'normal' && ['words', 'meaning'].includes(scope.automatic) && scope.links.length > 0;
+    if (!pick && session.metadata.chloMemory?.configured && !manualOnly) {
+        try {
+            const { collectMemory } = await import('../memory/retrieval.js');
+            const receipt = await collectMemory(session, signal, wrapExcerpts, type);
+            if (!receipt || !sameRecallSession(session) || signal.aborted) return null;
+            return { session, receipt, sources: receipt.sources, signal, text: receipt.sources.length ? wrapExcerpts(receipt.sources) : '' };
+        } catch (error) {
+            if (!signal.aborted) console.warn('Automatic memory unavailable', error.name);
+            return null;
+        }
+    }
     if (!pick && !automatic) return null;
 
     let sources = [];
@@ -170,12 +193,27 @@ export async function prepareRecall(type, signal, manualOnly = false) {
 
 export function recordRecall(prepared, prompt) {
     if (!prepared || prepared.signal.aborted || !sameRecallSession(prepared.session)) return;
-    const included = typeof prompt === 'string' ? prompt.includes(recallHeader)
-        : Array.isArray(prompt) && prompt.some(message => typeof message.content === 'string' && message.content.includes(recallHeader));
+    const messages = Array.isArray(prompt) ? prompt.flatMap(({ content } = {}) =>
+        Array.isArray(content) ? content.map(part => part?.text) : [content]) : [prompt];
+    const included = !!prepared.text && messages.some(text => typeof text === 'string' && text.includes(recallHeader));
+    if (prepared.receipt) {
+        const receipt = prepared.receipt;
+        if (!included && receipt.sources.length) {
+            receipt.notes.push('Memory did not fit in the prompt');
+            receipt.skipped.push(...receipt.sources.map(row => ({ ...row, skip: 'Prompt limit' })));
+            receipt.sources = [];
+            receipt.tokens = 0;
+        }
+        lastRecall = { session: prepared.session, labels: receipt.sources.map(sourceLabel), receipt };
+    }
     if (!included) {
         if (prepared.pick) toastr.warning('The reference didn’t fit in this reply. It’s still queued.', 'Recall');
         return;
     }
     if (prepared.pick && pending === prepared.pick) clearQueuedRecall();
-    lastRecall = { session: prepared.session, labels: prepared.sources.map(sourceLabel) };
+    lastRecall = { session: prepared.session, labels: prepared.sources.map(sourceLabel), receipt: prepared.receipt ?? { sources: prepared.sources, skipped: [], notes: [prepared.pick ? 'Manual reference' : 'Linked chapter recall'] } };
+}
+
+export function memoryReceipt(session) {
+    return sameRecallSession(session, lastRecall?.session ?? null) ? lastRecall.receipt : null;
 }

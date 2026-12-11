@@ -1,3 +1,4 @@
+import { qdrantIndex } from './memory-qdrant.js';
 import { Buffer } from 'node:buffer';
 import { lstat, mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -100,8 +101,9 @@ export function recallVectorIndex({ vectorsDirectory, owner, provider }) {
     return { prepare, read: file => load(fileFor(file)) };
 }
 
-export function recallEmbeddingSearch({ vectorsDirectory, owner, provider, query, automatic, signal }) {
+export function recallEmbeddingSearch({ vectorsDirectory, owner, provider, query, automatic, signal, qdrant }) {
     const index = recallVectorIndex({ vectorsDirectory, owner, provider });
+    let remote = qdrant && qdrantIndex(vectorsDirectory, owner, provider.key);
     let queryVector;
     return async (file, snapshot, stillCurrent) => {
         signal.throwIfAborted();
@@ -109,6 +111,14 @@ export function recallEmbeddingSearch({ vectorsDirectory, owner, provider, query
         if (!entries || !snapshot.passages.some(passage => Object.hasOwn(entries, passage.key))) return () => 0;
         queryVector ??= Promise.resolve(provider.embed([query], signal)).then(result => normalize(result[0]));
         const vector = await queryVector;
+        if (remote) {
+            try {
+                return await remote.search(file, entries, vector, signal);
+            } catch {
+                remote = null;
+                signal.throwIfAborted();
+            }
+        }
         return key => similarity(entries[key], vector);
     };
 }

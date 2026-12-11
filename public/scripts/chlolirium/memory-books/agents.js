@@ -29,10 +29,21 @@ export async function runMemoryJob({ task, profile, prompt, source, previousSumm
         { role: 'user', content: JSON.stringify({ ...(additionalContext?.length ? { additionalContext } : {}), ...(previousSummaries?.length ? { previousSummaries } : {}), source,
             ...(draft ? { draft } : {}), ...(note ? { authorNote: note } : {}) }) },
     ];
+    const packet = await requestMemoryCompletion(profile, messages, maxTokens, signal);
+    onUsage(readUsage(packet, task));
+    const text = extractMessageFromData(packet, 'openai');
+    if (task === 'Review') {
+        if (!text?.trim()) throw new Error('The reviewer returned no findings.');
+        return text.trim();
+    }
+    return readGeneratedDraft(text, tier ? source.map(entry => entry.id) : null);
+}
+
+export async function requestMemoryCompletion(profile, messages, maxTokens, signal, privateChat = false) {
     let packet;
     if (profile) {
         packet = await ConnectionManagerRequestService.sendRequest(profile, messages, maxTokens, {
-            stream: false, signal, extractData: false,
+            stream: false, signal, extractData: false, ...(privateChat && { includePreset: false }),
         }, { enable_web_search: false, request_images: false, include_reasoning: false });
     } else {
         const settings = { ...oai_settings, openai_max_tokens: maxTokens, show_thoughts: false, enable_web_search: false, request_images: false };
@@ -43,11 +54,5 @@ export async function runMemoryJob({ task, profile, prompt, source, previousSumm
         delete payload.tool_choice;
         packet = await ChatCompletionService.sendRequest(payload, false, signal);
     }
-    onUsage(readUsage(packet, task));
-    const text = extractMessageFromData(packet, 'openai');
-    if (task === 'Review') {
-        if (!text?.trim()) throw new Error('The reviewer returned no findings.');
-        return text.trim();
-    }
-    return readGeneratedDraft(text, tier ? source.map(entry => entry.id) : null);
+    return packet;
 }

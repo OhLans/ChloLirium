@@ -219,6 +219,8 @@ function fillSettings(session) {
     for (const name of ['maxTokens', 'first', 'rollover']) field(name).value = prefs[name];
     promptEditor.reset();
     field('auto').checked = !!state(session).auto;
+    const interval = state(session).interval;
+    role('cadence').textContent = interval ? 'Memory saves drafts every ' + interval + ' messages. Set the interval to 0 in Memory settings to use these token thresholds.' : 'Draft thresholds count story tokens.';
     const context = sceneContextOptions(state(session).summaryContext);
     field('contextLimit').replaceChildren(option('0', 'Off'),
         ...Array.from({ length: MAX_PREVIOUS_SUMMARIES }, (_, index) => option(String(index + 1), String(index + 1))));
@@ -367,8 +369,10 @@ async function withJob(session, progress, callback) {
 async function askAgent(task, change, prefs, signal, before, note) {
     const profile = task === 'Discuss' || task === 'Review' ? prefs.reviewer || prefs.writer
         : change.tier ? prefs.consolidator || prefs.writer : prefs.writer;
-    const prompt = task === 'Review' ? '' : await resolveMemoryPrompt(change.tier ? 'arc' : 'scene', prefs);
+    let prompt = task === 'Review' ? '' : await resolveMemoryPrompt(change.tier ? 'arc' : 'scene', prefs);
     signal.throwIfAborted();
+    const limit = state(change.session).summaryLimit;
+    if (limit && task === 'Automatic summary') prompt += '\nKeep the summary content within ' + limit + ' tokens.';
     return await runMemoryJob({ task, profile, prompt, source: change.source, previousSummaries: change.previousSummaries, draft: before, note,
         additionalContext: change.additionalContext, tier: change.tier, maxTokens: prefs.maxTokens, signal, onUsage: receipt => recordUsage(change.session, receipt) });
 }
@@ -523,9 +527,19 @@ function queueAuto() {
     }, 0);
 }
 
-async function runAuto() {
+export function scheduleSummaries() {
+    autoError = undefined;
+    queueAuto();
+}
+
+export async function finishChapter() {
+    if (active || isGenerating()) throw new Error('Wait for the current memory task or reply.');
+    await runAuto(true);
+}
+
+async function runAuto(finish = false) {
     const session = currentSession();
-    if (!session || !state(session).auto || active || isGenerating()) return;
+    if (!session || (!finish && !state(session).auto) || active || isGenerating()) return;
     if (legacyActive() && extension_settings.STMemoryBooks?.moduleSettings?.autoSummaryEnabled) {
         throw new Error('Turn off Automatic Memories in the installed MemoryBooks extension to avoid making duplicate drafts.');
     }
@@ -534,7 +548,8 @@ async function runAuto() {
     const prefs = preferences();
     const counts = [];
     const source = storyMessages(chat);
-    for (const message of source) {
+    const interval = state(session).interval;
+    for (const message of (finish || interval ? [] : source)) {
         const turn = chat[message.index];
         let record = countCache.get(turn);
         if (record?.text !== message.text) {
@@ -546,13 +561,24 @@ async function runAuto() {
     }
     if (active || isGenerating() || !ownsSession(session)) return;
     const { data } = await readWorldInfoRevision(target);
-    if (active || isGenerating() || !ownsSession(session) || target !== bookName(session)) return;
+    if (active || isGenerating() || !ownsSession(session) || target !== bookName(session) || interval !== state(session).interval || (!finish && !state(session).auto)) {
+        if (finish) throw new Error('The active scene or settings changed. Reopen the chapter preview.');
+        return;
+    }
     const coverage = recoverSavedCoverage(data, session, session.metadata.STMemoryBooks?.highestMemoryProcessed);
-    const range = nextCheckpoint(counts, coverage, prefs.first, prefs.rollover);
+    const remaining = source.filter(row => row.index > coverage);
+    const batch = finish ? remaining : remaining.slice(0, interval);
+    const range = finish || interval
+        ? batch.length && (finish || batch.length === interval)
+            ? { start: batch[0].index, end: batch.at(-1).index, milestone: 'messages-' + batch.at(-1).index } : null
+        : nextCheckpoint(counts, coverage, prefs.first, prefs.rollover);
     if (!range) return;
     const change = { ...sceneChange(session, range), milestone: range.milestone, mode: 'inactive', sceneTitleFormat: sceneTitleFormat(prefs) };
-    if (change.digest !== sourceDigest(source.filter(row => row.index >= range.start && row.index <= range.end))) return queueAuto();
-    await withJob(session, 'Writing an inactive memory draft…', async signal => {
+    if (change.digest !== sourceDigest(source.filter(row => row.index >= range.start && row.index <= range.end))) {
+        if (finish) throw new Error('The scene changed. Reopen the chapter preview.');
+        return queueAuto();
+    }
+    const completed = await withJob(session, 'Writing an inactive memory draft…', async signal => {
         await prepareSceneContext(change, target, signal, data);
         if (!ownsChange(change, target)) return;
         const result = await askAgent('Automatic summary', change, prefs, signal);
@@ -568,8 +594,10 @@ async function runAuto() {
         void referencePicker?.refresh();
         if (change.contextNotice) toastr.warning(change.contextNotice, 'Story Memory');
         status('Automatic memory saved as inactive.');
+        return true;
     });
-    queueAuto();
+    if (finish && !completed) throw new Error('The scene changed before the final summary was saved.');
+    if (!finish) queueAuto();
 }
 
 function whenReady() {
@@ -624,7 +652,7 @@ function whenReady() {
     return mounting;
 }
 
-async function openMemory(showInDrawer) {
+export async function openMemory(showInDrawer) {
     await whenReady();
     if (!showInDrawer(drawer)) return;
     const session = currentSession();
@@ -667,6 +695,7 @@ export function initMemoryBooks() {
         queueAuto();
     });
     eventSource.on(event_types.GENERATION_ENDED, queueAuto);
+    eventSource.on(event_types.MESSAGE_SENT, queueAuto);
     eventSource.on(event_types.APP_READY, () => {
         updateRange();
         queueAuto();
