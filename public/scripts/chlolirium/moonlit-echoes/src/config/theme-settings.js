@@ -943,6 +943,7 @@ export const themeCustomSettings = [
 
                 #rightSendForm > div,
                 #leftSendForm > div,
+                #options_button,
                 #chlo-chat-media-button {
                     font-size: 16px;
                 }

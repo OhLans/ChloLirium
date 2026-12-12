@@ -112,35 +112,44 @@ test('brands and unmapped third-party icons retain their font fallback', async (
     }
 });
 
-test('Moonlit masks use Lucide at 20px while portrait controls stay portrait-first', async ({ page }) => {
-    // Moonlit Courtyard Suit 1.1.5's mask/portrait contract. Load after core CSS,
-    // matching how installed extensions are loaded by SillyTavern.
-    await page.addStyleTag({ content: `
-        body.rivelle-navigator-icons-enabled [data-rn-key="api"] .rn-native-visual { --rni-icon:url("old-moonlit.svg"); }
-        body.rivelle-navigator-icons-enabled #rn-left-rail [data-rn-key] .rn-native-visual { font-size:0!important; }
-        body.rivelle-navigator-icons-enabled #rn-left-rail [data-rn-key] .rn-native-visual::before {
-            content:""!important; width:20px!important; height:20px!important; display:block!important;
-            -webkit-mask-image:var(--rni-icon)!important; mask-image:var(--rni-icon)!important;
-        }
-        body.rivelle-navigator-icons-enabled.rivelle-navigator-enabled #rightNavHolder > .drawer-toggle:not(.stcs--char)::before {
-            content:""!important; width:20px!important; height:20px!important;
-            mask-image:url("old-character.svg")!important;
-        }
-    ` });
-    const result = await page.evaluate(() => {
+test('the rail and compact navigation use the selected SVGs and preserve character portraits', async ({ page }) => {
+    await page.addStyleTag({ url: url + '/scripts/chlolirium/courtyard/features/icons/style.css' });
+    const icons = [
+        ['aiconfig', 'ai-config-button', 'ai-response-configuration'],
+        ['api', 'sys-settings-button', 'api-connection'],
+        ['formatting', 'advanced-formatting-button', 'ai-response-formatting'],
+        ['worldinfo', 'WI-SP-button', 'world-info'],
+        ['usersettings', 'user-settings-button', 'user-settings'],
+        ['backgrounds', 'backgrounds-button', 'backgrounds'],
+        ['extensions', 'extensions-settings-button', 'extensions'],
+        ['quickreplies', 'chlo-quick-replies-button', 'quick-replies'],
+    ];
+    await page.evaluate(entries => {
         document.body.className = 'rivelle-navigator-icons-enabled rivelle-navigator-enabled';
-        document.body.innerHTML = `<div id="rn-left-rail"><button data-rn-key="api"><span class="rn-native-visual fa-solid fa-plug"></span></button></div>
-            <div id="rightNavHolder"><div class="drawer-toggle stcs--char"><img alt="Character portrait"></div></div>`;
-        const icon = document.querySelector('.rn-native-visual');
-        const style = getComputedStyle(icon, '::before');
-        const portrait = document.querySelector('.stcs--char');
-        return { mask: decodeURIComponent(style.maskImage), width: style.width, height: style.height, portraitMask: getComputedStyle(portrait, '::before').maskImage, portraitDisplay: getComputedStyle(portrait.firstChild).display };
+        document.body.innerHTML = '<div id="rn-left-rail"></div><div id="top-settings-holder"></div>';
+        for (const [key, id] of entries) {
+            document.querySelector('#rn-left-rail').insertAdjacentHTML('beforeend',
+                `<button data-rn-key="${key}"><span class="rn-native-visual fa-solid fa-plug"></span></button>`);
+            document.querySelector('#top-settings-holder').insertAdjacentHTML('beforeend',
+                `<div id="${id}" class="drawer"><button class="drawer-toggle"><span class="drawer-icon fa-solid fa-plug"></span></button></div>`);
+        }
+    }, [...icons, ['characters', 'rightNavHolder']]);
+    const mask = locator => locator.evaluate(icon => getComputedStyle(icon, '::before').maskImage);
+    for (const [key, id, file] of icons) {
+        const rail = page.locator(`[data-rn-key="${key}"] .rn-native-visual`);
+        const path = '/scripts/chlolirium/courtyard/assets/icons/' + file + '.svg';
+        expect(await mask(rail)).toContain(path);
+        expect(await mask(page.locator('#' + id + ' .drawer-icon'))).toContain(path);
+        expect(await rail.evaluate(icon => getComputedStyle(icon, '::before').width)).toBe('20px');
+    }
+    const character = page.locator('#rightNavHolder .drawer-toggle');
+    expect(await mask(character)).toContain('/icons/character-management.svg');
+    await character.evaluate(button => {
+        button.classList.add('stcs--char');
+        button.innerHTML = '<img alt="Character portrait">';
     });
-    expect(result.mask).toContain('lucide-plug');
-    expect(result.width).toBe('20px');
-    expect(result.height).toBe('20px');
-    expect(result.portraitMask).toBe('none');
-    expect(result.portraitDisplay).not.toBe('none');
+    expect(await mask(character)).toBe('none');
+    await expect(character.locator('img')).not.toHaveCSS('display', 'none');
 });
 
 test('toggle and background selection indicators retain separate active, inactive, and locked states', async ({ page }) => {

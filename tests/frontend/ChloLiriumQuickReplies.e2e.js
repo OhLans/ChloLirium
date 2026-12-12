@@ -233,13 +233,13 @@ test('one chevron folds the guided shortcuts and multiple reply sets without los
     await expect(guided.getByRole('button', { name: /Impersonate/ })).toBeVisible();
     await expect(guided.getByRole('button', { name: 'Simple Send' })).toBeHidden();
 
-    await page.locator('#extensionsMenuButton').click();
-    await page.locator('#chlo-guided-generations-action').click();
+    const rail = page.locator('#rn-left-rail [data-rn-key="extensions"]');
+    await rail.click();
+    await page.locator('#chlo-guided-generations-settings').click();
     const dialog = page.locator('#chlo-guided-generations');
-    await dialog.getByRole('button', { name: 'Settings' }).click();
     await dialog.getByText('Composer shortcuts', { exact: true }).click();
     await dialog.getByRole('button', { name: 'Use only these three' }).click();
-    await dialog.getByRole('button', { name: 'Close Guided Generations' }).click();
+    await page.locator('#chlo-extensions-close-inspector').click();
     const actions = guided.getByRole('button');
     expect(await actions.evaluateAll(buttons => buttons.map(b => b.title))).toEqual(['Simple Send', 'Guided Swipe', 'Guided Response']);
     await expect(replies.locator('.qr--button-label')).toHaveText(labels);
@@ -277,9 +277,8 @@ test('one chevron folds the guided shortcuts and multiple reply sets without los
     await expect(actions).toHaveCount(3);
     await expect(draft).toHaveValue('Keep my draft');
 
-    await page.locator('#extensionsMenuButton').click();
-    await page.locator('#chlo-guided-generations-action').click();
-    await dialog.getByRole('button', { name: 'Settings' }).click();
+    await page.locator('#extensions-settings-button > .drawer-toggle').click();
+    await page.locator('#chlo-guided-generations-settings').click();
     await dialog.locator('[data-setting="integrateQrBar"]').uncheck();
     await expect(guided).toBeHidden();
     await expect(toggle).toBeHidden();

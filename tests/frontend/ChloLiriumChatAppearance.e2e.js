@@ -77,8 +77,7 @@ async function waitReady(page) {
 async function openAppearance(page) {
     await page.locator('#extensionsMenuButton').click();
     const menu = page.locator('#extensionsMenu');
-    await expect(menu.locator('#data_bank_wand_container')).toHaveCount(1);
-    await menu.getByRole('button', { name: 'Chat appearance', exact: true }).click();
+    await menu.getByRole('button', { name: 'Chat Appearance', exact: true }).click();
     const drawer = page.locator('#user-settings-block');
     await expect(drawer.getByRole('heading', { name: 'Chat appearance', exact: true })).toBeVisible();
     await expect(drawer.locator('#chat_display')).toHaveCount(1);
@@ -153,7 +152,7 @@ test.beforeEach(async ({ page }) => {
     await waitReady(page);
 });
 
-test('composer separates media from wand shortcuts at desktop and phone width', async ({ page }) => {
+test('composer separates chat actions, media and wand shortcuts at desktop and phone width', async ({ page }) => {
     test.setTimeout(60_000);
     await seedConversation(page);
     const wand = page.locator('#extensionsMenuButton');
@@ -168,23 +167,26 @@ test('composer separates media from wand shortcuts at desktop and phone width', 
         expect(mediaBox.height).toBeCloseTo(wandBox.height, 0);
         expect(mediaBox.y + mediaBox.height / 2).toBeCloseTo(wandBox.y + wandBox.height / 2, 0);
         await wand.click();
-        const dataBank = wandMenu.locator('#manageAttachments');
-        await expect(dataBank).toBeVisible();
-        const dataBankOpacity = await dataBank.evaluate(action => getComputedStyle(action).opacity);
-        for (const name of ['Chat appearance', 'Story Tracker']) {
-            const action = wandMenu.getByRole('button', { name, exact: true });
-            await expect(action).toBeVisible();
-            await expect(action).toHaveCSS('opacity', dataBankOpacity);
-        }
-        for (const name of ['Generate Image', 'Generate Caption', 'Narrate All Chat', 'Token Counter', 'Translate Chat', 'Translate Input',
-            'Show Gallery', 'Attach a File', 'Recall', 'Story Memory', 'Edit with instructions']) {
-            await expect(wandMenu.getByText(name, { exact: true })).toHaveCount(0);
-        }
-        await expect(page.locator('#options_button')).toHaveCount(0);
-        await expect(page.locator('#options')).toBeHidden();
+        await expect(wandMenu.getByRole('button')).toHaveText(['Chat Appearance', 'Preset Control', 'Story Tracker']);
+        await expect(wandMenu).toBeInViewport({ ratio: 1 });
+        await expect(page.locator('#manageAttachments')).toBeHidden();
+        const hamburger = page.locator('#options_button');
+        const options = page.locator('#options');
+        await expect(hamburger).toBeInViewport({ ratio: 1 });
+        expect((await hamburger.boundingBox()).x).toBeLessThan(wandBox.x);
+        await hamburger.press('Enter');
+        await expect(wandMenu).toBeHidden();
+        await expect(hamburger).toHaveAttribute('aria-expanded', 'true');
+        await expect(options.getByRole('button')).toHaveText(['Delete Messages', 'Continue']);
+        await expect(options).toBeInViewport({ ratio: 1 });
+        await expect(options.locator('#option_delete_mes')).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(options).toBeHidden();
+        await expect(hamburger).toBeFocused();
+        await hamburger.click();
 
         await mediaButton.press('Enter');
-        await expect(wandMenu).toBeHidden();
+        await expect(options).toBeHidden();
         await expect(mediaButton).toHaveAttribute('aria-expanded', 'true');
         await expect(mediaMenu.getByRole('button')).toHaveText(['Show Gallery', 'Attach a File']);
         await expect(mediaMenu).toBeInViewport({ ratio: 1 });
@@ -205,15 +207,15 @@ test('composer separates media from wand shortcuts at desktop and phone width', 
     await expect(mediaMenu).toBeHidden();
 });
 
-test('the wand opens bulk message deletion on desktop and phone', async ({ page }) => {
+test('the hamburger opens bulk message deletion on desktop and phone', async ({ page }) => {
     const messageCount = (await seedConversation(page, true)) + 1;
     const messages = page.locator('#chat > .mes');
-    const wand = page.locator('#extensionsMenuButton');
-    const menu = page.locator('#extensionsMenu');
+    const hamburger = page.locator('#options_button');
+    const menu = page.locator('#options');
     const controls = page.locator('#dialogue_del_mes');
 
-    await wand.click();
-    await menu.getByRole('button', { name: 'Delete messages', exact: true }).click();
+    await hamburger.click();
+    await menu.getByRole('button', { name: 'Delete Messages', exact: true }).click();
     await expect(menu).toBeHidden();
     await expect(controls).toBeVisible();
     await messages.nth(messageCount - 2).click();
@@ -222,15 +224,36 @@ test('the wand opens bulk message deletion on desktop and phone', async ({ page 
     await expect(messages).toHaveCount(messageCount);
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await wand.click();
-    await menu.getByRole('button', { name: 'Delete messages', exact: true }).click();
+    await hamburger.click();
+    await menu.getByRole('button', { name: 'Delete Messages', exact: true }).click();
     await expect(menu).toBeHidden();
     await expect(controls).toBeVisible();
     await messages.nth(messageCount - 2).click();
     await expect(messages).toHaveCount(messageCount);
     await controls.getByText('Delete', { exact: true }).click();
     await expect(messages).toHaveCount(messageCount - 2);
-    await expect(wand).toBeVisible();
+    await expect(hamburger).toBeVisible();
+});
+
+test('the hamburger continues the current message without adding a turn', async ({ page }) => {
+    const messageCount = (await seedConversation(page)) + 1;
+    await page.route('**/api/backends/chat-completions/generate', route => route.fulfill({
+        json: { choices: [{ message: { role: 'assistant', content: 'The kettle whistles.' }, finish_reason: 'stop' }] },
+    }));
+    await page.evaluate(async () => {
+        const { oai_settings } = await import('/scripts/openai.js');
+        oai_settings.stream_openai = false;
+        oai_settings.chat_completion_source = 'openrouter';
+        oai_settings.openrouter_model = 'qa/writer';
+        (await import('/script.js')).setOnlineStatus('Connected');
+    });
+    await page.locator('#options_button').click();
+    await page.locator('#options').getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(page.locator('#options')).toBeHidden();
+    const messages = page.locator('#chat > .mes');
+    await expect(messages.last().locator('.mes_text')).toContainText('The kettle whistles.');
+    await expect(messages.last().locator('.mes_text')).toContainText('I left the lantern for you.');
+    await expect(messages).toHaveCount(messageCount);
 });
 
 test('Document uses the chat panel controls and text palette at desktop and phone width', async ({ page }) => {

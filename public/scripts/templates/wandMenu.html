@@ -1,19 +1,20 @@
 <div id="extensionsMenu" class="options-content" style="display: none;">
     <button type="button" id="chlo-chat-appearance-action" class="chlo-wand-action" aria-controls="user-settings-block" aria-expanded="false">
-        <i class="fa-solid fa-sliders" aria-hidden="true"></i><span data-i18n="Chat appearance">Chat appearance</span>
+        <i class="fa-solid fa-palette" aria-hidden="true"></i><span data-i18n="Chat appearance">Chat Appearance</span>
     </button>
-    <button type="button" id="chlo-workspace-wand" class="chlo-wand-action" aria-controls="chlo-workspace" aria-expanded="false">
-        <i class="fa-solid fa-brain" aria-hidden="true"></i><span>Memory</span>
+    <button type="button" id="chlo-preset-controls-action" class="chlo-wand-action" aria-controls="chlo-preset-controls" aria-expanded="false">
+        <i class="fa-solid fa-sliders" aria-hidden="true"></i><span data-i18n="Preset Control">Preset Control</span>
     </button>
     <button type="button" id="chlo-tracker-action" class="chlo-wand-action" aria-controls="chlo-tracker">
         <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i><span>Story Tracker</span>
     </button>
-    <button type="button" id="chlo-preset-controls-action" class="chlo-wand-action" aria-controls="chlo-preset-controls" aria-expanded="false">
-        <i class="fa-solid fa-sliders" aria-hidden="true"></i><span data-i18n="Preset Controls">Preset Controls</span>
-    </button>
-    <button type="button" id="chlo-guided-generations-action" class="chlo-wand-action" aria-haspopup="dialog">
-        <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span>Guided Generations</span>
-    </button>
+</div>
+<div id="chlo-chat-media-menu" class="options-content" role="group" aria-label="Chat media" data-i18n="[aria-label]Chat media" style="display: none;">
+    <div id="gallery_wand_container" class="extension_container"></div>
+    <div id="attach_file_wand_container" class="extension_container"></div>
+</div>
+<!-- Keep the extension mount points for integrations that use these actions directly. -->
+<div hidden>
     <div id="data_bank_wand_container" class="extension_container"></div>
     <div id="tts_wand_container" class="extension_container"></div>
     <div id="screen_share_wand_container" class="extension_container"></div>
@@ -23,16 +24,6 @@
     <div id="chess_wand_container" class="extension_container"></div>
     <div id="dice_wand_container" class="extension_container"></div>
     <div id="objective_wand_container" class="extension_container"></div>
-    <button type="button" id="chlo-delete-messages-action" class="chlo-wand-action" aria-controls="dialogue_del_mes">
-        <i class="fa-solid fa-trash-can" aria-hidden="true"></i><span data-i18n="Delete messages">Delete messages</span>
-    </button>
-</div>
-<div id="chlo-chat-media-menu" class="options-content" role="group" aria-label="Chat media" data-i18n="[aria-label]Chat media" style="display: none;">
-    <div id="gallery_wand_container" class="extension_container"></div>
-    <div id="attach_file_wand_container" class="extension_container"></div>
-</div>
-<!-- Keep the extension mount points for integrations that use these actions directly. -->
-<div hidden>
     <div id="sd_wand_container" class="extension_container"></div>
     <div id="caption_wand_container" class="extension_container"></div>
     <div id="tts_narrate_wand_container" class="extension_container"></div>

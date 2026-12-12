@@ -1106,7 +1106,6 @@ body .panelControlBar {
     padding: 2px;
 }
 
-#options[hidden],
 #chlo-chat-media-button[hidden] {
     display: none !important;
 }
@@ -1129,7 +1128,7 @@ body .panelControlBar {
 
 #extensionsMenu,
 #chlo-chat-media-menu,
-#options .options-content {
+#options {
     max-height: calc(100vh - calc(2 * var(--bottomFormBlockSize) + 10px));
     max-height: calc(100dvh - calc(2 * var(--bottomFormBlockSize) + 10px));
     overflow-y: auto;
@@ -1159,6 +1158,12 @@ body .panelControlBar {
     padding: 1px;
 }
 
+#options_button {
+    order: -1;
+    padding: 1px;
+}
+
+#options_button,
 #chlo-chat-media-button {
     display: inline-flex;
     align-items: center;
@@ -1174,8 +1179,8 @@ body .panelControlBar {
     opacity: .8;
 }
 
-#chlo-chat-media-button:is(:hover, :focus-visible) { opacity: 1; }
-#chlo-chat-media-button:focus-visible { outline: 1px solid currentColor; }
+:is(#options_button, #chlo-chat-media-button):is(:hover, :focus-visible) { opacity: 1; }
+:is(#options_button, #chlo-chat-media-button):focus-visible { outline: 1px solid currentColor; }
 
 .options-content a,
 #extensionsMenu>.extension_container>div,

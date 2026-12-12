@@ -510,16 +510,15 @@ export function initWorkspace() {
     css.href = new URL('./style.css', import.meta.url).href;
     document.head.append(css);
     document.addEventListener('click', event => {
-        const launcher = event.target.closest('#chlo-workspace-action,#chlo-workspace-wand');
-        if (launcher) {
-            if (launcher.id === 'chlo-workspace-wand' && extensions()) document.getElementById('chlo-extensions-close').click();
+        if (event.target.closest('#chlo-memory-button > button')) {
+            if (extensions()) document.getElementById('chlo-extensions-close').click();
             void toggle().catch(report);
         } else if (visible() && event.target.closest('.drawer-toggle:not([aria-controls="rm_extensions_block"]), .chlo-extension-row, #chlo-extensions-manage')) {
             close();
         }
     });
     document.addEventListener('pointerdown', event => {
-        if (!visible() || event.target.closest('#chlo-workspace,#chlo-chapter-notice,#rm_extensions_block,#rn-shell,#extensionsMenu,.popup,.drawer-toggle')) return;
+        if (!visible() || event.target.closest('#chlo-workspace,#chlo-chapter-notice,#rm_extensions_block,#rn-shell,#chlo-memory-button,.popup,.drawer-toggle')) return;
         if (find('#mw-side [data-mw=pin][aria-pressed=true]')) return;
         if (!side.hidden) closeDetails();
         if (!find('[data-mw=pin][aria-pressed=true]')) close();

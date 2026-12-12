@@ -164,7 +164,7 @@ test('Lavender Milk opens every configurable divider and saves its live block ch
     const wand = page.locator('#extensionsMenuButton');
     const open = async () => {
         await wand.click();
-        await page.locator('#extensionsMenu').getByRole('button', { name: 'Preset Controls', exact: true }).click();
+        await page.locator('#extensionsMenu').getByRole('button', { name: 'Preset Control', exact: true }).click();
     };
     await open();
     const widget = page.getByRole('region', { name: 'Preset Controls' });
@@ -211,7 +211,7 @@ test('Lavender Milk opens every configurable divider and saves its live block ch
         };
     });
     await wand.click();
-    await page.locator('#extensionsMenu').getByRole('button', { name: 'Chat appearance', exact: true }).click();
+    await page.locator('#extensionsMenu').getByRole('button', { name: 'Chat Appearance', exact: true }).click();
     const appearance = page.locator('#user-settings-block');
     await appearance.getByRole('button', { name: 'Theme & Colors', exact: true }).click();
     await page.locator('#ui_preset_import_file').setInputFiles({
@@ -1556,13 +1556,14 @@ test('Guided Generations uses one native view and sends guide and reply requests
         return structuredClone(oai_settings);
     });
 
-    const dialog = page.getByRole('dialog', { name: 'Guided Generations' });
+    const dialog = page.locator('#chlo-guided-generations');
     const open = async tab => {
-        await page.locator('#extensionsMenuButton').click();
-        await page.locator('#extensionsMenu').getByRole('button', { name: 'Guided Generations', exact: true }).click();
+        const rail = page.locator('#rn-left-rail [data-rn-key="extensions"]');
+        await (await rail.isVisible() ? rail : page.locator('#extensions-settings-button > .drawer-toggle')).click();
+        await page.locator('#chlo-guided-generations-settings').click();
         await dialog.getByRole('button', { name: tab, exact: true }).click();
     };
-    const close = () => dialog.getByRole('button', { name: 'Close Guided Generations' }).click();
+    const close = () => page.locator('#chlo-extensions-close-inspector').click();
     const composer = page.locator('#send_textarea');
     await open('Settings');
     await dialog.getByText('Composer shortcuts', { exact: true }).click();
@@ -1606,6 +1607,8 @@ test('Guided Generations uses one native view and sends guide and reply requests
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(page.locator('#chlo-guided-generations')).toHaveCount(1);
+    await expect(page.locator('#chlo-guided-generations-settings')).toBeFocused();
+    await page.locator('#chlo-extensions-close').click();
 
     await open('Settings');
     await dialog.getByRole('checkbox', { name: 'Separated Thinking after replies and swipes' }).check();

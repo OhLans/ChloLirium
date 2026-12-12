@@ -128,8 +128,7 @@ export function initExtensionsDrawer(onManage) {
         entries.push(...[...panels.values()].filter(entry => !entry.managed));
         let count = 0;
         for (const entry of entries) {
-            const names = entry.button.id === 'chlo-workspace-action' ? [entry.name, t`Recall`, t`Story Memory`] : [entry.name];
-            const matches = !query || names.some(name => name.toLocaleLowerCase().includes(query));
+            const matches = !query || entry.name.toLocaleLowerCase().includes(query);
             entry.button.hidden = !matches;
             count += Number(matches);
         }

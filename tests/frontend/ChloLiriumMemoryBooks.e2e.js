@@ -109,9 +109,8 @@ async function openFixture(page) {
 }
 
 async function openWorkspace(page) {
-    const rail = page.locator('#rn-left-rail [data-rn-key="extensions"]');
-    await (await rail.isVisible() ? rail : page.locator('#extensions-settings-button > .drawer-toggle')).click();
-    await page.locator('#chlo-workspace-action').click();
+    const rail = page.locator('#rn-left-rail [data-rn-key="memory"]');
+    await (await rail.isVisible() ? rail : page.locator('#chlo-memory-button > button')).click();
     return page.locator('#chlo-workspace');
 }
 

@@ -108,12 +108,15 @@ async function reply(page, text, dryRun = false) {
     }, { text, dryRun });
 }
 
+async function openMemoryIcon(page) {
+    const rail = page.locator('#rn-left-rail [data-rn-key="memory"]');
+    await (await rail.isVisible() ? rail : page.locator('#chlo-memory-button > button')).click();
+}
+
 async function recall(page) {
     const workspace = page.locator('#chlo-workspace');
     if (!await workspace.isVisible()) {
-        const rail = page.locator('#rn-left-rail [data-rn-key="extensions"]');
-        await (await rail.isVisible() ? rail : page.locator('#extensions-settings-button > .drawer-toggle')).click();
-        await page.locator('#chlo-workspace-action').click();
+        await openMemoryIcon(page);
     }
     await workspace.getByRole('button', { name: 'Library', exact: true }).click();
     await workspace.getByRole('button', { name: 'Recall', exact: true }).click();
@@ -155,8 +158,8 @@ test('assistant edits and summarization require approval, and stale summaries st
         oai_settings.chat_completion_source = 'openrouter';
         oai_settings.openrouter_model = 'qa/roleplay';
         (await import('/script.js')).setOnlineStatus('Connected');
-        document.getElementById('chlo-workspace-wand').click();
     });
+    await openMemoryIcon(page);
     const panel = page.locator('#chlo-workspace');
     await panel.getByText('Memory settings', { exact: true }).click();
     await panel.getByLabel('Memory model', { exact: true }).selectOption('memory');
@@ -215,9 +218,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
         test.use({ viewport, hasTouch: device === 'phone', isMobile: device === 'phone' });
 
         test('Memory docks independently and continues the selected reply in the next chapter', async ({ page }) => {
-            const rail = page.locator('#rn-left-rail [data-rn-key="extensions"]');
-            await (await rail.isVisible() ? rail : page.locator('#extensions-settings-button > .drawer-toggle')).click();
-            await page.locator('#chlo-workspace-action').click();
+            await openMemoryIcon(page);
             const panel = page.locator('#chlo-workspace');
             await expect(panel.getByLabel('Ask Memory')).toBeVisible();
             const picker = panel.locator('[data-mw=links]');
@@ -277,9 +278,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
 
         test('Memory opens its tools and uses flashbacks without a tracker or a chat overlay', async ({ page }) => {
             const panel = page.locator('#chlo-workspace');
-            const rail = page.locator('#rn-left-rail [data-rn-key="memory"]');
-            if (await rail.isVisible()) await rail.click();
-            else await page.locator('#chlo-workspace-wand').evaluate(button => button.click());
+            await openMemoryIcon(page);
             await expect(panel.getByLabel('Ask Memory')).toBeVisible();
             await panel.getByText('Library', { exact: true }).click();
             for (const [title, control] of [['Story Memory', '[name=book]'], ['Recall', '[name=query]']]) {

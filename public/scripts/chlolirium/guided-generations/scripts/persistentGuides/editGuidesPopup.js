@@ -37,7 +37,7 @@ export class EditGuidesPopup {
                         </div>
                         <div class="gg-popup-section guide-edit-section" style="display:none;">
                             <label for="editGuideDepth">Depth:</label>
-                            <input id="editGuideDepth" type="number" min="0">
+                            <input id="editGuideDepth" type="number" class="text_pole" min="0">
                             <label for="editGuidePosition">Position:</label>
                             <select id="editGuidePosition">
                                 <!-- Options populated dynamically -->
@@ -46,11 +46,11 @@ export class EditGuidesPopup {
                         <div class="gg-popup-section custom-create-section" style="display:none;">
                             <p class="gg-popup-note">"Generate" creates a new Guide by running the Gen Prompt to the Model. <br />"Create" creates a blank template for later editing. <br />Start the Gen Prompt with "OOC: Don't continue the chat. Instead" To avoid a continuation of the chat as the guide.</p>
                             <label for="newGuideName">Name:</label>
-                            <input id="newGuideName" type="text" placeholder="Guide Name">
+                            <input id="newGuideName" type="text" class="text_pole" placeholder="Guide Name">
                             <label for="newGuideDepth">Depth:</label>
-                            <input id="newGuideDepth" type="number" value="1" min="0">
+                            <input id="newGuideDepth" type="number" class="text_pole" value="1" min="0">
                             <label for="genPromptInput">Gen Prompt:</label>
-                            <input id="genPromptInput" type="text" placeholder="OOC: Don't continue the chat. Instead...">
+                            <input id="genPromptInput" type="text" class="text_pole" placeholder="OOC: Don't continue the chat. Instead...">
                         </div>
                     </div>
                     <div class="gg-popup-footer">

@@ -3825,9 +3825,6 @@
                     </label>
                     <div class="chlo-settings-scroll">
                         <div id="chlo-extensions-launchers">
-                            <button type="button" id="chlo-workspace-action" class="chlo-extension-row" aria-controls="chlo-workspace" aria-expanded="false">
-                                <i class="fa-solid fa-brain" aria-hidden="true"></i><span>Memory</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
-                            </button>
                             <button type="button" id="chlo-chat-editor-action" class="chlo-extension-row" aria-controls="chlo-extensions-inspector" aria-expanded="false">
                                 <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
                                 <span data-i18n="Edit with instructions">Edit with instructions</span>
@@ -3961,6 +3958,11 @@
                     </div>
                 </section>
             </section>
+        </div>
+        <div id="chlo-memory-button" class="drawer">
+            <button type="button" title="Memory" aria-label="Memory" aria-controls="chlo-workspace" aria-expanded="false" data-i18n="[title]Memory;[aria-label]Memory">
+                <span class="drawer-icon fa-solid fa-brain fa-fw" aria-hidden="true"></span>
+            </button>
         </div>
         <div id="persona-management-button" class="drawer">
             <div class="drawer-toggle">
@@ -5429,9 +5431,17 @@
         </div>
     </div>
     <!-- popups live outside sheld to avoid blur conflicts -->
-    <!-- The toolbar, hotkeys and extensions still use these chat actions. -->
-    <div id="options" class="font-family-reset" hidden>
-        <div class="options-content">
+    <div id="options" class="options-content font-family-reset" role="group" aria-label="Chat actions" data-i18n="[aria-label]Chat actions" style="display: none;">
+        <button type="button" id="option_delete_mes" class="chlo-wand-action" aria-controls="dialogue_del_mes">
+            <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+            <span data-i18n="Delete messages">Delete Messages</span>
+        </button>
+        <button type="button" id="option_continue" class="chlo-wand-action" title="Continue the last message" data-i18n="[title]Continue the last message">
+            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            <span data-i18n="Continue">Continue</span>
+        </button>
+        <!-- The toolbar, hotkeys and extensions still trigger these actions by ID. -->
+        <div hidden>
             <a id="option_settings" class="displayNone">
                 <i class="fa-lg fa-solid fa-cog"></i>
                 <span data-i18n="Toggle Panels">Toggle Panels</span>
@@ -5474,10 +5484,6 @@
                 <span data-i18n="Manage chat files">Manage chat files</span>
             </a>
             <hr>
-            <a id="option_delete_mes">
-                <i class="fa-lg fa-solid fa-trash-can"></i>
-                <span data-i18n="Delete messages">Delete messages</span>
-            </a>
             <a id="option_regenerate">
                 <i class="fa-lg fa-solid fa-repeat"></i>
                 <span data-i18n="Regenerate">Regenerate</span>
@@ -5485,10 +5491,6 @@
             <a id="option_impersonate" title="Ask AI to write your message for you" data-i18n="[title]Ask AI to write your message for you">
                 <i class="fa-lg fa-solid fa-user-secret"></i>
                 <span data-i18n="Impersonate">Impersonate</span>
-            </a>
-            <a id="option_continue" title="Continue the last message" data-i18n="[title]Continue the last message">
-                <i class="fa-lg fa-solid fa-arrow-right"></i>
-                <span data-i18n="Continue">Continue</span>
             </a>
         </div>
     </div>

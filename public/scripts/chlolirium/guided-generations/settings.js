@@ -52,6 +52,7 @@ function checkbox(parent, label, key) {
 function number(parent, label, key, min, max) {
     const input = document.createElement('input');
     input.type = 'number';
+    input.className = 'text_pole';
     input.min = String(min);
     input.max = String(max);
     input.value = getGuidedSettings()[key];

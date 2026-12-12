@@ -279,9 +279,9 @@ test('Extensions keeps working settings in one drawer and discovers late extensi
     const guided = drawer.getByRole('button', { name: 'Guided Generations Settings' });
     await expect(drawer.locator('#chlo-extensions-list button').first()).toHaveText('Guided Generations Settings');
     const search = drawer.getByRole('searchbox');
-    for (const query of ['story memory', 'recall']) {
+    for (const query of ['memory', 'story memory', 'recall']) {
         await search.fill(query);
-        await expect(drawer.locator('.chlo-settings-scroll .chlo-extension-row:visible')).toHaveText(['Memory']);
+        await expect(drawer.getByText('No matching extensions.')).toBeVisible();
     }
     await search.fill('vector');
     await expect(guided).toBeHidden();
@@ -333,7 +333,7 @@ test('Extensions keeps working settings in one drawer and discovers late extensi
 });
 
 for (const width of [1920, 390]) {
-    test(`Extensions opens core tools in place and routes memory tools through Library at ${width}px`, async ({ page }) => {
+    test(`Extensions opens core tools in place and Memory has a dedicated icon at ${width}px`, async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         const drawer = page.locator('#rm_extensions_block');
         const main = drawer.locator('.chlo-extensions-main');
@@ -344,7 +344,7 @@ for (const width of [1920, 390]) {
         await expect(main).toBeVisible();
         const initialWidth = (await drawer.boundingBox()).width;
         await expect(main.locator('.chlo-extension-row:visible')).toHaveText([
-            'Memory', 'Edit with instructions', 'Guided Generations', 'Story Tracker', 'Manage extensions',
+            'Edit with instructions', 'Guided Generations', 'Story Tracker', 'Manage extensions',
         ]);
         await expect(main.getByRole('searchbox')).toBeHidden();
         const tools = [
@@ -361,7 +361,28 @@ for (const width of [1920, 390]) {
             await expect(page.locator('dialog:modal')).toHaveCount(0);
             expect((await drawer.boundingBox()).width).toBeCloseTo(initialWidth, 0);
             if (name === 'Guided Generations') {
-                await expect(detail.getByRole('button', { name: 'Settings', exact: true })).toHaveAttribute('aria-pressed', 'true');
+                const tabs = detail.locator('.chlo-gg-tabs button');
+                await expect(tabs).toHaveText(['Generation', 'Persistent guides', 'Tools', 'Settings']);
+                await expect(tabs.last()).toHaveAttribute('aria-pressed', 'true');
+                await detail.getByText('Connections and presets', { exact: true }).click();
+                const tokens = detail.getByRole('spinbutton', { name: 'Helper response tokens' });
+                await expect(tokens).toBeVisible();
+                await expect(tokens).not.toHaveCSS('background-color', 'rgb(255, 255, 255)');
+                await expect(tokens).toHaveCSS('text-shadow', 'none');
+                await expect(tokens).toHaveCSS('box-shadow', 'none');
+                await expect(tokens).toBeInViewport({ ratio: 1 });
+                await tokens.fill('2048');
+                await detail.getByText('Prompt templates', { exact: true }).click();
+                const templates = detail.locator('details').filter({ has: page.getByText('Prompt templates', { exact: true }) });
+                await templates.getByText('Clothes', { exact: true }).click();
+                const depth = templates.getByRole('spinbutton', { name: 'Injection depth' }).first();
+                await expect(depth).toBeVisible();
+                await expect(depth).toHaveCSS('background-color', await tokens.evaluate(input => getComputedStyle(input).backgroundColor));
+                await expect(depth).toHaveCSS('text-shadow', 'none');
+                await tabs.first().click();
+                await expect(detail.getByRole('button', { name: 'Guided Swipe', exact: true })).toBeVisible();
+                await tabs.last().click();
+                await expect(tokens).toHaveValue('2048');
                 await page.keyboard.press('Escape');
             } else {
                 await back.click();
@@ -369,7 +390,10 @@ for (const width of [1920, 390]) {
             await expect(row).toBeFocused();
             await expect(detail).toBeHidden();
         }
-        await main.getByRole('button', { name: 'Memory', exact: true }).click();
+        const memory = page.locator('#rn-left-rail [data-rn-key="memory"]:visible, #chlo-memory-button > button:visible');
+        await expect(memory).toHaveCount(1);
+        await memory.click();
+        await expect(drawer).toBeHidden();
         const workspace = page.locator('#chlo-workspace');
         await workspace.getByRole('button', { name: 'Library', exact: true }).click();
         for (const name of ['Recall', 'Story Memory']) {
@@ -379,9 +403,8 @@ for (const width of [1920, 390]) {
             await workspace.getByLabel('Back to Memory').click();
         }
         await workspace.locator('[data-mw=close]').click();
-        await page.locator('#extensionsMenuButton').click();
-        await page.locator('#extensionsMenu').getByRole('button', { name: 'Guided Generations', exact: true }).click();
-        await expect(page.locator('#chlo-guided-generations:modal').getByRole('button', { name: 'Generation', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        await expect(workspace).toBeHidden();
+        await expect(memory).toHaveAttribute('aria-expanded', 'false');
         await expect(page.locator('#chlo-guided-generations')).toHaveCount(1);
     });
 }

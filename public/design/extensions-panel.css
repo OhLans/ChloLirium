@@ -114,7 +114,7 @@ input.extension_missing[type="checkbox"] {
     display: none;
 }
 
-:is(#extensionsMenu, #chlo-chat-media-menu) .chlo-wand-action {
+:is(#options, #extensionsMenu, #chlo-chat-media-menu) .chlo-wand-action {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -128,7 +128,7 @@ input.extension_missing[type="checkbox"] {
     cursor: pointer;
 }
 
-:is(#extensionsMenu, #chlo-chat-media-menu) .chlo-wand-action:is(:hover, :focus-visible) {
+:is(#options, #extensionsMenu, #chlo-chat-media-menu) .chlo-wand-action:is(:hover, :focus-visible) {
     background: color-mix(in srgb, var(--customThemeColor) 18%, transparent);
 }
 

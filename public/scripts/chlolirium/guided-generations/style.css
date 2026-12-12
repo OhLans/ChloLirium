@@ -389,7 +389,6 @@ dialog.gg-popup::backdrop {
 .situational-tracker-details summary:hover,
 .custom-situational-tracker-details summary:hover {
     color: var(--gg-accent);
-    text-shadow: 0 0 8px var(--gg-accent);
 }
 
 .situational-tracker-details summary::-webkit-details-marker,
@@ -559,31 +558,23 @@ body.square-avatars .gg-group-picker-avatar {
     --gg-accent: var(--customThemeColor, var(--SmartThemeQuoteColor));
 }
 
-#chlo-guided-generations {
-    color: var(--SmartThemeBodyColor);
-    background-color: var(--chlo-panel-tint);
-    backdrop-filter: var(--chlo-panel-filter);
-    border: 1px solid var(--SmartThemeBorderColor);
-    border-radius: 16px;
-    inline-size: min(580px, calc(100vw - 24px));
-    max-block-size: min(680px, calc(100dvh - 24px));
-    padding: 14px;
-    overflow: hidden;
-    box-sizing: border-box;
-}
-
 #chlo-guided-generations[open] {
     display: flex;
     flex-direction: column;
     gap: 10px;
+    container-type: inline-size;
 }
 
-#chlo-guided-generations::backdrop {
-    background: var(--SmartThemeShadowColor);
+.chlo-gg-tabs button {
+    flex: 1 0 auto;
+    padding-inline: 5px;
 }
 
-#chlo-guided-generations .chlo-settings-header {
-    justify-content: space-between;
+@container (max-width: 24em) {
+    .chlo-gg-tabs button {
+        flex-basis: calc(50% - 3px);
+        overflow-wrap: anywhere;
+    }
 }
 
 .chlo-gg-tabs, .chlo-gg-shortcuts {
@@ -706,5 +697,28 @@ body.square-avatars .gg-group-picker-avatar {
 }
 
 .chlo-gg-field :is(input, select) { margin: 0; max-inline-size: 100%; }
+.chlo-gg-field:has(input[type="number"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(6.5em, 40%);
+}
+.chlo-gg-field input[type="number"] {
+    width: 100%;
+    min-width: 0;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+}
+:is(.chlo-gg-field, .gg-popup-content) input:is([type="number"], [type="text"]) {
+    padding: 5px 8px;
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 6%, transparent);
+    color: var(--SmartThemeBodyColor);
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 6px;
+    text-shadow: none;
+    box-shadow: none;
+}
+:is(.chlo-gg-field, .gg-popup-content) input:is([type="number"], [type="text"]):focus-visible {
+    outline: 1px solid var(--SmartThemeBodyColor);
+    outline-offset: 1px;
+}
 .chlo-gg-field textarea { inline-size: 100%; min-inline-size: 0; resize: vertical; }
 .gg-popup-content :is(textarea, select, input) { max-inline-size: 100%; }

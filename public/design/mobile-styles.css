@@ -133,6 +133,17 @@
         flex-direction: column;
     }
 
+    /* Keep all drawer launchers in reach, including Memory and Quick Replies. */
+    #top-settings-holder > .drawer {
+        min-width: 0;
+        padding-inline: min(5px, .75vw) !important;
+    }
+
+    #top-settings-holder > .drawer > :is(button, .drawer-toggle) .drawer-icon {
+        font-size: min(calc(var(--mainFontSize) * 1.5), 5.2vw);
+        padding-inline: 0;
+    }
+
     #top-settings-holder,
     #top-bar {
         position: fixed;

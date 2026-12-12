@@ -74,8 +74,8 @@ const LEFT_NAV = [
         key: 'memory',
         title: 'Memory',
         disclosure: true,
-        click: '#chlo-workspace-wand',
-        icon: '#chlo-workspace-wand i',
+        click: '#chlo-memory-button > button',
+        icon: '#chlo-memory-button .drawer-icon',
         panel: '#chlo-workspace',
     },
     {

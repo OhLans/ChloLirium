@@ -16,26 +16,32 @@ body.rivelle-navigator-icons-enabled {
    LEFT RAIL UTILITY ICONS
    ========================================================= */
 
+body.rivelle-navigator-icons-enabled #ai-config-button > .drawer-toggle .drawer-icon,
 body.rivelle-navigator-icons-enabled [data-rn-key="aiconfig"] .rn-native-visual {
     --rni-icon: url("../../assets/icons/ai-response-configuration.svg");
 }
 
+body.rivelle-navigator-icons-enabled #sys-settings-button > .drawer-toggle .drawer-icon,
 body.rivelle-navigator-icons-enabled [data-rn-key="api"] .rn-native-visual {
     --rni-icon: url("../../assets/icons/api-connection.svg");
 }
 
+body.rivelle-navigator-icons-enabled #advanced-formatting-button > .drawer-toggle .drawer-icon,
 body.rivelle-navigator-icons-enabled [data-rn-key="formatting"] .rn-native-visual {
     --rni-icon: url("../../assets/icons/ai-response-formatting.svg");
 }
 
+body.rivelle-navigator-icons-enabled #WI-SP-button > .drawer-toggle .drawer-icon,
 body.rivelle-navigator-icons-enabled [data-rn-key="worldinfo"] .rn-native-visual {
     --rni-icon: url("../../assets/icons/world-info.svg");
 }
 
+body.rivelle-navigator-icons-enabled #user-settings-button > .drawer-toggle .drawer-icon,
 body.rivelle-navigator-icons-enabled [data-rn-key="usersettings"] .rn-native-visual {
     --rni-icon: url("../../assets/icons/user-settings.svg");
 }
 
+body.rivelle-navigator-icons-enabled #backgrounds-button > .drawer-toggle .drawer-icon,
 body.rivelle-navigator-icons-enabled [data-rn-key="backgrounds"] .rn-native-visual {
     --rni-icon: url("../../assets/icons/backgrounds.svg");
 }
@@ -44,6 +50,7 @@ body.rivelle-navigator-icons-enabled [data-rn-key="regex"] .rn-native-visual {
     --rni-icon: url("../../assets/icons/regex.svg");
 }
 
+body.rivelle-navigator-icons-enabled #extensions-settings-button > .drawer-toggle .drawer-icon,
 body.rivelle-navigator-icons-enabled [data-rn-key="extensions"] .rn-native-visual {
     --rni-icon: url("../../assets/icons/extensions.svg");
 }
@@ -52,8 +59,19 @@ body.rivelle-navigator-icons-enabled [data-rn-key="memory"] .rn-native-visual {
     --rni-icon: var(--cl-lucide-brain, url("../../assets/icons/world-info.svg"));
 }
 
+body.rivelle-navigator-icons-enabled #chlo-quick-replies-button > .drawer-toggle .drawer-icon,
 body.rivelle-navigator-icons-enabled [data-rn-key="quickreplies"] .rn-native-visual {
     --rni-icon: url("../../assets/icons/quick-replies.svg");
+}
+
+body.rivelle-navigator-icons-enabled #rightNavHolder > .drawer-toggle:not(.stcs--char) .drawer-icon {
+    --rni-icon: url("../../assets/icons/character-management.svg");
+}
+
+/* Resolve the same local masks here for the compact native toolbar. */
+html[data-icon-set="lucide"] body.rivelle-navigator-icons-enabled #top-settings-holder
+    > .drawer:not(#regex-drawer-button) > .drawer-toggle:not(.stcs--char) > .drawer-icon::before {
+    mask-image: var(--rni-icon, var(--cl-icon));
 }
 
 /*

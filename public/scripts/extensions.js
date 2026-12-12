@@ -628,7 +628,7 @@ function bindComposerMenu(button, dropdown, keepOpen = '') {
     }
 
     button.on('click', event => {
-        if (isDropdownVisible) {
+        if (isDropdownVisible && dropdown.get(0).style.display !== 'none') {
             closeMenu();
             return;
         }
@@ -663,7 +663,7 @@ async function addExtensionsButtonAndMenu() {
     $('#leftSendForm').append(buttonHTML);
 
     bindComposerMenu($('#extensionsMenuButton'), $('#extensionsMenu'), '#roll_dice');
-    $('#chlo-delete-messages-action').on('click', () => $('#option_delete_mes').trigger('click'));
+    bindComposerMenu($('#options_button'), $('#options'));
     const mediaButton = $('#chlo-chat-media-button');
     const mediaMenu = $('#chlo-chat-media-menu');
     const closeMediaMenu = bindComposerMenu(mediaButton, mediaMenu);

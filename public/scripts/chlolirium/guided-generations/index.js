@@ -1,6 +1,6 @@
 import { isGenerating } from '../../../script.js';
 import { getContext } from '../../extensions.js';
-import { openExtensionPage, showExtensionTool } from '../extensions/drawer.js';
+import { openExtensionPage } from '../extensions/drawer.js';
 import { actionGroups, otherShortcuts, primaryShortcuts } from './actions.js';
 import { initGuidedAutomation } from './automation.js';
 import { getGuidedSettings } from './settings-state.js';
@@ -62,7 +62,6 @@ async function mountView() {
     if (!response.ok) throw new Error('Could not load Guided Generations.');
     document.body.insertAdjacentHTML('beforeend', await response.text());
     view = document.getElementById('chlo-guided-generations');
-    view.querySelector('[data-gg-close]').addEventListener('click', () => view.close());
     const tabs = view.querySelector('nav');
     const content = view.querySelector('.chlo-gg-content');
     let settingsMount;
@@ -105,14 +104,14 @@ async function mountView() {
 }
 
 let viewMount;
-async function openGuidedGenerations(panel, showInDrawer) {
+async function openGuidedGenerations(showInDrawer) {
     viewMount ??= mountView().catch(error => {
         viewMount = null;
         throw error;
     });
     await viewMount;
-    if (!showExtensionTool(view, showInDrawer)) return;
-    const tab = [...view.querySelectorAll('nav button')].find(button => button.dataset.panel === panel);
+    if (!showInDrawer(view)) return;
+    const tab = [...view.querySelectorAll('nav button')].find(button => button.dataset.panel === settingsTitle);
     tab?.click();
     tab?.focus();
 }
@@ -132,11 +131,8 @@ export function initGuidedGenerations() {
     document.getElementById('chlo-composer-shortcuts').append(shortcuts);
     refreshShortcuts();
 
-    document.getElementById('chlo-guided-generations-action')?.addEventListener('click', () => {
-        void openGuidedGenerations('Generation').catch(error => toastr.error(error.message));
-    });
     document.getElementById('chlo-guided-generations-settings')?.addEventListener('click', event => {
-        void openExtensionPage(event.currentTarget, show => openGuidedGenerations(settingsTitle, show))
+        void openExtensionPage(event.currentTarget, openGuidedGenerations)
             .catch(error => toastr.error(error.message));
     });
 }

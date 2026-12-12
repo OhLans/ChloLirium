@@ -40,10 +40,19 @@
     min-height: 0;
 }
 
+#chlo-extensions-inspector > .chlo-settings-header {
+    container-type: inline-size;
+}
+
+#chlo-extensions-inspector-title {
+    font-size: clamp(1em, 5.75cqi, 1.25em);
+}
+
 #rm_extensions_block .chlo-settings-header h3 {
     flex: 1;
     border-inline-start: 3px solid var(--settings-accent);
     padding-inline-start: 9px;
+    white-space: normal;
     overflow-wrap: anywhere;
 }
 

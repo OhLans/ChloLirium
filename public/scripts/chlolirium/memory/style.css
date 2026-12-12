@@ -1,3 +1,21 @@
+#chlo-memory-button > button {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+}
+#chlo-memory-button .drawer-icon {
+    align-items: center;
+}
+#chlo-memory-button > button[aria-expanded="false"]:not(:hover, :focus-visible) .drawer-icon {
+    opacity: .5;
+}
+
 body {
     --mw-primary: clamp(310px, 23vw, 430px);
     --mw-detail: clamp(340px, 26vw, 500px);
