@@ -20,6 +20,7 @@ export function initExtensionsDrawer(onManage) {
     const $ = selector => drawer.querySelector(selector);
     const main = $('.chlo-extensions-main');
     const search = $('#chlo-extensions-search');
+    const searchRow = search.closest('label');
     const list = $('#chlo-extensions-list');
     const launchers = [...$('#chlo-extensions-launchers').querySelectorAll('button')];
     const empty = $('#chlo-extensions-no-results');
@@ -35,9 +36,9 @@ export function initExtensionsDrawer(onManage) {
     const tabs = [...management.querySelectorAll('[data-extensions-tab]')];
 
     const slots = new Map([
-        ['summarize_container', { name: t`Summarize`, icon: 'fa-align-left', rank: 1, flat: true, popout: true }],
         ['story_tracker_container', { name: t`Story Tracker`, icon: 'fa-clock-rotate-left', rank: 1, flat: true }],
-        ['vectors_container', { name: t`Vector Storage`, icon: 'fa-database', rank: 2, flat: true }],
+        ['summarize_container', { name: t`Summarize`, icon: 'fa-align-left', managed: true, flat: true, popout: true }],
+        ['vectors_container', { name: t`Vector Storage`, icon: 'fa-database', managed: true, flat: true }],
         ['assets_container', { name: t`Download Extensions & Assets`, icon: 'fa-box-open', managed: true, flat: true }],
         ['expressions_container', { name: t`Character Expressions`, icon: 'fa-face-smile', managed: true }],
         ['sd_container', { name: t`Image Generation`, icon: 'fa-image', managed: true }],
@@ -123,11 +124,12 @@ export function initExtensionsDrawer(onManage) {
 
     function searchList() {
         const query = search.value.trim().toLocaleLowerCase();
-        const entries = [...launchers.map(button => ({ button, name: button.textContent.trim() })),
-            ...[...panels.values()].filter(entry => !entry.managed)];
+        const entries = launchers.map(button => ({ button, name: button.textContent.trim() }));
+        entries.push(...[...panels.values()].filter(entry => !entry.managed));
         let count = 0;
         for (const entry of entries) {
-            const matches = !query || entry.name.toLocaleLowerCase().includes(query);
+            const names = entry.button.id === 'chlo-workspace-action' ? [entry.name, t`Recall`, t`Story Memory`] : [entry.name];
+            const matches = !query || names.some(name => name.toLocaleLowerCase().includes(query));
             entry.button.hidden = !matches;
             count += Number(matches);
         }
@@ -196,7 +198,6 @@ export function initExtensionsDrawer(onManage) {
         if (missing) {
             const wasManaged = fromManage;
             select(wasManaged ? managementView : null, wasManaged && drawer.classList.contains('openDrawer'));
-            if (!wasManaged && drawer.classList.contains('openDrawer')) search.focus({ preventScroll: true });
         }
         for (const [panel, entry] of panels) {
             if (seen.has(panel)) continue;
@@ -208,7 +209,13 @@ export function initExtensionsDrawer(onManage) {
             if (list.children[index] !== button) list.insertBefore(button, list.children[index] ?? null);
         });
         if (panels.has(selection)) title.textContent = panels.get(selection).name;
+        // The short built-in list fits without filtering. Restore search for add-on panels.
+        searchRow.hidden = !ordered.some(entry => entry.slot !== 'story_tracker_container');
+        if (searchRow.hidden) search.value = '';
         searchList();
+        if (missing && selection === null && drawer.classList.contains('openDrawer')) {
+            (searchRow.hidden ? launchers[0] : search).focus({ preventScroll: true });
+        }
     }
 
     search.addEventListener('input', searchList);

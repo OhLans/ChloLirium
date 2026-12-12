@@ -55,7 +55,7 @@ function updateEmbeddingNote() {
         ? 'The first search by meaning may take a while as the local model indexes the selected chats.'
         : provider
             ? 'The first search by meaning sends passages from the selected chats and your search to ' + provider + '. Later searches reuse unchanged passages.'
-            : 'Set Vector Storage to a local model, OpenAI, or OpenRouter to search by meaning. Words and phrases still work.';
+            : 'Choose Local, OpenAI, or OpenRouter in Memory settings under Automatic recall to search by meaning. Words and phrases still work.';
     const savedProvider = recallScope(session).embedding;
     const savedLabel = savedProvider && providerLabel(savedProvider);
     const changed = savedLabel && (savedProvider.source !== selectedProvider().source || savedProvider.model !== selectedProvider().model);

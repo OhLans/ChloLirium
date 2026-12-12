@@ -205,6 +205,45 @@ test('native settings stay inside the left drawer and extensions omit integrated
     expect(names.some(name => /Moonlit|Identity Switch|Chat Completion Tabs|Emoji Picker|Quick Persona/.test(name))).toBe(false);
 });
 
+test('Extensions turns off Vector Storage once and honors a later opt-in across reloads', async ({ page }) => {
+    test.setTimeout(90000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const drawer = page.locator('#rm_extensions_block');
+    const toggle = drawer.getByRole('checkbox', { name: 'Vector Storage', exact: true });
+    const configure = drawer.getByRole('button', { name: 'Settings for Vector Storage' });
+    async function openBuiltins() {
+        await page.waitForFunction(async () => (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
+        await page.locator('#rn-left-rail [data-rn-key="extensions"]').click();
+        await expect(drawer.locator('.chlo-extensions-main').getByText('Vector Storage')).toHaveCount(0);
+        await drawer.getByRole('button', { name: 'Manage extensions' }).click();
+        await drawer.getByRole('button', { name: 'Built-in', exact: true }).click();
+    }
+
+    // Simulate an upgraded profile with file retrieval previously turned on.
+    await page.evaluate(async () => {
+        const { extension_settings } = await import('/scripts/extensions.js');
+        delete extension_settings.chloVectorStorageMigrated;
+        extension_settings.disabledExtensions = extension_settings.disabledExtensions.filter(name => name !== 'vectors');
+        extension_settings.vectors = { enabled_files: true, chunk_size_db: 3200 };
+        await (await import('/script.js')).saveSettings();
+    });
+    await page.reload();
+    await openBuiltins();
+    await expect(toggle).not.toBeChecked();
+    await expect(configure).toHaveCount(0);
+    expect(await page.evaluate(() => typeof window.vectors_rearrangeChat)).toBe('undefined');
+    await toggle.check();
+    await Promise.all([page.waitForEvent('load'), drawer.getByRole('button', { name: 'Apply and reload' }).click()]);
+    await openBuiltins();
+    await expect(toggle).toBeChecked();
+    await configure.click();
+    await expect(drawer.locator('#vectors_source')).toBeVisible();
+    await expect(drawer.locator('#vectors_enabled_files')).toBeChecked();
+    await expect(drawer.locator('#vectors_chunk_size_db')).toHaveValue('3200');
+    await drawer.getByRole('button', { name: 'Back to extensions' }).click();
+    await expect(toggle).toBeVisible();
+});
+
 test('Extensions keeps working settings in one drawer and discovers late extension panels', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1000 });
     const drawer = page.locator('#rm_extensions_block');
@@ -238,25 +277,25 @@ test('Extensions keeps working settings in one drawer and discovers late extensi
         });
     });
     const guided = drawer.getByRole('button', { name: 'Guided Generations Settings' });
-    const vectors = drawer.getByRole('button', { name: 'Vector Storage', exact: true });
     await expect(drawer.locator('#chlo-extensions-list button').first()).toHaveText('Guided Generations Settings');
     const search = drawer.getByRole('searchbox');
-    await search.fill('story memory');
-    await expect(drawer.getByRole('button', { name: 'Story Memory', exact: true })).toBeVisible();
-    await expect(drawer.getByRole('button', { name: 'Recall', exact: true })).toBeHidden();
-    await expect(vectors).toBeHidden();
+    for (const query of ['story memory', 'recall']) {
+        await search.fill(query);
+        await expect(drawer.locator('.chlo-settings-scroll .chlo-extension-row:visible')).toHaveText(['Memory']);
+    }
     await search.fill('vector');
     await expect(guided).toBeHidden();
-    await expect(vectors).toBeVisible();
+    await expect(drawer.getByText('No matching extensions.')).toBeVisible();
     await search.clear();
     await guided.click();
     const hint = drawer.getByRole('textbox', { name: 'Draft hint' });
     await hint.fill('Kept while switching');
     await back.click();
     await expect(guided).toBeFocused();
-    await vectors.click();
-    await expect(detail.getByRole('heading', { name: 'Vector Storage' })).toBeVisible();
-    await expect(detail.locator('#vectors_source')).toBeVisible();
+    await drawer.getByRole('button', { name: 'Manage extensions' }).click();
+    await detail.getByRole('button', { name: 'Built-in', exact: true }).click();
+    const summarize = detail.getByRole('button', { name: 'Settings for Summarize', exact: true });
+    await summarize.click();
     await expect(hint).toBeHidden();
     const railEdge = await rail.evaluate(el => el.getBoundingClientRect().right);
     await expect(drawer.locator('.chlo-extensions-main')).toBeHidden();
@@ -265,8 +304,6 @@ test('Extensions keeps working settings in one drawer and discovers late extensi
     expect(drawerBounds.x).toBeGreaterThanOrEqual(railEdge - 1);
     expect((await chat.boundingBox()).x).toBeCloseTo(centeredChat.x, 0);
 
-    await back.click();
-    await drawer.getByRole('button', { name: 'Summarize', exact: true }).click();
     await expect(detail.getByRole('heading', { name: 'Summarize' })).toBeVisible();
     await expect(detail.locator('#memory_settings > .inline-drawer > .inline-drawer-header')).toBeHidden();
     await expect(detail.locator('#summary_source')).toBeVisible();
@@ -277,14 +314,18 @@ test('Extensions keeps working settings in one drawer and discovers late extensi
     // The floating window is outside the drawer. Clicking it dismisses the drawer as usual.
     await expect(launcher).toHaveAttribute('aria-expanded', 'false');
     await launcher.click();
-    await drawer.getByRole('button', { name: 'Summarize', exact: true }).click();
+    await drawer.getByRole('button', { name: 'Manage extensions' }).click();
+    await summarize.click();
     await expect(detail.locator('#memory_contents')).toBeVisible();
 
+    await back.click();
+    await expect(summarize).toBeVisible();
     await back.click();
     await guided.click();
     await expect(hint).toHaveValue('Kept while switching');
     await page.evaluate(() => document.getElementById('extension_settings_GuidedGenerations-Extension').remove());
     await expect(detail).toBeHidden();
+    await expect(search).toBeHidden();
     expect((await chat.boundingBox()).x).toBeCloseTo(centeredChat.x, 0);
     await page.keyboard.press('Escape');
     await expect(launcher).toBeFocused();
@@ -292,7 +333,7 @@ test('Extensions keeps working settings in one drawer and discovers late extensi
 });
 
 for (const width of [1920, 390]) {
-    test(`Extensions opens each built-in tool in the same drawer at ${width}px`, async ({ page }) => {
+    test(`Extensions opens core tools in place and routes memory tools through Library at ${width}px`, async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         const drawer = page.locator('#rm_extensions_block');
         const main = drawer.locator('.chlo-extensions-main');
@@ -302,13 +343,14 @@ for (const width of [1920, 390]) {
         await (await rail.isVisible() ? rail : page.locator('#extensions-settings-button > .drawer-toggle')).click();
         await expect(main).toBeVisible();
         const initialWidth = (await drawer.boundingBox()).width;
+        await expect(main.locator('.chlo-extension-row:visible')).toHaveText([
+            'Memory', 'Edit with instructions', 'Guided Generations', 'Story Tracker', 'Manage extensions',
+        ]);
+        await expect(main.getByRole('searchbox')).toBeHidden();
         const tools = [
-            ['Recall', '#chlo-recall-drawer[open] [data-role="unavailable"]'],
-            ['Story Memory', '#chlo-memory-drawer[open] select[name="book"]'],
             ['Edit with instructions', '#chlo-chat-editor[open] [data-part="unavailable"]'],
             ['Guided Generations', '#chlo-guided-generations[open] .chlo-gg-settings summary'],
             ['Story Tracker', '#story_tracker_container input[type="checkbox"]'],
-            ['Summarize', '#summary_source'],
         ];
         for (const [name, content] of tools) {
             const row = main.getByRole('button', { name, exact: true });
@@ -327,7 +369,16 @@ for (const width of [1920, 390]) {
             await expect(row).toBeFocused();
             await expect(detail).toBeHidden();
         }
-        await main.getByRole('button', { name: 'Close extensions' }).click();
+        await main.getByRole('button', { name: 'Memory', exact: true }).click();
+        const workspace = page.locator('#chlo-workspace');
+        await workspace.getByRole('button', { name: 'Library', exact: true }).click();
+        for (const name of ['Recall', 'Story Memory']) {
+            await workspace.getByRole('button', { name, exact: true }).click();
+            await expect(workspace.getByRole('dialog', { name, exact: true })).toBeVisible();
+            await expect(page.locator('dialog:modal')).toHaveCount(0);
+            await workspace.getByLabel('Back to Memory').click();
+        }
+        await workspace.locator('[data-mw=close]').click();
         await page.locator('#extensionsMenuButton').click();
         await page.locator('#extensionsMenu').getByRole('button', { name: 'Guided Generations', exact: true }).click();
         await expect(page.locator('#chlo-guided-generations:modal').getByRole('button', { name: 'Generation', exact: true })).toHaveAttribute('aria-pressed', 'true');

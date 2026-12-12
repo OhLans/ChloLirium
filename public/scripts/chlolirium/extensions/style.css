@@ -101,7 +101,7 @@ body.reduced-motion #chlo-extensions-inspector { transition: none; }
     padding-inline: 0;
 }
 
-#chlo-extensions-page :is(.chlo-recall-scroll, .chlo-memory-scroll, .chlo-chat-editor-scroll, .chlo-gg-content) {
+#chlo-extensions-page :is(.chlo-chat-editor-scroll, .chlo-gg-content) {
     min-block-size: 0;
     padding: 0 0 16px;
 }

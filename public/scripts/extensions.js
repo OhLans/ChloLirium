@@ -144,6 +144,7 @@ export const extension_settings = {
     autoConnect: false,
     notifyUpdates: false,
     disabledExtensions: [],
+    chloVectorStorageMigrated: false,
     expressionOverrides: [],
     memory: {},
     note: {
@@ -1679,6 +1680,15 @@ export async function installExtension(url, global, branch = '') {
 export async function loadExtensionSettings(settings, versionChanged, enableAutoUpdate) {
     if (settings.extension_settings) {
         Object.assign(extension_settings, settings.extension_settings);
+    }
+
+    // Opt out before activation, once per profile. Manage extensions owns subsequent choices.
+    if (!extension_settings.chloVectorStorageMigrated) {
+        if (!extension_settings.disabledExtensions.includes('vectors')) {
+            extension_settings.disabledExtensions.push('vectors');
+        }
+        extension_settings.chloVectorStorageMigrated = true;
+        saveSettingsDebounced();
     }
 
     $('#extensions_url').val(extension_settings.apiUrl);

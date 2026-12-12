@@ -111,7 +111,10 @@ async function openFixture(page) {
 async function openMemory(page) {
     const rail = page.locator('#rn-left-rail [data-rn-key="extensions"]');
     await (await rail.isVisible() ? rail : page.locator('#extensions-settings-button > .drawer-toggle')).click();
-    await page.locator('#rm_extensions_block').getByRole('button', { name: 'Story Memory', exact: true }).click();
+    await page.locator('#chlo-workspace-action').click();
+    const workspace = page.locator('#chlo-workspace');
+    await workspace.getByRole('button', { name: 'Library', exact: true }).click();
+    await workspace.getByRole('button', { name: 'Story Memory', exact: true }).click();
     const panel = page.getByRole('dialog', { name: 'Story Memory' });
     await expect(panel).toBeVisible();
     return panel;
@@ -351,7 +354,7 @@ test('imported memory numbers determine the list and the inputs for arcs and cha
     const saved = await entries();
     expect(saved.find(entry => entry.comment === '[ARC 003] - Crossing arc')).toMatchObject({ stmbSourceEntryUids: ['4', '2'] });
     expect(saved.find(entry => entry.comment === '[CHAPTER 001] - The crossing')).toMatchObject({ stmbSourceEntryUids: ['9', '3'] });
-    await page.locator('#chlo-extensions-inspector').getByRole('button', { name: 'Close extensions' }).click();
+    await page.locator('#chlo-workspace [data-mw=close]').click();
     const expectedTitles = [...originalTitles, '004 - Lantern return', '[ARC 003] - Crossing arc', '[CHAPTER 001] - The crossing'];
     await expect(loreRows).toHaveText(expectedTitles);
     // Reopen the Lorebooks drawer without reselecting or reloading the book.

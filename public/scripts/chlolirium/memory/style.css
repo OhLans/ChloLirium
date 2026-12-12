@@ -158,6 +158,8 @@ body:has(#rm_extensions_block.openDrawer):has(#chlo-workspace.open #mw-side[hidd
 #mw-tool { flex: 1; min-height: 0; padding: 0 14px; }
 #mw-tool > dialog { position: static; width: 100%; height: 100%; max-height: 100%; border: 0; padding: 0; margin: 0; background: transparent; backdrop-filter: none; }
 #mw-tool > dialog > header:not(:has([data-action=discard]:not([hidden]))), #mw-tool > dialog > header :is(h2,[data-action=close]) { display:none; }
+#mw-tool > dialog > header { flex-shrink: 0; padding-inline: 0; }
+#mw-tool :is(.chlo-recall-scroll, .chlo-memory-scroll) { min-block-size: 0; padding: 0 0 16px; }
 #chlo-chapter-notice {
     display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
     white-space: normal;

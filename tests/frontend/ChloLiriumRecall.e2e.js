@@ -105,9 +105,14 @@ async function reply(page, text, dryRun = false) {
 }
 
 async function recall(page) {
-    const rail = page.locator('#rn-left-rail [data-rn-key="extensions"]');
-    await (await rail.isVisible() ? rail : page.locator('#extensions-settings-button > .drawer-toggle')).click();
-    await page.locator('#rm_extensions_block').getByRole('button', { name: 'Recall', exact: true }).click();
+    const workspace = page.locator('#chlo-workspace');
+    if (!await workspace.isVisible()) {
+        const rail = page.locator('#rn-left-rail [data-rn-key="extensions"]');
+        await (await rail.isVisible() ? rail : page.locator('#extensions-settings-button > .drawer-toggle')).click();
+        await page.locator('#chlo-workspace-action').click();
+    }
+    await workspace.getByRole('button', { name: 'Library', exact: true }).click();
+    await workspace.getByRole('button', { name: 'Recall', exact: true }).click();
     const drawer = page.getByRole('dialog', { name: 'Recall', exact: true });
     await expect(drawer).toBeVisible();
     return drawer;

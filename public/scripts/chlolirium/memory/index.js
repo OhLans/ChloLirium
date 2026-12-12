@@ -141,7 +141,7 @@ function chapter() {
     }, true));
 }
 
-function library({ session, index }) {
+function chapterList(session, index) {
     const chapters = section(body, 'Chapters', true);
     chapters.querySelector('summary').prepend(icon('book-open'));
     for (const link of index.links) {
@@ -159,9 +159,16 @@ function library({ session, index }) {
     const start = button('Start next chapter', chapter, true);
     start.prepend(icon('plus'), '  ');
     start.classList.add('mw-start');
-    body.append(start, node('hr'),
+    body.append(start, node('hr'));
+}
+
+function library({ session, index }) {
+    if (index) chapterList(session, index);
+    // Story Memory also supports group chats, which have no solo chapter index.
+    body.append(
         row('Story Memory', 'book', () => openTool('Story Memory', openMemory)),
-        row('Recall', 'magnifying-glass', async () => openTool('Recall', (await import('../recall/index.js')).openRecall)),
+        row('Recall', 'magnifying-glass', async () => openTool('Recall', (await import('../recall/index.js')).openRecall)));
+    if (index) body.append(
         row('Flashbacks', 'clock-rotate-left', () => settings('flashbacks')),
         row('Storylines', 'list', () => storylines(session)));
 }
@@ -370,13 +377,16 @@ function render() {
     body.replaceChildren();
     for (const tab of root.querySelectorAll('nav button')) tab.setAttribute('aria-pressed', String(tab.dataset.mw === view));
     form.hidden = view !== 'assistant' || !index;
+    form.parentElement.hidden = !session;
     form.querySelector('button').disabled = !!asking;
     find('#mw-story-name').textContent = index?.label || 'Chapters';
+    find('[data-mw=links]').hidden = !session;
     find('[data-mw=links]').disabled = !index;
     find('#mw-status').textContent = index ? (session.metadata.chloMemory?.configured ? index.links.length + ' linked' : 'Review links') : '';
-    if (!session) return body.append(node('p', 'Open a character chat to use Memory.'));
+    if (view === 'library') return library(current);
+    if (!session) return body.append(node('p', 'Open a character chat for chapter recall, or go to Library for Story Memory.'));
     if (!index) return body.append(node('small', 'Reading chapters…'));
-    ({ assistant, library, inspector })[view](current);
+    ({ assistant, inspector })[view](current);
 }
 
 async function refreshIndex(owner) {
