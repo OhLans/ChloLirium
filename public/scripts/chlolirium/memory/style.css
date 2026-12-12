@@ -49,7 +49,19 @@ body:has(#rm_extensions_block.openDrawer):has(#chlo-workspace.open #mw-side[hidd
 }
 #chlo-workspace .mw-pane > header { padding: 14px 12px 10px 16px; }
 #chlo-workspace h3 { margin: 0; flex: 1; border-inline-start: 3px solid var(--mw-accent); padding-inline-start: 9px; }
-#chlo-workspace .mw-story { justify-content: space-between; padding: 0 16px 10px; }
+#chlo-workspace .mw-story {
+    margin: 0 16px 10px;
+    text-align: start;
+    flex: none;
+}
+#mw-story-name { flex: 1; min-width: 0; }
+#mw-status { opacity: .8; flex: none; }
+#chlo-workspace :is(.mw-story, summary, .mw-row) > i:last-child {
+    display: grid;
+    place-items: center;
+    flex: none;
+    color: var(--mw-accent);
+}
 #chlo-workspace nav, #mw-ask, #chlo-workspace .mw-box, #chlo-workspace .mw-me {
     border: 1px solid var(--mw-line);
     border-radius: 9px;
@@ -65,8 +77,35 @@ body:has(#rm_extensions_block.openDrawer):has(#chlo-workspace.open #mw-side[hidd
 }
 #chlo-workspace .mw-scroll > * { margin: 0 0 10px; }
 #chlo-workspace .mw-scroll :is(p, .mw-me, .mw-box) { line-height: 1.48; white-space: pre-wrap; }
-#chlo-workspace .mw-scroll :is(h4,summary) { font-weight: 600; margin-block: 8px; }
-#chlo-workspace .mw-scroll summary { cursor: pointer; }
+#chlo-workspace .mw-scroll h4 { font-weight: 600; margin-block: 8px; }
+#mw-details:has(> details:first-child) { padding-top: 0; }
+#mw-details.mw-scroll > details { margin: 0; }
+#mw-details > details + details { border-top: 1px solid var(--mw-line); }
+#mw-details > details[open] { padding-bottom: 10px; }
+#chlo-workspace .mw-scroll summary,
+#chlo-workspace .mw-scroll .mw-check {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 8px;
+    min-height: 34px;
+    margin: 0;
+    border-radius: 7px;
+    cursor: pointer;
+}
+#chlo-workspace .mw-scroll summary {
+    min-height: 40px;
+    padding-inline-start: 0;
+    font-weight: 600;
+    list-style: none;
+}
+#chlo-workspace summary::-webkit-details-marker { display: none; }
+#chlo-workspace summary > i:last-child { margin-inline-start: auto; }
+#chlo-workspace details[open] > summary > i:last-child { rotate: 90deg; }
+#chlo-workspace .mw-scroll summary:hover { color: var(--mw-accent); }
+#chlo-workspace .mw-scroll .mw-check:hover { background: var(--mw-soft); }
+#chlo-workspace .mw-check input { flex: none; margin: 0; transform: none; }
+#chlo-workspace .mw-scroll details > small { line-height: 1.45; margin-bottom: 6px; }
 #chlo-workspace .mw-scroll label { display: block; margin-block: 10px; }
 #chlo-workspace .mw-scroll :is(select,input:not([type=checkbox]),textarea) { width: 100%; margin-top: 5px; }
 #chlo-workspace .mw-scroll small { display: block; opacity: .8; }
@@ -88,11 +127,13 @@ body:has(#rm_extensions_block.openDrawer):has(#chlo-workspace.open #mw-side[hidd
     font: inherit;
 }
 #chlo-workspace nav button, #mw-actions button { flex: 1; }
-#chlo-workspace button.mw-btn, #chlo-workspace button[data-mw=links] { border-color: var(--mw-line); padding-inline: 10px; }
+#chlo-workspace button.mw-btn, #chlo-workspace button.mw-story { border-color: var(--mw-line); padding-inline: 10px; }
+#chlo-workspace button.mw-story { min-height: 38px; }
 #chlo-workspace button.mw-row {
     display: flex; width: 100%; align-items: center; gap: 10px; text-align: left;
     padding: 10px 8px; border-bottom-color: var(--mw-line); margin: 0;
 }
+#chlo-workspace .mw-row > i:first-child { width: 1.1em; text-align: center; flex: none; }
 #chlo-workspace .mw-row span, #chlo-chapter-notice > span { flex: 1; }
 #chlo-workspace button i, #chlo-workspace .mw-accent { color: var(--mw-accent); }
 #chlo-workspace button:is(.mw-primary,[aria-pressed=true]), #chlo-chapter-notice button.mw-primary {
@@ -128,5 +169,6 @@ body:has(#rm_extensions_block.openDrawer):has(#chlo-workspace.open #mw-side[hidd
     #chlo-workspace { left: 0; width: 100dvw; }
     #chlo-workspace .mw-pane, #chlo-workspace #mw-side { width: 100%; }
     #chlo-workspace:has(#mw-side:not([hidden])) > :first-child { display: none; }
+    #chlo-workspace button.mw-story, #chlo-workspace .mw-scroll :is(summary, .mw-check) { min-height: 44px; }
     #chlo-chapter-notice > span { flex-basis: 100%; }
 }

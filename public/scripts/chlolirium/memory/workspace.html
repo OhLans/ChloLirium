@@ -4,7 +4,11 @@
         <button data-mw="pin" aria-label="Pin Memory" title="Pin Memory" aria-pressed="false"><i class="fa-solid fa-thumbtack"></i></button>
         <button data-mw="close" aria-label="Close Memory"><i class="fa-solid fa-xmark"></i></button>
     </header>
-    <div class="mw-story"><button data-mw="links"></button><small id="mw-status"></small></div>
+    <button class="mw-story" data-mw="links" aria-controls="mw-side" title="Manage linked chapters">
+        <span id="mw-story-name"></span>
+        <small id="mw-status"></small>
+        <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+    </button>
     <nav aria-label="Memory views">
         <button data-mw="assistant">Assistant</button>
         <button data-mw="library">Library</button>

@@ -143,7 +143,7 @@ function chapter() {
 
 function library({ session, index }) {
     const chapters = section(body, 'Chapters', true);
-    chapters.querySelector('summary').prepend(icon('book-open'), '  ');
+    chapters.querySelector('summary').prepend(icon('book-open'));
     for (const link of index.links) {
         chapters.append(row(chatLabel(link.file), 'book-open', async () => {
             checkSession(session);
@@ -371,7 +371,8 @@ function render() {
     for (const tab of root.querySelectorAll('nav button')) tab.setAttribute('aria-pressed', String(tab.dataset.mw === view));
     form.hidden = view !== 'assistant' || !index;
     form.querySelector('button').disabled = !!asking;
-    find('[data-mw=links]').textContent = (index?.label || 'Chapters') + '  ⌄';
+    find('#mw-story-name').textContent = index?.label || 'Chapters';
+    find('[data-mw=links]').disabled = !index;
     find('#mw-status').textContent = index ? (session.metadata.chloMemory?.configured ? index.links.length + ' linked' : 'Review links') : '';
     if (!session) return body.append(node('p', 'Open a character chat to use Memory.'));
     if (!index) return body.append(node('small', 'Reading chapters…'));

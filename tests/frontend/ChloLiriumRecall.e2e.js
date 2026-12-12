@@ -193,9 +193,9 @@ test('assistant edits and summarization require approval, and stale summaries st
     expect(writers.at(-1)).not.toContain(content);
 });
 
-for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-    test.describe(viewport.width === 390 ? 'phone' : 'desktop', () => {
-        test.use({ viewport, hasTouch: viewport.width === 390, isMobile: viewport.width === 390 });
+for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
+    test.describe(`Memory on ${device}`, () => {
+        test.use({ viewport, hasTouch: device === 'phone', isMobile: device === 'phone' });
 
         test('Memory docks independently and continues the selected reply in the next chapter', async ({ page }) => {
             const rail = page.locator('#rn-left-rail [data-rn-key="extensions"]');
@@ -203,8 +203,20 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await page.locator('#chlo-workspace-action').click();
             const panel = page.locator('#chlo-workspace');
             await expect(panel.getByLabel('Ask Memory')).toBeVisible();
+            const picker = panel.locator('[data-mw=links]');
+            await expect(picker.locator('.fa-chevron-down')).toBeVisible();
+            await picker.getByText('Review links').click();
+            const chapter = panel.getByRole('checkbox', { name: 'Chapter 02' });
+            await expect(chapter).toBeVisible();
+            const offset = await chapter.evaluate(input => {
+                const row = input.closest('label').getBoundingClientRect();
+                const box = input.getBoundingClientRect();
+                return Math.abs((row.top + row.bottom - box.top - box.bottom) / 2);
+            });
+            expect(offset).toBeLessThan(2);
+            await panel.getByLabel('Back to Memory').click();
             await panel.getByText('Set up linked chapters').click();
-            await expect(panel.getByRole('checkbox', { name: 'Chapter 02' })).toBeChecked();
+            await expect(chapter).toBeChecked();
             await expect(panel.getByRole('checkbox', { name: 'Alternate Timeline' })).not.toBeChecked();
             await panel.getByText('Save settings').click();
             await expect(panel.locator('#mw-side')).toBeHidden();

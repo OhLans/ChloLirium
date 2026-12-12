@@ -57,8 +57,12 @@ export function field(parent, title, type, value, options = []) {
         el.checked = value;
     }
     el.value = value;
-    if (type === 'checkbox') label.prepend(el, ' ');
-    else label.append(el);
+    if (type === 'checkbox') {
+        label.className = 'mw-check';
+        label.prepend(el);
+    } else {
+        label.append(el);
+    }
     parent.append(label);
     return el;
 }
@@ -66,7 +70,9 @@ export function field(parent, title, type, value, options = []) {
 export function section(parent, title, open = false) {
     const details = node('details');
     details.open = open;
-    details.append(node('summary', title));
+    const summary = node('summary', title);
+    summary.append(icon('chevron-right'));
+    details.append(summary);
     parent.append(details);
     return details;
 }
