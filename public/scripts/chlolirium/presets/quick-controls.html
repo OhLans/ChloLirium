@@ -6,16 +6,28 @@
         <img class="chlo-lavender-mark" src="/scripts/chlolirium/presets/lavender-milk.webp" width="48" height="48" alt="">
         <div class="chlo-preset-controls-heading">
             <h2>Lavender Milk</h2>
-            <small id="chlo-preset-controls-caption" data-i18n="Preset Controls">Preset Controls</small>
+            <small id="chlo-preset-controls-caption" data-part="caption" data-i18n="Preset Controls">Preset Controls</small>
+            <small data-part="overview-caption" data-i18n="Preset overview" hidden>Preset overview</small>
         </div>
-        <button type="button" class="chlo-preset-controls-organize" data-action="organize" title="Organize sections and blocks">
-            <i class="fa-solid fa-layer-group" aria-hidden="true"></i><span data-i18n="Organize">Organize</span>
+        <button type="button" class="chlo-preset-controls-overview" data-action="overview" aria-controls="chlo-preset-overview">
+            <i class="fa-solid fa-eye" aria-hidden="true"></i><span data-i18n="Overview">Overview</span>
         </button>
+        <svg class="chlo-preset-carton" data-part="carton" viewBox="0 0 100 96" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" hidden>
+            <g transform="rotate(7 46 44)">
+                <path d="M24 36 30 17V10Q30 8 32 8H61Q63 8 63 10V17L73 32V75L58 82H24ZM30 17H63L58 36V82M24 36H58L73 32 65 27M34 22 31 30M35 12H43"/>
+                <path d="M41 68C39 66 30 59 32 55Q35 48 41 55Q48 48 50 55C52 60 46 63 41 68Z"/>
+            </g>
+            <g transform="rotate(22 80 63)">
+                <path d="M74 89Q87 65 84 36M79 76Q67 74 66 62Q77 63 79 76M81 70Q82 57 93 58Q91 66 81 70"/>
+                <path fill="currentColor" stroke="none" d="M84 38Q76 30 84 24Q91 31 84 38M84 46Q74 44 76 36Q84 36 84 46M84 43Q86 33 93 34Q94 42 84 43M84 56Q73 54 75 45Q84 46 84 56M84 53Q85 44 94 43Q94 52 84 53M83 65Q73 64 74 55Q82 55 83 65Z"/>
+            </g>
+            <path fill="currentColor" stroke="none" d="M14 34Q15 43 21 44Q15 45 14 54Q13 45 7 44Q13 43 14 34M9 22 11 27 15 28 11 29 9 34 8 29 4 28 8 27ZM78 11 80 17 84 18 80 19 78 25 76 19 72 18 76 17ZM87 71 89 76 93 77 89 78 87 83 85 78 81 77 85 76Z"/>
+        </svg>
         <button type="button" class="chlo-preset-controls-icon" data-action="close" aria-label="Close Preset Controls">
             <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
     </header>
-    <div class="chlo-preset-controls-body">
+    <div class="chlo-preset-controls-body" data-part="settings">
         <p data-part="empty" data-i18n="Select Lavender Milk to use these controls.">Select Lavender Milk to use these controls.</p>
         <nav data-part="sections" class="chlo-preset-sections" aria-label="Preset sections" hidden></nav>
         <section data-part="submenu" aria-labelledby="chlo-preset-section-title" hidden>
@@ -34,6 +46,20 @@
             <p data-part="empty-section" data-i18n="No blocks in this section yet." hidden>No blocks in this section yet.</p>
         </section>
     </div>
+    <section class="chlo-preset-controls-body chlo-preset-overview" data-part="overview" id="chlo-preset-overview" aria-labelledby="chlo-preset-enabled" tabindex="0" hidden>
+        <h3 id="chlo-preset-enabled"><span data-i18n="Enabled modules">Enabled modules</span> · <span data-part="count"></span></h3>
+        <dl data-part="enabled"></dl>
+        <p data-part="none-enabled" data-i18n="No modules enabled." hidden>No modules enabled.</p>
+        <div data-part="disabled-sections" hidden>
+            <h3><span data-i18n="Disabled sections">Disabled sections</span> · <span data-part="disabled-count"></span></h3>
+            <ul data-part="disabled"></ul>
+        </div>
+    </section>
+    <footer data-part="overview-footer" hidden>
+        <button type="button" data-action="settings">
+            <i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span data-i18n="Back to settings">Back to settings</span>
+        </button>
+    </footer>
     <footer data-part="footer" hidden>
         <div class="chlo-preset-controls-feedback">
             <small data-part="status" role="status"></small>

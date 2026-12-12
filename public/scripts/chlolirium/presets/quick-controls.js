@@ -12,6 +12,7 @@ const reasoningModes = Object.entries(bananaMilkReasoning);
 const reasoningIds = reasoningModes.flatMap(([, ids]) => ids);
 let launcher, panel, opening, drag, savedPosition;
 let sectionId = '';
+let overviewOpen = false;
 let undoIds = [];
 let status = '';
 let applyingPreset = false;
@@ -19,7 +20,7 @@ let saving = false;
 
 const part = name => panel.querySelector(`[data-part="${name}"]`);
 const action = name => panel.querySelector(`[data-action="${name}"]`);
-const promptLabel = prompt => (prompt.name ?? '').replace(/^・\s*/, '').trim() || t`Unnamed block`;
+const promptLabel = prompt => (prompt.name ?? '').trim().replace(/^・\s*/, '') || t`Unnamed block`;
 
 function readSections() {
     const prompts = promptManager.getPromptsForCharacter(promptManager.activeCharacter);
@@ -28,7 +29,7 @@ function readSections() {
     const editable = new Map(groups.flatMap(group => group.prompts)
         .filter(prompt => promptManager.isPromptToggleAllowed(prompt))
         .map(prompt => [prompt.identifier, order.get(prompt.identifier)]));
-    return { groups, editable };
+    return { groups, editable, order };
 }
 
 function renderList(container, entries, createRow) {
@@ -36,6 +37,41 @@ function renderList(container, entries, createRow) {
     if (container.dataset.entries === signature) return;
     container.replaceChildren(...entries.map(createRow));
     container.dataset.entries = signature;
+}
+
+function renderOverview(groups, order) {
+    const enabled = [];
+    const disabled = [];
+    let count = 0;
+    for (const { label, prompts } of groups) {
+        // Include locked modules too. The live order is authoritative even before a preset save.
+        const names = prompts.filter(prompt => order.get(prompt.identifier)?.enabled === true).map(promptLabel);
+        const title = label || t`Ungrouped`;
+        if (names.length) enabled.push([title, names]);
+        else disabled.push(title);
+        count += names.length;
+    }
+    part('count').textContent = String(count);
+    part('none-enabled').hidden = count > 0;
+    renderList(part('enabled'), enabled, ([label, names]) => {
+        const row = document.createElement('div');
+        const title = document.createElement('dt');
+        title.textContent = label;
+        row.append(title);
+        for (const name of names) {
+            const module = document.createElement('dd');
+            module.textContent = name;
+            row.append(module);
+        }
+        return row;
+    });
+    part('disabled-sections').hidden = !disabled.length;
+    part('disabled-count').textContent = String(disabled.length);
+    renderList(part('disabled'), disabled, label => {
+        const item = document.createElement('li');
+        item.textContent = label;
+        return item;
+    });
 }
 
 function renderReasoning(group, groups, editable, locked) {
@@ -58,15 +94,26 @@ function render() {
     if (!panel || panel.hidden) return;
     const supported = isBananaMilkSceneRunner(oai_settings.prompts);
     const locked = applyingPreset || saving;
-    const { groups, editable } = supported ? readSections() : { groups: [], editable: new Map() };
+    const { groups, editable, order } = supported ? readSections() : { groups: [], editable: new Map() };
+    if (!supported) overviewOpen = false;
+    part('settings').hidden = overviewOpen;
+    part('caption').hidden = overviewOpen;
+    part('overview-caption').hidden = !overviewOpen;
+    part('carton').toggleAttribute('hidden', !overviewOpen);
+    part('overview').hidden = !overviewOpen;
+    part('overview-footer').hidden = !overviewOpen;
+    part('footer').hidden = !supported || overviewOpen;
+    action('overview').hidden = !supported || overviewOpen;
+    action('overview').disabled = locked;
+    if (overviewOpen) {
+        renderOverview(groups, order);
+        return;
+    }
     const group = groups.find(item => item.id === sectionId);
     if (!group) sectionId = '';
     part('empty').hidden = supported;
     part('sections').hidden = !supported || Boolean(group);
     part('submenu').hidden = !group;
-    part('footer').hidden = !supported;
-    action('organize').hidden = !supported;
-    action('organize').disabled = locked;
     if (!supported) return;
 
     if (!group) {
@@ -105,7 +152,7 @@ function selectSection(id) {
     const previous = sectionId;
     sectionId = id;
     render();
-    panel.querySelector('.chlo-preset-controls-body').scrollTop = 0;
+    part('settings').scrollTop = 0;
     const focus = sectionId ? part('section-title') : part('sections').querySelector(`[data-section-id="${CSS.escape(previous)}"]`);
     focus?.focus({ preventScroll: true });
 }
@@ -135,23 +182,12 @@ async function save() {
     }
 }
 
-function organize() {
-    const drawer = document.getElementById('left-nav-panel');
-    close();
-    if (!drawer.classList.contains('openDrawer')) document.querySelector('#ai-config-button > .drawer-toggle')?.click();
-    promptManager.promptEditorView = 'grouped';
-    promptManager.workspaceOrganize = true;
-    // Let the drawer restore its default tab before selecting the prompt editor.
-    requestAnimationFrame(() => {
-        if (drawer.classList.contains('chlo-preset-panel')) {
-            const prompts = document.getElementById('openai-tab-btn-prompts');
-            prompts.click();
-            prompts.focus({ preventScroll: true });
-        } else {
-            document.getElementById('completion_prompt_manager').scrollIntoView({ block: 'start' });
-        }
-        promptManager.render(false);
-    });
+function showOverview(open) {
+    overviewOpen = open;
+    render();
+    if (open) part('overview').scrollTop = 0;
+    const target = open ? part('overview') : action('overview');
+    target.focus({ preventScroll: true });
 }
 
 function onClick(event) {
@@ -177,7 +213,8 @@ function onClick(event) {
     }
     switch (button.dataset.action) {
         case 'sections': selectSection(''); break;
-        case 'organize': organize(); break;
+        case 'overview': showOverview(true); break;
+        case 'settings': showOverview(false); break;
         case 'save': void save(); break;
         case 'clear': {
             const { editable } = readSections();
@@ -263,7 +300,8 @@ async function mount() {
         if (event.key !== 'Escape') return;
         event.stopPropagation();
         event.preventDefault();
-        close();
+        if (overviewOpen) showOverview(false);
+        else close();
     });
 }
 
@@ -291,6 +329,7 @@ export function initPresetQuickControls() {
     });
     eventSource.on(event_types.OAI_PRESET_CHANGED_BEFORE, () => {
         applyingPreset = true;
+        overviewOpen = false;
         sectionId = '';
         undoIds = [];
         status = '';

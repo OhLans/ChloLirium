@@ -23,7 +23,7 @@
 }
 
 .chlo-preset-controls[hidden],
-.chlo-preset-controls [hidden] { display: none; }
+#chlo-preset-controls [hidden] { display: none; }
 
 .chlo-preset-controls > header {
     display: flex;
@@ -68,7 +68,7 @@
 
 .chlo-preset-controls-icon[data-action="move"] { inline-size: 19px; cursor: inherit; }
 .chlo-preset-controls-icon:hover { background-color: var(--preset-controls-field); }
-.chlo-preset-controls .chlo-preset-controls-organize {
+.chlo-preset-controls .chlo-preset-controls-overview {
     flex: none;
     display: inline-flex;
     align-items: center;
@@ -119,7 +119,7 @@
 .chlo-preset-section-button i,
 .chlo-preset-sections-back i { font-size: .8em; }
 .chlo-preset-sections-back:hover,
-.chlo-preset-controls-organize:hover { background-color: var(--preset-controls-selected); }
+.chlo-preset-controls-overview:hover { background-color: var(--preset-controls-selected); }
 .chlo-preset-sections-back { background-color: transparent; }
 
 .chlo-preset-reasoning {
@@ -209,7 +209,8 @@
     gap: 8px;
 }
 
-.chlo-preset-controls-actions button {
+.chlo-preset-controls-actions button,
+.chlo-preset-controls [data-action="settings"] {
     min-block-size: 36px;
     padding: 5px 8px;
     border: 1px solid var(--preset-controls-line);
@@ -217,12 +218,97 @@
     background-color: var(--preset-controls-field);
 }
 
-.chlo-preset-controls-actions button[data-action="save"] {
+.chlo-preset-controls-actions button[data-action="save"],
+.chlo-preset-controls [data-action="settings"] {
     background-color: color-mix(in srgb, var(--preset-controls-accent) 30%, transparent);
     border-color: var(--preset-controls-accent-border);
 }
 
-.chlo-preset-controls-actions button[data-action="save"]:enabled:hover { border-color: var(--preset-controls-accent); }
+.chlo-preset-controls-actions button[data-action="save"]:enabled:hover,
+.chlo-preset-controls [data-action="settings"]:hover { border-color: var(--preset-controls-accent); }
+
+.chlo-preset-controls [data-action="settings"] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    inline-size: 100%;
+}
+
+.chlo-preset-carton {
+    flex: none;
+    inline-size: clamp(49px, 16vw, 70px);
+    color: color-mix(in srgb, var(--preset-controls-accent) 75%, var(--preset-controls-ink));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .chlo-preset-carton { animation: chlo-milk-float 3.6s ease-in-out infinite; }
+}
+
+@keyframes chlo-milk-float {
+    0%, 100% { transform: translateY(-3px) rotate(-2deg); }
+    50% { transform: translateY(3px) rotate(2deg); }
+}
+
+.chlo-preset-overview {
+    --overview-accent: color-mix(in srgb, var(--preset-controls-accent) 48%, var(--preset-controls-ink));
+    max-block-size: 494px;
+    padding-inline: 16px;
+    overflow-wrap: anywhere;
+    font-size: .9em;
+    line-height: 1.4;
+}
+
+.chlo-preset-overview h3 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 5px;
+    color: var(--overview-accent);
+}
+
+.chlo-preset-overview h3::after {
+    content: "";
+    flex: 1;
+    margin-inline-start: 4px;
+    border-block-start: 1px solid var(--preset-controls-accent-border);
+    opacity: .6;
+}
+
+.chlo-preset-overview :is(dl, dd, ul) { margin: 0; padding: 0; }
+.chlo-preset-overview dl > div {
+    display: grid;
+    grid-template-columns: fit-content(48%) 1fr;
+    gap: 6px 10px;
+    padding-block: 7px;
+}
+
+.chlo-preset-overview dl > div + div { border-block-start: 1px solid var(--preset-controls-line); }
+.chlo-preset-overview dd {
+    grid-column: 2;
+    text-align: end;
+    text-wrap: balance;
+    color: var(--overview-accent);
+}
+
+.chlo-preset-overview [data-part="disabled-sections"] { margin-block: 14px 6px; }
+.chlo-preset-overview [data-part="disabled-sections"] h3 { color: inherit; opacity: .85; }
+.chlo-preset-overview ul {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 12px;
+    padding-block-start: 6px;
+    list-style: none;
+    opacity: .8;
+}
+
+.chlo-preset-overview li:nth-child(even) { text-align: end; }
+
+@media (max-width: 370px) {
+    .chlo-preset-overview dl > div { grid-template-columns: 1fr; }
+    .chlo-preset-overview dd { grid-column: 1; text-align: start; }
+    .chlo-preset-overview dt { font-weight: 600; }
+}
 
 .chlo-preset-controls :is(button, input):focus-visible {
     outline: 2px solid var(--customThemeColor2, var(--preset-controls-accent));

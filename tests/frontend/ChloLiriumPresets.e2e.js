@@ -135,8 +135,12 @@ test('Lavender Milk opens every configurable divider and saves its live block ch
         [claude[1], 'Claude prompt', true, reasoning],
         ...gemini.map((id, i) => [id, 'Gemini prompt ' + i, false, i === 0 ? reasoning : enchantments]),
         ...bananaMilkOptions.map(({ id, label }, i) => [
-            id, i >= 3 ? label + ' (Claude)' : label, i % 2 === 0, [reasoning, enchantments, enchantments, reasoning, 'agency'][i],
+            id, (i === 4 ? '・🦷 ' : '') + label + (i >= 3 ? ' (Claude)' : ''), i % 2 === 0, [reasoning, enchantments, enchantments, reasoning, 'agency'][i],
         ]),
+        ['teeth-alt', '・🦷 Teeth: Consequences - alt', false, 'agency'],
+        ['prose', '・✍️ Prose Habits', true, enchantments],
+        ['base', '・🕰️ Vocation and Memory', false, 'agency'],
+        ['alt', '・🕰️ Vocation and Memory - alt', true, 'agency'],
         ['sfw-character', '・🪞 Character Realism', true, 'sfw'],
         ['core', 'Core block', true, 'instructions'],
         ['protected', 'Context wrapper', true, 'context'],
@@ -220,9 +224,9 @@ test('Lavender Milk opens every configurable divider and saves its live block ch
     await expect(widget).toHaveCSS('background-color', 'rgba(24, 35, 47, 0.8)');
     await expect(widget).toHaveCSS('color', 'rgb(234, 239, 246)');
     await expect(widget).toHaveCSS('border-top-color', 'rgb(67, 87, 109)');
-    await expect(widget.locator('.chlo-preset-controls-body')).toHaveCSS('scrollbar-color', 'rgb(95, 122, 158) rgba(0, 0, 0, 0)');
+    await expect(widget.locator('[data-part="settings"]')).toHaveCSS('scrollbar-color', 'rgb(95, 122, 158) rgba(0, 0, 0, 0)');
     await expect(widget.locator('.chlo-preset-option-list')).toHaveCSS('background-color', 'rgba(132, 169, 208, 0.08)');
-    await expect(widget.locator('.chlo-preset-controls-organize i')).toHaveCSS('color', 'rgb(152, 187, 219)');
+    await expect(widget.locator('[data-action="overview"] i')).toHaveCSS('color', 'rgb(152, 187, 219)');
     await expect(widget.getByRole('button', { name: 'Clear all', exact: true })).toHaveCSS('background-color', 'rgba(132, 169, 208, 0.15)');
     const saveFill = await accentFill('rgb(39, 78, 110)');
     await expect(save).toHaveCSS('background-color', saveFill);
@@ -248,13 +252,18 @@ test('Lavender Milk opens every configurable divider and saves its live block ch
     await chooseGemini.click();
     await expect(chooseGemini).toHaveAttribute('aria-pressed', 'true');
     await expect(limit).toBeChecked();
-    expect(await activeBlocks()).toEqual([...gemini, ...bananaMilkOptions.map(option => option.id), 'sfw-character', 'core', 'protected']);
+    expect(await activeBlocks()).toEqual([...gemini, ...bananaMilkOptions.map(option => option.id), 'prose', 'alt', 'sfw-character', 'core', 'protected']);
     await chooseClaude.click();
     await limit.uncheck();
     await expect(chooseClaude).toHaveAttribute('aria-pressed', 'true');
     const beforeClear = await activeBlocks();
     await select('Clear all');
     expect(await activeBlocks()).toEqual(['protected']);
+    const overview = widget.locator('#chlo-preset-overview');
+    await select('Overview');
+    await expect(overview).toContainText('No modules enabled.');
+    await expect(overview.locator('li')).toHaveText(groups.slice(0, -1).map(group => group.label));
+    await select('Back to settings');
     await select('Undo');
     expect(await activeBlocks()).toEqual(beforeClear);
 
@@ -278,14 +287,33 @@ test('Lavender Milk opens every configurable divider and saves its live block ch
     await expect(chooseClaude).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#send_textarea')).toHaveValue('A draft while the widget is open.');
 
-    await select('Organize');
-    await expect(widget).toBeHidden();
-    await expect(page.locator('#openai-tab-btn-prompts')).toHaveAttribute('aria-pressed', 'true');
+    await select('Overview');
+    await expect(overview).toBeVisible();
+    await expect(overview.locator('input, button, a')).toHaveCount(0);
+    await expect(save).toBeHidden();
+    await expect(overview.locator('dt')).toHaveText(groups.slice(0, -1).map(group => group.label));
+    await expect(overview.locator('dd')).toHaveText([
+        'Core block', '🪞 Character Realism', '🩹 Claude patch', 'Demons of Delusion (Gemini)', 'Demons of Delusion (Claude)',
+        '✍️ Prose Habits', '🦷 Teeth: Consequences', '🕰️ Vocation and Memory - alt', 'Claude prompt', 'Judge: Resistance Roll',
+    ]);
+    await expect(overview.locator('[data-part="count"]')).toHaveText('10');
+    expect(await activeBlocks()).toEqual(beforeClear);
+
+    await page.locator('[data-rn-key="aiconfig"]').click();
+    await page.locator('#openai-tab-btn-prompts').click();
     const judgeRow = page.locator(`[data-pm-identifier="${bananaMilkOptions[3].id}"]`);
     await expect(judgeRow).toContainText('Judge: Resistance Roll');
     await expect(judgeRow).not.toContainText('(Claude)');
     await judgeRow.locator('.prompt-manager-toggle-action').click();
-    await open();
+    await expect(overview).not.toContainText('Judge: Resistance Roll');
+    await expect(overview.locator('[data-part="count"]')).toHaveText('9');
+    const teeth = page.locator(`[data-pm-identifier="${bananaMilkOptions[4].id}"] .prompt-manager-toggle-action`);
+    await teeth.click();
+    await expect(overview).not.toContainText('Teeth: Consequences');
+    await expect(overview).toContainText('✍️ Prose Habits');
+    await teeth.click();
+    await expect(overview).toContainText('🦷 Teeth: Consequences');
+    await select('Back to settings');
     await expect(judge).not.toBeChecked();
     await page.setViewportSize({ width: 390, height: 844 });
     const phone = await widget.boundingBox();
@@ -296,6 +324,15 @@ test('Lavender Milk opens every configurable divider and saves its live block ch
     await expect(chooseGemini).toHaveAttribute('aria-pressed', 'true');
     await expect(judge).not.toBeChecked();
     await expect(limit).not.toBeChecked();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await select('Overview');
+    await expect(widget.locator('.chlo-preset-carton')).toHaveCSS('animation-name', 'none');
+    await expect(overview.locator('dd').filter({ hasText: 'Gemini prompt' })).toHaveCount(gemini.length);
+    await expect(overview).not.toContainText('Claude patch');
+    expect(await overview.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect(widget.getByRole('button', { name: 'Back to settings' })).toBeInViewport({ ratio: 1 });
+    await overview.press('Escape');
+    await expect(chooseGemini).toHaveAttribute('aria-pressed', 'true');
     await back();
     await select('Other Enchantments');
     const demons = widget.getByRole('checkbox', { name: 'Demons of Delusion (Gemini)' });
