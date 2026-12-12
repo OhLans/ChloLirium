@@ -27,6 +27,10 @@ test.beforeEach(async ({ page }) => {
     const settings = JSON.parse(await readFile(path.join(root, 'default/content/settings.json'), 'utf8'));
     settings.firstRun = false;
     settings.main_api = 'openai';
+    settings.extension_settings.connectionManager = {
+        selectedProfile: '',
+        profiles: [{ id: 'memory', name: 'Memory QA', model: 'qa/memory', mode: 'cc', api: 'openrouter' }],
+    };
     await writeFile(path.join(user, 'settings.json'), JSON.stringify(settings));
     async function write(owner, file, mes, id, extra = {}) {
         const transcript = [
@@ -128,8 +132,9 @@ test('assistant edits and summarization require approval, and stale summaries st
     const revised = 'His first gift was a tin.';
     const content = 'The morning plan involved golden apples and a picnic.';
     const writers = [];
+    const models = [];
     await page.route('**/api/backends/chat-completions/generate', async route => {
-        const { messages } = route.request().postDataJSON();
+        const { messages, model } = route.request().postDataJSON();
         const system = messages[0].content;
         let output;
         if (system.includes('private story editor')) {
@@ -142,6 +147,7 @@ test('assistant edits and summarization require approval, and stale summaries st
             writers.push(JSON.stringify(messages));
             return route.fallback();
         }
+        models.push(model);
         await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: JSON.stringify(output) } }] } });
     });
     await page.evaluate(async () => {
@@ -152,6 +158,10 @@ test('assistant edits and summarization require approval, and stale summaries st
         document.getElementById('chlo-workspace-wand').click();
     });
     const panel = page.locator('#chlo-workspace');
+    await panel.getByText('Memory settings', { exact: true }).click();
+    await panel.getByLabel('Memory model', { exact: true }).selectOption('memory');
+    await panel.getByText('Save settings', { exact: true }).click();
+    await expect(panel.locator('#mw-side')).toBeHidden();
     await panel.getByLabel('Assistant Lorebook').selectOption('Orchard');
     await panel.getByLabel('Ask Memory').fill('Can you edit Gift to make it shorter?');
     await panel.getByLabel('Send to Memory').click();
@@ -166,6 +176,7 @@ test('assistant edits and summarization require approval, and stale summaries st
     expect((await read())[2]).toBeUndefined();
     await panel.getByText('Apply settings').click();
     await expect.poll(async () => (await read())[2]?.content).toBe(content);
+    expect(models).toEqual(['qa/memory', 'qa/memory', 'qa/memory']);
     expect((await read())[2]).toMatchObject({ disable: true, STMB_start: 0, STMB_end: 0 });
     await panel.getByText('Memory settings', { exact: true }).click();
     await panel.locator('#mw-details summary').filter({ hasText: 'Story Memory' }).click();
@@ -184,6 +195,7 @@ test('assistant edits and summarization require approval, and stale summaries st
     await panel.getByText('Start next chapter').click();
     await panel.getByText('Create & open chat').click();
     await expect.poll(() => page.evaluate(() => SillyTavern.getContext().chatId)).toBe('Chapter 04');
+    expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemory.profile)).toBe('memory');
     await reply(page, 'What happened to the golden apples?');
     expect(writers.at(-1)).toContain(content);
     await panel.getByText('Inspector').click();
@@ -279,9 +291,11 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
                 await panel.getByLabel('Back to Memory').click();
             }
             await panel.getByText('Flashbacks', { exact: true }).click();
+            await expect(panel.getByLabel('Flashback connection')).toHaveCount(0);
+            await panel.getByLabel('Memory model', { exact: true }).selectOption('memory');
             await panel.getByLabel('Recall relevant flashbacks').check();
             await panel.getByLabel('Flashback Lorebook').selectOption('Orchard');
-            await panel.getByText('Assistant and chapters').click();
+            await panel.getByText('Chapter reminders').click();
             await panel.getByLabel('Chapter reminder in tokens').fill('1');
             await panel.getByText('Save settings', { exact: true }).click();
             await expect(panel.locator('#mw-side')).toBeHidden();
@@ -294,11 +308,14 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await panel.getByLabel('Close Memory').click();
             await reminder.getByText('Remind me later').click();
             await expect(reminder).toBeHidden();
+            let flashbackModel;
             await page.route('**/api/backends/chat-completions/generate', async route => {
                 if (!JSON.stringify(route.request().postDataJSON().messages).includes('Select up to two genuinely useful past memories')) return route.fallback();
+                flashbackModel = route.request().postDataJSON().model;
                 await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: '{"ids":["0"]}' } }] } });
             });
             await reply(page, 'What was in the blue tin?');
+            expect(flashbackModel).toBe('qa/memory');
             expect(prompt().split('The blue tin was his first gift.')).toHaveLength(2);
             expect(prompt()).not.toContain('The piano was left behind.');
         });

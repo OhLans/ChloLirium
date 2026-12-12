@@ -9,6 +9,7 @@ import { chatLabel, checkSession, nextChapter, observeChapter, preferences, save
 import { ask, applyEdit, clearConversation, conversation, markApplied } from './assistant.js';
 import { sourceKey, sourceTitle } from './retrieval.js';
 import { bookChoices, showSettings } from './settings.js';
+import { summaryModelName } from './connection.js';
 import { button, field, icon, node, report, row, section } from './controls.js';
 
 let root, body, side, details, actions, tool, form, notice, refreshNotice;
@@ -302,7 +303,7 @@ function proposalCard(session, index, item) {
     if (proposal.interval) {
         card.append(node('strong', 'Story Memory'), node('p', 'Every ' + proposal.interval + ' messages\nSummary target · ' + proposal.summaryLimit + ' tokens'));
         const select = field(card, 'Lorebook', 'select', proposal.book, bookChoices());
-        card.append(node('small', 'Includes earlier unsummarized messages. Each batch uses the Story Memory connection.'));
+        card.append(node('small', 'Includes earlier unsummarized messages.'), node('small', 'Summary model · ' + summaryModelName(session.metadata)));
         card.append(button('Apply settings', async () => {
             await saveStory(session, index, { ...preferences(session), ...proposal, auto: true, book: select.value });
             markApplied(session);

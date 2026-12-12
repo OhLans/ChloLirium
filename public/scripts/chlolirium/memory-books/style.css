@@ -136,11 +136,67 @@ body:not(.chlo-memory-markers) #chat .chlo-memory-marker {
     display: block;
 }
 
-.chlo-memory-drawer .chlo-memory-reference-choice {
+#chlo-workspace .chlo-memory-scroll > details {
+    margin: 0;
+    border-top: 1px solid var(--mw-line);
+}
+
+#chlo-workspace .chlo-memory-scroll > details[open] {
+    padding-bottom: 12px;
+}
+
+.chlo-memory-scroll .chlo-memory-hint,
+.chlo-memory-scroll [data-role="model"] small {
+    margin-block: 4px 8px;
+    font-size: .88em;
+    line-height: 1.4;
+}
+
+.chlo-memory-footer {
+    flex: none;
+    padding: 12px 0 max(14px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--mw-line);
+}
+
+.chlo-memory-footer p {
+    margin: 0 0 8px;
+}
+
+.chlo-memory-footer [data-role="status"] {
+    max-height: 15dvh;
+    overflow: auto;
+    font-size: .9em;
+}
+
+.chlo-memory-drawer .chlo-memory-footer label {
     display: flex;
-    align-items: flex-start;
-    gap: 6px;
-    overflow-wrap: anywhere;
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 12px;
+}
+
+.chlo-memory-footer select {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+}
+
+.chlo-memory-footer button {
+    flex: 1;
+}
+
+.chlo-memory-footer button.mw-primary {
+    flex: 1.5;
+}
+
+@media (max-height: 520px) {
+    .chlo-memory-drawer[open] {
+        overflow: auto;
+    }
+
+    .chlo-memory-drawer .chlo-memory-scroll {
+        flex: none;
+    }
 }
 
 .chlo-memory-list,

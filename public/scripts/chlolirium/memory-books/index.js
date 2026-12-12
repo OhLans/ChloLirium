@@ -1,6 +1,6 @@
 import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, isGenerating, saveChatConditional, saveSettings, saveSettingsDebounced } from '../../../script.js';
 import { extensionNames, extension_settings, getContext } from '../../extensions.js';
-import { ConnectionManagerRequestService } from '../../extensions/shared.js';
+import { memoryModelField, summaryModelName } from '../memory/connection.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
 import { loadWorldInfo, METADATA_KEY, readWorldInfoRevision, world_names } from '../../world-info.js';
 import { runMemoryJob, sourceEntries } from './agents.js';
@@ -17,6 +17,7 @@ const modeLabels = { inactive: 'Inactive', keywords: 'Keywords', vectorized: 'Ve
 const countCache = new WeakMap();
 const formatNumber = new Intl.NumberFormat();
 let drawer, mounting, active, draft, book, promptEditor, referencePicker, autoTimer, autoError;
+let readGroupProfile;
 let selection = new Set();
 let busyMessage = '';
 let loadSequence = 0;
@@ -92,7 +93,7 @@ function updateRange() {
     if (!drawer?.open) return;
     role('range').textContent = Number.isInteger(start) && Number.isInteger(end)
         ? `Selected: messages ${start}–${end}`
-        : 'Choose Mark scene start and Mark scene end in message actions.';
+        : 'Use Mark scene start and Mark scene end in the message menu.';
 }
 
 function setBusy(message) {
@@ -149,7 +150,7 @@ function renderBook() {
     const name = bookName(session);
     const linked = session?.metadata[METADATA_KEY] === name && Boolean(name);
     button('link').hidden = linked || !name;
-    role('link-status').textContent = linked ? 'Linked to this chat.' : name ? 'Saved here. Link it here if you want this book active in the chat.' : 'Select an existing Lorebook.';
+    role('link-status').textContent = linked ? 'Linked to this chat.' : name ? 'Memories save here. Link this book to use it in chat.' : 'Choose where to save your memories.';
     role('rollover').hidden = !state(session).rollover;
     button('retry').hidden = !autoError;
     const targetTier = Number(field('tier').value) - 1;
@@ -158,6 +159,7 @@ function renderBook() {
         const row = document.createElement('div');
         row.className = 'chlo-memory-row';
         const label = document.createElement('label');
+        label.className = 'mw-check';
         const select = document.createElement('input');
         select.type = 'checkbox';
         select.hidden = entryTier(entry) !== targetTier;
@@ -165,10 +167,12 @@ function renderBook() {
         select.value = String(entry.uid);
         select.checked = selection.has(select.value);
         select.setAttribute('aria-label', 'Select ' + (entry.comment || 'Untitled memory'));
-        label.append(select, ' ' + (entry.comment || 'Untitled memory'));
+        const title = document.createElement('span');
+        title.textContent = entry.comment || 'Untitled memory';
         const detail = document.createElement('small');
         detail.textContent = `${['Scene', 'Arc', 'Chapter'][entryTier(entry)] ?? 'Summary'} · ${modeLabels[entryMode(entry)]}`;
-        label.append(detail);
+        title.append(detail);
+        label.append(select, title);
         const edit = document.createElement('button');
         edit.type = 'button';
         edit.className = 'menu_button';
@@ -208,18 +212,26 @@ function fillSettings(session) {
     field('titleFormat').value = prefs.titleFormat === 'custom' ? 'custom' : 'numbered';
     field('customTitleFormat').value = customTitleFormat(prefs);
     showCustomTitleFormat();
-    const profiles = extension_settings.connectionManager?.profiles?.filter(profile => ConnectionManagerRequestService.isProfileSupported(profile)) ?? [];
-    for (const name of ['writer', 'consolidator', 'reviewer']) {
-        const select = field(name);
-        select.replaceChildren(option('', name === 'writer' ? 'Use current chat connection' : 'Same as writer'), ...profiles.map(p => option(p.id, p.name)));
-        if (prefs[name] && !profiles.some(p => p.id === prefs[name])) select.add(option(prefs[name], 'Missing connection profile'));
-        select.value = prefs[name];
+    const model = role('model');
+    model.replaceChildren();
+    readGroupProfile = null;
+    if (session?.owner.startsWith('group:')) {
+        // Group chats have no chapter index or general Memory settings pane.
+        readGroupProfile = memoryModelField(model, session.metadata.chloMemory ?? {}, true);
+    } else {
+        model.textContent = 'Summary model · ' + summaryModelName(session?.metadata);
+        const hint = document.createElement('small');
+        hint.textContent = 'Change it in Memory settings → Memory model.';
+        model.append(hint);
     }
     for (const name of ['maxTokens', 'first', 'rollover']) field(name).value = prefs[name];
     promptEditor.reset();
     field('auto').checked = !!state(session).auto;
     const interval = state(session).interval;
-    role('cadence').textContent = interval ? 'Memory saves drafts every ' + interval + ' messages. Set the interval to 0 in Memory settings to use these token thresholds.' : 'Draft thresholds count story tokens.';
+    role('milestones').hidden = !!interval;
+    role('cadence').textContent = interval
+        ? `Schedule · Every ${interval === 1 ? 'message' : interval + ' messages'}. Change the interval in Memory settings → Story Memory.`
+        : 'Drafts use the story’s token count.';
     const context = sceneContextOptions(state(session).summaryContext);
     field('contextLimit').replaceChildren(option('0', 'Off'),
         ...Array.from({ length: MAX_PREVIOUS_SUMMARIES }, (_, index) => option(String(index + 1), String(index + 1))));
@@ -230,6 +242,10 @@ function fillSettings(session) {
 function showDraft(value) {
     draft = value;
     role('draft').hidden = !draft;
+    role('range').hidden = !!draft;
+    button('capture').hidden = !!draft;
+    button('clear').hidden = !!draft;
+    button('save').hidden = !draft;
     const discard = button('discard');
     discard.hidden = !draft;
     if (!draft) return renderBook();
@@ -272,7 +288,7 @@ function showDraft(value) {
         return row;
     }));
     renderBook();
-    role('draft').scrollIntoView({ block: 'nearest' });
+    role('draft').scrollIntoView({ block: 'start' });
 }
 
 function readDraft() {
@@ -324,19 +340,21 @@ async function writePrefs(session) {
         field('customTitleFormat').focus();
         throw new Error('Enter a custom title format.');
     }
-    for (const name of ['writer', 'consolidator', 'reviewer']) prefs[name] = field(name).value;
-    for (const name of ['maxTokens', 'first', 'rollover']) {
+    const limits = role('milestones').hidden ? ['maxTokens'] : ['maxTokens', 'first', 'rollover'];
+    for (const name of limits) {
         const value = Number(field(name).value);
         if (!field(name).checkValidity() || !Number.isSafeInteger(value) || !field(name).value) throw new Error('Enter valid whole numbers for the memory settings.');
         prefs[name] = value;
     }
-    if (prefs.rollover <= prefs.first) throw new Error('Set the rollover point after the first draft.');
+    if (!role('milestones').hidden && prefs.rollover <= prefs.first) throw new Error('Set the rollover point after the first draft.');
     if (field('auto').checked && (!bookName(session) || (legacyActive() && extension_settings.STMemoryBooks?.moduleSettings?.autoSummaryEnabled))) {
         throw new Error('Choose a Lorebook and turn off Automatic Memories in the installed MemoryBooks extension before enabling these drafts.');
     }
     extension_settings[KEY] = prefs;
     saveSettingsDebounced();
     if (session) {
+        const profile = readGroupProfile?.();
+        if (profile !== undefined) (session.metadata.chloMemory ??= {}).profile = profile;
         const saved = state(session, true);
         saved.auto = field('auto').checked;
         saved.summaryContext = sceneContextOptions({ limit: field('contextLimit').value });
@@ -366,8 +384,9 @@ async function withJob(session, progress, callback) {
 }
 
 async function askAgent(task, change, prefs, signal, before, note) {
-    const profile = task === 'Discuss' || task === 'Review' ? prefs.reviewer || prefs.writer
+    const legacy = task === 'Discuss' || task === 'Review' ? prefs.reviewer || prefs.writer
         : change.tier ? prefs.consolidator || prefs.writer : prefs.writer;
+    const profile = change.session.metadata.chloMemory?.profile ?? legacy;
     let prompt = task === 'Review' ? '' : await resolveMemoryPrompt(change.tier ? 'arc' : 'scene', prefs);
     signal.throwIfAborted();
     const limit = state(change.session).summaryLimit;

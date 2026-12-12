@@ -35,7 +35,7 @@ export function createReferencePicker(host, { readSelection, readBook, saveSelec
                 .sort(([, a], [, b]) => (a.displayIndex ?? a.uid) - (b.displayIndex ?? b.uid))
                 .map(([uid, entry]) => {
                     const label = document.createElement('label');
-                    label.className = 'chlo-memory-reference-choice';
+                    label.className = 'mw-check';
                     const input = document.createElement('input');
                     input.type = 'checkbox';
                     input.value = String(entry.uid ?? uid);

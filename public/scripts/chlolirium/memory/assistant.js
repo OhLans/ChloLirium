@@ -91,7 +91,7 @@ export async function ask(session, question, index, book, signal) {
         selectedBook: book, availableBooks: world_names.filter(name => name === book || name === settings.book || question.toLowerCase().includes(name.toLowerCase())), entries: selected,
         schedule: { book: settings.book, interval: settings.interval, summaryLimit: settings.summaryLimit, auto: settings.auto },
     };
-    const packet = await requestMemoryCompletion(settings.assistant, [{ role: 'system', content: instructions },
+    const packet = await requestMemoryCompletion(settings.profile ?? settings.assistant, [{ role: 'system', content: instructions },
         { role: 'user', content: JSON.stringify(input) }], 2048, signal, true);
     signal.throwIfAborted();
     checkSession(session);

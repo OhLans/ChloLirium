@@ -108,11 +108,15 @@ async function openFixture(page) {
     await expect(page.locator('.splash-screen')).toBeHidden();
 }
 
-async function openMemory(page) {
+async function openWorkspace(page) {
     const rail = page.locator('#rn-left-rail [data-rn-key="extensions"]');
     await (await rail.isVisible() ? rail : page.locator('#extensions-settings-button > .drawer-toggle')).click();
     await page.locator('#chlo-workspace-action').click();
-    const workspace = page.locator('#chlo-workspace');
+    return page.locator('#chlo-workspace');
+}
+
+async function openMemory(page, workspace) {
+    workspace ??= await openWorkspace(page);
     await workspace.getByRole('button', { name: 'Library', exact: true }).click();
     await workspace.getByRole('button', { name: 'Story Memory', exact: true }).click();
     const panel = page.getByRole('dialog', { name: 'Story Memory' });
@@ -128,6 +132,7 @@ async function closeSavedMemory(panel, keyboard = false) {
     const close = panel.getByRole('button', { name: 'Close memory', exact: true });
     const title = panel.getByLabel('Title', { exact: true });
     await expect(close).toBeHidden();
+    await panel.getByText('Saved memories', { exact: true }).click();
     await open.click();
     await expect(title).toHaveValue('The well');
     await title.fill('Unsaved edit');
@@ -141,11 +146,53 @@ async function closeSavedMemory(panel, keyboard = false) {
     expect(await readFile(bookFile, 'utf8')).toBe(saved);
 }
 
-test('create, discuss and consolidate memories with the supplied prompts and independent connections', async ({ page }) => {
-    const panel = await openMemory(page);
+test('saving other settings preserves old routes until the user explicitly selects the chat model', async ({ page }) => {
+    await page.evaluate(async () => {
+        (await import('/scripts/extensions.js')).extension_settings.chloMemoryBooks.writer = 'memory-writer';
+        SillyTavern.getContext().chatMetadata.chloMemory = { flashProfile: 'memory-reviewer' };
+    });
+    const workspace = await openWorkspace(page);
+    const open = workspace.getByRole('button', { name: 'Memory settings', exact: true });
+    const save = workspace.getByRole('button', { name: 'Save settings', exact: true });
+    const model = workspace.getByLabel('Memory model', { exact: true });
+    await open.click();
+    await expect(model.locator('option:checked')).toHaveText('Keep existing connections');
+    await save.click();
+    await expect(workspace.locator('#mw-side')).toBeHidden();
+    const settings = await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemory);
+    expect(settings.profile).toBeUndefined();
+    expect(settings.flashProfile).toBe('memory-reviewer');
+    await open.click();
+    await expect(model.locator('option:checked')).toHaveText('Keep existing connections');
+    await model.selectOption('');
+    await save.click();
+    await expect(workspace.locator('#mw-side')).toBeHidden();
+    expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemory.profile)).toBe('');
+    const panel = await openMemory(page, workspace);
+    await panel.getByText('Summary settings', { exact: true }).click();
+    await expect(panel.locator('[data-role=model]')).toContainText('Current chat connection');
+    await expect(panel.locator('[data-role=cadence]')).toContainText('Every 25 messages');
+    await expect(panel.locator('[data-role=milestones]')).toBeHidden();
+    await panel.getByRole('button', { name: 'Create Memory', exact: true }).click();
+    await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('Window light');
+    expect(requests[0].model).toBe('qa/roleplay');
+});
+
+test('create, discuss and consolidate memories with the supplied prompts and one shared model', async ({ page }) => {
+    await page.evaluate(async () => {
+        (await import('/scripts/extensions.js')).extension_settings.chloMemoryBooks.reviewer = 'memory-reviewer';
+    });
+    const workspace = await openWorkspace(page);
+    await workspace.getByText('Memory settings', { exact: true }).click();
+    await workspace.getByLabel('Memory model', { exact: true }).selectOption('memory-writer');
+    await workspace.getByText('Save settings', { exact: true }).click();
+    await expect(workspace.locator('#mw-side')).toBeHidden();
+    const panel = await openMemory(page, workspace);
+    await expect(panel.locator('.chlo-memory-scroll > details > summary')).toHaveText(['Summary settings', 'Additional context', 'Saved memories', 'Usage receipts']);
+    await expect(panel.locator('footer [data-action=capture]')).toBeInViewport();
     await closeSavedMemory(panel, true);
     await expect(panel.getByText('Selected: messages 0–1')).toBeVisible();
-    await panel.getByText('Memory settings', { exact: true }).click();
+    await panel.getByText('Summary settings', { exact: true }).click();
     await panel.getByText('Summary prompts', { exact: true }).click();
     await expect(panel.getByRole('combobox', { name: 'Scene prompt', exact: true }).locator('option')).toHaveText([stock.scene.name]);
     await expect(panel.getByRole('combobox', { name: 'Consolidation prompt', exact: true }).locator('option')).toHaveText([stock.arc.name]);
@@ -154,8 +201,7 @@ test('create, discuss and consolidate memories with the supplied prompts and ind
     await expect(panel.getByLabel('Prompt text')).not.toBeEditable();
     await panel.getByRole('button', { name: 'Close editor' }).click();
     await panel.getByText('Summary prompts', { exact: true }).click();
-    await panel.getByLabel('Write summaries').selectOption('memory-writer');
-    await panel.getByLabel('Discuss and review').selectOption('memory-reviewer');
+    await expect(panel.locator('[data-role=model]')).toContainText('Memory writer · qa/writer');
     await expect(panel.getByLabel('Persistent memory limit')).toHaveCount(0);
     await panel.getByRole('button', { name: 'Save settings' }).click();
     await panel.getByRole('button', { name: 'Create Memory', exact: true }).click();
@@ -168,7 +214,7 @@ test('create, discuss and consolidate memories with the supplied prompts and ind
     await panel.getByLabel('What should the memory capture?').fill('He promised to keep the lantern lit.');
     await panel.getByRole('button', { name: 'Revise draft' }).click();
     await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('The lantern promise');
-    expect(requests[1]).toMatchObject({ model: 'qa/reviewer', authorNote: 'He promised to keep the lantern lit.' });
+    expect(requests[1]).toMatchObject({ model: 'qa/writer', authorNote: 'He promised to keep the lantern lit.' });
     await panel.getByLabel('Save as').selectOption('constant');
     await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
     await expect(panel.getByText('Memory saved.', { exact: true })).toBeVisible();
@@ -256,7 +302,7 @@ test('scene drafts send MemoryBooks references, previous scene summaries and the
     });
     const panel = await openMemory(page);
     await expect(panel.getByText('Selected: messages 2–2')).toBeVisible();
-    await panel.getByText('Memory settings', { exact: true }).click();
+    await panel.getByText('Summary settings', { exact: true }).click();
     await panel.getByText('Previous summaries', { exact: true }).click();
     await expect(panel.getByRole('combobox', { name: 'Include up to' })).toHaveValue('3');
     await expect(panel.getByLabel('Starting on')).toHaveCount(0);
@@ -284,6 +330,7 @@ test('scene drafts send MemoryBooks references, previous scene summaries and the
     expect(await entries()).toEqual(Object.values(book.entries));
 
     await panel.getByRole('button', { name: 'Discard draft', exact: true }).click();
+    await panel.getByText('Saved memories', { exact: true }).click();
     await panel.getByLabel('Select The well').check();
     await panel.getByLabel('Select Second archived scene').check();
     await panel.getByRole('button', { name: 'Consolidate selected', exact: true }).click();
@@ -319,6 +366,7 @@ test('imported memory numbers determine the list and the inputs for arcs and cha
     const loreContent = loreEditor.getByRole('textbox', { name: /Content/ });
     await loreContent.fill('Keep the lights on at dusk.');
     const panel = await openMemory(page);
+    await panel.getByText('Saved memories', { exact: true }).click();
     const rows = panel.locator('[data-role="entries"] button[data-entry]');
     await expect(rows).toHaveCount(4);
     expect(await rows.evaluateAll(items => items.map(item => item.getAttribute('aria-label')))).toEqual([
@@ -368,7 +416,7 @@ test('imported memory numbers determine the list and the inputs for arcs and cha
 
 test('choose a custom title format, then return to numbered titles without losing chronology', async ({ page }) => {
     const panel = await openMemory(page);
-    const settings = panel.getByText('Memory settings', { exact: true });
+    const settings = panel.getByText('Summary settings', { exact: true });
     const format = panel.getByRole('combobox', { name: 'Memory title format', exact: true });
     const custom = panel.getByLabel('Custom title format', { exact: true });
     const save = panel.getByRole('button', { name: 'Save settings', exact: true });
@@ -391,6 +439,7 @@ test('choose a custom title format, then return to numbered titles without losin
     await expect(custom).toHaveValue('Notebook: {{title}}');
     await panel.getByRole('button', { name: 'Create Memory', exact: true }).click();
     await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
+    await panel.getByText('Saved memories', { exact: true }).click();
     await expect(panel.getByRole('button', { name: 'Open Notebook: Window light', exact: true })).toBeVisible();
 
     await format.selectOption('numbered');
@@ -412,12 +461,15 @@ test('choose a custom title format, then return to numbered titles without losin
 
 test('automatic drafts use the title format and stay inactive after reload on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(async () => {
+        (await import('/scripts/extensions.js')).extension_settings.chloMemoryBooks.writer = 'memory-writer';
+    });
     const panel = await openMemory(page);
     await closeSavedMemory(panel);
     await panel.getByText('Additional context', { exact: true }).click();
     await panel.getByRole('checkbox', { name: 'Household', exact: true }).check();
     await expect(panel.getByText('1 selected for this chat.', { exact: true })).toBeVisible();
-    await panel.getByText('Memory settings', { exact: true }).click();
+    await panel.getByText('Summary settings', { exact: true }).click();
     await expect(panel.getByLabel('Persistent memory limit')).toHaveCount(0);
     await panel.getByRole('combobox', { name: 'Memory title format', exact: true }).selectOption('custom');
     await panel.getByLabel('Custom title format', { exact: true }).fill('{{title}} · Scene [00]');
@@ -431,13 +483,13 @@ test('automatic drafts use the title format and stay inactive after reload on a 
     await expect(panel.getByText('Prompt saved.', { exact: true })).toBeVisible();
     await expect(panel.getByRole('combobox', { name: 'Scene prompt', exact: true }).locator('option:checked')).toHaveText('Short scene notes');
     await panel.getByText('Summary prompts', { exact: true }).click();
-    await panel.getByLabel('Write summaries').selectOption('memory-writer');
-    await panel.getByLabel('First draft at').fill('15');
-    await panel.getByLabel('Rollover draft at').fill('40');
+    await panel.getByLabel('First draft (tokens)').fill('15');
+    await panel.getByLabel('Rollover (tokens)').fill('40');
     await panel.getByLabel('Automatically save inactive drafts in this chat').check();
     await panel.getByRole('button', { name: 'Save settings' }).click();
     await expect(panel.getByText('Story Memory reached the rollover point.', { exact: false })).toBeVisible();
     expect(requests).toHaveLength(2);
+    expect(requests.map(request => request.model)).toEqual(['qa/writer', 'qa/writer']);
     expect(requests[0].instruction).toContain('Write it as concise notes.');
     expect(requests[0].previousSummaries).toEqual([{ title: 'The well', memory: 'Water from the well.' }]);
     expect(requests.map(request => request.additionalContext)).toEqual(Array(2).fill([
@@ -478,4 +530,24 @@ test('automatic drafts use the title format and stay inactive after reload on a 
     expect(savedPrompts.customPrompts).toEqual([{ id: savedPrompts.promptSelection?.scene, kind: 'scene', name: 'Short scene notes', text: 'Write it as concise notes.' }]);
     expect((await entries()).filter(entry => entry.chloMemory?.milestone)).toHaveLength(2);
     expect(requests).toHaveLength(2);
+});
+
+test('group chats can choose their Memory model from Story Memory', async ({ page }) => {
+    await page.evaluate(async () => {
+        const ctx = SillyTavern.getContext();
+        const { openGroupById } = await import('/scripts/group-chats.js');
+        const response = await fetch('/api/groups/create', {
+            method: 'POST', headers: ctx.getRequestHeaders(),
+            body: JSON.stringify({ name: 'Group QA', members: ['qa-card.png'], disabled_members: [] }),
+        });
+        const { id } = await response.json();
+        await ctx.getCharacters();
+        await openGroupById(id);
+    });
+    const panel = await openMemory(page);
+    await panel.getByText('Summary settings', { exact: true }).click();
+    await panel.getByLabel('Memory model', { exact: true }).selectOption('memory-reviewer');
+    await panel.getByRole('button', { name: 'Save settings', exact: true }).click();
+    await expect(panel.getByText('Memory settings saved.')).toBeVisible();
+    expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemory.profile)).toBe('memory-reviewer');
 });

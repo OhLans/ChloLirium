@@ -1,6 +1,5 @@
 import { world_names } from '../../world-info.js';
-import { extension_settings } from '../../extensions.js';
-import { ConnectionManagerRequestService } from '../../extensions/shared.js';
+import { memoryModelField } from './connection.js';
 import { recallRequest } from '../recall/generation.js';
 import { trackerAgentPrompts } from '../story-tracker/prompts.js';
 import { preferences, saveStory, scheduleSummaries, chatLabel } from './story.js';
@@ -12,8 +11,7 @@ export function bookChoices() {
 
 export function showSettings({ session, index, details, actions, done }, start) {
     const options = preferences(session);
-    const profiles = extension_settings.connectionManager?.profiles?.filter(profile => ConnectionManagerRequestService.isProfileSupported(profile)) ?? [];
-    const choices = [['', 'Current chat connection'], ...profiles.map(p => [p.id, p.name])];
+    const readProfile = memoryModelField(details, options);
     const fields = {};
     const add = (parent, title, key, type, choices) => fields[key] = field(parent, title, type, options[key], choices);
     const links = section(details, 'Linked chapters', start === 'links');
@@ -50,17 +48,15 @@ export function showSettings({ session, index, details, actions, done }, start) 
     add(summaries, 'Summary Lorebook', 'book', 'select', bookChoices());
     add(summaries, 'Write automatic summaries', 'auto', 'checkbox');
     add(summaries, 'Messages per summary', 'interval', 'number', [0, 10000]);
-    summaries.append(node('small', 'Includes earlier unsummarized messages. Each batch uses the Story Memory connection and saves an inactive entry. Set 0 for token milestones.'));
+    summaries.append(node('small', 'Each batch includes earlier unsummarized messages and saves an inactive entry. Set 0 for token milestones.'));
     add(summaries, 'Summary target in tokens', 'summaryLimit', 'number', [50, 8192]);
     const flash = section(details, 'Flashbacks', start === 'flashbacks');
     add(flash, 'Recall relevant flashbacks', 'flashbacks', 'checkbox');
     add(flash, 'Flashback Lorebook', 'flashbook', 'select', bookChoices());
-    add(flash, 'Flashback connection', 'flashProfile', 'select', choices);
     add(flash, 'Selection instructions', 'flashPrompt', 'textarea').placeholder = trackerAgentPrompts.flashbacks.text;
-    const assistant = section(details, 'Assistant and chapters');
-    add(assistant, 'Assistant connection', 'assistant', 'select', choices);
-    add(assistant, 'Chapter reminder in tokens', 'threshold', 'number', [0, 2000000]);
-    assistant.append(node('small', 'Set to 0 to disable the reminder.'));
+    const chapters = section(details, 'Chapter reminders');
+    add(chapters, 'Chapter reminder in tokens', 'threshold', 'number', [0, 2000000]);
+    chapters.append(node('small', 'Set to 0 to disable the reminder.'));
     actions.append(button('Cancel', () => done(false)), button('Save settings', async () => {
         for (const [key, input] of Object.entries(fields)) {
             if (!input.checkValidity()) {
@@ -70,6 +66,7 @@ export function showSettings({ session, index, details, actions, done }, start) 
             }
             options[key] = input.type === 'checkbox' ? input.checked : input.type === 'number' ? input.valueAsNumber : input.value;
         }
+        options.profile = readProfile();
         options.embedding = { source: provider.value, model: model.value.trim() };
         if (options.automatic === 'meaning' && !['transformers', 'openai', 'openrouter'].includes(provider.value)) throw new Error('Choose a supported embedding provider.');
         if (options.threshold !== preferences(session).threshold) {

@@ -51,7 +51,7 @@ async function flashbacks(session, options, recent, signal) {
     if (!options.flashbacks || !options.flashbook) return [];
     const turns = recent.map(row => ({ speaker: row.name, role: row.is_user ? 'user' : 'character', text: row.mes.slice(-4200) }));
     const prompts = options.flashPrompt ? { flashbacks: options.flashPrompt } : {};
-    const entries = await selectFlashbacks(session.metadata, options.flashbook, options.flashProfile, prompts, turns, signal);
+    const entries = await selectFlashbacks(session.metadata, options.flashbook, options.profile ?? options.flashProfile, prompts, turns, signal);
     return entries.map(row => ({ title: row.title, text: row.text, book: options.flashbook, uid: row.id, reason: 'Flashbacks' }));
 }
 
