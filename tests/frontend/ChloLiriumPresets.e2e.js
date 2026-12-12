@@ -297,6 +297,12 @@ test('Lavender Milk opens every configurable divider and saves its live block ch
         '✍️ Prose Habits', '🦷 Teeth: Consequences', '🕰️ Vocation and Memory - alt', 'Claude prompt', 'Judge: Resistance Roll',
     ]);
     await expect(overview.locator('[data-part="count"]')).toHaveText('10');
+    const groupsInView = overview.locator('dl > div');
+    const [coreCard, styleCard, enchantmentsGroup] = await groupsInView.evaluateAll(rows =>
+        rows.map(row => row.getBoundingClientRect().toJSON()));
+    expect(coreCard.y).toBe(styleCard.y);
+    expect(coreCard.right).toBeLessThan(styleCard.left);
+    expect(enchantmentsGroup.width).toBeGreaterThan(coreCard.width + styleCard.width);
     expect(await activeBlocks()).toEqual(beforeClear);
 
     await page.locator('[data-rn-key="aiconfig"]').click();
@@ -329,9 +335,15 @@ test('Lavender Milk opens every configurable divider and saves its live block ch
     await expect(widget.locator('.chlo-preset-carton')).toHaveCSS('animation-name', 'none');
     await expect(overview.locator('dd').filter({ hasText: 'Gemini prompt' })).toHaveCount(gemini.length);
     await expect(overview).not.toContainText('Claude patch');
-    expect(await overview.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await expect(widget.getByRole('button', { name: 'Back to settings' })).toBeInViewport({ ratio: 1 });
+    for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+        await page.setViewportSize(viewport);
+        await expect(widget.getByRole('button', { name: 'Back to settings' })).toBeInViewport({ ratio: 1 });
+        expect(await overview.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    await overview.press('End');
+    await expect(overview.locator('dd').last()).toBeInViewport({ ratio: 1 });
     await overview.press('Escape');
+    await page.setViewportSize({ width: 390, height: 844 });
     await expect(chooseGemini).toHaveAttribute('aria-pressed', 'true');
     await back();
     await select('Other Enchantments');
