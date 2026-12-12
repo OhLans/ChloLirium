@@ -152,6 +152,29 @@ body:not(.chlo-memory-markers) #chat .chlo-memory-marker {
     line-height: 1.4;
 }
 
+#chlo-workspace .chlo-memory-scroll .chlo-memory-count {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+#chlo-workspace .chlo-memory-scroll label.chlo-memory-count select {
+    width: 5.5em;
+    flex: none;
+    margin: 0;
+}
+
+.chlo-memory-scroll [data-role="context-picker"] {
+    border-top: 1px solid var(--mw-line);
+    margin-block: 10px 0;
+}
+
+.chlo-memory-scroll [data-role="reference-list"] ul {
+    margin-block: 4px 12px;
+    padding-inline-start: 1.4em;
+}
+
 .chlo-memory-footer {
     flex: none;
     padding: 12px 0 max(14px, env(safe-area-inset-bottom));

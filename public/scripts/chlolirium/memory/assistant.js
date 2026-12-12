@@ -30,7 +30,7 @@ async function relevantEntries(session, book, question, signal, chapter) {
     if (!book || !world_names.includes(book)) return [];
     const { data } = await readWorldInfoRevision(book, signal);
     const review = /\b(trim|shorten|optimi[sz]e|compress|tokens?|summaries|condense|duplicates?)\b/i.test(question);
-    const verified = await summaries(session, book, question, signal, chapter, data, review);
+    const verified = await summaries(session, book, question, signal, { chapter, data, review });
     const words = new Set(question.toLowerCase().match(/[\p{L}\d]{3,}/gu));
     const notes = Object.values(data.entries).filter(row => row?.content && !isMemoryEntry(row)).map(row => {
         const terms = (row.comment + ' ' + row.content).toLowerCase().match(/[\p{L}\d]{3,}/gu) ?? [];

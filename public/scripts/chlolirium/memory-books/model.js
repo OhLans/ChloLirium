@@ -133,7 +133,23 @@ export function orderMemoryEntries(entries) {
 
 export function sceneContextOptions(settings) {
     const limit = Number(settings?.limit);
-    return { limit: Number.isInteger(limit) ? Math.min(MAX_PREVIOUS_SUMMARIES, Math.max(0, limit)) : 0 };
+    return {
+        limit: Number.isInteger(limit) ? Math.min(MAX_PREVIOUS_SUMMARIES, Math.max(0, limit)) : 0,
+        ...(settings?.relevant === true ? { relevant: true } : {}),
+    };
+}
+
+// Keep the full chronological selection. A copy in another Lorebook can have a
+// different UID or title, so compare the reference text without changing it.
+export function uniqueReferences(previous = []) {
+    const key = text => text.trim().replace(/\s+/gu, ' ');
+    const seen = new Set(previous.map(row => key(row.memory)));
+    return function accept({ memory }) {
+        const value = key(memory);
+        if (!value || seen.has(value)) return false;
+        seen.add(value);
+        return true;
+    };
 }
 
 export function selectPreviousSceneSummaries(entries, { options, sceneStart, isCurrentChat }) {

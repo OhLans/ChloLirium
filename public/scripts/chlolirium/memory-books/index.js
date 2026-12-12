@@ -2,10 +2,10 @@ import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, isGene
 import { extensionNames, extension_settings, getContext } from '../../extensions.js';
 import { memoryModelField, summaryModelName } from '../memory/connection.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
-import { loadWorldInfo, METADATA_KEY, readWorldInfoRevision, world_names } from '../../world-info.js';
+import { METADATA_KEY, readWorldInfoRevision, world_names } from '../../world-info.js';
 import { runMemoryJob, sourceEntries } from './agents.js';
 import { contextForScene, isMemoryEntry, memoryEntries, recoverSavedCoverage, saveDraft, savedSource, sourceDigest } from './book.js';
-import { cleanKeywords, DEFAULT_SCENE_TITLE_FORMAT, entryKeywords, entryMode, entryTier, MAX_PREVIOUS_SUMMARIES, nextCheckpoint, orderMemoryEntries, sceneContextOptions, storyMessages } from './model.js';
+import { cleanKeywords, DEFAULT_SCENE_TITLE_FORMAT, entryKeywords, entryMode, entryTier, MAX_PREVIOUS_SUMMARIES, nextCheckpoint, orderMemoryEntries, sceneContextOptions, storyMessages, uniqueReferences } from './model.js';
 import { createPromptEditor, loadMemoryPrompts, resolveMemoryPrompt } from './prompts.js';
 import { createReferencePicker } from './reference-picker.js';
 import { readReferenceSelection, resolveAdditionalContext } from './references.js';
@@ -108,6 +108,7 @@ function setBusy(message) {
         field(name).disabled = !!message;
     }
     field('book').disabled ||= !!draft;
+    for (const name of ['contextLimit', 'contextRelevant']) field(name).disabled = !!message || !currentSession();
     for (const control of role('entries').querySelectorAll('input, button')) control.disabled = !!message;
     const canUseSource = !!draft?.change?.source?.length;
     button('capture').disabled ||= !bookName(currentSession()) || !!draft;
@@ -236,7 +237,10 @@ function fillSettings(session) {
     field('contextLimit').replaceChildren(option('0', 'Off'),
         ...Array.from({ length: MAX_PREVIOUS_SUMMARIES }, (_, index) => option(String(index + 1), String(index + 1))));
     field('contextLimit').value = String(context.limit);
-    field('contextLimit').disabled = !session;
+    field('contextRelevant').checked = !!context.relevant;
+    role('relevant-hint').textContent = session?.owner.startsWith('group:')
+        ? 'Find up to three more matching scene summaries from earlier in this group chat.'
+        : 'Find up to three more matching scene summaries from this chat and linked chapters. Meaning search uses your configured embeddings.';
 }
 
 function showDraft(value) {
@@ -261,22 +265,7 @@ function showDraft(value) {
         ? `${row.index + 1} · ${row.speaker}\n${row.text}` : `${row.title}\n${row.memory}`).join('\n\n');
     role('previous').hidden = true;
     role('previous').textContent = '';
-    const references = draft.change.previousSummaries;
-    role('reference-details').open = false;
-    role('reference-details').hidden = !references;
-    const makeTitleRow = title => {
-        const row = document.createElement('li');
-        row.textContent = title;
-        return row;
-    };
-    const titles = references?.length ? references.map(memory => memory.title) : ['No earlier summaries matched.'];
-    role('reference-list').replaceChildren(...titles.map(makeTitleRow));
-    const loreTitles = draft.change.additionalContext?.map(ref => ref.title) ?? draft.change.savedReferenceTitles ?? [];
-    role('lore-references-used').open = false;
-    role('lore-references-used').hidden = !loreTitles.length && !draft.change.contextNotice;
-    role('lore-reference-list').replaceChildren(...loreTitles.map(makeTitleRow));
-    role('lore-reference-notice').textContent = draft.change.contextNotice ?? '';
-    role('lore-reference-notice').hidden = !draft.change.contextNotice;
+    showContextUsed(draft.change);
     role('review').hidden = true;
     role('review').textContent = '';
     const skipped = draft.result.unassigned ?? [];
@@ -289,6 +278,32 @@ function showDraft(value) {
     }));
     renderBook();
     role('draft').scrollIntoView({ block: 'start' });
+}
+
+function showContextUsed(change) {
+    const list = role('reference-list');
+    list.replaceChildren();
+    for (const [label, rows, saved] of [
+        ['Previous summaries', change.previousSummaries, change.savedContext?.previousTitles],
+        ['Relevant memories', change.relevantMemories, change.savedContext?.relevantTitles],
+        ['Additional references', change.additionalContext, change.savedContext?.referenceTitles],
+    ]) {
+        const titles = rows?.map(row => row.title) ?? saved;
+        if (!Array.isArray(titles) || !titles.length) continue;
+        const entries = document.createElement('ul');
+        entries.setAttribute('aria-label', label);
+        for (const title of titles) {
+            const item = document.createElement('li');
+            item.textContent = title;
+            entries.append(item);
+        }
+        list.append(label, entries);
+    }
+    if (!list.childElementCount && (change.previousSummaries || change.relevantMemories)) list.textContent = 'No earlier summaries matched.';
+    role('reference-details').open = false;
+    role('reference-details').hidden = !list.textContent && !change.contextNotice;
+    role('lore-reference-notice').textContent = change.contextNotice ?? '';
+    role('lore-reference-notice').hidden = !change.contextNotice;
 }
 
 function readDraft() {
@@ -315,16 +330,31 @@ async function prepareSceneContext(change, target, signal, data) {
     const options = sceneContextOptions(state(change.session).summaryContext);
     const selection = await selectedReferences(change.session, signal);
     signal.throwIfAborted();
-    if (options.limit) {
+    if (options.limit || options.relevant) {
         data ??= (await readWorldInfoRevision(target, signal)).data;
-        change.previousSummaries = contextForScene(data, change, options);
     }
-    if (!selection.refs.length && !selection.notice) return;
-    const { additionalContext, skipped } = await resolveAdditionalContext(selection.refs, target, data, signal);
-    change.additionalContext = additionalContext;
-    change.contextNotice = [selection.notice,
-        skipped ? `Could not use ${skipped} selected Lorebook ${skipped === 1 ? 'entry' : 'entries'}.` : '',
-    ].filter(Boolean).join(' ');
+    if (options.limit) change.previousSummaries = contextForScene(data, change, options);
+    const accept = uniqueReferences(change.previousSummaries);
+    const notices = [selection.notice];
+    if (selection.refs.length) {
+        const { additionalContext, skipped } = await resolveAdditionalContext(selection.refs, target, data, signal);
+        change.additionalContext = additionalContext.filter(accept);
+        if (skipped) notices.push(`Could not use ${skipped} selected Lorebook ${skipped === 1 ? 'entry' : 'entries'}.`);
+    }
+    if (options.relevant) {
+        try {
+            const { relevantSceneMemories } = await import('../memory/retrieval.js');
+            signal.throwIfAborted();
+            const { memories, notice } = await relevantSceneMemories(change, target, data, signal);
+            change.relevantMemories = memories.filter(accept).slice(0, 3);
+            notices.push(notice);
+        } catch (error) {
+            signal.throwIfAborted();
+            console.warn('Story Memory search unavailable', error.name);
+            notices.push('Could not look up relevant memories. Your other references were kept.');
+        }
+    }
+    change.contextNotice = notices.filter(Boolean).join(' ');
 }
 
 function ownsChange(change, name) {
@@ -355,9 +385,7 @@ async function writePrefs(session) {
     if (session) {
         const profile = readGroupProfile?.();
         if (profile !== undefined) (session.metadata.chloMemory ??= {}).profile = profile;
-        const saved = state(session, true);
-        saved.auto = field('auto').checked;
-        saved.summaryContext = sceneContextOptions({ limit: field('contextLimit').value });
+        state(session, true).auto = field('auto').checked;
     }
     autoError = undefined;
     await persist(session);
@@ -391,7 +419,7 @@ async function askAgent(task, change, prefs, signal, before, note) {
     signal.throwIfAborted();
     const limit = state(change.session).summaryLimit;
     if (limit && task === 'Automatic summary') prompt += '\nKeep the summary content within ' + limit + ' tokens.';
-    return await runMemoryJob({ task, profile, prompt, source: change.source, previousSummaries: change.previousSummaries, draft: before, note,
+    return await runMemoryJob({ task, profile, prompt, source: change.source, previousSummaries: change.previousSummaries, relevantMemories: change.relevantMemories, draft: before, note,
         additionalContext: change.additionalContext, tier: change.tier, maxTokens: prefs.maxTokens, signal, onUsage: receipt => recordUsage(change.session, receipt) });
 }
 
@@ -410,7 +438,7 @@ async function openEntry(id, session) {
         result: { title: entry.comment, content: entry.content, keywords: entryKeywords(entry) },
         change: { uid: id, previousEntry: JSON.stringify(entry), session, range, digest: range ? sourceDigest(source) : undefined, tier,
             mode: entryMode(entry), source: tier && source ? sourceEntries(source) : source, corrections: entry.chloMemory?.corrections ?? [],
-            savedReferenceTitles: Array.isArray(entry.chloMemory?.referenceTitles) ? entry.chloMemory.referenceTitles : [],
+            savedContext: entry.chloMemory,
             parents: parents.map(uid => [String(uid), JSON.stringify(data.entries[uid])]) },
     });
     status(explanation || '');
@@ -629,7 +657,7 @@ function whenReady() {
         });
         referencePicker = createReferencePicker(role('context-picker'), {
             readSelection: selectedReferences,
-            readBook: loadWorldInfo,
+            readBook: async name => (await readWorldInfoRevision(name)).data,
             saveSelection: async (session, refs) => {
                 if (!ownsSession(session)) return;
                 state(session, true).referenceEntries = refs;
@@ -652,6 +680,9 @@ function whenReady() {
                 showDraft(null);
                 void persist(session);
                 void refreshBook().then(queueAuto).catch(error => status(error.message));
+            } else if (session && (input === field('contextLimit') || input === field('contextRelevant'))) {
+                state(session, true).summaryContext = sceneContextOptions({ limit: field('contextLimit').value, relevant: field('contextRelevant').checked });
+                void persist(session).catch(() => status('Could not save summary context. Please try again.'));
             } else if (input === field('titleFormat')) {
                 showCustomTitleFormat();
             } else if (input === field('tier')) {

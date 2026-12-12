@@ -93,6 +93,8 @@ export async function saveDraft(bookName, draft, change, ownsSource) {
         corrections: change.corrections ?? [],
         ...(name.sequence ? { sequence: name.sequence } : {}),
         ...(name.customTitle ? { customTitle: true } : {}),
+        ...(change.previousSummaries?.length ? { previousTitles: change.previousSummaries.map(ref => ref.title) } : {}),
+        ...(change.relevantMemories?.length ? { relevantTitles: change.relevantMemories.map(ref => ref.title) } : {}),
         ...(change.additionalContext?.length ? { referenceTitles: change.additionalContext.map(ref => ref.title) } : {}),
         ...(change.range ? { owner: change.session.owner, chatId: change.session.id, sourceDigest: change.digest } : {}),
         ...(change.milestone ? { milestone: change.milestone } : {}),

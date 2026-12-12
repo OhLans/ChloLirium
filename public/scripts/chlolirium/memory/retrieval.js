@@ -3,6 +3,7 @@ import { getTokenCountAsync } from '../../tokenizers.js';
 import { readWorldInfoRevision } from '../../world-info.js';
 import { sourceDigest, storyMessages } from '../../../shared/story-memory.js';
 import { memoryEntries } from '../memory-books/book.js';
+import { entryTier } from '../memory-books/model.js';
 import { selectFlashbacks } from './flashbacks.js';
 import { chatLabel, recallRequest, recallScope } from '../recall/generation.js';
 import { preferences } from './story.js';
@@ -21,30 +22,77 @@ export function sourceKey(row) {
     return JSON.stringify([row.file, row.index, row.hash, row.book, row.uid, row.thread]);
 }
 
-export async function summaries(session, name, query, signal, chapter, data, review = false) {
+export async function summaries(session, name, query, signal, { chapter, data, review = false, scene } = {}) {
     if (!name) return [];
     data ??= (await readWorldInfoRevision(name, signal)).data;
     const linked = new Set(recallScope(session).links.map(link => link.file));
+    const owner = scene?.owner ?? 'character:' + session.avatar;
+    const cues = terms(query);
+    const normalized = normalize(query);
     const entries = [];
     for (const entry of memoryEntries(data)) {
         const meta = entry.chloMemory;
-        if (!meta?.sourceDigest || meta.owner !== 'character:' + session.avatar || !entry.content || (!review && entry.constant) || entry.disabledBySummaryId !== undefined) continue;
+        if (!meta?.sourceDigest || meta.owner !== owner || !entry.content || (!scene && !review && entry.constant) || entry.disabledBySummaryId !== undefined) continue;
         const file = meta.chatId + '.jsonl';
         if ((chapter && file !== chapter) || (file !== session.file && !linked.has(file))) continue;
-        const matches = overlap(query, entry.content);
-        const exact = meta.keywords?.some(key => key.length > 3 && normalize(query).includes(normalize(key)));
-        if (!review && !chapter && !exact && matches < 3) continue;
+        const range = { file, start: entry.STMB_start, end: entry.STMB_end, digest: meta.sourceDigest };
+        if (scene && (entry.stmbSummary || entryTier(entry) || !Number.isInteger(range.start) || !Number.isInteger(range.end)
+            || range.start < 0 || range.end < range.start || (file === session.file && range.end >= scene.start)
+            || scene.excluded.has(sourceKey({ file, book: name, uid: entry.uid })))) continue;
+        const hit = scene?.hits.some(row => row.file === file && row.index >= range.start && row.index <= range.end);
+        const matches = [...terms(entry.content)].filter(word => cues.has(word)).length;
+        const exact = meta.keywords?.some(key => key.length > 3 && normalized.includes(normalize(key)));
+        if (!review && !chapter && !exact && !hit && matches < 3) continue;
         entries.push({ file, book: name, uid: entry.uid, title: entry.comment, text: entry.content, reason: 'Story Memory',
-            rank: matches + (exact ? 5 : 0) + (review ? Math.min(entry.content.length / 3000, 1) : 0), range: { file, start: entry.STMB_start, end: entry.STMB_end, digest: meta.sourceDigest } });
+            rank: matches + (hit ? 8 : 0) + (exact ? 5 : 0) + (review ? Math.min(entry.content.length / 3000, 1) : 0), range });
     }
     const best = chapter
         ? entries.sort((a, b) => a.range.start - b.range.start).slice(0, 32)
-        : entries.sort((a, b) => b.rank - a.rank).slice(0, 8);
+        : entries.sort((a, b) => b.rank - a.rank).slice(0, scene ? 24 : 8);
     const archived = best.filter(item => item.file !== session.file);
-    const { valid } = archived.length ? await recallRequest(session, 'check', { ranges: archived.map(item => item.range) }, signal) : { valid: [] };
+    let valid = [];
+    if (archived.length) {
+        try {
+            const result = await recallRequest(session, 'check', { ranges: archived.map(item => item.range) }, signal);
+            valid = result.valid;
+        } catch (error) {
+            if (!scene || signal.aborted) throw error;
+            scene.notice = 'Could not verify linked chapters. Only matches from this chat were used.';
+        }
+    }
     return best.filter(item => item.file === session.file
         ? item.range.digest === sourceDigest(storyMessages(chat, item.range.start, item.range.end))
         : valid.includes(archived.indexOf(item)));
+}
+
+// Use chapter hits as evidence for matching saved memories. Never forward the
+// raw passages, the live chat's prompt budget, or its pending manual attachment.
+export async function relevantSceneMemories(change, name, data, signal) {
+    const { owner, id, metadata } = change.session;
+    const avatar = owner.startsWith('character:') ? owner.slice('character:'.length) : null;
+    const session = { avatar, file: id + '.jsonl', metadata };
+    const scope = recallScope(session);
+    const excluded = new Set(metadata.chloMemory?.exclusions ?? []);
+    const query = change.source.map(turn => turn.text).join('\n');
+    const scene = { owner, start: change.range.start, hits: [], excluded };
+    // Skip the embedding request when there is no linked summary it could find.
+    const linked = new Set(scope.links.map(link => link.file));
+    if (avatar && linked.size && ['words', 'meaning'].includes(scope.automatic) && memoryEntries(data).some(entry => {
+        const meta = entry.chloMemory;
+        return meta?.owner === owner && meta.sourceDigest && linked.has(meta.chatId + '.jsonl')
+            && !entry.stmbSummary && !entryTier(entry) && entry.disabledBySummaryId === undefined;
+    })) {
+        try {
+            const archive = await recallRequest(session, 'search', { automatic: true, query: query.slice(-12000) }, signal);
+            scene.hits = archive.results.filter(row => !excluded.has(sourceKey(row)));
+            if (archive.fallback) scene.notice = 'Meaning search was unavailable. Used keywords instead.';
+        } catch {
+            signal.throwIfAborted();
+            scene.notice = 'Chapter search was unavailable. Used saved summary text instead.';
+        }
+    }
+    const rows = await summaries(session, name, query, signal, { data, scene });
+    return { memories: rows.map(row => ({ title: row.title || 'Memory #' + row.uid, memory: row.text })), notice: scene.notice };
 }
 
 async function flashbacks(session, options, recent, signal) {

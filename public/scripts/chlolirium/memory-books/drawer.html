@@ -35,11 +35,6 @@
             </div>
             <p class="chlo-memory-hint" data-role="cadence"></p>
             <details>
-                <summary>Previous summaries<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
-                <label>Include up to <select class="text_pole" name="contextLimit"></select></label>
-                <p class="chlo-memory-hint">Use earlier scenes from this Lorebook as reference for manual and automatic drafts.</p>
-            </details>
-            <details>
                 <summary>Summary prompts<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
                 <fieldset class="chlo-memory-prompts" data-role="prompts">
                     <div class="chlo-memory-controls chlo-memory-prompt-choice">
@@ -67,12 +62,20 @@
             </details>
             <button type="button" class="menu_button" data-action="settings">Save settings</button>
         </details>
-        <details data-role="context-picker">
-            <summary>Additional context<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
-            <p class="chlo-memory-hint">Optional. Select entries to help the writer understand the scene. The originals stay in their Lorebooks.</p>
-            <label>Reference Lorebook <select class="text_pole" name="referenceBook"></select></label>
-            <div class="chlo-memory-list" data-role="context-options"></div>
-            <p class="chlo-memory-hint" data-role="context-choice"></p>
+        <details data-role="summary-context">
+            <summary>Summary context<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
+            <p class="chlo-memory-hint">Changes save automatically and apply to new drafts in this chat.</p>
+            <label class="chlo-memory-count">Previous summaries <select class="text_pole" name="contextLimit"></select></label>
+            <p class="chlo-memory-hint">The writer gets the most recent scene summaries in full. Duplicate references are skipped.</p>
+            <label class="mw-check"><input type="checkbox" name="contextRelevant"> Include relevant memories automatically</label>
+            <p class="chlo-memory-hint" data-role="relevant-hint"></p>
+            <details data-role="context-picker">
+                <summary>Additional references<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
+                <p class="chlo-memory-hint">Choose specific Lorebook entries, such as a character profile or a chapter recap.</p>
+                <label>Reference Lorebook <select class="text_pole" name="referenceBook"></select></label>
+                <div class="chlo-memory-list" data-role="context-options"></div>
+                <p class="chlo-memory-hint" data-role="context-choice"></p>
+            </details>
         </details>
         <details>
             <summary>Saved memories<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
@@ -110,12 +113,8 @@
                 <pre data-role="previous" hidden></pre>
             </details>
             <details data-role="reference-details" hidden>
-                <summary>Previous summaries used<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
-                <ul data-role="reference-list"></ul>
-            </details>
-            <details data-role="lore-references-used" hidden>
-                <summary>Lorebook references used<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
-                <ul data-role="lore-reference-list"></ul>
+                <summary>Summary context used<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
+                <div data-role="reference-list"></div>
                 <p class="chlo-memory-hint" data-role="lore-reference-notice" hidden></p>
             </details>
             <details>

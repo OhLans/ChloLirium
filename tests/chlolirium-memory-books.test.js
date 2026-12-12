@@ -1,5 +1,5 @@
 import { expect, test } from '@jest/globals';
-import { memoryTitleForSave, orderMemoryEntries, readGeneratedDraft, sceneContextOptions, selectPreviousSceneSummaries } from '../public/scripts/chlolirium/memory-books/model.js';
+import { memoryTitleForSave, orderMemoryEntries, readGeneratedDraft, sceneContextOptions, selectPreviousSceneSummaries, uniqueReferences } from '../public/scripts/chlolirium/memory-books/model.js';
 
 const summary = { title: 'The walk', summary: 'The bridge was open.', keywords: ['bridge'] };
 
@@ -60,6 +60,16 @@ test('context settings ignore the old date field and keep the count', () => {
     expect(sceneContextOptions({ limit: 5, from: '2026-03-09' })).toEqual({ limit: 5 });
     expect(sceneContextOptions({ limit: 500 })).toEqual({ limit: 7 });
     expect(sceneContextOptions({ limit: 2.5 })).toEqual({ limit: 0 });
+    expect(sceneContextOptions({ limit: '5', relevant: true })).toEqual({ limit: 5, relevant: true });
+    expect(sceneContextOptions({ relevant: 'false' })).toEqual({ limit: 0 });
+});
+
+test('references skip copies while preserving the original text and distinct memories with the same title', () => {
+    const accept = uniqueReferences([{ title: 'Bridge', memory: 'The bridge opened.' }]);
+    const plan = { title: 'Bridge', memory: 'Return   on Monday.' };
+    expect([{ title: 'Copy', memory: ' The bridge\nopened. ' }, plan].filter(accept)).toEqual([plan]);
+    expect([{ memory: 'Return on Monday.' }, { memory: 'The bridge opened.' }].filter(accept)).toEqual([]);
+    expect(accept({ memory: 'The bridge closed.' })).toBe(true);
 });
 
 test('imported numbers define the order separately for scenes, arcs and chapters', () => {

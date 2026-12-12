@@ -18,9 +18,9 @@ The native Quick Replies drawer, editor and command engine share `public/scripts
 
 ## Story Memory
 
-Mark the first and last message using the scene actions, then open **Wand →
-Story Memory**. Choose your existing Lorebook and **Create Memory**. Review the
-draft and choose how to save it: **Inactive**, **Keywords (Normal)**,
+Mark the first and last message using the scene actions, then open **Memory →
+Library → Story Memory**. Choose your destination Lorebook and **Create Memory**.
+Review the draft and choose a save mode from **Inactive**, **Keywords (Normal)**,
 **Vectorized** (semantic activation only), or **Constant**. The generated
 keywords are kept with the entry in every mode. Link the book to the chat if
 you want World Info to use it there.
@@ -34,7 +34,7 @@ corrections travel with the entry. Select scene entries to consolidate them
 into an arc, or arcs to make a chapter. Consolidating can deactivate the
 source summaries when its replacement is active; their content stays saved.
 
-Under **Memory settings → Memory title format**, choose `[000] - {{title}}`
+Under **Summary settings → Memory title format**, choose `[000] - {{title}}`
 (**001 - Title**, **002 - Title**, and so on) or **Custom title format…**, then
 choose **Save settings**. Custom formats can use `{{title}}` for the scene
 title and `[0]`, `[00]`, or `[000]` for numbering. The setting names new
@@ -47,30 +47,36 @@ and consolidation use that order even if a custom format hides the number.
 For older unnumbered scenes, their original message ranges help place them
 when available.
 
-Under **Memory settings**, choose saved Chat Completion connection profiles
-for writing, consolidation and review. Writer defaults to the current
-connection. Under **Summary prompts**, the two built-in choices are **Scene
+Choose a Chat Completion profile under **Memory settings → Memory model**
+for writing, consolidation and review. In group chats, use **Summary settings**
+in Story Memory. Under **Summary prompts**, the two built-in choices are **Scene
 Summary** and **Single Consolidation Analysis**. **New** opens an editable
 copy you can name and save. Selecting a prompt applies it to manual and
 automatic tasks. Story Memory reads the installed MemoryBooks scene markers
 and book selection; it manages its own prompts without modifying that
 extension. Creating a scene memory uses the selected messages as its source.
 
-Use **Additional context** to choose Lorebook entries the writer should read
-alongside the selected scene, such as an arc, a chapter or story rules. The
-selection applies to new manual and automatic scene memories in this chat.
-If the chat already has a MemoryBooks Context Setting, Story Memory uses its
-references until you choose a different selection here. The draft lists the
-entries sent under **Lorebook references used**. Normal chat activation
-settings do not decide which of these explicit references are sent.
+**Summary context** saves your choices automatically for new manual and
+automatic scene drafts in this chat.
 
-Under **Memory settings → Previous summaries**, choose how many earlier
-scene memories from the selected Lorebook to send as reference, up to seven.
-The setting is per chat and applies to manual and automatic drafts, including
-references saved as Inactive. Only scenes ending before the selected messages
-are included from the current chat. Manual drafts list the references they
-used. This setting does not activate memories in roleplay or change which
-entries are selected for consolidation.
+- **Previous summaries** sends the last one to seven available scene summaries
+  from the destination Lorebook in full, including inactive scenes. Choose
+  **Off** to skip them. Scenes in the current chat must end before the marked
+  messages. The chat recall budget has no effect on these summaries.
+- **Include relevant memories automatically** is off by default. Turn it on
+  to add up to three related scene summaries from the same Lorebook. Memory
+  checks the original messages in this chat or linked chapters to exclude
+  changed swipes. Meaning search uses the configured embedding provider.
+  Group chats use earlier scenes from the same group.
+- Expand **Additional references** to choose specific entries from any
+  Lorebook, including imported scenes, arcs, chapters or story rules.
+  Existing MemoryBooks context selections apply until you change them here.
+
+The writer gets the previous summaries first. Manual picks and automatic
+matches with the same text are skipped. Open **Summary context used** on a
+draft or saved memory to see the titles sent with it. These choices do not
+activate entries in chat or change consolidation. Your model's context
+window still applies.
 
 Automatic drafts are opt-in per chat. The defaults are **25,000** and
 **50,000** story tokens. At each checkpoint the next complete range is
