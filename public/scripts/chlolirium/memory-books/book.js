@@ -1,6 +1,6 @@
 import { sourceDigest } from '../../../shared/story-memory.js';
 import { createWorldInfoEntry, readWorldInfoRevision, commitWorldInfoRevision, nextWorldInfoDisplayIndex } from '../../world-info.js';
-import { applyMode, entryTier, memoryTitleForSave, orderMemoryEntries, selectPreviousSceneSummaries, storyMessages } from './model.js';
+import { applyMode, consolidationIndex, entryTier, memoryTitleForSave, orderMemoryEntries, selectPreviousSceneSummaries, sourceIds, storyMessages } from './model.js';
 
 export function isMemoryEntry(entry) {
     return !!entry?.chloMemory || (entry?.stmemorybooks === true && (entry.stmbSummary || Number.isInteger(entry.STMB_start)));
@@ -34,9 +34,9 @@ export function recoverSavedCoverage(book, session, legacyEnd) {
 
 export function savedSource(entry, book, session, chat) {
     if (entryTier(entry)) {
-        const ids = entry.stmbSourceEntryUids ?? [];
+        const ids = sourceIds(entry);
         const children = ids.map(id => book.entries[id]);
-        if (!ids.length || children.some(child => !isMemoryEntry(child))) {
+        if (!ids.length || children.some(child => !isMemoryEntry(child) || entryTier(child) !== entryTier(entry) - 1)) {
             throw new Error('Some source entries are no longer in this lorebook.');
         }
         const included = new Set(children);
@@ -47,7 +47,7 @@ export function savedSource(entry, book, session, chat) {
     }
     const source = storyMessages(chat, entry.STMB_start, entry.STMB_end);
     if (entry.chloMemory?.sourceDigest && entry.chloMemory.sourceDigest !== sourceDigest(source)) {
-        throw new Error('The original messages have changed. Create a fresh memory from the revised scene.');
+        throw new Error('The original messages have changed. Create a new summary of the revised messages.');
     }
     if (source.length) return source;
     throw new Error('No source messages are available for this memory.');
@@ -55,7 +55,7 @@ export function savedSource(entry, book, session, chat) {
 
 export async function saveDraft(bookName, draft, change, ownsSource) {
     const { data, revision } = await readWorldInfoRevision(bookName);
-    if (!ownsSource()) throw new Error('The source chat changed. Reopen the original scene before saving.');
+    if (!ownsSource()) throw new Error('The source chat changed. Reopen the original messages before saving.');
     if (change.uid !== undefined && JSON.stringify(data.entries[change.uid]) !== change.previousEntry) {
         throw new Error('This memory changed while it was open. Reopen it before applying your edits.');
     }
@@ -67,6 +67,12 @@ export async function saveDraft(bookName, draft, change, ownsSource) {
         return data;
     }
     const existing = change.uid === undefined ? null : data.entries[change.uid];
+    if (change.tier && !existing) {
+        const { parents } = consolidationIndex(memoryEntries(data));
+        if (change.parents.some(([id]) => parents.has(id))) {
+            throw new Error('Another consolidation already includes one of these entries. Refresh the selection and try again.');
+        }
+    }
     const name = memoryTitleForSave(memoryEntries(data), change.tier, draft.title, existing, change.sceneTitleFormat);
     const displayIndex = !existing && nextWorldInfoDisplayIndex(data);
     const entry = change.uid === undefined ? createWorldInfoEntry(bookName, data) : existing;
@@ -77,7 +83,7 @@ export async function saveDraft(bookName, draft, change, ownsSource) {
     entry.stmemorybooks = true;
     entry.stmbSummary = change.tier > 0;
     const included = change.parents?.filter(([id]) => !draft.memberIds || draft.memberIds.includes(id)) ?? [];
-    if (change.tier) {
+    if (change.tier && (!existing || change.source)) {
         entry.stmbSummaryTier = change.tier;
         entry.stmbSourceEntryUids = included.map(([id]) => id);
     }
@@ -103,7 +109,7 @@ export async function saveDraft(bookName, draft, change, ownsSource) {
     delete entry.chloMemory.sourceEndAt;
     applyMode(entry, change.mode, draft.keywords);
 
-    if (change.tier && change.retireSources && change.mode !== 'inactive') {
+    if (change.tier && change.source && change.retireSources && change.mode !== 'inactive') {
         for (const [id] of included) {
             data.entries[id].disable = true;
             data.entries[id].disabledBySummaryId = String(entry.uid);

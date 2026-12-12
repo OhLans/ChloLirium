@@ -4,7 +4,7 @@ import { getTokenCountAsync } from '../../tokenizers.js';
 import { lastStoryTurn, storyMessages, sourceDigest } from '../../../shared/story-memory.js';
 import { memoryReceipt, queueRecall, recallRequest, recallSession, sameRecallSession } from '../recall/generation.js';
 import { trackerStory } from '../story-tracker/chronicle.js';
-import { openMemory } from '../memory-books/index.js';
+import { observeConsolidation, openMemory } from '../memory-books/index.js';
 import { chatLabel, checkSession, nextChapter, observeChapter, preferences, saveStory, scheduleSummaries, storyIndex } from './story.js';
 import { ask, applyEdit, clearConversation, conversation, markApplied } from './assistant.js';
 import { sourceKey, sourceTitle } from './retrieval.js';
@@ -505,6 +505,21 @@ function reminder(session, options, total) {
 export function initWorkspace() {
     root = document.getElementById('chlo-workspace');
     notice = document.getElementById('chlo-chapter-notice');
+    const ready = document.getElementById('chlo-consolidation-notice');
+    observeConsolidation(item => {
+        ready.hidden = !item;
+        ready.replaceChildren();
+        if (!item) return;
+        const info = node('span');
+        info.append(node('strong', item.level + ' ready to create'), node('small', item.sources));
+        ready.replaceChildren(icon('book-open'), info, button('Later', item.later),
+            button('Review', () => item.review(async mount => {
+                if (!visible()) await toggle();
+                view = 'library';
+                render();
+                await openTool('Story Memory', mount);
+            }), true));
+    });
     const css = node('link');
     css.rel = 'stylesheet';
     css.href = new URL('./style.css', import.meta.url).href;
@@ -518,7 +533,7 @@ export function initWorkspace() {
         }
     });
     document.addEventListener('pointerdown', event => {
-        if (!visible() || event.target.closest('#chlo-workspace,#chlo-chapter-notice,#rm_extensions_block,#rn-shell,#chlo-memory-button,.popup,.drawer-toggle')) return;
+        if (!visible() || event.target.closest('#chlo-workspace,.chlo-story-notice,#rm_extensions_block,#rn-shell,#chlo-memory-button,.popup,.drawer-toggle')) return;
         if (find('#mw-side [data-mw=pin][aria-pressed=true]')) return;
         if (!side.hidden) closeDetails();
         if (!find('[data-mw=pin][aria-pressed=true]')) close();

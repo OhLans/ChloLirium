@@ -30,14 +30,14 @@ body:has(#chlo-workspace.open #mw-side:not([hidden])) {
 body:has(#rm_extensions_block.openDrawer):has(#chlo-workspace.open #mw-side[hidden]) {
     --mw-space: var(--chlo-settings-width);
 }
-#chlo-workspace, #chlo-chapter-notice {
+#chlo-workspace, .chlo-story-notice {
     --mw-accent: var(--customThemeColor, var(--SmartThemeQuoteColor));
     --mw-line: color-mix(in srgb, var(--SmartThemeBodyColor) 17%, transparent);
     --mw-soft: color-mix(in srgb, var(--mw-accent) 15%, transparent);
     --mw-strong: color-mix(in srgb, var(--mw-accent) 30%, transparent);
     color: var(--SmartThemeBodyColor);
 }
-#chlo-workspace[hidden], #chlo-workspace [hidden], #chlo-chapter-notice[hidden] { display: none !important; }
+#chlo-workspace[hidden], #chlo-workspace [hidden], .chlo-story-notice[hidden] { display: none !important; }
 #chlo-workspace {
     display: flex;
     position: fixed;
@@ -132,7 +132,7 @@ body:has(#rm_extensions_block.openDrawer):has(#chlo-workspace.open #mw-side[hidd
 #chlo-workspace #mw-actions:empty { display: none; }
 #chlo-workspace #mw-ask { padding: 6px; margin-top: 8px; }
 #mw-ask textarea { flex: 1; min-width: 0; padding: 5px; border: 0; background: transparent; color: inherit; resize: vertical; font: inherit; max-height: 20dvh; }
-#chlo-workspace button:not(.menu_button), #chlo-chapter-notice button, #mw-from {
+#chlo-workspace button:not(.menu_button), .chlo-story-notice button, #mw-from {
     appearance: none;
     color: inherit;
     background: transparent;
@@ -152,13 +152,13 @@ body:has(#rm_extensions_block.openDrawer):has(#chlo-workspace.open #mw-side[hidd
     padding: 10px 8px; border-bottom-color: var(--mw-line); margin: 0;
 }
 #chlo-workspace .mw-row > i:first-child { width: 1.1em; text-align: center; flex: none; }
-#chlo-workspace .mw-row span, #chlo-chapter-notice > span { flex: 1; }
+#chlo-workspace .mw-row span, .chlo-story-notice > span { flex: 1; }
 #chlo-workspace button i, #chlo-workspace .mw-accent { color: var(--mw-accent); }
-#chlo-workspace button:is(.mw-primary,[aria-pressed=true]), #chlo-chapter-notice button.mw-primary {
+#chlo-workspace button:is(.mw-primary,[aria-pressed=true]), .chlo-story-notice button.mw-primary {
     background: var(--mw-strong);
     border-color: color-mix(in srgb, var(--mw-accent) 40%, transparent);
 }
-#chlo-workspace button:hover, #chlo-chapter-notice button:hover { background-color: var(--mw-soft); }
+#chlo-workspace button:hover, .chlo-story-notice button:hover { background-color: var(--mw-soft); }
 #chlo-workspace button:disabled { opacity: .6; cursor: default; }
 #chlo-workspace progress { width: 100%; height: 7px; accent-color: var(--mw-accent); }
 #chlo-workspace .mw-scroll hr { border: 0; border-top: 1px solid var(--mw-line); margin: 18px 0; }
@@ -169,16 +169,16 @@ body:has(#rm_extensions_block.openDrawer):has(#chlo-workspace.open #mw-side[hidd
 #chlo-workspace .mw-row small { font-size: .86em; }
 #chlo-workspace .mw-start { width: 100%; margin-top: 4px; }
 #chlo-workspace .mw-continuity { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
-#chlo-workspace .mw-continuity i, #chlo-chapter-notice > i { color: var(--mw-accent); }
+#chlo-workspace .mw-continuity i, .chlo-story-notice > i { color: var(--mw-accent); }
 #chlo-workspace #mw-body .mw-private { display: flex; gap: 8px; align-items: center; margin: 6px 0 18px; }
 #chlo-workspace .mw-private::before, #chlo-workspace .mw-private::after { content: ''; height: 1px; background: var(--mw-line); flex: 1; }
-#chlo-chapter-notice small { display: block; opacity: .8; }
+.chlo-story-notice small { display: block; opacity: .8; }
 #mw-tool { flex: 1; min-height: 0; padding: 0 14px; }
 #mw-tool > dialog { position: static; width: 100%; height: 100%; max-height: 100%; border: 0; padding: 0; margin: 0; background: transparent; backdrop-filter: none; }
 #mw-tool > dialog > header:not(:has([data-action=discard]:not([hidden]))), #mw-tool > dialog > header :is(h2,[data-action=close]) { display:none; }
 #mw-tool > dialog > header { flex-shrink: 0; padding-inline: 0; }
 #mw-tool :is(.chlo-recall-scroll, .chlo-memory-scroll) { min-block-size: 0; padding: 0 0 16px; }
-#chlo-chapter-notice {
+.chlo-story-notice {
     display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
     white-space: normal;
     margin: 6px; padding: 9px 12px; border: 1px solid var(--mw-line); border-radius: 10px;
@@ -190,5 +190,5 @@ body:has(#rm_extensions_block.openDrawer):has(#chlo-workspace.open #mw-side[hidd
     #chlo-workspace .mw-pane, #chlo-workspace #mw-side { width: 100%; }
     #chlo-workspace:has(#mw-side:not([hidden])) > :first-child { display: none; }
     #chlo-workspace button.mw-story, #chlo-workspace .mw-scroll :is(summary, .mw-check) { min-height: 44px; }
-    #chlo-chapter-notice > span { flex-basis: 100%; }
+    .chlo-story-notice > span { flex-basis: 100%; }
 }

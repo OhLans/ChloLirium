@@ -7,88 +7,103 @@
         </div>
     </header>
     <div class="chlo-memory-scroll mw-scroll">
-        <section>
+        <section data-role="destination">
             <label>Destination Lorebook <select class="text_pole" name="book"></select></label>
             <p class="chlo-memory-hint" data-role="link-status"></p>
             <button type="button" class="menu_button" data-action="link">Link book to this chat</button>
         </section>
-        <details>
-            <summary>Summary settings<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
-            <div data-role="model"></div>
-            <label>Memory title format
-                <select class="text_pole" name="titleFormat">
-                    <option value="numbered">[000] - {{title}}</option>
-                    <option value="custom">Custom title format…</option>
-                </select>
-            </label>
-            <div data-role="custom-title-format" hidden>
-                <label>Custom title format
-                    <input type="text" class="text_pole" name="customTitleFormat" aria-describedby="chlo-memory-title-format-hint">
-                </label>
-                <p class="chlo-memory-hint" id="chlo-memory-title-format-hint">For new scene memories. Use [000] for the number and {{title}} for the scene title.</p>
-            </div>
-            <label>Response token limit <input type="number" class="text_pole" name="maxTokens" min="256" max="64000"></label>
-            <label class="mw-check"><input type="checkbox" name="auto"> Automatically save inactive drafts in this chat</label>
-            <div class="chlo-memory-pair" data-role="milestones">
-                <label>First draft (tokens) <input type="number" class="text_pole" name="first" min="1"></label>
-                <label>Rollover (tokens) <input type="number" class="text_pole" name="rollover" min="2"></label>
-            </div>
-            <p class="chlo-memory-hint" data-role="cadence"></p>
+        <nav class="sm-tabs" role="tablist" aria-label="Story Memory tools">
+            <button type="button" id="sm-summarize" role="tab" aria-controls="sm-new" aria-selected="true">Summarize</button>
+            <button type="button" id="sm-consolidate" role="tab" aria-controls="sm-merge" aria-selected="false" tabindex="-1">Consolidate</button>
+            <button type="button" id="sm-browse" role="tab" aria-controls="sm-library" aria-selected="false" tabindex="-1">Browse</button>
+        </nav>
+        <div id="sm-new" role="tabpanel" aria-labelledby="sm-summarize">
             <details>
-                <summary>Summary prompts<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
-                <fieldset class="chlo-memory-prompts" data-role="prompts">
-                    <div class="chlo-memory-controls chlo-memory-prompt-choice">
-                        <label>Scene prompt <select class="text_pole" data-prompt-kind="scene"></select></label>
-                        <button type="button" class="menu_button" data-prompt-action="view" data-prompt-kind="scene" aria-label="View or edit scene prompt">View</button>
-                        <button type="button" class="menu_button" data-prompt-action="new" data-prompt-kind="scene" aria-label="New scene prompt">New</button>
-                    </div>
-                    <div class="chlo-memory-controls chlo-memory-prompt-choice">
-                        <label>Consolidation prompt <select class="text_pole" data-prompt-kind="arc"></select></label>
-                        <button type="button" class="menu_button" data-prompt-action="view" data-prompt-kind="arc" aria-label="View or edit consolidation prompt">View</button>
-                        <button type="button" class="menu_button" data-prompt-action="new" data-prompt-kind="arc" aria-label="New consolidation prompt">New</button>
-                    </div>
-                    <section data-role="prompt-editor" hidden>
-                        <h3></h3>
-                        <label>Prompt name <input class="text_pole" type="text" maxlength="80"></label>
-                        <label>Prompt text <textarea class="text_pole" rows="8"></textarea></label>
-                        <div class="chlo-memory-controls">
-                            <button type="button" class="menu_button" data-prompt-action="save">Save prompt</button>
-                            <button type="button" class="menu_button" data-prompt-action="delete">Delete prompt</button>
-                            <button type="button" class="menu_button" data-prompt-action="close">Close editor</button>
-                        </div>
-                    </section>
-                    <p role="status" data-role="prompt-notice"></p>
+                <summary>Summary settings<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
+                <div data-role="model"></div>
+                <label>Memory title format
+                    <select class="text_pole" name="titleFormat">
+                        <option value="numbered">[000] - {{title}}</option>
+                        <option value="custom">Custom title format…</option>
+                    </select>
+                </label>
+                <div data-role="custom-title-format" hidden>
+                    <label>Custom title format
+                        <input type="text" class="text_pole" name="customTitleFormat" aria-describedby="chlo-memory-title-format-hint">
+                    </label>
+                    <p class="chlo-memory-hint" id="chlo-memory-title-format-hint">Use [000] for the number and {{title}} for the summary title.</p>
+                </div>
+                <label>Response token limit <input type="number" class="text_pole" name="maxTokens" min="256" max="64000"></label>
+                <label class="mw-check"><input type="checkbox" name="auto"> Automatically save inactive drafts in this chat</label>
+                <label>Messages per summary <input class="text_pole" type="number" name="interval" min="0" max="10000" required></label>
+                <p class="chlo-memory-hint" data-role="cadence"></p>
+                <div class="chlo-memory-pair" data-role="milestones">
+                    <label>First draft (tokens) <input type="number" class="text_pole" name="first" min="1"></label>
+                    <label>Rollover (tokens) <input type="number" class="text_pole" name="rollover" min="2"></label>
+                </div>
+                <button type="button" class="menu_button" data-action="settings">Save settings</button>
+            </details>
+            <details>
+                <summary>Summary prompt<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
+                <fieldset class="chlo-memory-prompts" data-kind="scene"></fieldset>
+            </details>
+            <details data-role="summary-context">
+                <summary>Summary context<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
+                <p class="chlo-memory-hint">Changes save automatically and apply to new drafts in this chat.</p>
+                <label class="chlo-memory-count">Previous summaries <select class="text_pole" name="contextLimit"></select></label>
+                <p class="chlo-memory-hint">The writer gets the most recent individual summaries in full. Duplicate references are skipped.</p>
+                <label class="mw-check"><input type="checkbox" name="contextRelevant"> Include relevant memories automatically</label>
+                <p class="chlo-memory-hint" data-role="relevant-hint"></p>
+                <details data-role="context-picker">
+                    <summary>Additional references<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
+                    <p class="chlo-memory-hint">Choose specific Lorebook entries, such as a character profile or a chapter recap.</p>
+                    <label>Reference Lorebook <select class="text_pole" name="referenceBook"></select></label>
+                    <div class="chlo-memory-list" data-role="context-options"></div>
+                    <p class="chlo-memory-hint" data-role="context-choice"></p>
+                </details>
+            </details>
+        </div>
+        <div id="sm-merge" role="tabpanel" aria-labelledby="sm-consolidate" hidden>
+            <details>
+                <summary>Consolidation settings<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
+                <p class="chlo-memory-hint">Choose how many entries make a group and when to notify you. You always review the draft before saving.</p>
+                <fieldset class="sm-levels">
+                    <div class="sm-rule"><small>Group</small><small>Size</small><small>Notify</small></div>
+                    <div data-role="levels"></div>
+                    <details>
+                        <summary>Advanced levels<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
+                        <div data-role="advanced"></div>
+                    </details>
+                    <label>Response token limit <input type="number" name="consolidationTokens" class="text_pole" min="256" max="64000" required></label>
+                    <button type="button" class="menu_button" data-action="save-levels">Save settings</button>
                 </fieldset>
             </details>
-            <button type="button" class="menu_button" data-action="settings">Save settings</button>
-        </details>
-        <details data-role="summary-context">
-            <summary>Summary context<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
-            <p class="chlo-memory-hint">Changes save automatically and apply to new drafts in this chat.</p>
-            <label class="chlo-memory-count">Previous summaries <select class="text_pole" name="contextLimit"></select></label>
-            <p class="chlo-memory-hint">The writer gets the most recent scene summaries in full. Duplicate references are skipped.</p>
-            <label class="mw-check"><input type="checkbox" name="contextRelevant"> Include relevant memories automatically</label>
-            <p class="chlo-memory-hint" data-role="relevant-hint"></p>
-            <details data-role="context-picker">
-                <summary>Additional references<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
-                <p class="chlo-memory-hint">Choose specific Lorebook entries, such as a character profile or a chapter recap.</p>
-                <label>Reference Lorebook <select class="text_pole" name="referenceBook"></select></label>
-                <div class="chlo-memory-list" data-role="context-options"></div>
-                <p class="chlo-memory-hint" data-role="context-choice"></p>
+            <details>
+                <summary>Consolidation prompt<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
+                <fieldset class="chlo-memory-prompts" data-kind="arc">
+                    <label>Apply to <select class="text_pole" name="promptScope"></select></label>
+                </fieldset>
             </details>
-        </details>
-        <details>
-            <summary>Saved memories<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
-            <div class="chlo-memory-controls">
-                <select class="text_pole" name="tier" aria-label="Consolidation tier">
-                    <option value="1">Scenes → Arc</option>
-                    <option value="2">Arcs → Chapter</option>
-                </select>
-                <button type="button" class="menu_button" data-action="consolidate">Consolidate selected</button>
+            <section class="sm-target">
+                <label>Create <select class="text_pole" name="tier" aria-label="Consolidation level"></select></label>
+                <p class="chlo-memory-hint" data-role="level-hint"></p>
+                <div class="sm-progress"><strong data-role="progress"></strong><small data-role="ready"></small></div>
+                <progress data-role="meter" aria-label="Group progress"></progress>
+                <div class="sm-pick">
+                    <button type="button" class="mw-btn" data-action="next"></button>
+                    <button type="button" data-action="deselect">Clear selection</button>
+                </div>
+                <div data-role="choices"></div>
+            </section>
+        </div>
+        <div id="sm-library" role="tabpanel" aria-labelledby="sm-browse" hidden>
+            <div class="sm-find">
+                <input type="search" class="text_pole" name="search" aria-label="Search summaries" placeholder="Search summaries…">
+                <select class="text_pole" name="filter" aria-label="Filter by level"></select>
             </div>
-            <div data-role="entries" class="chlo-memory-list"></div>
-        </details>
-        <details>
+            <div data-role="entries"></div>
+        </div>
+        <details data-role="usage">
             <summary>Usage receipts<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
             <p data-role="spent"></p>
             <ul data-role="receipts"></ul>
@@ -99,7 +114,12 @@
             <button type="button" class="menu_button" data-action="dismiss">Keep writing</button>
         </aside>
         <section data-role="draft" hidden>
-            <h3>Memory draft</h3>
+            <h3 data-role="draft-title"></h3>
+            <div data-role="savings" class="sm-savings" hidden></div>
+            <details data-role="history" hidden>
+                <summary>Consolidation history<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
+                <div data-role="tree"></div>
+            </details>
             <label>Title <input class="text_pole" name="title"></label>
             <label>Memory <textarea class="text_pole" name="content" rows="9"></textarea></label>
             <label>Keywords <input class="text_pole" name="keywords" placeholder="Separate keywords with commas"></label>
@@ -126,12 +146,14 @@
                 </div>
                 <p data-role="review" hidden></p>
             </details>
-            <label class="mw-check" data-role="retire"><input type="checkbox" name="retire" checked> Deactivate the source summaries when saving</label>
+            <label class="mw-check" data-role="retire"><input type="checkbox" name="retire" checked> Deactivate originals when saving</label>
+            <p class="chlo-memory-hint" data-role="retire-hint" hidden></p>
         </section>
     </div>
     <footer class="chlo-memory-footer">
         <p role="status" aria-live="polite" data-role="status"></p>
         <p data-role="range"></p>
+        <p data-role="selection" aria-live="polite" hidden></p>
         <label>Save as
             <select class="text_pole" name="mode">
                 <option value="inactive">Inactive</option>
@@ -141,9 +163,28 @@
             </select>
         </label>
         <div class="chlo-memory-controls">
-            <button type="button" class="mw-btn" data-action="clear">Clear scene</button>
-            <button type="button" class="mw-btn mw-primary" data-action="capture">Create Memory</button>
+            <button type="button" class="mw-btn" data-action="clear">Clear selection</button>
+            <button type="button" class="mw-btn mw-primary" data-action="capture">Create summary</button>
+            <button type="button" class="mw-btn mw-primary" data-action="consolidate" hidden>Create arc</button>
             <button type="button" class="mw-btn mw-primary" data-action="save" hidden>Save Memory</button>
         </div>
     </footer>
+    <template id="sm-prompt">
+        <div class="chlo-memory-controls chlo-memory-prompt-choice">
+            <label><select class="text_pole"></select></label>
+            <button type="button" class="menu_button" data-prompt-action="view">View</button>
+            <button type="button" class="menu_button" data-prompt-action="new">New</button>
+        </div>
+        <section data-role="prompt-editor" hidden>
+            <h3></h3>
+            <label>Prompt name <input class="text_pole" type="text" maxlength="80"></label>
+            <label>Prompt text <textarea class="text_pole" rows="8"></textarea></label>
+            <div class="chlo-memory-controls">
+                <button type="button" class="menu_button" data-prompt-action="save">Save prompt</button>
+                <button type="button" class="menu_button" data-prompt-action="delete">Delete prompt</button>
+                <button type="button" class="menu_button" data-prompt-action="close">Close editor</button>
+            </div>
+        </section>
+        <p role="status" data-role="prompt-notice"></p>
+    </template>
 </dialog>

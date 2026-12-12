@@ -1,7 +1,36 @@
 import { expect, test } from '@jest/globals';
-import { memoryTitleForSave, orderMemoryEntries, readGeneratedDraft, sceneContextOptions, selectPreviousSceneSummaries, uniqueReferences } from '../public/scripts/chlolirium/memory-books/model.js';
+import { consolidationIndex, levelSettings, memoryTitleForSave, orderMemoryEntries, readGeneratedDraft, sceneContextOptions, selectPreviousSceneSummaries, uniqueReferences } from '../public/scripts/chlolirium/memory-books/model.js';
 
 const summary = { title: 'The walk', summary: 'The bridge was open.', keywords: ['bridge'] };
+
+test('group sizes and reminders can be changed independently for each level', () => {
+    const defaults = [1, 2, 3, 4, 5, 6].map(tier => levelSettings({}, tier));
+    expect(defaults.map(rule => rule.count)).toEqual([3, 3, 5, 3, 3, 3]);
+    expect(defaults.map(rule => rule.notify)).toEqual([true, true, true, false, false, false]);
+    const prefs = { levels: { 1: { count: 6, notify: false }, 3: { count: 1 }, 5: { count: 2, notify: true } } };
+    expect(levelSettings(prefs, 1)).toEqual({ count: 6, notify: false });
+    expect(levelSettings(prefs, 3)).toEqual(defaults[2]);
+    expect(levelSettings(prefs, 5)).toEqual({ count: 2, notify: true });
+});
+
+test('only unused, nonempty entries are ready, even when their parent is inactive', () => {
+    const row = (uid, tier, other = {}) => ({ uid, stmbSummaryTier: tier, content: 'Text', ...other });
+    const summaries = [
+        row(3, 0), row(2, 0, { disabledBySummaryId: 7 }), row(1, 0, { disable: true }),
+        row(0, 0, { disabledBySummaryId: '4' }), row(5, 0, { content: '  ' }),
+    ];
+    const arc = row(4, 1, { disable: true, stmbSourceEntryUids: [1, '1', '3', '404'] });
+    const legacy = row(7, 1);
+    const chapter = row(8, 2, { stmbSourceEntryUids: ['4', 0] });
+    const { parents, groups } = consolidationIndex([...summaries, arc, legacy, chapter]);
+    expect(parents.get('1')).toBe(arc);
+    expect(parents.get('2')).toBe(legacy);
+    expect(parents.get('4')).toBe(chapter);
+    expect(groups[1].map(entry => entry.uid)).toEqual([0]);
+    expect(groups[2]).toEqual([legacy]);
+    expect(groups[3]).toEqual([chapter]);
+    expect(consolidationIndex(summaries).groups[1].map(entry => entry.uid)).toEqual([3, 2, 1, 0]);
+});
 
 test('a consolidated draft retains the assigned sources in their original order', () => {
     const raw = JSON.stringify({

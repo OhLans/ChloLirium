@@ -2,7 +2,45 @@ export const MEMORY_MODES = Object.freeze(['inactive', 'keywords', 'vectorized',
 export const SCENE_TIER = 0;
 export const DEFAULT_SCENE_TITLE_FORMAT = '[000] - {{title}}';
 export const MAX_PREVIOUS_SUMMARIES = 7;
-const TIER_NAMES = ['scene', 'arc', 'chapter', 'book', 'legend', 'series', 'epic'];
+export const LEVELS = Object.freeze(['Summary', 'Arc', 'Chapter', 'Book', 'Legend', 'Series', 'Epic']);
+export const PLURALS = Object.freeze(['Summaries', 'Arcs', 'Chapters', 'Books', 'Legends', 'Series', 'Epics']);
+
+export function levelSettings(prefs, tier) {
+    const config = prefs.levels?.[tier];
+    return {
+        count: Number.isSafeInteger(config?.count) && config.count >= 2 ? config.count : tier === 3 ? 5 : 3,
+        notify: config?.notify ?? tier <= 3,
+    };
+}
+
+export function sourceIds(entry) {
+    const ids = entry?.stmbSourceEntryUids;
+    return Array.isArray(ids) ? [...new Set(ids.map(String))] : [];
+}
+
+// Source links belong to the Lorebook. Even an inactive parent has already
+// used its children. A deleted parent releases them for the next group.
+export function consolidationIndex(entries) {
+    const byId = new Map(entries.map(entry => [String(entry.uid), entry]));
+    const parents = new Map();
+    for (const entry of entries) {
+        const tier = entryTier(entry);
+        if (!tier) continue;
+        for (const id of sourceIds(entry)) {
+            const child = byId.get(id);
+            if (child && entryTier(child) === tier - 1) parents.set(id, entry);
+        }
+    }
+    const groups = LEVELS.map(() => []);
+    for (const entry of entries) {
+        const id = String(entry.uid);
+        const tier = entryTier(entry);
+        const legacy = byId.get(String(entry.disabledBySummaryId));
+        if (legacy && entryTier(legacy) === tier + 1 && !Array.isArray(legacy.stmbSourceEntryUids)) parents.set(id, legacy);
+        if (!parents.has(id) && typeof entry.content === 'string' && entry.content.trim()) groups[tier + 1]?.push(entry);
+    }
+    return { byId, parents, groups };
+}
 
 export { storyMessages } from '../../../shared/story-memory.js';
 
@@ -27,14 +65,14 @@ function numberedTitle(title, tier) {
     const text = title.trimStart();
     const match = text.match(/^\[\s*(?:(?<label>[a-z]+)\s+)?(?<number>\d+)\s*\]\s*(?:[-–—:]\s*)?/i)
         ?? text.match(/^(?:\((?<round>\d+)\)|\{(?<curly>\d+)\}|#(?<hash>\d+))\s*(?:[-–—:]\s*)?/)
-        ?? text.match(/^(?:(?<label>memory|scene|arc|chapter|book|legend|series|epic)\s+)?(?<number>\d+)\s*[-–—:]\s*/i)
+        ?? text.match(/^(?:(?<label>memory|scene|summary|arc|chapter|book|legend|series|epic)\s+)?(?<number>\d+)\s*[-–—:]\s*/i)
         ?? text.match(/^(?<number>0\d+)\s+/);
     if (!match) return null;
     const { label, number, round, curly, hash } = match.groups;
     const kind = label?.toLowerCase();
     const sequence = Number(number ?? round ?? curly ?? hash);
     if (!Number.isSafeInteger(sequence) || sequence < 1
-        || (kind && kind !== TIER_NAMES[tier] && !(tier === SCENE_TIER && kind === 'memory'))) return null;
+        || (kind && kind !== LEVELS[tier]?.toLowerCase() && !(tier === SCENE_TIER && ['scene', 'memory'].includes(kind)))) return null;
     return { sequence, prefix: match[0], title: text.slice(match[0].length).trim() };
 }
 
@@ -65,7 +103,7 @@ export function memoryTitleForSave(entries, tier, title, existing = null, sceneF
             (_, zeros) => zeros ? number.padStart(zeros.length, '0') : custom ? title : baseTitle);
         return { title: displayedTitle, sequence, ...(custom ? { customTitle: true } : {}) };
     }
-    const prefix = '[' + (TIER_NAMES[tier] ?? 'summary').toUpperCase() + ' ' + number.padStart(3, '0') + ']';
+    const prefix = '[' + (LEVELS[tier] ?? 'Summary').toUpperCase() + ' ' + number.padStart(3, '0') + ']';
     return { title: prefix + ' - ' + baseTitle, sequence };
 }
 

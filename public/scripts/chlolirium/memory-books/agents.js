@@ -2,15 +2,15 @@ import { extractMessageFromData } from '../../../script.js';
 import { ChatCompletionService } from '../../custom-request.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { createGenerationParameters, getChatCompletionModel, oai_settings } from '../../openai.js';
-import { entryTier, readGeneratedDraft, readUsage } from './model.js';
+import { entryTier, LEVELS, readGeneratedDraft, readUsage } from './model.js';
 
 export function sourceEntries(entries) {
     return entries.map(entry => ({ id: String(entry.uid), title: entry.comment ?? '', memory: entry.content, tier: entryTier(entry), corrections: entry.chloMemory?.corrections ?? [] }));
 }
 
 export async function runMemoryJob({ task, profile, prompt, source, previousSummaries, relevantMemories, additionalContext, draft, note, tier, maxTokens, signal, onUsage }) {
-    const parent = tier === 1 ? 'arc' : 'chapter';
-    const child = tier === 1 ? 'scene' : 'arc';
+    const parent = LEVELS[tier]?.toLowerCase() ?? 'summary';
+    const child = LEVELS[tier - 1]?.toLowerCase() ?? 'message';
     let instructions = prompt.replaceAll('{{stmbtier}}', parent).replaceAll('{{stmbchildtier}}', child);
     if (task === 'Discuss') {
         instructions += '\nRevise the existing draft in response to the author’s note. Use the same JSON format as above. Treat the note as an author correction when it establishes canon; preserve unaffected facts and wording.';

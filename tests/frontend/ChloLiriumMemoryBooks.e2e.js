@@ -126,13 +126,15 @@ async function openMemory(page, workspace) {
 
 const entries = async () => Object.values(JSON.parse(await readFile(bookFile, 'utf8')).entries);
 
+const tab = (panel, name) => panel.getByRole('tab', { name, exact: true }).click();
+
 async function closeSavedMemory(panel, keyboard = false) {
     const saved = await readFile(bookFile, 'utf8');
     const open = panel.getByRole('button', { name: 'Open The well', exact: true });
     const close = panel.getByRole('button', { name: 'Close memory', exact: true });
-    const title = panel.getByLabel('Title', { exact: true });
+    const title = panel.getByRole('textbox', { name: 'Title', exact: true });
     await expect(close).toBeHidden();
-    await panel.getByText('Saved memories', { exact: true }).click();
+    await tab(panel, 'Browse');
     await open.click();
     await expect(title).toHaveValue('The well');
     await title.fill('Unsaved edit');
@@ -143,6 +145,7 @@ async function closeSavedMemory(panel, keyboard = false) {
     await expect(panel).toBeVisible();
     await expect(title).toBeHidden();
     await expect(open).toBeFocused();
+    await tab(panel, 'Summarize');
     expect(await readFile(bookFile, 'utf8')).toBe(saved);
 }
 
@@ -173,8 +176,8 @@ test('saving other settings preserves old routes until the user explicitly selec
     await expect(panel.locator('[data-role=model]')).toContainText('Current chat connection');
     await expect(panel.locator('[data-role=cadence]')).toContainText('Every 25 messages');
     await expect(panel.locator('[data-role=milestones]')).toBeHidden();
-    await panel.getByRole('button', { name: 'Create Memory', exact: true }).click();
-    await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('Window light');
+    await panel.getByRole('button', { name: 'Create summary', exact: true }).click();
+    await expect(panel.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('Window light');
     expect(requests[0].model).toBe('qa/roleplay');
 });
 
@@ -188,24 +191,28 @@ test('create, discuss and consolidate memories with the supplied prompts and one
     await workspace.getByText('Save settings', { exact: true }).click();
     await expect(workspace.locator('#mw-side')).toBeHidden();
     const panel = await openMemory(page, workspace);
-    await expect(panel.locator('.chlo-memory-scroll > details > summary')).toHaveText(['Summary settings', 'Summary context', 'Saved memories', 'Usage receipts']);
+    await expect(panel.locator('#sm-new > details > summary')).toHaveText(['Summary settings', 'Summary prompt', 'Summary context']);
     await expect(panel.locator('footer [data-action=capture]')).toBeInViewport();
     await closeSavedMemory(panel, true);
     await expect(panel.getByText('Selected: messages 0–1')).toBeVisible();
     await panel.getByText('Summary settings', { exact: true }).click();
-    await panel.getByText('Summary prompts', { exact: true }).click();
-    await expect(panel.getByRole('combobox', { name: 'Scene prompt', exact: true }).locator('option')).toHaveText([stock.scene.name]);
+    await panel.getByText('Summary prompt', { exact: true }).click();
+    await expect(panel.getByRole('combobox', { name: 'Summary prompt', exact: true }).locator('option')).toHaveText([stock.scene.name]);
+    await expect(panel.getByRole('combobox', { name: 'Consolidation prompt' })).toBeHidden();
+    await tab(panel, 'Consolidate');
+    await panel.getByText('Consolidation prompt', { exact: true }).click();
     await expect(panel.getByRole('combobox', { name: 'Consolidation prompt', exact: true }).locator('option')).toHaveText([stock.arc.name]);
     await panel.getByRole('button', { name: 'View or edit consolidation prompt' }).click();
-    await expect(panel.getByLabel('Prompt text')).toHaveValue(stock.arc.text);
-    await expect(panel.getByLabel('Prompt text')).not.toBeEditable();
+    await expect(panel.getByRole('textbox', { name: 'Prompt text', exact: true })).toHaveValue(stock.arc.text);
+    await expect(panel.getByRole('textbox', { name: 'Prompt text', exact: true })).not.toBeEditable();
     await panel.getByRole('button', { name: 'Close editor' }).click();
-    await panel.getByText('Summary prompts', { exact: true }).click();
+    await tab(panel, 'Summarize');
+    await panel.getByText('Summary prompt', { exact: true }).click();
     await expect(panel.locator('[data-role=model]')).toContainText('Memory writer · qa/writer');
     await expect(panel.getByLabel('Persistent memory limit')).toHaveCount(0);
     await panel.getByRole('button', { name: 'Save settings' }).click();
-    await panel.getByRole('button', { name: 'Create Memory', exact: true }).click();
-    await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('Window light');
+    await panel.getByRole('button', { name: 'Create summary', exact: true }).click();
+    await expect(panel.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('Window light');
     expect(requests[0]).toMatchObject({ model: 'qa/writer', instruction: stock.scene.text });
     expect(requests[0].previousSummaries).toBeUndefined();
     expect(requests[0].source.map(turn => turn.index)).toEqual([0, 1]);
@@ -213,7 +220,7 @@ test('create, discuss and consolidate memories with the supplied prompts and one
     await panel.getByText('Discuss summary', { exact: true }).click();
     await panel.getByLabel('What should the memory capture?').fill('He promised to keep the lantern lit.');
     await panel.getByRole('button', { name: 'Revise draft' }).click();
-    await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('The lantern promise');
+    await expect(panel.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('The lantern promise');
     expect(requests[1]).toMatchObject({ model: 'qa/writer', authorNote: 'He promised to keep the lantern lit.' });
     await panel.getByLabel('Save as').selectOption('constant');
     await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
@@ -237,12 +244,13 @@ test('create, discuss and consolidate memories with the supplied prompts and one
     expect(ordinary).toContain('Water from the well.');
     expect(ordinary).toContain(sceneEntry.content);
     expect(capped).not.toContain(sceneEntry.content);
+    await tab(panel, 'Consolidate');
     await panel.getByLabel('Select The well').check();
     await panel.getByLabel('Select Empty source').check();
     await panel.getByLabel('Select 001 - The lantern promise').check();
-    await panel.getByRole('button', { name: 'Consolidate selected' }).click();
-    await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('The crossing');
-    expect(requests[2]).toMatchObject({ model: 'qa/writer', instruction: stock.arc.text.replaceAll('{{stmbchildtier}}', 'scene').replaceAll('{{stmbtier}}', 'arc') });
+    await panel.getByRole('button', { name: 'Create arc' }).click();
+    await expect(panel.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('The crossing');
+    expect(requests[2]).toMatchObject({ model: 'qa/writer', instruction: stock.arc.text.replaceAll('{{stmbchildtier}}', 'summary').replaceAll('{{stmbtier}}', 'arc') });
     expect(requests[2].source.map(entry => entry.id)).toEqual(['1', '2', '3']);
     await expect(panel.getByText('Empty source: The source is empty.', { exact: true })).toBeVisible();
     await panel.getByLabel('Save as').selectOption('vectorized');
@@ -307,8 +315,8 @@ test('scene drafts send MemoryBooks references, previous scene summaries and the
     await expect(panel.getByRole('combobox', { name: 'Previous summaries' })).toHaveValue('3');
     await expect(panel.getByRole('checkbox', { name: 'Include relevant memories automatically' })).not.toBeChecked();
     await expect(panel.getByLabel('Starting on')).toHaveCount(0);
-    await panel.getByRole('button', { name: 'Create Memory', exact: true }).click();
-    await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('Window light');
+    await panel.getByRole('button', { name: 'Create summary', exact: true }).click();
+    await expect(panel.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('Window light');
     expect(requests[0].source.map(turn => turn.index)).toEqual([2]);
     expect(requests[0].previousSummaries).toEqual([
         { title: 'First archived scene', memory: 'First archived scene.' },
@@ -330,11 +338,11 @@ test('scene drafts send MemoryBooks references, previous scene summaries and the
     expect(await entries()).toEqual(Object.values(book.entries));
 
     await panel.getByRole('button', { name: 'Discard draft', exact: true }).click();
-    await panel.getByText('Saved memories', { exact: true }).click();
+    await tab(panel, 'Consolidate');
     await panel.getByLabel('Select The well').check();
     await panel.getByLabel('Select Second archived scene').check();
-    await panel.getByRole('button', { name: 'Consolidate selected', exact: true }).click();
-    await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('The crossing');
+    await panel.getByRole('button', { name: 'Create arc', exact: true }).click();
+    await expect(panel.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('The crossing');
     expect(requests[1].source.map(entry => entry.id)).toEqual(['1', '4']);
     expect(requests[1].previousSummaries).toBeUndefined();
     expect(requests[1].additionalContext).toBeUndefined();
@@ -377,8 +385,8 @@ test('five full summaries survive a zero chat budget, duplicate references and l
     await panel.getByLabel('Include relevant memories automatically').check();
     await panel.getByText('Additional references', { exact: true }).click();
     await panel.getByRole('checkbox', { name: 'Scene 5', exact: true }).check();
-    await panel.getByRole('button', { name: 'Create Memory', exact: true }).click();
-    await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('Window light');
+    await panel.getByRole('button', { name: 'Create summary', exact: true }).click();
+    await expect(panel.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('Window light');
     await panel.getByText('Summary context used', { exact: true }).click();
     await expect(panel.getByRole('list', { name: 'Relevant memories' }).getByRole('listitem')).toHaveText(['Beacon']);
     await panel.getByRole('button', { name: 'Discard draft', exact: true }).click();
@@ -414,15 +422,16 @@ test('relevant memories alone respect the marked scene, swipes and manual picks'
     const panel = await openMemory(page);
     await panel.getByText('Summary context', { exact: true }).click();
     await panel.getByLabel('Include relevant memories automatically').check();
-    await panel.getByRole('button', { name: 'Create Memory', exact: true }).click();
-    await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('Window light');
+    await panel.getByRole('button', { name: 'Create summary', exact: true }).click();
+    await expect(panel.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('Window light');
     expect(requests[0].previousSummaries).toBeUndefined();
     expect(requests[0].additionalContext.map(row => row.title)).toEqual(['The key']);
     expect(requests[0].relevantMemories).toEqual([{ title: 'Promised route', memory: 'Promised route.' }]);
     await panel.getByRole('button', { name: 'Discard draft', exact: true }).click();
     await page.evaluate(() => { SillyTavern.getContext().chat[0].mes = 'Different version.'; });
-    await panel.getByRole('button', { name: 'Create Memory', exact: true }).click();
-    await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('Window light');
+    await panel.getByRole('button', { name: 'Create summary', exact: true }).click();
+    await expect(panel.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('Window light');
+    expect(requests).toHaveLength(2);
     expect(requests[1].relevantMemories).toBeUndefined();
 });
 
@@ -452,38 +461,44 @@ test('imported memory numbers determine the list and the inputs for arcs and cha
     const loreContent = loreEditor.getByRole('textbox', { name: /Content/ });
     await loreContent.fill('Keep the lights on at dusk.');
     const panel = await openMemory(page);
-    await panel.getByText('Saved memories', { exact: true }).click();
+    await tab(panel, 'Browse');
     const rows = panel.locator('[data-role="entries"] button[data-entry]');
     await expect(rows).toHaveCount(4);
     expect(await rows.evaluateAll(items => items.map(item => item.getAttribute('aria-label')))).toEqual([
         'Open 001 - The lantern', 'Open 002 - The market', 'Open 003 - The bridge', 'Open [ARC 002] - The road',
     ]);
 
-    await panel.getByRole('button', { name: 'Create Memory', exact: true }).click();
-    const title = panel.getByLabel('Title', { exact: true });
+    await tab(panel, 'Summarize');
+    await panel.getByRole('button', { name: 'Create summary', exact: true }).click();
+    const title = panel.getByRole('textbox', { name: 'Title', exact: true });
     await expect(title).toHaveValue('Window light');
     await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
+    await tab(panel, 'Browse');
     await panel.getByRole('button', { name: 'Open 004 - Window light', exact: true }).click();
     await title.fill('Lantern return');
     await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
     await expect(panel.getByRole('button', { name: 'Open 004 - Lantern return', exact: true })).toBeVisible();
 
+    await tab(panel, 'Consolidate');
     await panel.getByLabel('Select 003 - The bridge', { exact: true }).check();
     await panel.getByLabel('Select 001 - The lantern', { exact: true }).check();
-    await panel.getByRole('button', { name: 'Consolidate selected', exact: true }).click();
+    await panel.getByRole('button', { name: 'Create arc', exact: true }).click();
     await expect(title).toHaveValue('The crossing');
     expect(requests[1].source.map(entry => entry.title)).toEqual(['001 - The lantern', '003 - The bridge']);
     await title.fill('Crossing arc');
     await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
+    await tab(panel, 'Browse');
     await expect(panel.getByRole('button', { name: 'Open [ARC 003] - Crossing arc', exact: true })).toBeVisible();
 
-    await panel.getByRole('combobox', { name: 'Consolidation tier' }).selectOption('2');
+    await tab(panel, 'Consolidate');
+    await panel.getByRole('combobox', { name: 'Consolidation level' }).selectOption('2');
     await panel.getByLabel('Select [ARC 003] - Crossing arc', { exact: true }).check();
     await panel.getByLabel('Select [ARC 002] - The road', { exact: true }).check();
-    await panel.getByRole('button', { name: 'Consolidate selected', exact: true }).click();
+    await panel.getByRole('button', { name: 'Create chapter', exact: true }).click();
     await expect(title).toHaveValue('The crossing');
     expect(requests[2].source.map(entry => entry.title)).toEqual(['[ARC 002] - The road', '[ARC 003] - Crossing arc']);
     await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
+    await tab(panel, 'Browse');
     await expect(panel.getByRole('button', { name: 'Open [CHAPTER 001] - The crossing', exact: true })).toBeVisible();
     const saved = await entries();
     expect(saved.find(entry => entry.comment === '[ARC 003] - Crossing arc')).toMatchObject({ stmbSourceEntryUids: ['4', '2'] });
@@ -523,24 +538,28 @@ test('choose a custom title format, then return to numbered titles without losin
     await settings.click();
     await expect(format).toHaveValue('custom');
     await expect(custom).toHaveValue('Notebook: {{title}}');
-    await panel.getByRole('button', { name: 'Create Memory', exact: true }).click();
+    await panel.getByRole('button', { name: 'Create summary', exact: true }).click();
     await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
-    await panel.getByText('Saved memories', { exact: true }).click();
+    await tab(panel, 'Browse');
     await expect(panel.getByRole('button', { name: 'Open Notebook: Window light', exact: true })).toBeVisible();
 
+    await tab(panel, 'Summarize');
     await format.selectOption('numbered');
     await expect(custom).toBeHidden();
     await save.click();
-    await panel.getByRole('button', { name: 'Create Memory', exact: true }).click();
+    await panel.getByRole('button', { name: 'Create summary', exact: true }).click();
     await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
+    await tab(panel, 'Consolidate');
     await panel.getByLabel('Select 002 - Window light', { exact: true }).check();
     await panel.getByLabel('Select Notebook: Window light', { exact: true }).check();
-    await panel.getByRole('button', { name: 'Consolidate selected', exact: true }).click();
-    await expect(panel.getByLabel('Title', { exact: true })).toHaveValue('The crossing');
+    await panel.getByRole('button', { name: 'Create arc', exact: true }).click();
+    await expect(panel.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('The crossing');
     expect(requests[2].source.map(entry => entry.title)).toEqual(['Notebook: Window light', '002 - Window light']);
     expect((await entries()).filter(entry => entry.chloMemory?.sequence).map(entry => entry.comment))
         .toEqual(['Notebook: Window light', '002 - Window light']);
 
+    await panel.getByRole('button', { name: 'Discard draft', exact: true }).click();
+    await tab(panel, 'Summarize');
     await format.selectOption('custom');
     await expect(custom).toHaveValue('Notebook: {{title}}');
 });
@@ -562,14 +581,15 @@ test('automatic drafts use the title format and stay inactive after reload on a 
     await expect(panel.getByLabel('Persistent memory limit')).toHaveCount(0);
     await panel.getByRole('combobox', { name: 'Memory title format', exact: true }).selectOption('custom');
     await panel.getByLabel('Custom title format', { exact: true }).fill('{{title}} · Scene [00]');
-    await panel.getByText('Summary prompts', { exact: true }).click();
-    await panel.getByRole('button', { name: 'New scene prompt', exact: true }).click();
-    await panel.getByLabel('Prompt name').fill('Short scene notes');
-    await panel.getByLabel('Prompt text').fill('Write it as concise notes.');
+    await panel.getByText('Summary prompt', { exact: true }).click();
+    await panel.getByRole('button', { name: 'New summary prompt', exact: true }).click();
+    await panel.getByRole('textbox', { name: 'Prompt name', exact: true }).fill('Short scene notes');
+    await panel.getByRole('textbox', { name: 'Prompt text', exact: true }).fill('Write it as concise notes.');
     await panel.getByRole('button', { name: 'Save prompt', exact: true }).click();
     await expect(panel.getByText('Prompt saved.', { exact: true })).toBeVisible();
-    await expect(panel.getByRole('combobox', { name: 'Scene prompt', exact: true }).locator('option:checked')).toHaveText('Short scene notes');
-    await panel.getByText('Summary prompts', { exact: true }).click();
+    await expect(panel.getByRole('combobox', { name: 'Summary prompt', exact: true }).locator('option:checked')).toHaveText('Short scene notes');
+    await panel.getByText('Summary prompt', { exact: true }).click();
+    await panel.getByLabel('Messages per summary').fill('0');
     await panel.getByLabel('First draft (tokens)').fill('15');
     await panel.getByLabel('Rollover (tokens)').fill('40');
     await panel.getByLabel('Automatically save inactive drafts in this chat').check();
@@ -638,4 +658,127 @@ test('group chats can choose their Memory model from Story Memory', async ({ pag
     await panel.getByRole('button', { name: 'Save settings', exact: true }).click();
     await expect(panel.getByText('Memory settings saved.')).toBeVisible();
     expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemory.profile)).toBe('memory-reviewer');
+});
+
+test('all six consolidation levels keep their sources, prompts, reminders and history separate from chat chapters', async ({ page }) => {
+    test.setTimeout(135000);
+    const levels = ['Summary', 'Arc', 'Chapter', 'Book', 'Legend', 'Series', 'Epic'];
+    const book = JSON.parse(await readFile(bookFile, 'utf8'));
+    book.entries[3] = { ...book.entries[1], uid: 3, comment: 'The river', content: 'They followed the river upstream. '.repeat(30) };
+    for (let tier = 1; tier < 6; tier++) {
+        const uid = tier + 3;
+        book.entries[uid] = { uid, comment: '[' + levels[tier].toUpperCase() + ' 001] - Earlier', content: 'They packed the maps.',
+            stmemorybooks: true, stmbSummary: true, stmbSummaryTier: tier };
+    }
+    await writeFile(bookFile, JSON.stringify(book));
+    const panel = await openMemory(page);
+    await tab(panel, 'Consolidate');
+    const config = panel.getByText('Consolidation settings', { exact: true });
+    await config.click();
+    await panel.getByText('Advanced levels', { exact: true }).click();
+    for (const size of await panel.locator('[id^=sm-count-]').all()) await size.fill('2');
+    await panel.getByRole('spinbutton', { name: 'Response token limit' }).fill('1700');
+    await panel.getByRole('checkbox', { name: 'Notify when ready for chapter' }).uncheck();
+    await panel.getByRole('button', { name: 'Save settings', exact: true }).click();
+    const notice = page.locator('#chlo-consolidation-notice');
+    await expect(notice).toContainText('Arc ready to create');
+    await config.click();
+    await notice.getByRole('button', { name: 'Review' }).click();
+    await expect(panel.locator('[data-role=choices] input:checked')).toHaveCount(2);
+    expect(requests).toHaveLength(0);
+    const prompts = panel.getByText('Consolidation prompt', { exact: true });
+    await prompts.click();
+    await panel.getByRole('combobox', { name: 'Apply to', exact: true }).selectOption('3');
+    await panel.getByRole('button', { name: 'New consolidation prompt' }).click();
+    await panel.getByRole('textbox', { name: 'Prompt name' }).fill('Book notes');
+    await panel.getByRole('textbox', { name: 'Prompt text' }).fill('Bind {{stmbchildtier}} entries into a {{stmbtier}}.');
+    await panel.getByRole('button', { name: 'Save prompt' }).click();
+    await expect(panel.getByText('Prompt saved.', { exact: true })).toBeVisible();
+    await prompts.click();
+
+    let previous;
+    for (let tier = 1; tier <= 6; tier++) {
+        if (tier > 1) {
+            await panel.getByLabel('Consolidation level').selectOption(String(tier));
+            await panel.getByRole('button', { name: 'Select next 2' }).click();
+        }
+        const level = levels[tier].toLowerCase();
+        await panel.getByRole('button', { name: 'Create ' + level, exact: true }).click();
+        await expect(panel.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('The crossing');
+        const request = requests[tier - 1];
+        expect(request.source.map(item => item.tier)).toEqual([tier - 1, tier - 1]);
+        expect(request.max_tokens).toBe(1700);
+        expect(request.instruction).toBe(tier === 3 ? 'Bind chapter entries into a book.'
+            : stock.arc.text.replaceAll('{{stmbtier}}', level).replaceAll('{{stmbchildtier}}', levels[tier - 1].toLowerCase()));
+        if (tier === 1) {
+            await expect(panel.locator('[data-role=savings]')).toContainText('tokens saved');
+            await expect(panel.getByText('An inactive summary leaves the originals unchanged.')).toBeVisible();
+        }
+        await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
+        await expect(panel.getByText('Memory saved.', { exact: true })).toBeVisible();
+        const saved = (await entries()).at(-1);
+        expect(saved.stmbSummaryTier).toBe(tier);
+        expect(saved.stmbSourceEntryUids).toEqual(request.source.map(item => item.id));
+        if (previous) expect(saved.stmbSourceEntryUids).toContain(String(previous.uid));
+        previous = saved;
+        await expect(panel.getByRole('button', { name: 'Select next 2' })).toBeDisabled();
+        if (tier === 1) await expect(notice).toBeHidden();
+        if (tier === 2) await notice.getByRole('button', { name: 'Later' }).click();
+    }
+    await tab(panel, 'Browse');
+    await panel.getByLabel('Filter by level').selectOption('6');
+    await panel.getByLabel('Search summaries').fill('promise');
+    await expect(panel.locator('[data-role=entries] button')).toHaveCount(1);
+    await panel.getByRole('button', { name: 'Open [EPIC 001] - The crossing' }).click();
+    await panel.getByText('Consolidation history', { exact: true }).click();
+    const history = panel.locator('[data-role=tree]');
+    for (let tier = 5; tier >= 1; tier--) {
+        await history.getByText('[' + levels[tier].toUpperCase() + ' 002] - The crossing', { exact: true }).click();
+    }
+    await expect(history.getByText('The well', { exact: true })).toBeVisible();
+    expect((await entries())[1].constant).toBe(true);
+    expect(await page.evaluate(async () => (await import('/script.js')).getCurrentChatId())).toBe('Fixture');
+
+    await page.reload();
+    await openFixture(page);
+    await openMemory(page);
+    await tab(panel, 'Consolidate');
+    await config.click();
+    await expect(panel.getByRole('spinbutton', { name: 'Summaries per arc' })).toHaveValue('2');
+    await expect(panel.getByRole('spinbutton', { name: 'Response token limit' })).toHaveValue('1700');
+    await expect(panel.getByRole('checkbox', { name: 'Notify when ready for chapter' })).not.toBeChecked();
+    await prompts.click();
+    await panel.getByRole('combobox', { name: 'Apply to', exact: true }).selectOption('3');
+    await expect(panel.locator('[name=promptScope] >> option:checked')).toHaveText('Book only');
+    await expect(panel.locator('[data-prompt-kind=arc] >> option:checked')).toHaveText('Book notes');
+});
+
+test('a phone reminder opens the next group without generating and rejects competing saves', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const book = JSON.parse(await readFile(bookFile, 'utf8'));
+    for (const uid of [3, 4, 5]) {
+        book.entries[uid] = { ...book.entries[1], uid, STMB_start: uid * 5, STMB_end: uid * 5 + 2, comment: 'Journey ' + uid };
+    }
+    await writeFile(bookFile, JSON.stringify(book));
+    await page.reload();
+    await openFixture(page);
+    const notice = page.locator('#chlo-consolidation-notice');
+    await expect(notice).toContainText('4 summaries available');
+    await notice.getByRole('button', { name: 'Review' }).click();
+    const panel = page.getByRole('dialog', { name: 'Story Memory' });
+    await expect(panel.getByRole('tab', { name: 'Consolidate' })).toHaveAttribute('aria-selected', 'true');
+    await expect(panel.locator('[data-role=choices] input:checked')).toHaveCount(3);
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(requests).toHaveLength(0);
+    await panel.getByRole('button', { name: 'Create arc', exact: true }).click();
+    await expect(panel.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('The crossing');
+    expect(requests[0].source.map(item => item.id)).toEqual(['1', '3', '4']);
+    await panel.getByLabel('Memory', { exact: true }).fill('The bridge opened and the travellers crossed. '.repeat(30));
+    await expect(panel.locator('[data-role=savings]')).toContainText('tokens more');
+    book.entries[6] = { uid: 6, comment: 'Another arc', stmemorybooks: true, stmbSummaryTier: 1,
+        stmbSummary: true, content: 'Saved elsewhere.', stmbSourceEntryUids: ['3', '5'] };
+    await writeFile(bookFile, JSON.stringify(book));
+    await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
+    await expect(panel.getByText(/Another consolidation already includes/)).toBeVisible();
+    expect(await entries()).toEqual(Object.values(book.entries));
 });

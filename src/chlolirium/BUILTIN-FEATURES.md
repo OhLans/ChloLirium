@@ -18,75 +18,99 @@ The native Quick Replies drawer, editor and command engine share `public/scripts
 
 ## Story Memory
 
-Mark the first and last message using the scene actions, then open **Memory →
-Library → Story Memory**. Choose your destination Lorebook and **Create Memory**.
-Review the draft and choose a save mode from **Inactive**, **Keywords (Normal)**,
-**Vectorized** (semantic activation only), or **Constant**. The generated
-keywords are kept with the entry in every mode. Link the book to the chat if
-you want World Info to use it there.
+Open **Memory → Library → Story Memory** and choose the **Destination Lorebook**.
+All three tabs use this book. Link it to the chat if you want World Info to
+use its active entries in replies. Set a shared Chat Completion profile under
+**Memory settings → Memory model** or, in group chats, **Summary settings**.
 
-Use **Close memory** in the drawer header to return to the list without
-applying edits to the saved entry.
+### Summarize
 
-Use **Discuss summary** to revise an entry based on your correction, or
-**Check continuity** to get a separate review against its sources. Approved
-corrections travel with the entry. Select scene entries to consolidate them
-into an arc, or arcs to make a chapter. Consolidating can deactivate the
-source summaries when its replacement is active; their content stays saved.
+Use **Mark summary start** and **Mark summary end** on the first and last
+messages. Choose **Create summary** to draft an individual summary for review.
+Story Memory also recognizes existing MemoryBooks markers and book selections.
 
-Under **Summary settings → Memory title format**, choose `[000] - {{title}}`
-(**001 - Title**, **002 - Title**, and so on) or **Custom title format…**, then
-choose **Save settings**. Custom formats can use `{{title}}` for the scene
-title and `[0]`, `[00]`, or `[000]` for numbering. The setting names new
-manual and automatic scene memories and leaves existing titles as saved.
+- **Summary settings** controls the title format, response token limit and
+  automatic drafts. Choose **Save settings** after editing. The default
+  `[000] - {{title}}` produces **001 - Title**. Custom formats can include
+  `{{title}}` and `[0]`, `[00]` or `[000]`. Hiding the number preserves the
+  sequence. Existing titles stay as saved.
+- **Summary prompt** controls manual and automatic summaries. Choose **New**
+  to make an editable copy of the selected prompt. Custom prompts belong to
+  Story Memory and leave third-party prompt files untouched.
+- **Summary context** saves your choices automatically for this chat.
+  **Previous summaries** includes up to seven earlier individual summaries
+  from this Lorebook in full, including inactive entries. Choose **Off** to
+  skip them. Current-chat summaries must end before the selected messages.
+  The chat recall budget has no effect on these summaries.
 
-Arcs and chapters have their own sequences, such as **[ARC 001] - Title** and
-**[CHAPTER 001] - Title**. Numbering continues from the highest existing
-number of that kind in the Lorebook. The drawer, earlier summary context
-and consolidation use that order even if a custom format hides the number.
-For older unnumbered scenes, their original message ranges help place them
-when available.
+**Include relevant memories automatically** is off by default. It adds up
+to three related summaries from the same Lorebook. Memory checks the source
+messages in this chat or linked chapters to exclude changed swipes. Meaning
+search uses the configured embedding provider. Group chats use earlier
+summaries from the same group.
 
-Choose a Chat Completion profile under **Memory settings → Memory model**
-for writing, consolidation and review. In group chats, use **Summary settings**
-in Story Memory. Under **Summary prompts**, the two built-in choices are **Scene
-Summary** and **Single Consolidation Analysis**. **New** opens an editable
-copy you can name and save. Selecting a prompt applies it to manual and
-automatic tasks. Story Memory reads the installed MemoryBooks scene markers
-and book selection; it manages its own prompts without modifying that
-extension. Creating a scene memory uses the selected messages as its source.
+Use **Additional references** for specific entries from any Lorebook, such
+as character profiles, rules or arc summaries. Existing MemoryBooks context
+selections apply until you change them. The writer receives previous summaries
+first and skips duplicate text in references and matches. **Summary context used**
+shows the titles included in a draft or saved summary. These selections leave
+chat activation and consolidation unchanged. Your model's context window applies.
 
-**Summary context** saves your choices automatically for new manual and
-automatic scene drafts in this chat.
+Automatic drafts are opt-in per chat and save as inactive. The default
+interval for new chats is 25 messages. Enter 0 to use token milestones
+(defaults of 25,000 and 50,000 story tokens). Older chats using token
+milestones keep that schedule. The rollover draft triggers a reminder.
+If MemoryBooks is installed, disable its Automatic Memories before enabling
+automatic drafts for the same chat.
 
-- **Previous summaries** sends the last one to seven available scene summaries
-  from the destination Lorebook in full, including inactive scenes. Choose
-  **Off** to skip them. Scenes in the current chat must end before the marked
-  messages. The chat recall budget has no effect on these summaries.
-- **Include relevant memories automatically** is off by default. Turn it on
-  to add up to three related scene summaries from the same Lorebook. Memory
-  checks the original messages in this chat or linked chapters to exclude
-  changed swipes. Meaning search uses the configured embedding provider.
-  Group chats use earlier scenes from the same group.
-- Expand **Additional references** to choose specific entries from any
-  Lorebook, including imported scenes, arcs, chapters or story rules.
-  Existing MemoryBooks context selections apply until you change them here.
+### Consolidate
 
-The writer gets the previous summaries first. Manual picks and automatic
-matches with the same text are skipped. Open **Summary context used** on a
-draft or saved memory to see the titles sent with it. These choices do not
-activate entries in chat or change consolidation. Your model's context
-window still applies.
+Choose the level to create. A **Chapter** here is a Lorebook summary.
+Use **Start next chapter** in the Library to move to a new chat.
 
-Automatic drafts are opt-in per chat. The defaults are **25,000** and
-**50,000** story tokens. At each checkpoint the next complete range is
-summarized and saved inactive. The rollover draft shows a reminder when it
-is ready. If the third-party extension is installed, turn off its Automatic
-Memories before enabling these jobs for the same chat.
+| Create | Default group | Notify when ready |
+| --- | --- | --- |
+| Arc | 3 summaries | Yes |
+| Chapter | 3 arcs | Yes |
+| Book | 5 chapters | Yes |
+| Legend | 3 books | No |
+| Series | 3 legends | No |
+| Epic | 3 series | No |
 
-Entries saved as **Constant** follow the usual Lorebook settings for chat
-replies. **Usage receipts** shows provider counts after each completed memory
-call, separately from the chat reply.
+Change each group size and **Notify** preference under **Consolidation
+settings**. Expand **Advanced levels** for Legend, Series and Epic.
+This tab has its own response token limit. Choose **Save settings** to
+apply these preferences across chats. Under **Consolidation prompt**, use
+**Apply to** to set a shared default or a specific level's prompt.
+`{{stmbchildtier}}` and `{{stmbtier}}` refer to the source and target levels.
+
+**Select next** picks the earliest complete group of unused entries with
+text. You can also choose any two or more eligible entries by hand. A
+reminder's **Review** button opens the selection. **Later** dismisses the
+reminder for that group. Neither action calls a model.
+
+Choose **Create arc** (or the corresponding level) to review a draft.
+The token estimate compares the included source text with the edited
+draft. Actual chat usage depends on activation. When saving an active
+summary, you can uncheck **Deactivate originals when saving** to leave
+them active. Inactive drafts leave the originals unchanged. The originals
+remain in the book in either case. Linked sources stay out of subsequent
+groups even if the consolidated entry is inactive. Skipped entries stay
+available.
+
+### Browse and review
+
+Search by title, text or keyword and filter by level. Each level has its
+own sequence, such as **[ARC 001] - Title**. Open an entry and expand
+**Consolidation history** to follow its sources down to individual summaries
+where links exist. **Close memory** returns to the list without applying edits.
+
+For new or saved entries, use **Discuss summary → Revise draft** to request
+a correction, or **Check continuity** for a separate review against available
+sources. Saved corrections travel with the entry. Choose **Inactive**,
+**Keywords (Normal)**, **Vectorized** or **Constant**, then **Save Memory**.
+Keywords stay with the entry in every mode. **Usage receipts** shows
+provider counts for memory calls separately from the chat reply.
 
 ## Story Tracker
 
