@@ -69,6 +69,13 @@ export class QuickReplySettings {
     }
 
 
+    // Folding only changes an account preference. Keep the live buttons, menus and chat metadata intact.
+    setBarCollapsed(collapsed) {
+        this.isBarCollapsed = collapsed;
+        extension_settings.quickReplyV2.isBarCollapsed = collapsed;
+        saveSettingsDebounced();
+    }
+
     save() {
         extension_settings.quickReplyV2 = this.toJSON();
         saveSettingsDebounced();

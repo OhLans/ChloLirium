@@ -1067,7 +1067,7 @@ export const themeCustomSettings = [
                 #nonQRFormItems {
                     order: 2 !important;
                 }
-                #qr--bar {
+                #chlo-composer-shortcuts {
                     order: 3 !important;
                 }
 

@@ -189,7 +189,7 @@ function ggFallbackPicker(members) {
         const updatePosition = () => {
             const actionContainer = document.querySelector('.chlo-gg-shortcuts:not([hidden])');
             const sendForm = document.getElementById('send_form');
-            const anchorEl = actionContainer || sendForm;
+            const anchorEl = actionContainer?.getClientRects().length ? actionContainer : sendForm;
             const gap = 5;
             let bottomPx;
             if (anchorEl) {

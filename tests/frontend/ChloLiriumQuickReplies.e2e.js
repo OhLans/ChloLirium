@@ -196,3 +196,92 @@ test('installed add-ons see the live native Quick Reply store through their orig
     });
     expect(result).toEqual({ sameApi: true, sameSets: true, equalAssets: [true, true, true] });
 });
+
+test('one chevron folds the guided shortcuts and multiple reply sets without losing the draft', async ({ page }) => {
+    const labels = ['Status', 'Prefill', 'Style', 'Enhance', 'Output', 'Format', 'Chat Styles'];
+    const guidedKey = 'GuidedGenerations-Extension';
+    await page.route('**/api/settings/get', async route => {
+        const response = await route.fetch();
+        const data = await response.json();
+        const settings = JSON.parse(data.settings);
+        settings.extension_settings[guidedKey] = { integrateQrBar: true, showImpersonate1stPerson: true, showSimpleSendButton: false };
+        const names = ['Menus', 'More menus'];
+        settings.extension_settings.quickReplyV2 = {
+            isEnabled: true, isBarCollapsed: true, showPopoutButton: false,
+            config: { setList: names.map(set => ({ set, isVisible: true })) },
+        };
+        data.quickReplyPresets.push(...names.map((name, index) => ({
+            version: 2, name, disableSend: true,
+            qrList: (index ? labels.slice(-1) : labels.slice(0, -1)).map((label, i) => ({
+                id: i + 1, label, message: label, icon: 'fa-message', showLabel: true, contextList: [{ set: 'Private Tools' }],
+            })),
+        })));
+        await route.fulfill({ response, json: { ...data, settings: JSON.stringify(settings) } });
+    });
+    await openApp(page, 1920, 1000);
+    const toggle = page.locator('#qr_toggle_button');
+    const replies = page.locator('#qr--bar');
+    const guided = page.locator('.chlo-gg-shortcuts');
+    const draft = page.locator('#send_textarea');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(replies).toBeHidden();
+    await expect(guided).toBeHidden();
+    await draft.click();
+    await draft.fill('Keep my draft');
+    await expect(draft).toHaveValue('Keep my draft');
+    await toggle.click();
+    await expect(guided.getByRole('button', { name: /Impersonate/ })).toBeVisible();
+    await expect(guided.getByRole('button', { name: 'Simple Send' })).toBeHidden();
+
+    await page.locator('#extensionsMenuButton').click();
+    await page.locator('#chlo-guided-generations-action').click();
+    const dialog = page.locator('#chlo-guided-generations');
+    await dialog.getByRole('button', { name: 'Settings' }).click();
+    await dialog.getByText('Composer shortcuts', { exact: true }).click();
+    await dialog.getByRole('button', { name: 'Use only these three' }).click();
+    await dialog.getByRole('button', { name: 'Close Guided Generations' }).click();
+    const actions = guided.getByRole('button');
+    expect(await actions.evaluateAll(buttons => buttons.map(b => b.title))).toEqual(['Simple Send', 'Guided Swipe', 'Guided Response']);
+    await expect(replies.locator('.qr--button-label')).toHaveText(labels);
+    const menus = replies.locator('.qr--button');
+    const tops = await menus.evaluateAll(buttons => buttons.map(b => b.getBoundingClientRect().top));
+    expect(new Set(tops).size).toBe(1);
+    expect((await guided.boundingBox()).x).toBeGreaterThan((await menus.last().boundingBox()).x);
+    expect((await page.locator('#chlo-composer-shortcuts').boundingBox()).height).toBeLessThan(42);
+    await menus.last().locator('.qr--button-expander').click();
+    await expect(page.locator('.ctx-menu')).toBeVisible();
+    await page.locator('.ctx-blocker').click();
+    await expect(page.locator('.ctx-menu')).toBeHidden();
+    await expect(draft).toHaveValue('Keep my draft');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(actions.last()).toBeInViewport();
+    await menus.last().scrollIntoViewIfNeeded();
+    await expect(menus.last()).toBeInViewport();
+    await expect(actions.first()).toBeInViewport();
+    const saved = page.waitForRequest(request => request.url().endsWith('/api/settings/save')
+        && request.postDataJSON().extension_settings.quickReplyV2.isBarCollapsed);
+    await toggle.click();
+    await expect(guided).toBeHidden();
+    await expect(replies).toBeHidden();
+    expect((await saved).postDataJSON().extension_settings[guidedKey]).toMatchObject({
+        showSimpleSendButton: true, showImpersonate1stPerson: false, integrateQrBar: true,
+    });
+    await page.evaluate(() => {
+        const settings = window.quickReplyApi.settings;
+        settings.isEnabled = false;
+        settings.save();
+    });
+    await toggle.click();
+    await expect(replies).toHaveCount(0);
+    await expect(actions).toHaveCount(3);
+    await expect(draft).toHaveValue('Keep my draft');
+
+    await page.locator('#extensionsMenuButton').click();
+    await page.locator('#chlo-guided-generations-action').click();
+    await dialog.getByRole('button', { name: 'Settings' }).click();
+    await dialog.locator('[data-setting="integrateQrBar"]').uncheck();
+    await expect(guided).toBeHidden();
+    await expect(toggle).toBeHidden();
+    await expect(page.locator('#chlo-composer-shortcuts')).toBeHidden();
+});

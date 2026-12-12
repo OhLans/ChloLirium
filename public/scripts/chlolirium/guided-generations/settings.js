@@ -1,7 +1,7 @@
 import { getContext } from '../../extensions.js';
 import { saveSettingsDebounced } from '../../../script.js';
 import { download } from '../../utils.js';
-import { actionGroups, automaticGuides } from './actions.js';
+import { automaticGuides, otherShortcuts, primaryShortcuts } from './actions.js';
 import { clearDebug, getDebugText } from './debug.js';
 import {
     getGuidedSettings, getPromptOverrideSettingKey, INTERNAL_HELPER_PRESET_VALUE, PROMPT_SETTING_KEYS, defaultSettings,
@@ -163,12 +163,19 @@ function addPrompts(root) {
 export function mountSettings(root, onShortcutsChanged) {
     const settings = getGuidedSettings();
     const shortcuts = details('Composer shortcuts', root);
-    checkbox(shortcuts, 'Show shortcuts in the composer', 'integrateQrBar');
-    for (const { actions } of actionGroups) {
-        for (const [label, , key] of actions) {
-            if (key) checkbox(shortcuts, label, key);
+    const enabled = checkbox(shortcuts, 'Show shortcuts in the composer with Quick Replies', 'integrateQrBar');
+    const primary = primaryShortcuts.map(([label, , key]) => checkbox(shortcuts, label, key));
+    const selectPrimary = () => {
+        for (const input of [enabled, ...primary, ...others]) {
+            input.checked = !others.includes(input);
+            settings[input.dataset.setting] = input.checked;
         }
-    }
+        saveSettingsDebounced();
+        onShortcutsChanged();
+    };
+    button('Use only these three', selectPrimary, shortcuts);
+    const more = details('Other shortcuts', shortcuts);
+    const others = otherShortcuts.map(([label, , key]) => checkbox(more, label, key));
 
     const automation = details('Automatic guides', root);
     for (const [label, key] of automaticGuides) checkbox(automation, label, key);

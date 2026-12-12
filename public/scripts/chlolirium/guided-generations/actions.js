@@ -5,7 +5,7 @@ function loadAction(path, name = 'default') {
 export const actionGroups = [
     { title: 'Generation', actions: [
         ['Guided Response', 'message', 'showGuidedResponse', loadAction('./scripts/guidedResponse.js', 'guidedResponse')],
-        ['Guided Swipe', 'forward', 'showGuidedSwipe', loadAction('./scripts/guidedSwipe.js', 'guidedSwipe')],
+        ['Guided Swipe', 'repeat', 'showGuidedSwipe', loadAction('./scripts/guidedSwipe.js', 'guidedSwipe')],
         ['Guided Continue', 'arrow-right', 'showGuidedContinue', loadAction('./scripts/guidedContinue.js', 'guidedContinue')],
         ['Impersonate in first person', 'user', 'showImpersonate1stPerson', loadAction('./scripts/guidedImpersonate.js', 'guidedImpersonate')],
         ['Impersonate in second person', 'user-group', 'showImpersonate2ndPerson', loadAction('./scripts/guidedImpersonate2nd.js', 'guidedImpersonate2nd')],
@@ -37,6 +37,12 @@ export const actionGroups = [
         ['Fun Prompts', 'gamepad', '', loadAction('./scripts/persistentGuides/funGuide.js')],
     ] },
 ];
+
+// Keep shortcuts in the same order in the picker and the composer without moving the dialog actions.
+const shortcuts = actionGroups.flatMap(group => group.actions).filter(([, , key]) => key);
+const primaryKeys = ['showSimpleSendButton', 'showGuidedSwipe', 'showGuidedResponse'];
+export const primaryShortcuts = primaryKeys.map(key => shortcuts.find(action => action[2] === key));
+export const otherShortcuts = shortcuts.filter(action => !primaryKeys.includes(action[2]));
 
 export const automaticGuides = [
     ['Thinking', 'autoTriggerThinking', loadAction('./scripts/persistentGuides/thinkingGuide.js')],

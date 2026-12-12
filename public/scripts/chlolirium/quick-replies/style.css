@@ -12,9 +12,124 @@
 }
 
 #chlo-quick-replies-drawer [hidden],
+#chlo-composer-shortcuts[hidden],
+#qr--bar:not(:has(.qr--button)),
 #qr--bar[hidden],
 #qr_toggle_button[hidden] {
     display: none !important;
+}
+
+#chlo-composer-shortcuts {
+    --shortcut-size: 28px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    order: 1;
+    width: 100%;
+    min-width: 0;
+    padding: 7px 11px 0;
+    box-sizing: border-box;
+}
+
+#qr--bar {
+    order: 0;
+    container-type: inline-size;
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 4px;
+    opacity: 1;
+    transition: none;
+
+    > .qr--buttons {
+        width: fit-content;
+        min-width: 0;
+        max-width: 100%;
+        justify-content: flex-start;
+        gap: 4px;
+
+        &:empty {
+            display: none;
+        }
+
+        .qr--button {
+            min-height: var(--shortcut-size);
+            max-width: 100%;
+            margin: 0;
+            padding: 2px 7px;
+            gap: 4px;
+            font-size: calc(var(--mainFontSize) * .85);
+            font-weight: 400;
+            border-radius: 7px;
+            border-color: color-mix(in srgb, currentColor 19%, transparent);
+            background-color: color-mix(in srgb, currentColor 4%, transparent);
+
+            &:hover, &:focus-visible {
+                background-color: color-mix(in srgb, var(--customThemeColor) 17%, transparent);
+                border-color: var(--customThemeColor);
+            }
+
+            .qr--button-icon {
+                margin: 0;
+                opacity: .8;
+            }
+
+            .qr--button-label {
+                overflow-wrap: anywhere;
+            }
+
+            .qr--button-expander {
+                border: 0;
+                margin: -2px -7px -2px -4px;
+                width: 1.5em;
+                line-height: calc(var(--shortcut-size) - 2px);
+                opacity: .75;
+            }
+        }
+    }
+}
+
+/* Use the space left by the guided buttons, even when a side panel narrows the chat. */
+@container (min-width: 46rem) or (max-width: 33rem) {
+    #qr--bar > .qr--buttons .qr--button:has(.qr--button-label:not(.qr--hidden, :empty)) {
+        min-width: min(100cqi, clamp(5rem, 50cqi - 2px, 6.25rem));
+
+        .qr--button-label {
+            margin-inline-end: auto;
+        }
+    }
+}
+
+/* Let a following set finish a wrapped row. Colored sets keep their own frame. */
+@container (max-width: 33rem) {
+    #qr--bar > .qr--buttons:not(.qr--color, :has(.qr--buttons)) {
+        display: contents;
+    }
+}
+
+/* Drop decorative icons before wrapping a row of named menus. Keep icon-only actions. */
+@container (width < 12.75rem) or (33rem < width < 41rem) {
+    #qr--bar > .qr--buttons .qr--button:has(.qr--button-label:not(.qr--hidden, :empty)) .qr--button-icon {
+        display: none;
+    }
+}
+
+@media screen and (max-width: 1000px) {
+    #chlo-composer-shortcuts {
+        --shortcut-size: 34px;
+        padding: 4px 0;
+        gap: 6px;
+    }
+
+    #qr--bar {
+        max-height: calc(38px * var(--mobileQRsBarHeight, 2));
+        overflow-y: auto;
+
+        &.popoutVisible {
+            padding-right: 0;
+        }
+    }
 }
 
 #qr_toggle_button {

@@ -1,7 +1,7 @@
 import { isGenerating } from '../../../script.js';
 import { getContext } from '../../extensions.js';
 import { openExtensionPage, showExtensionTool } from '../extensions/drawer.js';
-import { actionGroups } from './actions.js';
+import { actionGroups, otherShortcuts, primaryShortcuts } from './actions.js';
 import { initGuidedAutomation } from './automation.js';
 import { getGuidedSettings } from './settings-state.js';
 
@@ -51,10 +51,10 @@ function actionButton(action, shortcut = false) {
 
 function refreshShortcuts() {
     const settings = getGuidedSettings();
-    shortcuts.hidden = !settings.integrateQrBar;
     for (const button of shortcuts.children) {
         button.hidden = !settings[button.dataset.shortcut];
     }
+    shortcuts.hidden = !settings.integrateQrBar || !shortcuts.querySelector('button:not([hidden])');
 }
 
 async function mountView() {
@@ -127,9 +127,9 @@ export function initGuidedGenerations() {
     shortcuts = document.createElement('div');
     shortcuts.className = 'chlo-gg-shortcuts';
     shortcuts.setAttribute('aria-label', 'Guided Generations shortcuts');
-    shortcuts.append(...actionGroups.flatMap(group => group.actions)
-        .filter(([, , key]) => key).map(action => actionButton(action, true)));
-    document.getElementById('nonQRFormItems')?.after(shortcuts);
+    shortcuts.setAttribute('role', 'group');
+    shortcuts.append(...[...primaryShortcuts, ...otherShortcuts].map(action => actionButton(action, true)));
+    document.getElementById('chlo-composer-shortcuts').append(shortcuts);
     refreshShortcuts();
 
     document.getElementById('chlo-guided-generations-action')?.addEventListener('click', () => {

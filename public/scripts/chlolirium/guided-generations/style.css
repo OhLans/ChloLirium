@@ -593,8 +593,38 @@ body.square-avatars .gg-group-picker-avatar {
 }
 
 .chlo-gg-shortcuts {
-    justify-content: center;
-    padding: 4px 8px;
+    flex: none;
+    justify-content: flex-end;
+    gap: 2px;
+    margin-inline-start: auto;
+    max-inline-size: 100%;
+    color: var(--SmartThemeBodyColor);
+
+    @media screen and (max-width: 1000px) {
+        max-block-size: calc(38px * var(--mobileQRsBarHeight, 2));
+        overflow-y: auto;
+    }
+
+    .chlo-settings-button {
+        display: grid;
+        place-items: center;
+        padding: 0;
+        min-block-size: var(--shortcut-size);
+        inline-size: calc(var(--shortcut-size) + 3px);
+        background: transparent;
+        border: none;
+
+        &:hover, &:focus-visible {
+            background: color-mix(in srgb, var(--customThemeColor) 18%, transparent);
+            color: var(--customThemeColor);
+        }
+    }
+}
+
+#qr--bar:has(.qr--button) + .chlo-gg-shortcuts {
+    max-inline-size: 48%;
+    border-inline-start: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+    padding-inline-start: 7px;
 }
 
 .chlo-gg-tabs button[aria-pressed="true"] {
@@ -638,6 +668,18 @@ body.square-avatars .gg-group-picker-avatar {
     border-radius: 8px;
     padding: 8px;
     background-color: var(--customBgColor2, transparent);
+}
+
+.chlo-gg-settings .chlo-gg-field:has([data-setting="integrateQrBar"]) {
+    flex-wrap: nowrap;
+    border-bottom: 1px solid var(--SmartThemeBorderColor);
+    padding-block-end: 9px;
+    margin-block-end: 4px;
+}
+
+.chlo-gg-settings details:has([data-setting="integrateQrBar"]) > .chlo-settings-button {
+    border: 1px solid color-mix(in srgb, var(--gg-accent) 38%, transparent);
+    background-color: color-mix(in srgb, var(--gg-accent) 12%, transparent);
 }
 
 .chlo-gg-settings summary {

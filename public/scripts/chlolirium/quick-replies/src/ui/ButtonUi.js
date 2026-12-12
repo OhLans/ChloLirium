@@ -13,24 +13,33 @@ export class ButtonUi {
 
     constructor(/**@type {QuickReplySettings}*/settings) {
         this.settings = settings;
+        this.shortcuts = document.getElementById('chlo-composer-shortcuts');
         this.barToggle = document.getElementById('qr_toggle_button');
         this.barToggle?.addEventListener('click', () => {
-            this.settings.isBarCollapsed = !this.settings.isBarCollapsed;
-            this.settings.save();
+            this.settings.setBarCollapsed(!this.settings.isBarCollapsed);
+            this.syncBarToggle();
+        });
+        // Other shortcut groups and individual replies can change without a QR settings save.
+        new MutationObserver(() => this.syncBarToggle()).observe(this.shortcuts, {
+            childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'],
         });
     }
 
     syncBarToggle() {
         if (!this.barToggle) return;
         const collapsed = this.settings.isBarCollapsed;
-        const label = collapsed ? t`Show Quick Reply buttons` : t`Hide Quick Reply buttons`;
-        this.barToggle.hidden = !this.dom?.querySelector('.qr--button');
+        const hasExtras = this.shortcuts.querySelector(':scope > :not(#qr--bar, [hidden])');
+        const label = hasExtras
+            ? (collapsed ? t`Show composer shortcuts` : t`Hide composer shortcuts`)
+            : (collapsed ? t`Show Quick Reply buttons` : t`Hide Quick Reply buttons`);
+        this.barToggle.hidden = !hasExtras && !this.dom?.querySelector('.qr--button');
         this.barToggle.title = label;
         this.barToggle.setAttribute('aria-label', label);
         this.barToggle.setAttribute('aria-expanded', String(!collapsed));
         this.barToggle.firstElementChild?.classList.toggle('fa-chevron-up', collapsed);
         this.barToggle.firstElementChild?.classList.toggle('fa-chevron-down', !collapsed);
-        if (this.dom) this.dom.hidden = collapsed;
+        const hidden = collapsed || this.barToggle.hidden;
+        if (this.shortcuts.hidden !== hidden) this.shortcuts.hidden = hidden;
     }
 
     render() {
@@ -57,12 +66,7 @@ export class ButtonUi {
             $(this.render()).fadeIn(animation_duration);
             dragElement($(this.render()));
         } else {
-            const sendForm = document.querySelector('#send_form');
-            if (sendForm.children.length > 0) {
-                sendForm.children[0].insertAdjacentElement('beforebegin', this.render());
-            } else {
-                sendForm.append(this.render());
-            }
+            this.shortcuts.prepend(this.render());
         }
         this.syncBarToggle();
     }

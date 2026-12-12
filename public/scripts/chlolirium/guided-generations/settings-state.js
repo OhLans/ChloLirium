@@ -9,13 +9,13 @@ export const defaultSettings = {
     autoTriggerThinking: false, // Default off
     autoTriggerSeparatedThinking: false, // Default off
     enableAutoCustomAutoGuide: false, // Default off for auto-triggering the new guide
-    showImpersonate1stPerson: true, // Default on
+    showImpersonate1stPerson: false,
     showImpersonate2ndPerson: false, // Default off
     showImpersonate3rdPerson: false, // Default off
     showGuidedContinue: false, // Default off for Guided Continue
     showGuidedResponse: true, // Default on for Guided Response
     showGuidedSwipe: true, // Default on for Guided Swipe
-    showSimpleSendButton: false, // Individual tool button toggles
+    showSimpleSendButton: true,
     showRecoverInputButton: false,
     showEditIntrosButton: false,
     showCorrectionsButton: false,
