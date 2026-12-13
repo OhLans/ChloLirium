@@ -151,7 +151,20 @@ test('the saved scope verifies current passages and reports changed and unavaila
         const { recallRequest, recallSession } = await import('/scripts/chlolirium/recall/generation.js');
         return await recallRequest(recallSession(), 'index-status', { links: [{ file: 'Alternate Timeline.jsonl' }], qdrant: true });
     });
+    const transcript = (chapter, identity) => page.evaluate(async ({ chapter, identity }) => {
+        const { recallRequest, recallSession } = await import('/scripts/chlolirium/recall/generation.js');
+        const session = recallSession();
+        try {
+            return await recallRequest(session, 'transcript', { chapter, identity, integrity: session.metadata.integrity });
+        } catch (error) {
+            return error.status;
+        }
+    }, { chapter, identity });
     const initial = await inspect();
+    expect(await transcript(file, snapshot.ids[0])).toMatchObject({ turns: [{ index: 0, text: turn }] });
+    const alternate = 'Alternate Timeline.jsonl';
+    expect(await transcript(alternate, (await readRecallChat(archive, alternate)).ids[0])).toBe(404);
+    expect(await transcript(file, 'changed')).toBe(404);
     expect(initial.qdrant).toBe(false);
     expect(initial.chapters).toEqual([
         { file, state: 'indexed', total: Object.keys(entries).length },
@@ -165,6 +178,7 @@ test('the saved scope verifies current passages and reports changed and unavaila
     expect((await inspect()).chapters[0].state).toBe('missing');
     await writeFile(chapter, original.replace('earlier', 'new identity'));
     expect((await inspect()).chapters[0].state).toBe('unavailable');
+    expect(await transcript(file, snapshot.ids[0])).toBe(404);
     expect(requests).toHaveLength(0);
 });
 
@@ -316,7 +330,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             expect(saved).toBe(answer);
         });
 
-        test('Ask Memory uses active descriptions and both sides of chapter samples', async ({ page }) => {
+        test('Ask Memory reads whole chapters and exact ranges with the active descriptions', async ({ page }) => {
             const archive = path.join(dataRoot, 'default-user', 'chats', 'archivist');
             const file = 'Chapter 02.jsonl';
             const turns = Array.from({ length: 20 }, (_, i) => i % 2
@@ -336,6 +350,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
                 const { oai_settings } = await import('/scripts/openai.js');
                 oai_settings.chat_completion_source = 'openrouter';
                 oai_settings.openrouter_model = 'qa/roleplay';
+                oai_settings.openai_max_context = 65536;
                 chat_metadata.chloRecall = scope;
                 power_user.persona_description = '{{user}} is a clockmaker. ' + 'Detail. '.repeat(450) + 'Age: 25.';
                 const card = characters[this_chid];
@@ -358,13 +373,20 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             ]);
             for (const profile of payload.profiles) expect(profile.description.startsWith(profile.name + ' is')).toBe(true);
             expect(JSON.stringify(payload)).not.toContain('Private notes excluded.');
-            expect(payload.passages).toHaveLength(6);
+            expect(requests).toHaveLength(1);
+            expect(payload.stage).toBe('originals');
+            expect(payload.recent).toEqual([]);
+            expect(payload.reading).toEqual([{ file, kind: 'chapter', count: 20, start: 0, end: 19 }]);
+            expect(payload.passages.map(p => p.text)).toEqual(turns.map(turn => turn.mes));
             expect(new Set(payload.passages.map(p => p.speaker))).toEqual(new Set(['Author', 'Archivist']));
             expect(new Set(payload.passages.map(p => p.role))).toEqual(new Set(['user', 'character']));
             expect(payload.passages.map(p => p.index)).toEqual([...new Set(payload.passages.map(p => p.index))].sort((a, b) => a - b));
-            await panel.getByText('Sources · 8').click();
+            await panel.getByText('Sources · 3').click();
             await expect(panel.getByText(/Persona description · /)).toBeVisible();
             await expect(panel.getByText(/Character description · /)).toBeVisible();
+            await panel.getByText('Chapter 02 · Full chapter · 20 messages').click();
+            await expect(panel.getByText('Author · #19')).toBeVisible();
+            await panel.getByLabel('Back to Memory').click();
 
             await share.uncheck();
             await expect(share).toBeEnabled();
@@ -375,6 +397,74 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             expect(next.profiles).toEqual([]);
             expect(JSON.stringify(next)).not.toContain('is a gardener.');
             expect(JSON.stringify(next)).not.toContain('Age: 25.');
+            expect(next.stage).toBe('search');
+
+            async function read(question) {
+                const before = requests.length;
+                await input.fill(question);
+                await panel.getByLabel('Send to Memory').click();
+                await expect(panel.locator('.mw-byline')).toHaveCount(before + 1);
+                expect(requests).toHaveLength(before + 1);
+                return JSON.parse(requests.at(-1).messages.at(-1).content);
+            }
+            const range = await read('What happened in messages 2–17 of Chapter 2?');
+            expect(range.passages.map(row => row.text)).toEqual(turns.slice(2, 18).map(row => row.mes));
+            expect(range.profiles).toEqual([]);
+            expect(range.reading).toEqual([{ file, kind: 'range', start: 2, end: 17, count: 16 }]);
+            const both = await read('Compare Chapters 2 and 3.');
+            expect(both.passages.slice(0, 20)).toEqual(payload.passages);
+            expect(both.passages.at(-1)).toMatchObject({ file: scope.file, index: 0, text: 'A new morning. What should we cook?' });
+            const lookup = await read('When did I first mention the orchard?');
+            expect(lookup.stage).toBe('search');
+            expect(lookup.passages.length).toBeGreaterThan(0);
+            expect(lookup.passages.length).toBeLessThanOrEqual(6);
+
+            const missing = 'Summarize messages 15 through 30 of Chapter 2';
+            await input.fill(missing);
+            await panel.getByLabel('Send to Memory').click();
+            await expect(page.getByText(/message range is outside/)).toBeVisible();
+            await expect(input).toHaveValue(missing);
+            expect(requests).toHaveLength(5);
+        });
+
+        test('Ask Memory combines a long read on the selected plan and saves only the final answer', async ({ page }) => {
+            const calls = [];
+            await page.route('**/api/chatgpt-plan/ask', async route => {
+                const { id, model, input } = route.request().postDataJSON();
+                expect([id, model]).toEqual(['trial', 'example']);
+                const data = JSON.parse(input);
+                calls.push(data);
+                const answer = data.stage === 'section' ? 'Section ' + calls.length : 'Combined answer';
+                await route.fulfill({ json: { text: JSON.stringify({ answer }), model } });
+            });
+            await page.route('**/api/tokenizers/openai/count*', route => route.fulfill({ json: { token_count: 60000 } }));
+            await page.evaluate(async () => {
+                const { recallSession } = await import('/scripts/chlolirium/recall/generation.js');
+                const { syncAssistant } = await import('/scripts/chlolirium/memory/assistant-state.js');
+                const { getStringHash } = await import('/shared/string-hash.js');
+                const session = recallSession();
+                await syncAssistant(session, 'load');
+                await syncAssistant(session, 'choose', { plan: { id: 'trial', model: 'example', name: 'Example' } });
+                const { chat } = await import('/script.js');
+                chat.splice(0, chat.length,
+                    { name: 'Reader', is_user: true, mes: 'a'.repeat(260000), swipes: ['unused'] },
+                    { is_system: true, mes: 'system' },
+                    { name: 'Archivist', mes: 'carried', extra: { chloContinuation: { digest: getStringHash('carried') } } },
+                    { name: 'Archivist', mes: 'z'.repeat(260000) });
+            });
+            await openMemoryIcon(page);
+            const panel = page.locator('#chlo-workspace');
+            await panel.getByLabel('Ask Memory').fill('Recap this chapter');
+            await panel.getByLabel('Send to Memory').click();
+            await expect(panel.locator('.mw-answer')).toHaveText('Combined answer');
+            expect(calls.map(call => call.stage)).toEqual(['section', 'section', 'synthesis']);
+            expect(calls[0].passages).toMatchObject([{ index: 0, text: 'a'.repeat(260000) }]);
+            expect(calls[1].passages).toMatchObject([{ index: 3, text: 'z'.repeat(260000) }]);
+            expect(calls[2].notes).toEqual(['Section 1', 'Section 2']);
+            expect(calls[2].passages).toBeUndefined();
+            await panel.getByText(/^Sources ·/).click();
+            await expect(panel.getByText(/Read in 2 parts/)).toBeVisible();
+            expect(requests).toHaveLength(0);
         });
 
         test('ChatGPT plan stays optional and never forwards failed questions to the chat provider', async ({ page }) => {
@@ -383,7 +473,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             const stale = JSON.parse(await readFile(path.join(dataRoot, 'default-user', 'settings.json'), 'utf8'));
             let signedIn = false;
             const calls = { finish: [], test: [], ask: [] };
-            const question = 'What happened at the orchard?';
+            const question = 'What happened in messages 0 through 0?';
             await page.context().route(url + '/sign-in/**', route => route.fulfill({ contentType: 'text/html', body: 'Sign in' }));
             await page.route('**/api/chatgpt-plan/**', route => {
                 const action = route.request().url().split('/').pop();
@@ -431,6 +521,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await input.fill(question);
             await panel.getByLabel('Send to Memory').click();
             await expect(panel.locator('.mw-answer strong')).toHaveText('Plan answer');
+            expect(JSON.parse(calls.ask[0].input).passages).toMatchObject([{ file: 'Chapter 03.jsonl', index: 0, text: 'A new morning. What should we cook?' }]);
             expect(JSON.parse(calls.ask[0].input).profiles).toEqual(expect.arrayContaining([
                 expect.objectContaining({ source: 'persona', description: 'The reader is an architect.' }),
                 expect.objectContaining({ source: 'character' }),

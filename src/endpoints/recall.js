@@ -125,8 +125,27 @@ async function savedScope(body, directory) {
     for (const ref of scope.links) {
         if (isRecallFile(ref?.file) && ref.file !== body.file && typeof ref.identity === 'string') links.set(ref.file, ref.identity);
     }
-    return { links, mode: scope.automatic, embedding: scope.embedding, qdrant: scope.qdrant === true };
+    return { integrity: current.integrity, links, mode: scope.automatic, embedding: scope.embedding, qdrant: scope.qdrant === true };
 }
+
+// A chapter read must use the active chat's saved link and the same chapter
+// identity the reader saw. Never substitute search results for missing text.
+router.post('/transcript', handle(async (body, { directory }) => {
+    const { chapter, range, integrity, identity } = body;
+    const scope = await savedScope(body, directory);
+    if (!scope || !integrity || scope.integrity !== integrity || !identity || scope.links.get(chapter) !== identity) return 404;
+    const snapshot = await readRecallChat(directory, chapter);
+    if (!snapshot?.ids.includes(identity)) return 404;
+    const { start, end } = range ?? { start: 0, end: snapshot.messages.length - 1 };
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || end >= snapshot.messages.length) return 416;
+    const turns = [];
+    for (let index = start; index <= end; index++) {
+        const row = snapshot.messages[index];
+        if (!row || row.carry) continue;
+        turns.push({ index, speaker: row.name, user: row.role === 'user', text: row.text });
+    }
+    return { turns };
+}));
 
 function isCurrent(directory, file, snapshot) {
     return async () => (await readRecallChat(directory, file, true))?.revision === snapshot.revision;

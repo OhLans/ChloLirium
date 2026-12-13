@@ -1,12 +1,12 @@
 import { chat, eventSource, event_types, getThumbnailUrl, openCharacterChat, saveChatConditional } from '../../../script.js';
 import { user_avatar } from '../../personas.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
-import { lastStoryTurn, storyMessages, sourceDigest } from '../../../shared/story-memory.js';
+import { lastStoryTurn, sourceDigest } from '../../../shared/story-memory.js';
 import { memoryReceipt, queueRecall, recallRequest, recallScope, recallSession, sameRecallSession } from '../recall/generation.js';
 import { trackerStory } from '../story-tracker/chronicle.js';
 import { observeConsolidation, observeSummary, openMemory } from '../memory-books/index.js';
 import { chatLabel, checkSession, nextChapter, observeChapter, preferences, saveStory, scheduleSummaries, storyIndex } from './story.js';
-import { ask, applyEdit } from './assistant.js';
+import { ask, applyEdit, chapterTurns } from './assistant.js';
 import { renderAnswer } from './answer.js';
 import { syncAssistant } from './assistant-state.js';
 import { sourceKey, sourceTitle } from './retrieval.js';
@@ -240,21 +240,21 @@ function attach(session, ref, full) {
     toastr.success('Queued once for the next reply.', 'Memory');
 }
 
-async function originalScene(session, item) {
+async function originalScene(session, item, reading = false) {
     checkSession(session);
     const { range } = item;
     const request = panel;
     const local = range.file === session.file;
-    const turns = local ? storyMessages(chat, range.start, range.end)
+    const turns = reading || local ? await chapterTurns(session, range.file, range, current.controller.signal)
         : (await recallRequest(session, 'scene', { range }, current.controller.signal)).turns;
-    if (request !== panel) return;
-    if (local && sourceDigest(turns) !== range.digest) throw new Error('The original scene has changed.');
-    if (!show('Original scene')) return;
+    if (request !== panel || current?.session !== session) return;
+    if ((reading || local) && sourceDigest(turns) !== range.digest) throw new Error('The original messages have changed.');
+    if (!show(reading ? 'Original messages' : 'Original scene')) return;
     details.append(node('small', chatLabel(range.file)));
     for (const turn of turns) {
         details.append(node('strong', turn.speaker + ' · #' + turn.index, 'mw-accent'), node('p', turn.text));
     }
-    actions.append(button('Memory details', () => inspect(session, item)));
+    if (!reading) actions.append(button('Memory details', () => inspect(session, item)));
 }
 
 function inspect(session, item) {
@@ -397,7 +397,8 @@ function assistant({ session, index }) {
     line.prepend(icon('lock'));
     body.append(line);
     if (!history.length) {
-        body.append(node('h4', 'Ask about your story'), node('p', 'Find an earlier scene, review Lorebook entries or change your summary schedule.'));
+        body.append(node('h4', 'Ask about your story'), node('p', 'Find an earlier scene, review Lorebook entries or change your summary schedule.'),
+            node('small', 'Recaps and comparisons send full chapters or the requested message range to your Assistant model. Long reads may use several requests.'));
         if (!recallScope(session).file) body.append(row('Set up linked chapters', 'link', () => settings('links')));
     }
     const book = field(body, 'Assistant Lorebook', 'select', current.book ?? preferences(session).book, bookChoices());
@@ -406,8 +407,16 @@ function assistant({ session, index }) {
     for (const item of history) {
         body.append(node('div', item.question, 'mw-me'), replyHeader(item.receipt), renderAnswer(item));
         const profiles = item.profiles ?? [];
-        if (item.sources.length || profiles.length) {
-            const sources = section(body, 'Sources · ' + (item.sources.length + profiles.length));
+        const readings = item.readings ?? [];
+        const total = item.sources.length + profiles.length + readings.length;
+        if (total) {
+            const sources = section(body, 'Sources · ' + total);
+            if (item.parts) sources.append(node('small', 'Read in ' + item.parts + ' parts and combined into one answer.'));
+            for (const range of readings) {
+                const coverage = range.kind === 'chapter' ? 'Full chapter · ' + range.count + (range.count === 1 ? ' message' : ' messages')
+                    : range.start === range.end ? 'Message #' + range.start : 'Messages #' + range.start + '–#' + range.end;
+                sources.append(row(chatLabel(range.file) + ' · ' + coverage, 'book-open', () => originalScene(session, { range }, true)));
+            }
             for (const profile of profiles) {
                 const label = profile.source === 'persona' ? 'Persona description' : 'Character description';
                 sources.append(node('small', profile.name ? label + ' · ' + profile.name : label));
@@ -434,7 +443,12 @@ function assistant({ session, index }) {
         if (!input.value.trim()) input.value = 'Which summaries or Lorebook entries could we shorten to save tokens without losing important details?';
         input.focus();
     }));
-    if (asking) body.append(node('p', 'Checking story sources…'));
+    if (asking) {
+        const job = asking;
+        const line = node('div', '', 'mw-flex');
+        line.append(job.status, button('Cancel', () => job.controller.abort()));
+        body.append(line);
+    }
     body.scrollTop = body.scrollHeight;
 }
 
@@ -499,11 +513,14 @@ async function send(event) {
     const owner = current;
     const { session, index, controller } = owner;
     checkSession(session);
-    asking = true;
+    const job = { controller: new AbortController(), status: node('span', 'Checking story sources…') };
+    job.status.setAttribute('role', 'status');
+    asking = job;
     input.value = '';
     render();
     try {
-        await ask(session, question, index, owner.book ?? preferences(session).book, controller.signal);
+        const signal = AbortSignal.any([controller.signal, job.controller.signal]);
+        await ask(session, question, index, owner.book ?? preferences(session).book, signal, text => { job.status.textContent = text; });
     } catch (error) {
         if (current === owner && !input.value) input.value = question;
         throw error;

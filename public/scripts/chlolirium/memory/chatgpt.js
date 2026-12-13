@@ -168,7 +168,7 @@ export function showAssistantModel(session, details, actions, signal, done) {
         choice.onchange = updateChoice;
         updateChoice();
         options.append(test, node('small', 'The test uses your plan and sends a short sample without story text.'),
-            node('p', 'When you ask a question, OpenAI receives it with recent messages, relevant passages, Lorebook excerpts, recent Assistant history and, when enabled, the active character and persona descriptions.'));
+            node('p', 'OpenAI receives your question and recent Assistant history. Recaps and comparisons send the requested chapters or message range in full. Long reads can use multiple requests. Lookups can include recent messages, relevant passages and Lorebook excerpts. The two active descriptions are included when enabled.'));
         actions.append(apply);
     }
 

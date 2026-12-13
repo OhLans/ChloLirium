@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import express from 'express';
 import { planFile, readPlan, withPlan } from '../storage/chatgpt-plan.js';
 import { accessToken, accounts, authorization, exchange, models, PlanError, registration, respond, signOut } from './backends/chatgpt-plan.js';
-import { assistantInstructions } from '../../public/shared/story-memory.js';
+import { assistantInputLimit, assistantInstructions } from '../../public/shared/story-memory.js';
 
 export const router = express.Router();
 const pending = new Map();
@@ -93,7 +93,7 @@ async function run(action, file, body, signal) {
     }
     if (!['models', 'test', 'ask'].includes(action)) throw new PlanError('Unknown action.', 404);
     if (action !== 'models' && (typeof model !== 'string' || !model || model.length > 200)) throw new PlanError('Select a ChatGPT model.');
-    if (action === 'ask' && (typeof input !== 'string' || !input || input.length > 512000)) throw new PlanError('Invalid Assistant input.');
+    if (action === 'ask' && (typeof input !== 'string' || !input || input.length > assistantInputLimit)) throw new PlanError('Invalid Assistant input.');
     const controller = new AbortController();
     const jobs = active.get(key) ?? new Set();
     jobs.add(controller);

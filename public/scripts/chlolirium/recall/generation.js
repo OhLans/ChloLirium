@@ -104,11 +104,13 @@ export async function recallRequest(session, action, body, signal) {
     if (!response.ok) {
         if (action === 'assistant') throw new Error('Could not sync the Assistant. Check the server connection and reopen Memory.');
         const message = action === 'scene' ? 'Scene unavailable. Check that the original messages and chapter links still match.'
-            : action === 'chapter'
-                ? response.status === 409 ? 'That title is already in use.' : response.status === 412 ? 'The last saved message changed. Refresh the preview.' : 'Could not create the chapter. Check its title.'
-                : response.status === 404 && action === 'source'
-                    ? 'That message was changed, moved, or deleted. Search again to use the latest copy.'
-                    : 'Couldn’t load Recall. Try again.';
+            : action === 'transcript'
+                ? response.status === 416 ? 'That message range is outside the chapter. Check the message numbers.' : 'Could not read the original chapter. Check the saved links and reopen Memory.'
+                : action === 'chapter'
+                    ? response.status === 409 ? 'That title is already in use.' : response.status === 412 ? 'The last saved message changed. Refresh the preview.' : 'Could not create the chapter. Check its title.'
+                    : response.status === 404 && action === 'source'
+                        ? 'That message was changed, moved, or deleted. Search again to use the latest copy.'
+                        : 'Couldn’t load Recall. Try again.';
         throw Object.assign(new Error(message), { status: response.status });
     }
     return await response.json();
