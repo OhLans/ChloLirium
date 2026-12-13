@@ -1,7 +1,6 @@
 import { world_names } from '../../world-info.js';
 import { memoryModelField } from './connection.js';
 import { recallRequest } from '../recall/generation.js';
-import { trackerAgentPrompts } from '../story-tracker/prompts.js';
 import { preferences, saveStory, scheduleSummaries, chatLabel } from './story.js';
 import { node, field, section, button } from './controls.js';
 
@@ -44,16 +43,6 @@ export function showSettings({ session, index, details, actions, done }, start) 
         options.exclusions = [];
         el.textContent = 'Save to restore';
     }));
-    const summaries = section(details, 'Story Memory');
-    add(summaries, 'Summary Lorebook', 'book', 'select', bookChoices());
-    add(summaries, 'Write automatic summaries', 'auto', 'checkbox');
-    add(summaries, 'Messages per summary', 'interval', 'number', [0, 10000]);
-    summaries.append(node('small', 'Each batch includes earlier unsummarized messages and saves an inactive entry. Set 0 for token milestones.'));
-    add(summaries, 'Summary target in tokens', 'summaryLimit', 'number', [50, 8192]);
-    const flash = section(details, 'Flashbacks', start === 'flashbacks');
-    add(flash, 'Recall relevant flashbacks', 'flashbacks', 'checkbox');
-    add(flash, 'Flashback Lorebook', 'flashbook', 'select', bookChoices());
-    add(flash, 'Selection instructions', 'flashPrompt', 'textarea').placeholder = trackerAgentPrompts.flashbacks.text;
     const chapters = section(details, 'Chapter reminders');
     add(chapters, 'Chapter reminder in tokens', 'threshold', 'number', [0, 2000000]);
     chapters.append(node('small', 'Set to 0 to disable the reminder.'));

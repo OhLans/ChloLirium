@@ -106,7 +106,7 @@ function setBusy(message) {
     for (const action of ['capture', 'save', 'discuss', 'review', 'consolidate', 'link', 'discard', 'retry', 'clear', 'settings']) {
         button(action).disabled = !!message;
     }
-    for (const name of ['book', 'tier', 'mode', 'title', 'content', 'keywords', 'note', 'retire', 'interval', 'titleFormat', 'customTitleFormat']) {
+    for (const name of ['book', 'tier', 'mode', 'title', 'content', 'keywords', 'note', 'retire', 'manualOnly', 'interval', 'summaryLimit', 'titleFormat', 'customTitleFormat']) {
         field(name).disabled = !!message;
     }
     field('book').disabled ||= !!draft;
@@ -199,6 +199,7 @@ function fillSettings(session) {
     for (const name of ['maxTokens', 'first', 'rollover']) field(name).value = prefs[name];
     for (const editor of promptEditor) editor.reset();
     field('auto').checked = !!state(session).auto;
+    field('summaryLimit').value = state(session).summaryLimit ?? 350;
     field('interval').value = state(session).interval ?? (state(session).auto ? 0 : 25);
     updateCadence();
     const context = sceneContextOptions(state(session).summaryContext);
@@ -355,6 +356,7 @@ async function writePrefs(session) {
         throw new Error('Enter a custom title format.');
     }
     if (!field('interval').checkValidity()) throw new Error('Enter a whole number from 0 to 10000 for the summary interval.');
+    if (!field('summaryLimit').checkValidity()) throw new Error('Use a target between 50 and 8192 tokens for automatic summaries.');
     const limits = role('milestones').hidden ? ['maxTokens'] : ['maxTokens', 'first', 'rollover'];
     for (const name of limits) {
         const value = Number(field(name).value);
@@ -372,6 +374,7 @@ async function writePrefs(session) {
         if (profile !== undefined) (session.metadata.chloMemory ??= {}).profile = profile;
         const saved = state(session, true);
         saved.auto = field('auto').checked;
+        saved.summaryLimit = field('summaryLimit').valueAsNumber;
         saved.interval = field('interval').valueAsNumber;
     }
     autoError = undefined;
@@ -516,9 +519,18 @@ async function action(name, node) {
     }
     if (!draft) return;
     if (name === 'save') {
-        const result = readDraft();
-        if (draft.result.memberIds) result.memberIds = draft.result.memberIds;
         const change = { ...draft.change, mode: field('mode').value, retireSources: field('retire').checked, sceneTitleFormat: sceneTitleFormat(preferences()) };
+        if (!role('manual').hidden) change.manualOnly = field('manualOnly').checked;
+        const original = change.previousEntry && JSON.parse(change.previousEntry);
+        // Changing queue membership alone must preserve legacy activation keys,
+        // formatting and source metadata, including entries without keywords.
+        const queueOnly = original && change.manualOnly !== undefined && change.mode === entryMode(original)
+            && field('title').value === original.comment && field('content').value === original.content
+            && field('keywords').value === entryKeywords(original).join(', ')
+            && !change.retireSources && !draft.result.memberIds
+            && change.corrections.length === (original.chloMemory?.corrections?.length ?? 0);
+        const result = queueOnly ? null : readDraft();
+        if (draft.result.memberIds) result.memberIds = draft.result.memberIds;
         return await withJob(session, 'Saving memory…', async () => {
             const saved = await saveDraft(target, result, change, () => ownsChange(change, target));
             if (!ownsSession(session)) return;
@@ -547,6 +559,7 @@ async function action(name, node) {
             change.corrections = [...change.corrections, note];
             change.mode = field('mode').value;
             change.retireSources = field('retire').checked;
+            if (!role('manual').hidden) change.manualOnly = field('manualOnly').checked;
             showDraft({ result, change });
             role('previous').textContent = 'Previous draft\n' + before.content;
             role('previous').hidden = false;

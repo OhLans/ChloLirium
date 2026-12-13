@@ -181,11 +181,16 @@ test('assistant edits and summarization require approval, and stale summaries st
     await expect.poll(async () => (await read())[2]?.content).toBe(content);
     expect(models).toEqual(['qa/memory', 'qa/memory', 'qa/memory']);
     expect((await read())[2]).toMatchObject({ disable: true, STMB_start: 0, STMB_end: 0 });
-    await panel.getByText('Memory settings', { exact: true }).click();
-    await panel.locator('#mw-details summary').filter({ hasText: 'Story Memory' }).click();
-    await panel.getByLabel('Write automatic summaries').uncheck();
-    await panel.getByText('Save settings', { exact: true }).click();
-    await expect(panel.locator('#mw-side')).toBeHidden();
+    await panel.getByText('Library', { exact: true }).click();
+    await panel.getByText('Story Memory', { exact: true }).click();
+    const tool = panel.locator('#mw-tool dialog[open]');
+    await tool.getByText('Summary settings', { exact: true }).click();
+    await tool.getByLabel('Automatically save inactive drafts in this chat').uncheck();
+    await tool.getByLabel('Automatic summary target in tokens').fill('410');
+    await tool.getByText('Save settings', { exact: true }).first().click();
+    await expect(tool.getByText('Memory settings saved.')).toBeVisible();
+    expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemoryBooks.summaryLimit)).toBe(410);
+    await panel.getByLabel('Back to Memory').click();
     await reply(page, 'Where did we get golden apples?');
     expect(writers.at(-1)).toContain(content);
     expect(writers.at(-1)).not.toContain('Ready to schedule');
@@ -291,9 +296,15 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             }
             await panel.getByText('Flashbacks', { exact: true }).click();
             await expect(panel.getByLabel('Flashback connection')).toHaveCount(0);
-            await panel.getByLabel('Memory model', { exact: true }).selectOption('memory');
+            await expect(panel.locator('#mw-details')).not.toContainText('Messages per summary');
             await panel.getByLabel('Recall relevant flashbacks').check();
             await panel.getByLabel('Flashback Lorebook').selectOption('Orchard');
+            await panel.getByText('Save settings', { exact: true }).click();
+            await expect(panel.locator('#mw-side')).toBeHidden();
+            expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloRecall)).toBeUndefined();
+            await panel.getByText('Memory settings', { exact: true }).click();
+            await expect(panel.locator('#mw-details')).not.toContainText('Summary Lorebook');
+            await panel.getByLabel('Memory model', { exact: true }).selectOption('memory');
             await panel.getByText('Chapter reminders').click();
             await panel.getByLabel('Chapter reminder in tokens').fill('1');
             await panel.getByText('Save settings', { exact: true }).click();
@@ -317,6 +328,83 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             expect(flashbackModel).toBe('qa/memory');
             expect(prompt().split('The blue tin was his first gift.')).toHaveLength(2);
             expect(prompt()).not.toContain('The piano was left behind.');
+        });
+
+        test('reviews linked flashbacks before saving and keeps the selected memory out of the next turn', async ({ page }) => {
+            const panel = page.locator('#chlo-workspace');
+            const side = panel.locator('#mw-side');
+            const read = async () => JSON.parse(await readFile(path.join(dataRoot, 'default-user', 'worlds', 'Orchard.json'), 'utf8')).entries;
+            const candidates = [];
+            const drafts = [];
+            await page.route('**/api/backends/chat-completions/generate', async route => {
+                const { messages, model } = route.request().postDataJSON();
+                const system = messages[0].content;
+                let output;
+                if (system.includes('Suggest one flashback')) {
+                    const { passages } = JSON.parse(messages[1].content);
+                    drafts.push({ model, passages });
+                    output = { title: 'The cookies', source: passages.find(p => p.text.includes(line))?.number,
+                        era: 'Winter', when: 'When asked about the dare', memory: 'The cookies were a dare.' };
+                } else if (system.includes('genuinely useful past memory')) {
+                    candidates.push(JSON.parse(messages[1].content).candidates);
+                    output = { ids: ['2', '0'] };
+                } else return route.fallback();
+                await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: JSON.stringify(output) } }] } });
+            });
+            await openMemoryIcon(page);
+            await panel.getByText('Memory settings', { exact: true }).click();
+            await side.getByLabel('Memory model', { exact: true }).selectOption('memory');
+            await side.getByText('Linked chapters', { exact: true }).click();
+            await expect(side.getByLabel('Chapter 02')).toBeChecked();
+            await side.getByLabel('Retrieve by').selectOption('off');
+            await side.getByText('Save settings', { exact: true }).click();
+            await expect(side).toBeHidden();
+            await panel.getByText('Library', { exact: true }).click();
+            const open = panel.locator('#mw-body').getByText('Flashbacks', { exact: true });
+            await open.click();
+            await side.getByLabel('Recall relevant flashbacks').check();
+            await side.getByLabel('Flashback Lorebook').selectOption('Orchard');
+            await side.getByText('Recall settings', { exact: true }).click();
+            await side.getByLabel('Max per reply').fill('1');
+            await side.getByLabel('Cooldown').fill('2');
+            await side.getByText('Recall settings', { exact: true }).click();
+            await side.getByRole('button', { name: 'Gift' }).click();
+            await side.getByLabel('When to recall').fill('When someone asks about the first gift');
+            await side.getByRole('button', { name: 'Save flashback' }).click();
+            await side.getByRole('button', { name: 'New flashback' }).click();
+            await side.getByLabel('Title', { exact: true }).fill('Unsaved entry');
+            await side.getByRole('button', { name: 'Back to list' }).click();
+            expect((await read())[0]).toMatchObject({ key: ['blue tin'], chloFlashback: { when: 'When someone asks about the first gift' } });
+            await side.getByRole('button', { name: 'Suggest from chapter' }).click();
+            await expect(side.getByLabel('Linked chapter').locator('option')).toHaveCount(1);
+            await side.getByLabel('Focus (optional)').fill('lingonberry cookies');
+            await side.getByRole('button', { name: 'Suggest flashback' }).click();
+            await expect(side.getByText('Review flashback', { exact: true })).toBeVisible();
+            expect(drafts[0].model).toBe('qa/memory');
+            expect(JSON.stringify(drafts)).not.toMatch(/unused alternate swipe|formal ceremony|secret shop/);
+            expect((await read())[2]).toBeUndefined();
+            await expect(side).toContainText(line);
+            await side.getByLabel('Memory', { exact: true }).fill('The cookie dare started at dawn.');
+            await side.getByRole('button', { name: 'Save flashback' }).click();
+            await expect(side.getByRole('button', { name: /The cookies/ })).toBeVisible();
+            expect((await read())[2]).toMatchObject({ key: [], constant: false, vectorized: false, disable: false,
+                content: 'The cookie dare started at dawn.', chloFlashback: { source: { file: 'Chapter 02.jsonl' } } });
+            expect(await side.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+            await side.getByText('Save settings', { exact: true }).click();
+            await expect(side).toBeHidden();
+            await panel.getByLabel('Close Memory').click();
+            await reply(page, 'What was the dare?');
+            expect(prompt()).toContain('The cookie dare started at dawn.');
+            expect(prompt()).not.toContain('The blue tin was his first gift.');
+            await reply(page, 'What was the first gift?');
+            expect(candidates[1].map(row => row.id)).not.toContain('2');
+            expect(prompt()).not.toContain('The cookie dare started at dawn.');
+            expect(prompt()).toContain('The blue tin was his first gift.');
+            await openMemoryIcon(page);
+            await panel.getByText('Library', { exact: true }).click();
+            await open.click();
+            await side.getByText('Recently recalled').click();
+            await expect(side.getByText('1 turn ago', { exact: true })).toBeVisible();
         });
 
         test('searches original passages, attaches once, and automatically recalls only linked chapters', async ({ page }) => {

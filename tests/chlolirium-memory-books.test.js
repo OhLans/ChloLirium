@@ -14,10 +14,10 @@ test('group sizes and reminders can be changed independently for each level', ()
 });
 
 test('only unused, nonempty entries are ready, even when their parent is inactive', () => {
-    const row = (uid, tier, other = {}) => ({ uid, stmbSummaryTier: tier, content: 'Text', ...other });
+    const row = (uid, tier, other = {}) => ({ uid, stmbSummaryTier: tier, chloMemory: { tier }, content: 'Text', ...other });
     const summaries = [
         row(3, 0), row(2, 0, { disabledBySummaryId: 7 }), row(1, 0, { disable: true }),
-        row(0, 0, { disabledBySummaryId: '4' }), row(5, 0, { content: '  ' }),
+        row(0, 0), row(5, 0, { content: '  ' }),
     ];
     const arc = row(4, 1, { disable: true, stmbSourceEntryUids: [1, '1', '3', '404'] });
     const legacy = row(7, 1);
@@ -29,7 +29,19 @@ test('only unused, nonempty entries are ready, even when their parent is inactiv
     expect(groups[1].map(entry => entry.uid)).toEqual([0]);
     expect(groups[2]).toEqual([legacy]);
     expect(groups[3]).toEqual([chapter]);
-    expect(consolidationIndex(summaries).groups[1].map(entry => entry.uid)).toEqual([3, 2, 1, 0]);
+    expect(consolidationIndex(summaries).groups[1].map(entry => entry.uid)).toEqual([3, 1, 0]);
+});
+
+test('older imports and previously used sources remain available by hand after moving a parent', () => {
+    const imported = [9, 10, 11].map(uid => ({ uid, stmemorybooks: true, content: 'Old draft' }));
+    const used = { uid: 12, content: 'Moved chapter', chloMemory: { tier: 0 }, chloConsolidation: { manualOnly: true, used: true } };
+    const recent = { uid: 17, content: 'New', chloMemory: { tier: 0 } };
+    const entries = [...imported, used, recent];
+    const { byId, groups } = consolidationIndex(entries);
+    expect(byId.size).toBe(5);
+    expect(groups[1]).toEqual([recent]);
+    imported[0].chloConsolidation = { manualOnly: false };
+    expect(consolidationIndex(entries).groups[1]).toEqual([imported[0], recent]);
 });
 
 test('a consolidated draft retains the assigned sources in their original order', () => {

@@ -73,6 +73,13 @@ export async function saveDraft(bookName, draft, change, ownsSource) {
             throw new Error('Another consolidation already includes one of these entries. Refresh the selection and try again.');
         }
     }
+    if (existing && change.manualOnly !== undefined) {
+        existing.chloConsolidation = { ...existing.chloConsolidation, manualOnly: change.manualOnly };
+        if (!draft) {
+            await commitWorldInfoRevision(bookName, data, revision);
+            return data;
+        }
+    }
     const name = memoryTitleForSave(memoryEntries(data), change.tier, draft.title, existing, change.sceneTitleFormat);
     const displayIndex = !existing && nextWorldInfoDisplayIndex(data);
     const entry = change.uid === undefined ? createWorldInfoEntry(bookName, data) : existing;
@@ -109,10 +116,15 @@ export async function saveDraft(bookName, draft, change, ownsSource) {
     delete entry.chloMemory.sourceEndAt;
     applyMode(entry, change.mode, draft.keywords);
 
-    if (change.tier && change.source && change.retireSources && change.mode !== 'inactive') {
+    if (change.tier && change.source) {
         for (const [id] of included) {
-            data.entries[id].disable = true;
-            data.entries[id].disabledBySummaryId = String(entry.uid);
+            const child = data.entries[id];
+            // Save alongside the parent, including inactive drafts. Moving the
+            // parent to a character book must not silently queue its sources again.
+            child.chloConsolidation = { ...child.chloConsolidation, manualOnly: true, used: true };
+            if (!change.retireSources || change.mode === 'inactive') continue;
+            child.disable = true;
+            child.disabledBySummaryId = String(entry.uid);
         }
     }
     if (!ownsSource()) throw new Error('The source chat changed before saving.');

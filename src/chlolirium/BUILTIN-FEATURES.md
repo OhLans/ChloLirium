@@ -30,7 +30,8 @@ messages. Choose **Create summary** to draft an individual summary for review.
 Story Memory also recognizes existing MemoryBooks markers and book selections.
 
 - **Summary settings** controls the title format, response token limit and
-  automatic drafts. Choose **Save settings** after editing. The default
+  automatic drafts, including their interval and target length. Choose
+  **Save settings** after editing. The default
   `[000] - {{title}}` produces **001 - Title**. Custom formats can include
   `{{title}}` and `[0]`, `[00]` or `[000]`. Hiding the number preserves the
   sequence. Existing titles stay as saved.
@@ -85,7 +86,11 @@ apply these preferences across chats. Under **Consolidation prompt**, use
 `{{stmbchildtier}}` and `{{stmbtier}}` refer to the source and target levels.
 
 **Select next** picks the earliest complete group of unused entries with
-text. You can also choose any two or more eligible entries by hand. A
+text. Imported MemoryBooks entries default to **Manual only** because the
+finished arcs or chapters may already live in another Lorebook. To change
+this for an entry, open it in **Browse**, change **Keep out of reminders
+and Select next**, and save. Entries with a known parent in this book
+stay linked to that parent. You can also choose any two or more eligible entries by hand. A
 reminder's **Review** button opens the selection. **Later** dismisses the
 reminder for that group. Neither action calls a model.
 
@@ -93,10 +98,10 @@ Choose **Create arc** (or the corresponding level) to review a draft.
 The token estimate compares the included source text with the edited
 draft. Actual chat usage depends on activation. When saving an active
 summary, you can uncheck **Deactivate originals when saving** to leave
-them active. Inactive drafts leave the originals unchanged. The originals
-remain in the book in either case. Linked sources stay out of subsequent
-groups even if the consolidated entry is inactive. Skipped entries stay
-available.
+them active. An inactive draft preserves the original text and activation.
+Saving a consolidation marks only included sources as used, even if the new
+entry is inactive. Moving or removing that entry later leaves its sources
+available for manual selection. Skipped entries stay available.
 
 ### Browse and review
 
@@ -112,6 +117,32 @@ sources. Saved corrections travel with the entry. Choose **Inactive**,
 Keywords stay with the entry in every mode. **Usage receipts** shows
 provider counts for memory calls separately from the chat reply.
 
+## Flashbacks
+
+Open **Memory → Library → Flashbacks**, choose a dedicated **Flashback
+Lorebook**, turn on **Recall relevant flashbacks** and choose **Save
+settings**. Keep the book out of the regular active Lorebooks so that
+existing keywords cannot trigger it separately. The entries themselves
+must be enabled and non-constant. Pausing an entry in Flashbacks affects
+only Memory. New flashbacks start with no activation keys.
+
+Use **When to recall** to describe a specific situation, for example
+“Someone asks why the blue tin was kept. Ordinary tea breaks don’t count.”
+The Memory model compares recent turns with up to 72 candidates, ranked
+locally for larger books. The selector receives titles, eras, cues and the
+situation. The selector can return no match. Only selected flashback text
+can reach the writing prompt. The default maximum is two per
+reply, subject to the Memory budget. The default cooldown skips the same
+entry for the next four user messages. Swipes replace the selection for
+that turn. **Recently recalled** shows entries included in recent prompts.
+
+**Suggest from chapter** sends up to six excerpts from one saved linked
+chapter to the Memory model when requested. An optional focus searches
+for words in that chapter. Review the cited passage and edit the draft
+before choosing **Save flashback**. Existing chapters and summaries stay
+unchanged. Linking a chapter does not add its contents to the flashback
+book. Automatic recall can still retrieve chapter passages separately.
+
 ## Story Tracker
 
 Open **Wand → Story Tracker** in a solo chat. Import a timeline JSON or
@@ -121,15 +152,6 @@ background. It keeps unconfirmed or remembered dates from changing the clock
 and rechecks edits or swipes since tracking began in this chat. Changing
 chapters does not advance the story time. In the new chat, choose the
 earlier timeline and **Continue in this chat**.
-
-Import a separate Lorebook for flashbacks, then choose it in **Tracker
-settings**. Leave it inactive in the chat’s Lorebooks. For each regular reply,
-the tracking model sees the recent conversation, candidate titles and cues,
-and chooses up to two past memories by relevance. Only the selected entries
-and the timeline, cast, and relationship scores reach the writing prompt.
-Thoughts stay in the widget. If the flashback request times out, the chat can
-still reply with the saved timeline. The **Flashbacks** tab shows the book
-and which entries reached the last reply.
 
 Drag the clock widget or move it with the handle's arrow keys. Collapse it
 to the story date. Use the gear for tint, opacity, blur, accent and the stat

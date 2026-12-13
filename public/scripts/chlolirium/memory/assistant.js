@@ -3,7 +3,7 @@ import { getTokenCountAsync } from '../../tokenizers.js';
 import { accountStorage } from '../../util/AccountStorage.js';
 import { readWorldInfoRevision, commitWorldInfoRevision, world_names } from '../../world-info.js';
 import { requestMemoryCompletion } from '../memory-books/agents.js';
-import { recallRequest, sourcePointer } from '../recall/generation.js';
+import { recallRequest, recallScope, sourcePointer } from '../recall/generation.js';
 import { summaries } from './retrieval.js';
 import { isMemoryEntry } from '../memory-books/book.js';
 import { checkSession, preferences } from './story.js';
@@ -68,7 +68,7 @@ export async function ask(session, question, index, book, signal) {
     const settings = preferences(session);
     const thread = conversation(session);
     const number = question.match(/\bchapter\s*#?\s*(\d+)/i)?.[1];
-    const linked = index.links.filter(row => settings.configured || session.metadata.chloRecall?.links?.some(link => link.file === row.file));
+    const linked = recallScope(session).file ? index.links : [];
     const chapter = number && [...linked, session].find(row => Number(row.file.match(/\d+(?!.*\d)/)?.[0]) === Number(number))?.file;
     if (number && !chapter) throw new Error('That chapter is not linked. Review Linked chapters in Memory settings.');
     const mode = settings.automatic === 'meaning' ? 'meaning' : 'words';

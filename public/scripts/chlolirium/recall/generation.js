@@ -1,4 +1,5 @@
 import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, getRequestHeaders } from '../../../script.js';
+import { recordFlashbacks } from '../memory/flashback-state.js';
 import { extension_settings, getContext } from '../../extensions.js';
 
 const key = 'chloRecall';
@@ -204,6 +205,7 @@ export function recordRecall(prepared, prompt) {
             receipt.sources = [];
             receipt.tokens = 0;
         }
+        recordFlashbacks(prepared.session.metadata, receipt.turn, receipt.sources);
         lastRecall = { session: prepared.session, labels: receipt.sources.map(sourceLabel), receipt };
     }
     if (!included) {

@@ -18,8 +18,12 @@ export function sourceIds(entry) {
     return Array.isArray(ids) ? [...new Set(ids.map(String))] : [];
 }
 
-// Source links belong to the Lorebook. Even an inactive parent has already
-// used its children. A deleted parent releases them for the next group.
+// Imported entries can already belong to a curated chapter in a different
+// book. Absence of a local parent is not evidence that they are unused.
+export function manualOnly(entry) {
+    return entry.chloConsolidation?.manualOnly ?? (!entry.chloMemory || entry.disabledBySummaryId != null);
+}
+
 export function consolidationIndex(entries) {
     const byId = new Map(entries.map(entry => [String(entry.uid), entry]));
     const parents = new Map();
@@ -37,7 +41,7 @@ export function consolidationIndex(entries) {
         const tier = entryTier(entry);
         const legacy = byId.get(String(entry.disabledBySummaryId));
         if (legacy && entryTier(legacy) === tier + 1 && !Array.isArray(legacy.stmbSourceEntryUids)) parents.set(id, legacy);
-        if (!parents.has(id) && typeof entry.content === 'string' && entry.content.trim()) groups[tier + 1]?.push(entry);
+        if (!parents.has(id) && !manualOnly(entry) && typeof entry.content === 'string' && entry.content.trim()) groups[tier + 1]?.push(entry);
     }
     return { byId, parents, groups };
 }

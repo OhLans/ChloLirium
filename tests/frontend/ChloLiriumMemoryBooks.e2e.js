@@ -664,11 +664,12 @@ test('all six consolidation levels keep their sources, prompts, reminders and hi
     test.setTimeout(135000);
     const levels = ['Summary', 'Arc', 'Chapter', 'Book', 'Legend', 'Series', 'Epic'];
     const book = JSON.parse(await readFile(bookFile, 'utf8'));
+    book.entries[1].chloMemory = { tier: 0 };
     book.entries[3] = { ...book.entries[1], uid: 3, comment: 'The river', content: 'They followed the river upstream. '.repeat(30) };
     for (let tier = 1; tier < 6; tier++) {
         const uid = tier + 3;
         book.entries[uid] = { uid, comment: '[' + levels[tier].toUpperCase() + ' 001] - Earlier', content: 'They packed the maps.',
-            stmemorybooks: true, stmbSummary: true, stmbSummaryTier: tier };
+            stmemorybooks: true, stmbSummary: true, stmbSummaryTier: tier, chloMemory: { tier } };
     }
     await writeFile(bookFile, JSON.stringify(book));
     const panel = await openMemory(page);
@@ -756,6 +757,7 @@ test('all six consolidation levels keep their sources, prompts, reminders and hi
 test('a phone reminder opens the next group without generating and rejects competing saves', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const book = JSON.parse(await readFile(bookFile, 'utf8'));
+    book.entries[1].chloMemory = { tier: 0 };
     for (const uid of [3, 4, 5]) {
         book.entries[uid] = { ...book.entries[1], uid, STMB_start: uid * 5, STMB_end: uid * 5 + 2, comment: 'Journey ' + uid };
     }
@@ -781,4 +783,47 @@ test('a phone reminder opens the next group without generating and rejects compe
     await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
     await expect(panel.getByText(/Another consolidation already includes/)).toBeVisible();
     expect(await entries()).toEqual(Object.values(book.entries));
+});
+
+test('imported entries stay manual and moving an inactive arc does not recycle its sources', async ({ page }) => {
+    const book = JSON.parse(await readFile(bookFile, 'utf8'));
+    for (const uid of [9, 10, 11]) {
+        book.entries[uid] = { ...book.entries[1], uid, comment: 'Imported ' + uid, content: 'MemoryBooks record ' + uid };
+    }
+    for (const uid of [12, 13]) {
+        book.entries[uid] = { ...book.entries[1], uid, comment: 'New ' + uid, content: 'Source ' + uid, chloMemory: { tier: 0 } };
+    }
+    await writeFile(bookFile, JSON.stringify(book));
+    const workspace = await openWorkspace(page);
+    const panel = await openMemory(page, workspace);
+    await tab(panel, 'Consolidate');
+    await expect(panel.locator('[data-role=progress]')).toHaveText('2 / 3 summaries');
+    await expect(page.locator('#chlo-consolidation-notice')).toBeHidden();
+    await expect(panel.getByRole('button', { name: 'Select next 3' })).toBeDisabled();
+    await panel.getByLabel('Select Imported 9').check();
+    await panel.getByLabel('Select New 12').check();
+    await panel.getByLabel('Select New 13').check();
+    await panel.getByRole('button', { name: 'Create arc', exact: true }).click();
+    await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
+    await expect(panel.getByText('Memory saved.', { exact: true })).toBeVisible();
+    const saved = JSON.parse(await readFile(bookFile, 'utf8'));
+    const arc = Object.values(saved.entries).find(row => row.stmbSummaryTier === 1);
+    expect(arc.disable).toBe(true);
+    for (const uid of [9, 12, 13]) {
+        expect(saved.entries[uid]).toEqual({ ...book.entries[uid], chloConsolidation: { manualOnly: true, used: true } });
+    }
+    delete saved.entries[arc.uid];
+    await writeFile(bookFile, JSON.stringify(saved));
+    await workspace.getByLabel('Back to Memory').click();
+    await openMemory(page, workspace);
+    await tab(panel, 'Consolidate');
+    await expect(panel.locator('[data-role=progress]')).toHaveText('0 / 3 summaries');
+    await tab(panel, 'Browse');
+    await panel.getByRole('button', { name: 'Open Imported 10' }).click();
+    await panel.getByLabel('Keep out of reminders and Select next').uncheck();
+    await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
+    await expect(panel.getByText('Memory saved.', { exact: true })).toBeVisible();
+    await tab(panel, 'Consolidate');
+    await expect(panel.locator('[data-role=progress]')).toHaveText('1 / 3 summaries');
+    expect((await entries()).find(entry => entry.uid === 10)).toEqual({ ...book.entries[10], chloConsolidation: { manualOnly: false } });
 });

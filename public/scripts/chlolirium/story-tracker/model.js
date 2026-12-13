@@ -459,20 +459,20 @@ export function foldTrackerUpdate(state, update) {
 
 export function flashbackEntries(book) {
     return Object.entries(book?.entries ?? {})
-        .filter(([, row]) => row && !row.disable && !row.constant && clean(row.content, 1))
-        .slice(0, 72)
+        .filter(([, row]) => row && !row.disable && !row.constant && !row.chloFlashback?.paused && clean(row.content, 1))
         .map(([id, row]) => ({
             id, title: clean(row.comment, 140) || 'Flashback', era: clean(row.chloFlashback?.era, 100),
+            when: clean(row.chloFlashback?.when, 320),
             cues: Array.isArray(row.key) ? row.key.slice(0, 8).map(key => clean(key, 85)).filter(Boolean) : [],
             text: clean(row.content, 4000),
         }));
 }
 
-export function readFlashbackIds(text, entries) {
+export function readFlashbackIds(text, entries, maximum = 2) {
     const { ids } = readObject(text);
     if (!Array.isArray(ids)) throw new Error('The tracker couldn’t tell which flashbacks fit.');
     const byId = new Map(entries.map(row => [row.id, row]));
-    return [...new Set(ids.filter(id => typeof id === 'string'))].map(id => byId.get(id)).filter(Boolean).slice(0, 2);
+    return [...new Set(ids.filter(id => typeof id === 'string'))].map(id => byId.get(id)).filter(Boolean).slice(0, maximum);
 }
 
 export function buildTrackerBlocks(state, flashbacks, includeThoughts = false, features = defaultTrackerFeatures) {

@@ -2,12 +2,13 @@ import { chat, eventSource, event_types, getThumbnailUrl, openCharacterChat, sav
 import { user_avatar } from '../../personas.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
 import { lastStoryTurn, storyMessages, sourceDigest } from '../../../shared/story-memory.js';
-import { memoryReceipt, queueRecall, recallRequest, recallSession, sameRecallSession } from '../recall/generation.js';
+import { memoryReceipt, queueRecall, recallRequest, recallScope, recallSession, sameRecallSession } from '../recall/generation.js';
 import { trackerStory } from '../story-tracker/chronicle.js';
 import { observeConsolidation, openMemory } from '../memory-books/index.js';
 import { chatLabel, checkSession, nextChapter, observeChapter, preferences, saveStory, scheduleSummaries, storyIndex } from './story.js';
 import { ask, applyEdit, clearConversation, conversation, markApplied } from './assistant.js';
 import { sourceKey, sourceTitle } from './retrieval.js';
+import { showFlashbacks } from './flashback-panel.js';
 import { bookChoices, showSettings } from './settings.js';
 import { summaryModelName } from './connection.js';
 import { button, field, icon, node, report, row, section } from './controls.js';
@@ -27,6 +28,7 @@ function closeDetails() {
     for (const item of body.querySelectorAll('.mw-row[aria-pressed=true]')) {
         if (view === 'inspector') item.removeAttribute('aria-pressed');
     }
+    panel?.controller?.abort();
     side.hidden = true;
     panel = null;
     find('#mw-side [data-mw=pin]').setAttribute('aria-pressed', 'false');
@@ -76,10 +78,13 @@ async function openTool(name, mount) {
 }
 
 function settings(start) {
-    if (!current?.index || !show('Memory settings')) return;
+    const flash = start === 'flashbacks';
+    if (!current?.index || !show(flash ? 'Flashbacks' : 'Memory settings')) return;
     const owner = current;
     const request = panel;
-    showSettings({ ...owner, details, actions, done: saved => {
+    const mount = flash ? showFlashbacks : showSettings;
+    request.controller = new AbortController();
+    request.refresh = mount({ ...owner, details, actions, signal: request.controller.signal, done: saved => {
         if (owner !== current || panel !== request) return;
         closeDetails();
         render();
@@ -338,7 +343,7 @@ function assistant({ session, index }) {
     body.append(line);
     if (!history.length) {
         body.append(node('h4', 'Ask about your story'), node('p', 'Find an earlier scene, review Lorebook entries or change your summary schedule.'));
-        if (!session.metadata.chloMemory?.configured) body.append(row('Set up linked chapters', 'link', () => settings('links')));
+        if (!recallScope(session).file) body.append(row('Set up linked chapters', 'link', () => settings('links')));
     }
     const book = field(body, 'Assistant Lorebook', 'select', current.book ?? preferences(session).book, bookChoices());
     book.onchange = () => { current.book = book.value; };
@@ -383,7 +388,8 @@ function render() {
     find('#mw-story-name').textContent = index?.label || 'Chapters';
     find('[data-mw=links]').hidden = !session;
     find('[data-mw=links]').disabled = !index;
-    find('#mw-status').textContent = index ? (session.metadata.chloMemory?.configured ? index.links.length + ' linked' : 'Review links') : '';
+    find('[data-mw=settings]').disabled = !index;
+    find('#mw-status').textContent = index ? (recallScope(session).file ? index.links.length + ' linked' : 'Review links') : '';
     if (view === 'library') return library(current);
     if (!session) return body.append(node('p', 'Open a character chat for chapter recall, or go to Library for Story Memory.'));
     if (!index) return body.append(node('small', 'Reading chapters…'));
@@ -558,6 +564,7 @@ export function initWorkspace() {
         }
     });
     eventSource.on(event_types.GENERATION_ENDED, () => {
+        panel?.refresh?.();
         if (visible() && view === 'inspector') render();
     });
 }

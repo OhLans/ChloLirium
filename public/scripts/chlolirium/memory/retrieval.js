@@ -4,6 +4,7 @@ import { readWorldInfoRevision } from '../../world-info.js';
 import { sourceDigest, storyMessages } from '../../../shared/story-memory.js';
 import { memoryEntries } from '../memory-books/book.js';
 import { entryTier } from '../memory-books/model.js';
+import { flashbackTurn, recentFlashbacks } from './flashback-state.js';
 import { selectFlashbacks } from './flashbacks.js';
 import { chatLabel, recallRequest, recallScope } from '../recall/generation.js';
 import { preferences } from './story.js';
@@ -99,7 +100,11 @@ async function flashbacks(session, options, recent, signal) {
     if (!options.flashbacks || !options.flashbook) return [];
     const turns = recent.map(row => ({ speaker: row.name, role: row.is_user ? 'user' : 'character', text: row.mes.slice(-4200) }));
     const prompts = options.flashPrompt ? { flashbacks: options.flashPrompt } : {};
-    const entries = await selectFlashbacks(session.metadata, options.flashbook, options.profile ?? options.flashProfile, prompts, turns, signal);
+    const recentIds = new Set(recentFlashbacks(session.metadata, chat, options.flashbook)
+        .filter(row => row.age > 0 && row.age <= options.flashCooldown).map(row => row.uid));
+    const eligible = ({ id }) => !recentIds.has(id) && !options.exclusions.includes(sourceKey({ book: options.flashbook, uid: id }));
+    const entries = await selectFlashbacks(session.metadata, options.flashbook, options.profile ?? options.flashProfile, prompts, turns, signal,
+        { maximum: options.flashMax, eligible });
     return entries.map(row => ({ title: row.title, text: row.text, book: options.flashbook, uid: row.id, reason: 'Flashbacks' }));
 }
 
@@ -129,6 +134,7 @@ export async function collectMemory(session, signal, wrap, type) {
     const cues = terms(query);
     const scope = recallScope(session);
     const auto = scope.automatic !== 'off';
+    const turn = options.flashbacks ? flashbackTurn(active) : null;
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(1700)]);
     const notes = [];
     const [archive, scenes, memories] = await Promise.all([
@@ -168,7 +174,7 @@ export async function collectMemory(session, signal, wrap, type) {
         tokens = total;
         sources.push(row);
     }
-    return { sources, skipped, tokens, budget: options.budget, notes };
+    return { sources, skipped, tokens, budget: options.budget, notes, turn };
 }
 
 export function sourceTitle(row) {

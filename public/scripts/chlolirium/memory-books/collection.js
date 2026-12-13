@@ -1,6 +1,6 @@
 import { getTokenCountAsync } from '../../tokenizers.js';
 import { node, icon } from '../memory/controls.js';
-import { consolidationIndex, entryMode, entryTier, LEVELS, levelSettings, orderMemoryEntries, PLURALS, sourceIds } from './model.js';
+import { consolidationIndex, entryMode, entryTier, LEVELS, levelSettings, manualOnly, orderMemoryEntries, PLURALS, sourceIds } from './model.js';
 import { memoryEntries } from './book.js';
 
 const modeLabels = { inactive: 'Inactive', keywords: 'Keywords', vectorized: 'Vectorized', constant: 'Constant' };
@@ -68,7 +68,7 @@ export function createCollection(drawer, { field, role, button, preferences, sta
         const merge = page === 'sm-merge' && !preview;
         const tier = target();
         const { count } = levelSettings(preferences(), tier);
-        const picked = index.groups[tier].filter(entry => selected.has(String(entry.uid)));
+        const picked = [...selected].filter(id => index.byId.get(id)?.content?.trim());
         for (const tab of tabs) {
             const active = tab.getAttribute('aria-controls') === page;
             tab.setAttribute('aria-selected', String(active));
@@ -113,6 +113,11 @@ export function createCollection(drawer, { field, role, button, preferences, sta
         const parent = index.parents.get(String(entry.uid));
         const parts = [LEVELS[entryTier(entry)] ?? 'Summary', modeLabels[entryMode(entry)]];
         if (parent) parts.push('In ' + title(parent));
+        else if (manualOnly(entry)) {
+            if (entry.chloConsolidation?.used || entry.disabledBySummaryId != null) parts.push('Previously consolidated');
+            else if (!entry.chloMemory) parts.push('Imported');
+            parts.push('Manual only');
+        }
         if (!entry.content?.trim()) parts.push('Empty');
         text.append(node('small', parts.join(' · ')));
         return text;
@@ -173,6 +178,7 @@ export function createCollection(drawer, { field, role, button, preferences, sta
             label.append(input, describe(entry));
             rows.push(label);
         }
+        role('manual-hint').hidden = !entries.some(entry => entryTier(entry) === tier - 1 && !index.parents.has(String(entry.uid)) && manualOnly(entry));
         role('choices').replaceChildren(...rows);
         if (!rows.length) role('choices').textContent = 'No unused ' + plural(tier - 1) + ' in this Lorebook.';
     }
@@ -265,6 +271,9 @@ export function createCollection(drawer, { field, role, button, preferences, sta
         updateActions();
         const change = value?.change;
         const tier = change?.tier;
+        const entry = change?.uid === undefined ? null : index.byId.get(String(change.uid));
+        role('manual').hidden = !entry || tier >= LEVELS.length - 1 || index.parents.has(String(entry.uid));
+        field('manualOnly').checked = change?.manualOnly ?? (!!entry && manualOnly(entry));
         const historyPanel = role('history');
         historyPanel.open = false;
         role('tree').replaceChildren();

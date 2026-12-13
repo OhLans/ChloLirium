@@ -1,6 +1,7 @@
 import { chat, eventSource, event_types, getCurrentChatId, isGenerating, openCharacterChat, saveChatConditional } from '../../../script.js';
-import { user_avatar } from '../../personas.js';
 import { world_names } from '../../world-info.js';
+import { user_avatar } from '../../personas.js';
+import { flashbackDefaults } from './flashback-state.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
 import { chatLabel, prepareRecallArchive, recallEmbedding, recallRequest, recallScope, recallSession, sameRecallSession } from '../recall/generation.js';
 import { continueTimeline, trackerOptions, trackerSession, trackerStory } from '../story-tracker/chronicle.js';
@@ -21,7 +22,7 @@ export function preferences(session) {
     const defaults = recallEmbedding();
     const embedding = ['openai', 'openrouter', 'transformers'].includes(defaults.source) ? defaults : { source: 'transformers', model: '' };
     return {
-        budget: 800, threshold: 60000, assistant: '', exclusions: [], threads: [],
+        ...flashbackDefaults, budget: 800, threshold: 60000, assistant: '', exclusions: [], threads: [],
         flashbacks: Boolean(tracker?.book && trackerOptions().enabled && trackerOptions().features.flashbacks),
         flashbook: tracker?.book || '', flashProfile: tracker?.profile ?? '', flashPrompt: trackerOptions().agentPrompts.flashbacks ?? '',
         ...settings, book: book.book ?? meta.STMemoryBooks?.manualLorebook ?? meta.world_info ?? '',
@@ -38,10 +39,30 @@ export async function storyIndex(session, signal) {
     return { ...series, chats, links, label: session.metadata.chloMemory?.label || series.label };
 }
 
+// A flashback-only change must never approve suggested chapter links or
+// alter the Story Memory destination and automatic draft schedule.
+export async function saveFlashbackSettings(session, settings) {
+    checkSession(session);
+    if ((settings.flashbacks || settings.flashbook) && !world_names?.includes(settings.flashbook)) throw new Error('Select a Flashback Lorebook.');
+    const { metadata } = session;
+    const previous = metadata.chloMemory;
+    const next = metadata.chloMemory = { ...previous, ...settings, configured: true };
+    try {
+        await saveChatConditional(() => sameRecallSession(session) && !isGenerating());
+        checkSession(session);
+        const { memory } = await recallRequest(session, 'chats', { scopeOnly: true });
+        if (JSON.stringify(memory) !== JSON.stringify(next)) throw new Error('Could not verify the saved settings. Please save again.');
+        checkSession(session);
+    } catch (error) {
+        if (metadata.chloMemory === next) metadata.chloMemory = previous;
+        throw error;
+    }
+}
+
 export async function saveStory(session, index, options, links = index.links) {
     checkSession(session);
-    if (options.auto && !world_names?.includes(options.book)) throw new Error('Select a Story Memory Lorebook.');
-    if (options.flashbacks && !world_names?.includes(options.flashbook)) throw new Error('Select a Flashback Lorebook.');
+    if (options.auto && (!session.metadata.chloMemoryBooks?.auto || session.metadata.chloMemoryBooks.book !== options.book)
+        && !world_names?.includes(options.book)) throw new Error('Select a Story Memory Lorebook.');
     const { book, interval, auto, summaryLimit, automatic, embedding, qdrant, ...settings } = options;
     const { metadata, avatar, file } = session;
     const previous = { chloMemory: metadata.chloMemory, chloMemoryBooks: metadata.chloMemoryBooks, chloRecall: metadata.chloRecall };

@@ -37,6 +37,7 @@
                 <label class="mw-check"><input type="checkbox" name="auto"> Automatically save inactive drafts in this chat</label>
                 <label>Messages per summary <input class="text_pole" type="number" name="interval" min="0" max="10000" required></label>
                 <p class="chlo-memory-hint" data-role="cadence"></p>
+                <label>Automatic summary target in tokens <input class="text_pole" type="number" name="summaryLimit" min="50" max="8192" required></label>
                 <div class="chlo-memory-pair" data-role="milestones">
                     <label>First draft (tokens) <input type="number" class="text_pole" name="first" min="1"></label>
                     <label>Rollover (tokens) <input type="number" class="text_pole" name="rollover" min="2"></label>
@@ -93,6 +94,7 @@
                     <button type="button" class="mw-btn" data-action="next"></button>
                     <button type="button" data-action="deselect">Clear selection</button>
                 </div>
+                <p class="chlo-memory-hint" data-role="manual-hint" hidden>Entries marked “Manual only” stay out of reminders and Select next. Pick them here or change this in Browse.</p>
                 <div data-role="choices"></div>
             </section>
         </div>
@@ -116,6 +118,7 @@
         <section data-role="draft" hidden>
             <h3 data-role="draft-title"></h3>
             <div data-role="savings" class="sm-savings" hidden></div>
+            <label class="mw-check" data-role="manual" hidden><input type="checkbox" name="manualOnly"> Keep out of reminders and Select next</label>
             <details data-role="history" hidden>
                 <summary>Consolidation history<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
                 <div data-role="tree"></div>

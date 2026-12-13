@@ -96,6 +96,12 @@ body:has(#rm_extensions_block.openDrawer):has(#chlo-workspace.open #mw-side[hidd
 #chlo-workspace .mw-scroll > * { margin: 0 0 10px; }
 #chlo-workspace .mw-scroll :is(p, .mw-me, .mw-box) { line-height: 1.48; white-space: pre-wrap; }
 #chlo-workspace .mw-scroll h4 { font-weight: 600; margin-block: 8px; }
+#chlo-workspace .mw-flashbacks > details { border-bottom: 1px solid var(--mw-line); }
+#chlo-workspace .mw-flashbacks > small { line-height: 1.45; margin-block: 8px; }
+#chlo-workspace .mw-flashbacks .mw-flex { justify-content: space-between; margin-block: 8px; }
+#chlo-workspace .mw-flashbacks .mw-flex small { flex: none; }
+#chlo-workspace .mw-flash-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#chlo-workspace .mw-flashbacks > div > .mw-flash-pair { margin-block: 14px; }
 #mw-details:has(> details:first-child) { padding-top: 0; }
 #mw-details.mw-scroll > details { margin: 0; }
 #mw-details > details + details { border-top: 1px solid var(--mw-line); }
