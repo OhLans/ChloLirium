@@ -6,9 +6,10 @@ import { memoryReceipt, queueRecall, recallRequest, recallScope, recallSession, 
 import { trackerStory } from '../story-tracker/chronicle.js';
 import { observeConsolidation, observeSummary, openMemory } from '../memory-books/index.js';
 import { chatLabel, checkSession, nextChapter, observeChapter, preferences, saveStory, scheduleSummaries, storyIndex } from './story.js';
-import { ask, applyEdit, clearConversation, conversation, markApplied } from './assistant.js';
+import { ask, applyEdit } from './assistant.js';
+import { syncAssistant } from './assistant-state.js';
 import { sourceKey, sourceTitle } from './retrieval.js';
-import { assistantPlan, showAssistantModel } from './chatgpt.js';
+import { showAssistantModel } from './chatgpt.js';
 import { showChapterIndex } from './chapter-index.js';
 import { showFlashbacks } from './flashback-panel.js';
 import { bookChoices, showSettings } from './settings.js';
@@ -323,22 +324,25 @@ function proposalCard(session, index, item) {
         const select = field(card, 'Lorebook', 'select', proposal.book, bookChoices());
         card.append(node('small', 'Includes earlier unsummarized messages.'), node('small', 'Summary model · ' + summaryModelName(session.metadata)));
         card.append(button('Apply settings', async () => {
+            await syncAssistant(session, 'check');
             await saveStory(session, index, { ...preferences(session), ...proposal, auto, remind: !auto, book: select.value });
-            markApplied(session);
+            await syncAssistant(session, 'applied');
             scheduleSummaries();
             render();
         }, true));
     } else {
         card.append(button('Review Lorebook edit', async () => {
             if (!show('Review edit')) return;
+            panel.assistant = true;
             const request = panel;
             const [before, after] = await Promise.all([proposal.before, proposal.content].map(text => getTokenCountAsync(text)));
             if (request !== panel) return;
             details.append(node('h4', proposal.book + ' · ' + proposal.title), node('small', before + ' → ' + after + ' tokens'),
                 node('h4', 'Original'), node('p', proposal.before), node('h4', 'Proposed'), node('p', proposal.content, 'mw-box'));
             actions.append(button('Cancel', closeDetails), button('Save edit', async () => {
+                await syncAssistant(session, 'check');
                 await applyEdit(session, proposal);
-                markApplied(session);
+                await syncAssistant(session, 'applied');
                 if (sameRecallSession(session)) {
                     closeDetails();
                     render();
@@ -349,8 +353,18 @@ function proposalCard(session, index, item) {
     return card;
 }
 
+function replyHeader(receipt) {
+    const header = node('div', '', 'mw-byline');
+    const provider = receipt?.provider === 'openrouter' ? 'OpenRouter' : receipt?.provider;
+    const label = receipt?.model || (receipt?.requested && 'Requested ' + receipt.requested);
+    const origin = [provider, label].filter(Boolean).join(' · ');
+    header.append(node('strong', '✧  Memory', 'mw-accent'), node('small', origin || 'Model not recorded'));
+    return header;
+}
+
 function assistant({ session, index }) {
-    const history = conversation(session);
+    if (!session.assistant) return body.append(node('small', 'Could not load the Assistant. Reopen Memory to try again.'));
+    const history = session.assistant.thread;
     const line = node('small', ' Private conversation', 'mw-private');
     line.prepend(icon('lock'));
     body.append(line);
@@ -361,7 +375,7 @@ function assistant({ session, index }) {
     const book = field(body, 'Assistant Lorebook', 'select', current.book ?? preferences(session).book, bookChoices());
     book.onchange = () => { current.book = book.value; };
     for (const item of history) {
-        body.append(node('div', item.question, 'mw-me'), node('strong', '✧  Memory', 'mw-accent'), node('p', item.answer));
+        body.append(node('div', item.question, 'mw-me'), replyHeader(item.receipt), node('p', item.answer));
         if (item.sources.length) {
             const sources = section(body, 'Sources · ' + item.sources.length);
             for (const ref of item.sources) sources.append(row(chatLabel(ref.file) + ' · #' + ref.index, 'book-open', () => source(session, ref)));
@@ -375,9 +389,9 @@ function assistant({ session, index }) {
         if (item.applied) body.append(node('small', 'Changes applied'));
         if (item === history.at(-1) && item.proposal && !item.applied) body.append(proposalCard(session, index, item));
     }
-    if (history.length && !asking) body.append(button('Clear conversation', () => {
+    if (history.length && !asking) body.append(button('Clear conversation', async () => {
         if (confirm('Clear this private conversation?')) {
-            clearConversation(session);
+            await syncAssistant(session, 'clear');
             render();
         }
     }));
@@ -396,11 +410,11 @@ function render() {
     const index = current?.index;
     body.replaceChildren();
     for (const tab of root.querySelectorAll('nav button')) tab.setAttribute('aria-pressed', String(tab.dataset.mw === view));
-    form.hidden = view !== 'assistant' || !index;
+    form.hidden = view !== 'assistant' || !index || !session?.assistant;
     const provider = find('[data-mw=assistant-model]');
     provider.hidden = form.hidden;
     provider.disabled = !!asking;
-    const plan = !form.hidden && assistantPlan(session);
+    const plan = !form.hidden && session.assistant.plan;
     provider.textContent = plan ? 'ChatGPT · ' + plan.name : 'Assistant model';
     provider.title = plan ? 'Using ChatGPT plan · ' + plan.name : 'Choose the model for Ask Memory';
     form.parentElement.hidden = !session;
@@ -417,7 +431,11 @@ function render() {
 }
 
 async function refreshIndex(owner) {
-    const index = await storyIndex(owner.session, owner.controller.signal);
+    const { session, controller } = owner;
+    const [index] = await Promise.all([
+        storyIndex(session, controller.signal),
+        session.assistant || syncAssistant(session, 'load', {}, controller.signal).catch(report),
+    ]);
     if (current !== owner) return;
     owner.index = index;
     render();
@@ -429,14 +447,21 @@ async function load() {
     asking = false;
     form.reset();
     render();
-    if (owner.session) await refreshIndex(owner);
+    if (!owner.session) return;
+    owner.session.onAssistantConflict = () => {
+        if (current !== owner) return;
+        // A picker or review still describes the previous revision.
+        if (panel?.assistant) closeDetails();
+        if (!asking) render();
+    };
+    await refreshIndex(owner);
 }
 
 async function send(event) {
     event.preventDefault();
     const input = form.querySelector('textarea');
     const question = input.value.trim();
-    if (!question || asking || !current?.index) return;
+    if (!question || asking || !current?.index || !current.session?.assistant) return;
     const owner = current;
     const { session, index, controller } = owner;
     checkSession(session);
@@ -444,7 +469,7 @@ async function send(event) {
     input.value = '';
     render();
     try {
-        await ask(session, question, index, owner.book ?? preferences(session).book, controller.signal, assistantPlan(session));
+        await ask(session, question, index, owner.book ?? preferences(session).book, controller.signal);
     } catch (error) {
         if (current === owner && !input.value) input.value = question;
         throw error;
@@ -479,7 +504,8 @@ function bind() {
         else if (action === 'back') closeDetails();
         else if (action === 'settings' || action === 'links') settings(action);
         else if (action === 'assistant-model') {
-            if (!current?.index || asking || !show('Assistant model')) return;
+            if (!current?.session?.assistant || asking || !show('Assistant model')) return;
+            panel.assistant = true;
             panel.controller = new AbortController();
             showAssistantModel(current.session, details, actions, panel.controller.signal, () => {
                 closeDetails();

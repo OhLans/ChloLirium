@@ -1,15 +1,7 @@
 import { getRequestHeaders } from '../../../script.js';
 import { Popup } from '../../popup.js';
-import { accountStorage } from '../../util/AccountStorage.js';
+import { syncAssistant } from './assistant-state.js';
 import { button, field, node } from './controls.js';
-
-// Only this chat's provider choice lives in app preferences. Credentials
-// never leave the server. No account requests on startup or normal chat.
-const key = session => 'assistant-plan:' + JSON.stringify([session.avatar, session.file, session.metadata.integrity]);
-
-export function assistantPlan(session) {
-    return JSON.parse(accountStorage.getItem(key(session)) || 'null');
-}
 
 async function request(action, payload, signal) {
     const response = await fetch('/api/chatgpt-plan/' + action, {
@@ -29,7 +21,7 @@ async function request(action, payload, signal) {
 }
 
 export async function askWithPlan({ id, model }, input, signal) {
-    return (await request('ask', { id, model, input }, signal)).text;
+    return request('ask', { id, model, input }, signal);
 }
 
 function usageLink() {
@@ -41,7 +33,7 @@ function usageLink() {
 }
 
 export function showAssistantModel(session, details, actions, signal, done) {
-    const current = assistantPlan(session);
+    const current = session.assistant.plan;
     const panel = node('div', '', 'mw-plan');
     const status = node('small', 'Checking local accounts…');
     status.setAttribute('role', 'status');
@@ -53,11 +45,11 @@ export function showAssistantModel(session, details, actions, signal, done) {
     details.append(panel);
     if (current) actions.append(button('Use Memory model', () => select(null)));
     let working = false;
-    function select(choice) {
-        if (signal.aborted) return;
-        if (choice) accountStorage.setItem(key(session), JSON.stringify(choice));
-        else accountStorage.removeItem(key(session));
-        done();
+    function select(plan) {
+        return run(async () => {
+            await syncAssistant(session, 'choose', { plan }, signal);
+            if (!signal.aborted) done();
+        });
     }
 
     async function run(task) {
@@ -68,6 +60,7 @@ export function showAssistantModel(session, details, actions, signal, done) {
         try {
             await task();
         } catch (error) {
+            if (error.name === 'AssistantConflict') throw error;
             if (!signal.aborted) status.textContent = error.message;
         } finally {
             working = false;
@@ -166,10 +159,17 @@ export function showAssistantModel(session, details, actions, signal, done) {
             await request('test', { id, model: choice.value }, signal);
             status.textContent = 'Connected. ChatGPT answered the test message.';
         }));
-        choice.onchange = () => { status.textContent = ''; };
+        const apply = button('Use for this chat', () => select({ id, model: choice.value, name: choice.selectedOptions[0].textContent }), true);
+        function updateChoice() {
+            status.textContent = '';
+            apply.disabled = id === current?.id && choice.value === current.model;
+            apply.textContent = apply.disabled ? 'In use for this chat' : 'Use for this chat';
+        }
+        choice.onchange = updateChoice;
+        updateChoice();
         options.append(test, node('small', 'The test uses your plan and sends a short sample without story text.'),
             node('p', 'When you ask a question, OpenAI receives it with recent messages, relevant passages, Lorebook excerpts and recent Assistant history.'));
-        actions.append(button('Use for this chat', () => select({ id, model: choice.value, name: choice.selectedOptions[0].textContent }), true));
+        actions.append(apply);
     }
 
     signal.addEventListener('abort', () => { actions.inert = false; }, { once: true });

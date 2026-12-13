@@ -108,7 +108,7 @@ async function run(action, file, body, signal) {
             await respond(access, model, 'Reply with OK.', 'Connection check', stop);
             return { connected: true };
         }
-        return { text: await respond(access, model, assistantInstructions, input, stop) };
+        return await respond(access, model, assistantInstructions, input, stop);
     } finally {
         jobs.delete(controller);
         if (!jobs.size) active.delete(key);

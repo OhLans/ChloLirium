@@ -32,6 +32,15 @@ Access through a LAN address or reverse proxy is unavailable.
    Click its name above the question box to change it. **Use Memory model**
    returns this chat to the configured Memory connection.
 
+**In use for this chat** confirms your selection. The footer shows the current
+choice for your next question. Each new answer shows the connection and the
+model reported by the provider. **Requested** means the provider did not
+identify the responding model. Older replies show **Model not recorded**.
+
+Refresh any older tabs once after updating. If a second tab changes this
+chat’s choice or conversation, the next send pauses and keeps your draft.
+Check the updated model and conversation before sending again.
+
 Only Ask Memory uses this choice. Regular replies, summaries, consolidations,
 flashbacks and embeddings keep their existing connections. A failed Assistant
 request stops and leaves your question available for another try. Use

@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chapterSeries, lastStoryTurn, sourceDigest, storyMessages } from '../public/shared/story-memory.js';
+import { assistantState } from '../src/storage/memory-assistant.js';
 import { createChapter, snapshotDigest } from '../src/storage/memory-chapters.js';
 import { qdrantIndex, qdrantStatus } from '../src/storage/memory-qdrant.js';
 import { readRecallChat } from '../src/storage/chat-recall.js';
@@ -17,6 +18,48 @@ beforeEach(async () => { dir = await mkdtemp(path.join(tmpdir(), 'memory-qa-'));
 afterEach(async () => {
     jest.restoreAllMocks();
     await rm(dir, { force: true, recursive: true });
+});
+
+test('Assistant migrates exact chapter preferences and preserves unknown authors through changes and clears', async () => {
+    const scope = { avatar, file, integrity: 'current' };
+    const plan = { id: 'one', name: 'Example', model: 'example' };
+    const key = JSON.stringify([avatar, file, scope.integrity]);
+    const old = { question: 'Where?', answer: 'At the orchard.', sources: [] };
+    const settings = { accountStorage: {
+        ['assistant-plan:' + key]: JSON.stringify(plan),
+        ['memory-assistant:' + key]: JSON.stringify([old]),
+    } };
+    const pathToSettings = path.join(dir, 'settings.json');
+    await writeFile(pathToSettings, JSON.stringify(settings));
+    const load = { ...scope, action: 'load' };
+    const initial = await assistantState(dir, load);
+    expect(initial).toMatchObject({ plan, thread: [old] });
+    expect(initial.thread[0].receipt).toBeUndefined();
+    expect((await assistantState(dir, { ...load, integrity: 'other' })).plan).toBeNull();
+    expect((await assistantState(dir, { ...load, file: prior.file })).thread).toEqual([]);
+    await writeFile(pathToSettings, '{}');
+    expect(await assistantState(dir, load)).toEqual(initial);
+    const reply = { question: 'When?', answer: 'At noon.', sources: [], receipt: { provider: 'ChatGPT', model: 'example' } };
+    const next = await assistantState(dir, { ...scope, action: 'append', revision: initial.revision, reply });
+    const switched = await assistantState(dir, { ...scope, action: 'choose', revision: next.revision, plan: null });
+    expect(switched).toMatchObject({ plan: null, thread: [old, reply] });
+    expect(await assistantState(dir, { ...scope, action: 'choose', revision: initial.revision, plan })).toMatchObject({ conflict: true, plan: null });
+    await assistantState(dir, { ...scope, action: 'clear', revision: switched.revision });
+    await writeFile(pathToSettings, JSON.stringify(settings));
+    expect(await assistantState(dir, load)).toMatchObject({ plan: null, thread: [] });
+});
+
+test('Assistant serializes competing tabs and refuses a send using an outdated choice', async () => {
+    const scope = { avatar, file, integrity: 'chapter' };
+    await writeFile(path.join(dir, 'settings.json'), '{}');
+    const choices = await Promise.all(['one', 'two'].map(model => assistantState(dir, {
+        ...scope, action: 'choose', plan: { id: 'opaque', model, name: model }, revision: null,
+    })));
+    expect(choices.filter(row => row.conflict)).toHaveLength(1);
+    expect(choices[0].plan).toEqual(choices[1].plan);
+    expect(await assistantState(dir, { ...scope, action: 'check', revision: null })).toMatchObject({ conflict: true });
+    expect(await assistantState(dir, { ...scope, action: 'check', revision: choices[0].revision })).toEqual({ unchanged: true });
+    expect(await assistantState(dir, { ...scope, action: 'load', file: '../other.jsonl' })).toBe(400);
 });
 
 test('preserves the author’s chapter numbering and selects only earlier matches', () => {

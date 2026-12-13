@@ -102,6 +102,7 @@ export async function recallRequest(session, action, body, signal) {
         signal,
     });
     if (!response.ok) {
+        if (action === 'assistant') throw new Error('Could not sync the Assistant. Check the server connection and reopen Memory.');
         const message = action === 'scene' ? 'Scene unavailable. Check that the original messages and chapter links still match.'
             : action === 'chapter'
                 ? response.status === 409 ? 'That title is already in use.' : response.status === 412 ? 'The last saved message changed. Refresh the preview.' : 'Could not create the chapter. Check its title.'

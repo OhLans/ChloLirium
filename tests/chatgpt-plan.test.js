@@ -181,7 +181,8 @@ test('connection test ignores story material and incomplete or limited responses
         model: body.model, instructions: 'Reply with OK.', input: [{ role: 'user', content: 'Connection check' }],
         store: false, stream: true,
     });
-    expect(await post('ask', body)).toEqual({ status: 200, text: 'OK' });
+    upstream.result = new Response('data: {"type":"response.output_text.delta","delta":"OK"}\n\ndata: {"type":"response.completed","response":{"model":"sample-reported"}}\n\n');
+    expect(await post('ask', body)).toEqual({ status: 200, text: 'OK', model: 'sample-reported' });
     expect(upstream.generations[1].input[0].content).toBe(body.input);
     expect(upstream.generations[1].instructions).not.toBe(body.instructions);
     upstream.result = new Response('data: {"type":"response.output_text.delta","delta":"incomplete"}\n\n');

@@ -1,6 +1,8 @@
 import { chat, extractMessageFromData } from '../../../script.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
-import { accountStorage } from '../../util/AccountStorage.js';
+import { syncAssistant } from './assistant-state.js';
+import { ConnectionManagerRequestService } from '../../extensions/shared.js';
+import { getChatCompletionModel, oai_settings } from '../../openai.js';
 import { readWorldInfoRevision, commitWorldInfoRevision, world_names } from '../../world-info.js';
 import { requestMemoryCompletion } from '../memory-books/agents.js';
 import { recallRequest, recallScope, sourcePointer } from '../recall/generation.js';
@@ -10,16 +12,13 @@ import { checkSession, preferences } from './story.js';
 import { askWithPlan } from './chatgpt.js';
 import { assistantInstructions, storyMessages } from '../../../shared/story-memory.js';
 
-function key(session) {
-    return 'memory-assistant:' + JSON.stringify([session.avatar, session.file, session.metadata.integrity]);
-}
-
-export function conversation(session) {
-    return JSON.parse(accountStorage.getItem(key(session)) || '[]');
-}
-
-export function clearConversation(session) {
-    accountStorage.removeItem(key(session));
+function connection(profile, plan) {
+    if (plan) return { provider: 'ChatGPT', requested: plan.name };
+    if (profile) {
+        const selected = ConnectionManagerRequestService.getProfile(profile);
+        return { provider: selected.api, requested: selected.model };
+    }
+    return { provider: oai_settings.chat_completion_source, requested: getChatCompletionModel() };
 }
 
 async function relevantEntries(session, book, question, signal, chapter) {
@@ -58,9 +57,11 @@ export async function applyEdit(session, proposal) {
     await commitWorldInfoRevision(proposal.book, data, revision);
 }
 
-export async function ask(session, question, index, book, signal, plan) {
+export async function ask(session, question, index, book, signal) {
+    await syncAssistant(session, 'check', {}, signal);
+    checkSession(session);
     const settings = preferences(session);
-    const thread = conversation(session);
+    const { thread, plan } = session.assistant;
     const number = question.match(/\bchapter\s*#?\s*(\d+)/i)?.[1];
     const linked = recallScope(session).file ? index.links : [];
     const chapter = number && [...linked, session].find(row => Number(row.file.match(/\d+(?!.*\d)/)?.[0]) === Number(number))?.file;
@@ -86,11 +87,14 @@ export async function ask(session, question, index, book, signal, plan) {
         schedule: { book: settings.book, interval: settings.interval, auto: settings.auto, remind: settings.remind },
     };
     const content = JSON.stringify(input);
-    let text;
+    const profile = settings.profile ?? settings.assistant;
+    const receipt = connection(profile, plan);
+    let text, packet;
     if (plan) {
-        text = await askWithPlan(plan, content, signal);
+        packet = await askWithPlan(plan, content, signal);
+        text = packet.text;
     } else {
-        const packet = await requestMemoryCompletion(settings.profile ?? settings.assistant, [{ role: 'system', content: assistantInstructions },
+        packet = await requestMemoryCompletion(profile, [{ role: 'system', content: assistantInstructions },
             { role: 'user', content }], 2048, signal, true);
         text = extractMessageFromData(packet, 'openai')?.trim();
     }
@@ -103,15 +107,8 @@ export async function ask(session, question, index, book, signal, plan) {
     } catch {
         response = { answer: text };
     }
-    thread.push({ question, answer: typeof response?.answer === 'string' ? response.answer : text,
-        sources: results.map(sourcePointer), proposal: validateProposal(response?.proposal, settings, entries, book) });
-    accountStorage.setItem(key(session), JSON.stringify(thread.slice(-30)));
-}
-
-export function markApplied(session) {
-    const thread = conversation(session);
-    if (!thread.length) return;
-    delete thread.at(-1).proposal;
-    thread.at(-1).applied = true;
-    accountStorage.setItem(key(session), JSON.stringify(thread));
+    if (typeof packet.model === 'string' && packet.model.trim()) receipt.model = packet.model.trim();
+    const reply = { question, answer: typeof response?.answer === 'string' ? response.answer : text, receipt,
+        sources: results.map(sourcePointer), proposal: validateProposal(response?.proposal, settings, entries, book) };
+    await syncAssistant(session, 'append', { reply }, signal);
 }

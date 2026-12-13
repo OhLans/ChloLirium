@@ -1,3 +1,4 @@
+import { assistantState } from '../storage/memory-assistant.js';
 import { qdrantIndex, qdrantStatus } from '../storage/memory-qdrant.js';
 import { createChapter, snapshotDigest } from '../storage/memory-chapters.js';
 import path from 'node:path';
@@ -64,6 +65,8 @@ function handle(action) {
         }
     };
 }
+
+router.post('/assistant', handle((body, { directories }) => assistantState(directories.root, body)));
 
 router.post('/qdrant', handle(() => qdrantStatus()));
 

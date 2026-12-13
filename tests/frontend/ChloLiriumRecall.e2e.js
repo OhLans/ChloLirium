@@ -208,6 +208,7 @@ test('assistant edits and summarization require approval, and stale summaries st
     await panel.getByLabel('Assistant Lorebook').selectOption('Orchard');
     await panel.getByLabel('Ask Memory').fill('Can you edit Gift to make it shorter?');
     await panel.getByLabel('Send to Memory').click();
+    await expect(panel.locator('.mw-byline')).toContainText('OpenRouter · Requested qa/memory');
     await panel.getByText('Review Lorebook edit').click();
     await expect(panel.locator('#mw-details')).toContainText(revised);
     expect((await read())[0].content).not.toBe(revised);
@@ -266,6 +267,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
         test('ChatGPT plan stays optional and never forwards failed questions to the chat provider', async ({ page }) => {
             const account = { id: 'one', label: 'Reader', signedIn: true, enabled: true };
             const choice = { id: account.id, model: 'example' };
+            const stale = JSON.parse(await readFile(path.join(dataRoot, 'default-user', 'settings.json'), 'utf8'));
             let signedIn = false;
             const calls = { finish: [], test: [], ask: [] };
             const question = 'What happened at the orchard?';
@@ -288,7 +290,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
                         return route.fulfill({ json: { connected: true } });
                     case 'ask':
                         if (calls.ask.length > 1) return route.fulfill({ status: 429, json: {} });
-                        return route.fulfill({ json: { text: JSON.stringify({ answer: 'Plan answer' }) } });
+                        return route.fulfill({ json: { text: JSON.stringify({ answer: 'Plan answer' }), model: 'example-actual' } });
                     case 'logout':
                         return route.fulfill({ json: { confirmed: true, accounts: [{ ...account, enabled: false, signedIn: false }] } });
                     default:
@@ -312,6 +314,19 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await input.fill(question);
             await panel.getByLabel('Send to Memory').click();
             await expect(panel.getByText('Plan answer')).toBeVisible();
+            const byline = panel.locator('.mw-byline');
+            await expect(byline).toContainText('ChatGPT · example-actual');
+            // A tab opened before model selection may save stale global preferences.
+            await page.evaluate(async stale => {
+                const { getRequestHeaders } = await import('/script.js');
+                const result = await fetch('/api/settings/save', { method: 'POST', headers: getRequestHeaders(), body: JSON.stringify(stale) });
+                if (!result.ok) throw new Error('Settings save failed');
+            }, stale);
+            await page.reload();
+            await openChat(page);
+            await openMemoryIcon(page);
+            await expect(picker).toHaveText('ChatGPT · Example');
+            await expect(byline).toContainText('ChatGPT · example-actual');
             await input.fill(question);
             await panel.getByLabel('Send to Memory').click();
             await expect(page.getByText(/ChatGPT usage limit reached/)).toBeVisible();
@@ -320,10 +335,34 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             expect(calls.ask.map(row => JSON.parse(row.input).question)).toEqual([question, question]);
             expect(requests).toHaveLength(0);
             await picker.click();
+            await expect(panel.getByText('In use for this chat')).toBeDisabled();
             await panel.getByText('Sign out', { exact: true }).click();
             await expect(panel.getByText('Continue with ChatGPT')).toBeVisible();
             await panel.getByText('Use Memory model').click();
             await expect(picker).toHaveText('Assistant model');
+            await expect(byline).toContainText('ChatGPT · example-actual');
+            // Another tab opts back in. Stop before a stale tab can send to the previous route.
+            const chooseInOtherTab = plan => page.evaluate(async plan => {
+                const { recallSession } = await import('/scripts/chlolirium/recall/generation.js');
+                const { syncAssistant } = await import('/scripts/chlolirium/memory/assistant-state.js');
+                const session = recallSession();
+                await syncAssistant(session, 'load');
+                await syncAssistant(session, 'choose', { plan });
+            }, plan);
+            await chooseInOtherTab({ ...choice, name: 'Example' });
+            await input.fill(question);
+            await panel.getByLabel('Send to Memory').click();
+            await expect(page.getByText(/Another tab changed the Assistant/)).toBeVisible();
+            await expect(input).toHaveValue(question);
+            await expect(picker).toHaveText('ChatGPT · Example');
+            expect(requests).toHaveLength(0);
+            await picker.click();
+            await expect(panel.getByText('In use for this chat')).toBeDisabled();
+            await chooseInOtherTab({ id: account.id, model: 'newer', name: 'Newer' });
+            await panel.getByText('Use Memory model').click();
+            await expect(panel.locator('#mw-side')).toBeHidden();
+            await expect(picker).toHaveText('ChatGPT · Newer');
+            await expect(input).toHaveValue(question);
             await reply(page, 'Hello');
             expect(requests).toHaveLength(1);
             expect(calls.ask).toHaveLength(2);

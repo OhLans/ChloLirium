@@ -204,7 +204,7 @@ export async function respond(access, model, instructions, text, signal) {
         body: JSON.stringify({ model, instructions, input: [{ role: 'user', content: text }], store: false, stream: true }),
     });
     if (!response.ok) throw failure(response, await response.json().catch(() => null));
-    let answer = '', done = false;
+    let answer = '', done = false, reportedModel;
     const parser = createParser({
         maxBufferSize: 4 * 1024 * 1024,
         onEvent({ data }) {
@@ -215,6 +215,7 @@ export async function respond(access, model, instructions, text, signal) {
             if (event.type === 'response.incomplete') throw new PlanError('ChatGPT returned an incomplete answer.', 502);
             if (event.type === 'response.completed') {
                 done = true;
+                if (typeof event.response?.model === 'string') reportedModel = event.response.model;
                 if (!answer) answer = event.response?.output?.flatMap(item => item.content ?? [])
                     .filter(part => part.type === 'output_text').map(part => part.text).join('') || '';
             }
@@ -226,5 +227,5 @@ export async function respond(access, model, instructions, text, signal) {
         if (done) break;
     }
     if (!done || !answer.trim()) throw new PlanError('ChatGPT did not finish a text reply. Please try again.', 502);
-    return answer.trim();
+    return { text: answer.trim(), model: reportedModel };
 }
