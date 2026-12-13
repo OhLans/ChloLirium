@@ -42,6 +42,26 @@ export function referenceTitle(entry, uid) {
     return String(entry?.comment ?? '').trim() || String(entry?.name ?? '').trim() || 'Entry ' + uid;
 }
 
+export function referenceOptions(data, name, refs) {
+    const checked = new Set(refs.filter(ref => ref.lorebookName === name).map(ref => ref.uid));
+    return Object.entries(data?.entries ?? {})
+        .filter(([, entry]) => typeof entry?.content === 'string' && entry.content.trim())
+        .sort(([, a], [, b]) => (a.displayIndex ?? a.uid) - (b.displayIndex ?? b.uid))
+        .map(([key, entry]) => {
+            const uid = String(entry.uid ?? key);
+            return { uid, title: referenceTitle(entry, uid), checked: checked.has(uid) };
+        });
+}
+
+export function setReferenceChecks(refs, lorebookName, uids, checked) {
+    const targets = new Set(uids);
+    if (!checked) return refs.filter(ref => ref.lorebookName !== lorebookName || !targets.has(ref.uid));
+    for (const ref of refs) {
+        if (ref.lorebookName === lorebookName) targets.delete(ref.uid);
+    }
+    return [...refs, ...Array.from(targets, uid => ({ lorebookName, uid }))];
+}
+
 export async function resolveAdditionalContext(refs, name, data, signal) {
     const books = new Map(data ? [[name, data]] : []);
     const additionalContext = [];

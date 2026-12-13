@@ -5,12 +5,21 @@ const currentChapter = /\b(?:this|current|active) (?:chapter|chat)\b|(?:этой
 const recap = /\b(?:summari[sz]e|summary|summaries|recap|retell|overview|synopsis|events?|timeline|compare|comparison|differences?|review|reread|read|reconstruct|whole|entire|full|what happened|what happens|tell me about|walk me through)\b|перескаж|резюме|что (?:произошло|случилось|было)|сравни|событи|прочита/iu;
 const messageRange = /(?:\b(?:messages?|msgs?\.?)|сообщени(?:ях|я|е|й))\s*(?:(?:from|с)\s*)?#?\s*(\d+)(?:\s*(?:[-–—]|to|through|thru|and|по|до)\s*(?:message\s*)?#?\s*(\d+))?|#(\d+)\s*[-–—]\s*#?(\d+)/giu;
 
+// Chapter titles in Additional references belong to the Lorebook. Resolving
+// their numbers as linked chats would send the wrong originals to the model.
+const referenceField = /\b(?:additional references?|summary (?:references?|context)|references? for (?:my |the )?(?:future |new )?summaries)\b|дополнительн\p{L}* (?:контекст|источник\p{L}*)/iu;
+const referenceAction = /\b(?:pin|unpin|include|exclude|incorporate|add|remove|use|check|uncheck|select|deselect|tick|untick)\b|добавь|закрепи|убери|используй|отметь/iu;
+const futureSummaries = /\b(?:every|each|all|future|subsequent|new) (?:new |future )?summar(?:y|ies)\b|\bas additional context for (?:my |the )?summaries\b|\balways\b.*\b(?:summari[sz]ing|summaries)\b|(?:кажд|будущ|нов)\p{L}* (?:сводк|резюме|саммари)/iu;
+
 function chapterNumber(file) {
     const title = file.replace(/\.jsonl$/, '');
     return Number((title.match(/\bchapter\s*#?\s*(\d+)/i) ?? title.match(/(\d+)\D*$/))?.[1]);
 }
 
 export function chapterRequest(question, current, linked) {
+    if (referenceAction.test(question) && (referenceField.test(question) || futureSummaries.test(question))) {
+        return { references: true };
+    }
     const files = new Set();
     const rest = question.replace(chapterList, (_, list) => {
         let numbers = list.match(/\d+/g).map(Number);

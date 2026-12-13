@@ -1,4 +1,4 @@
-import { referenceTitle } from './references.js';
+import { referenceOptions, setReferenceChecks } from './references.js';
 
 export function createReferencePicker(host, { readSelection, readBook, saveSelection }) {
     const book = host.querySelector('select');
@@ -30,19 +30,16 @@ export function createReferencePicker(host, { readSelection, readBook, saveSelec
             const [selected, data] = await Promise.all([readSelection(owner), name ? readBook(name) : null]);
             if (id !== request || !host.open) return;
             refs = selected.refs;
-            const rows = Object.entries(data?.entries ?? {})
-                .filter(([, entry]) => typeof entry?.content === 'string' && entry.content.trim())
-                .sort(([, a], [, b]) => (a.displayIndex ?? a.uid) - (b.displayIndex ?? b.uid))
-                .map(([uid, entry]) => {
-                    const label = document.createElement('label');
-                    label.className = 'mw-check';
-                    const input = document.createElement('input');
-                    input.type = 'checkbox';
-                    input.value = String(entry.uid ?? uid);
-                    input.checked = refs.some(ref => ref.lorebookName === name && ref.uid === input.value);
-                    label.append(input, referenceTitle(entry, input.value));
-                    return label;
-                });
+            const rows = referenceOptions(data, name, refs).map(({ uid, title, checked }) => {
+                const label = document.createElement('label');
+                label.className = 'mw-check';
+                const input = document.createElement('input');
+                input.type = 'checkbox';
+                input.value = uid;
+                input.checked = checked;
+                label.append(input, title);
+                return label;
+            });
             list.replaceChildren(...rows);
             if (!rows.length) list.textContent = 'No entries with text in this Lorebook.';
             describe(selected);
@@ -58,9 +55,7 @@ export function createReferencePicker(host, { readSelection, readBook, saveSelec
     list.addEventListener('change', async event => {
         const input = event.target;
         if (!session || busy || !(input instanceof HTMLInputElement) || input.type !== 'checkbox') return;
-        const ref = { lorebookName: book.value, uid: input.value };
-        refs = refs.filter(entry => entry.lorebookName !== ref.lorebookName || entry.uid !== ref.uid);
-        if (input.checked) refs.push(ref);
+        refs = setReferenceChecks(refs, book.value, [input.value], input.checked);
         describe();
         try {
             await saveSelection(session, refs);

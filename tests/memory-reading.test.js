@@ -23,6 +23,15 @@ test.each([
     ['Did Lee mention Osaka in Chapter 2?', { chapter: second }],
     ['Remind me every 25 messages in this chat.', {}],
     ['What are the summary settings in this chat?', {}],
+    ['Include Chapters 001 and 002 as permanent summary references.', { references: true }],
+    ['Include both chapters as permanent summary references.', { references: true }],
+    ['Always use Chapter 1 and Chapter 2 when summarizing.', { references: true }],
+    ['Use both chapters as additional context for every new summary.', { references: true }],
+    ['When generating new summaries, automatically incorporate those two summaries as additional context.', { references: true }],
+    ['Uncheck Gift under Additional references.', { references: true }],
+    ['Добавь главы 1 и 2 в дополнительный контекст для сводок.', { references: true }],
+    ['Recap Chapter 2. Please reference the original messages.', { files: [second] }],
+    ['Summarize Chapter 2 without additional references.', { files: [second] }],
 ])('recognizes the requested scope of "%s"', (question, expected) => {
     expect(request(question)).toEqual(expected);
 });

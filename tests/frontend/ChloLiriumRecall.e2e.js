@@ -182,6 +182,46 @@ test('the saved scope verifies current passages and reports changed and unavaila
     expect(requests).toHaveLength(0);
 });
 
+test('Assistant rejects invalid or stale references and can uncheck a single manual selection', async ({ page }) => {
+    const file = path.join(dataRoot, 'default-user', 'worlds', 'Orchard.json');
+    const before = ['0', '1'].map(uid => ({ lorebookName: 'Orchard', uid }));
+    await page.evaluate(async referenceEntries => {
+        const { chat_metadata, saveChatConditional } = await import('/script.js');
+        chat_metadata.chloMemoryBooks = { book: 'Orchard', referenceEntries };
+        await saveChatConditional();
+    }, before);
+    const read = () => page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemoryBooks.referenceEntries);
+    let references = ['0', '17'];
+    await page.route('**/api/backends/chat-completions/generate', async route => {
+        const output = { answer: 'Review the selection.', proposal: { references, checked: false } };
+        await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: JSON.stringify(output) } }] } });
+    });
+    await openMemoryIcon(page);
+    const panel = page.locator('#chlo-workspace');
+    const ask = async title => {
+        await panel.getByLabel('Ask Memory').fill('Uncheck ' + title + ' in Additional references.');
+        await panel.getByLabel('Send to Memory').click();
+    };
+    const remove = panel.getByRole('button', { name: 'Remove from references' });
+    await ask('Gift');
+    await expect(page.getByText(/An entry was missing/)).toBeVisible();
+    await expect(remove).toHaveCount(0);
+    references = ['0'];
+    await ask('Gift');
+    await expect(remove).toBeVisible();
+    const data = JSON.parse(await readFile(file, 'utf8'));
+    data.entries[0].comment = 'Another entry';
+    await writeFile(file, JSON.stringify(data));
+    await remove.click();
+    await expect(page.getByText(/This Lorebook changed/)).toBeVisible();
+    expect(await read()).toEqual(before);
+    await ask('Another entry');
+    await expect(panel.locator('.mw-box li')).toHaveText('Another entry');
+    await remove.click();
+    await expect(panel.getByText('Changes applied')).toBeVisible();
+    expect(await read()).toEqual([before[1]]);
+});
+
 test('assistant edits and summarization require approval, and stale summaries stay out of automatic recall', async ({ page }) => {
     const file = path.join(dataRoot, 'default-user', 'worlds', 'Orchard.json');
     const read = async () => JSON.parse(await readFile(file, 'utf8')).entries;
@@ -277,6 +317,66 @@ test('assistant edits and summarization require approval, and stale summaries st
 for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
     test.describe(`Memory on ${device}`, () => {
         test.use({ viewport, hasTouch: device === 'phone', isMobile: device === 'phone' });
+
+        test('Ask Memory and Story Memory share the Additional references checkboxes', async ({ page }) => {
+            const file = path.join(dataRoot, 'default-user', 'worlds', 'Orchard.json');
+            const entries = {
+                0: { uid: 0, comment: '[CHAPTER 001] The garden', content: 'They planted an apple tree.', disable: true },
+                8: { uid: 8, comment: '[CHAPTER 002] The harvest', content: 'They picked three apples.', disable: true },
+            };
+            const original = JSON.stringify({ entries });
+            await writeFile(file, original);
+            const other = { lorebookName: 'Another book', uid: '0' };
+            await page.evaluate(async ref => {
+                const { chat_metadata, saveChatConditional } = await import('/script.js');
+                const { oai_settings } = await import('/scripts/openai.js');
+                oai_settings.chat_completion_source = 'openrouter';
+                oai_settings.openrouter_model = 'qa/roleplay';
+                chat_metadata.chloMemoryBooks = { book: 'Orchard', start: 0, end: 0, summaryContext: { limit: 5 }, referenceEntries: [ref] };
+                await saveChatConditional();
+            }, other);
+            const inputs = [];
+            await page.route('**/api/backends/chat-completions/generate', async route => {
+                const input = JSON.parse(route.request().postDataJSON().messages.at(-1).content);
+                inputs.push(input);
+                const output = input.source ? { title: 'The orchard', content: 'They cooked.', keywords: ['apples'] }
+                    : { answer: 'Review these entries.', proposal: { references: [0, '8', '8'], checked: true } };
+                await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: JSON.stringify(output) } }] } });
+            });
+            const read = () => page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemoryBooks.referenceEntries);
+            await openMemoryIcon(page);
+            const panel = page.locator('#chlo-workspace');
+            await panel.getByLabel('Ask Memory').fill('Include Chapters 001 and 002 as permanent summary references.');
+            await panel.getByLabel('Send to Memory').click();
+            const apply = panel.getByRole('button', { name: 'Include in summaries', exact: true });
+            await expect(apply).toBeVisible();
+            expect(inputs[0].referenceOptions).toEqual([
+                { uid: '0', title: entries[0].comment, checked: false }, { uid: '8', title: entries[8].comment, checked: false },
+            ]);
+            expect(inputs[0].passages).toBeUndefined();
+            await expect(panel.locator('.mw-box li')).toHaveText([entries[0].comment, entries[8].comment]);
+            expect(await read()).toEqual([other]);
+            await apply.click();
+            await expect(panel.getByText('Changes applied')).toBeVisible();
+            await page.reload();
+            await openChat(page);
+            await openMemoryIcon(page);
+            await panel.getByText('Library', { exact: true }).click();
+            await panel.getByText('Story Memory', { exact: true }).click();
+            const tool = panel.locator('#mw-tool dialog[open]');
+            await tool.getByText('Summary context', { exact: true }).click();
+            await expect(tool.getByLabel('Previous summaries')).toHaveValue('5');
+            await expect(tool.getByLabel('Include relevant memories automatically')).not.toBeChecked();
+            await tool.getByText('Additional references', { exact: true }).click();
+            for (const entry of Object.values(entries)) await expect(tool.getByLabel(entry.comment)).toBeChecked();
+            await tool.getByRole('button', { name: 'Create summary', exact: true }).click();
+            await expect(tool.getByText('Draft ready to review.')).toBeVisible();
+            expect(inputs[1].additionalContext.map(row => row.memory)).toEqual([entries[0].content, entries[8].content]);
+            await tool.getByRole('button', { name: 'Discard draft', exact: true }).click();
+            await tool.getByLabel(entries[0].comment).uncheck();
+            expect(await read()).toEqual([other, { lorebookName: 'Orchard', uid: '8' }]);
+            expect(await readFile(file, 'utf8')).toBe(original);
+        });
 
         test('Ask Memory formats new and saved Markdown replies without changing the text', async ({ page }) => {
             const question = 'What does **this** mean?';

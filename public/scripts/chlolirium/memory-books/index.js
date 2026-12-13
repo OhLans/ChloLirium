@@ -51,8 +51,25 @@ function state(session, create = false) {
     return session.metadata[KEY] ?? {};
 }
 
-function selectedReferences(session, signal) {
+export function selectedReferences(session, signal) {
     return readReferenceSelection(session.metadata.STMemoryBooks, state(session).referenceEntries, signal);
+}
+
+export async function saveReferenceSelection(session, refs, verify) {
+    const owner = currentSession();
+    if (!owner || owner.metadata !== session.metadata) throw new Error('The active chat changed. Reopen Story Memory.');
+    const settings = state(owner, true);
+    const previous = settings.referenceEntries;
+    settings.referenceEntries = refs;
+    try {
+        await persist(owner);
+        if (verify) await verify();
+    } catch (error) {
+        if (settings.referenceEntries === refs) settings.referenceEntries = previous;
+        throw error;
+    } finally {
+        if (verify && ownsSession(owner) && drawer?.open) await referencePicker.refresh();
+    }
 }
 
 function legacyActive() {
@@ -813,11 +830,7 @@ function whenReady() {
         referencePicker = createReferencePicker(role('context-picker'), {
             readSelection: selectedReferences,
             readBook: async name => (await readWorldInfoRevision(name)).data,
-            saveSelection: async (session, refs) => {
-                if (!ownsSession(session)) return;
-                state(session, true).referenceEntries = refs;
-                await persist(session);
-            },
+            saveSelection: saveReferenceSelection,
         });
         document.body.append(drawer);
         field('interval').addEventListener('input', updateCadence);

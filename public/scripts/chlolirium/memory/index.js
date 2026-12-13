@@ -6,7 +6,7 @@ import { memoryReceipt, queueRecall, recallRequest, recallScope, recallSession, 
 import { trackerStory } from '../story-tracker/chronicle.js';
 import { observeConsolidation, observeSummary, openMemory } from '../memory-books/index.js';
 import { chatLabel, checkSession, nextChapter, observeChapter, preferences, saveStory, scheduleSummaries, storyIndex } from './story.js';
-import { ask, applyEdit, chapterTurns } from './assistant.js';
+import { ask, applyEdit, applyReferences, chapterTurns } from './assistant.js';
 import { renderAnswer } from './answer.js';
 import { syncAssistant } from './assistant-state.js';
 import { sourceKey, sourceTitle } from './retrieval.js';
@@ -317,7 +317,18 @@ function inspector({ session }) {
 function proposalCard(session, index, item) {
     const proposal = item.proposal;
     const card = node('div', '', 'mw-box');
-    if (proposal.interval) {
+    if (proposal.references) {
+        card.append(node('strong', 'Additional references'), node('small', proposal.book));
+        const list = node('ul');
+        for (const entry of proposal.references) list.append(node('li', entry.title));
+        card.append(list, node('small', 'Applies to new summaries in this chat.'));
+        card.append(button(proposal.checked ? 'Include in summaries' : 'Remove from references', async () => {
+            await syncAssistant(session, 'check');
+            await applyReferences(session, proposal);
+            await syncAssistant(session, 'applied');
+            if (sameRecallSession(session)) render();
+        }, true));
+    } else if (proposal.interval) {
         const auto = proposal.auto === true;
         const mode = auto ? 'Save inactive drafts automatically' : 'Remind me to review before generating';
         const cadence = proposal.interval === 1 ? 'Every message' : 'Every ' + proposal.interval + ' messages';

@@ -9,6 +9,8 @@ import { requestMemoryCompletion } from '../memory-books/agents.js';
 import { recallRequest, recallScope, sourcePointer } from '../recall/generation.js';
 import { summaries } from './retrieval.js';
 import { isMemoryEntry } from '../memory-books/book.js';
+import { saveReferenceSelection, selectedReferences } from '../memory-books/index.js';
+import { referenceOptions, setReferenceChecks } from '../memory-books/references.js';
 import { checkSession, preferences } from './story.js';
 import { askWithPlan } from './chatgpt.js';
 import { chapterRequest } from './chapter-request.js';
@@ -73,6 +75,46 @@ export async function applyEdit(session, proposal) {
     entry.content = proposal.content;
     checkSession(session);
     await commitWorldInfoRevision(proposal.book, data, revision);
+}
+
+async function referenceCatalog(session, book, signal) {
+    if (!world_names.includes(book)) throw new Error('Choose the Assistant Lorebook containing the entries to reference.');
+    const [{ data, revision }, selection] = await Promise.all([readWorldInfoRevision(book, signal), selectedReferences(session, signal)]);
+    if (selection.notice) throw new Error(selection.notice);
+    return { revision, refs: selection.refs, options: referenceOptions(data, book, selection.refs) };
+}
+
+function referenceProposal(change, book, catalog) {
+    if (!change) return;
+    const { references, checked } = change;
+    if (typeof checked !== 'boolean' || !Array.isArray(references) || !references.length
+        || references.some(uid => typeof uid !== 'string' && !Number.isSafeInteger(uid))) {
+        throw new Error('Could not identify the requested references. Ask again using the entry titles.');
+    }
+    const ids = new Set(references.map(String));
+    const matches = catalog.options.filter(option => ids.has(option.uid));
+    if (matches.length !== ids.size) throw new Error('An entry was missing from the selected Lorebook. Check the titles and try again.');
+    const changes = matches.filter(option => option.checked !== checked);
+    if (changes.length) return { book, revision: catalog.revision, references: changes, checked };
+}
+
+export async function applyReferences(session, proposal) {
+    checkSession(session);
+    const { book, revision, references, checked } = proposal;
+    const [catalog, saved] = await Promise.all([
+        referenceCatalog(session, book), recallRequest(session, 'chats', { scopeOnly: true }),
+    ]);
+    checkSession(session);
+    if (catalog.revision !== revision) throw new Error('This Lorebook changed. Ask again to review the current entries.');
+    if (JSON.stringify(saved.summaries?.referenceEntries) !== JSON.stringify(session.metadata.chloMemoryBooks?.referenceEntries)) {
+        throw new Error('The saved references changed. Reload this chat before applying changes.');
+    }
+    const next = setReferenceChecks(catalog.refs, book, references.map(row => row.uid), checked);
+    await saveReferenceSelection(session, next, async () => {
+        const { summaries } = await recallRequest(session, 'chats', { scopeOnly: true });
+        checkSession(session);
+        if (JSON.stringify(summaries?.referenceEntries) !== JSON.stringify(next)) throw new Error('Could not verify the saved references. Check Story Memory.');
+    });
 }
 
 export async function chapterTurns(session, file, range, signal) {
@@ -158,9 +200,22 @@ export async function ask(session, question, index, book, signal, progress) {
     checkSession(session);
     const settings = preferences(session);
     const { thread, plan, includeDescriptions = true } = session.assistant;
-    const profiles = includeDescriptions ? activeDescriptions() : [];
     const linked = recallScope(session).file ? index.links : [];
     const request = chapterRequest(question, session.file, linked);
+    const history = thread.slice(-4).map(({ question, answer }) => ({ question, answer }));
+    const profile = settings.profile ?? settings.assistant;
+    const receipt = connection(profile, plan);
+    if (request.references) {
+        const catalog = await referenceCatalog(session, book, signal);
+        checkSession(session);
+        const input = { question, history, stage: 'references', selectedBook: book, referenceOptions: catalog.options };
+        const response = await complete(plan, profile, input, receipt, signal, 2048);
+        checkSession(session);
+        const proposal = referenceProposal(response.proposal, book, catalog);
+        const reply = { question, answer: response.answer, receipt, sources: [], proposal };
+        return syncAssistant(session, 'append', { reply }, signal);
+    }
+    const profiles = includeDescriptions ? activeDescriptions() : [];
     const [archive, entries] = await Promise.all([
         request.files ? originals(session, request, signal) : lookup(session, linked, request.chapter, question, settings, signal),
         request.files ? [] : relevantEntries(session, book, question, signal, request.chapter),
@@ -176,14 +231,12 @@ export async function ask(session, question, index, book, signal, progress) {
     const input = {
         question, chapters: linked.map(link => link.file), current: session.file, profiles,
         recent: request.files ? [] : storyMessages(chat, Math.max(0, chat.length - 4)).map(row => ({ ...row, text: row.text.slice(-1800) })),
-        history: thread.slice(-4).map(({ question, answer }) => ({ question, answer })),
+        history,
         passages, stage: request.files ? 'originals' : 'search',
         reading: readings.map(({ file, kind, start, end, count }) => ({ file, kind, start, end, count })),
         selectedBook: book, availableBooks: world_names.filter(name => name === book || name === settings.book || question.toLowerCase().includes(name.toLowerCase())), entries: selected,
         schedule: { book: settings.book, interval: settings.interval, auto: settings.auto, remind: settings.remind },
     };
-    const profile = settings.profile ?? settings.assistant;
-    const receipt = connection(profile, plan);
     const limits = request.files ? readingLimits(plan, profile, receipt) : { responseTokens: 2048 };
     const send = async data => {
         signal.throwIfAborted();
