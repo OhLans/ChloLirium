@@ -1,3 +1,4 @@
+import { saveLorebookPlan } from '../storage/memory-lorebooks.js';
 import { assistantState } from '../storage/memory-assistant.js';
 import { qdrantIndex, qdrantStatus } from '../storage/memory-qdrant.js';
 import { createChapter, snapshotDigest } from '../storage/memory-chapters.js';
@@ -65,6 +66,8 @@ function handle(action) {
         }
     };
 }
+
+router.post('/lorebooks', handle((body, { directories, directory }) => saveLorebookPlan(directory, directories.worlds, body)));
 
 router.post('/assistant', handle((body, { directories }) => assistantState(directories.root, body)));
 

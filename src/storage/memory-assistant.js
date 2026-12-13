@@ -6,6 +6,10 @@ import { SETTINGS_FILE } from '../constants.js';
 import { withChatFileWrite } from './chat-edit.js';
 import { digest, isRecallFile } from './chat-recall.js';
 
+function validContext(value) {
+    return value === 0 || (Number.isSafeInteger(value) && value >= 4096 && value <= 128000);
+}
+
 function validPlan(plan) {
     return plan === null || ['id', 'model', 'name'].every(key => typeof plan?.[key] === 'string'
         && plan[key].length > 0 && plan[key].length <= 512);
@@ -28,7 +32,7 @@ async function readState(root, file, key) {
 
 // One profile and one chapter per file. General settings saves may come from
 // old tabs and must never be able to change where a question goes.
-export async function assistantState(root, { avatar, file, integrity, action, revision, plan, includeDescriptions, reply }) {
+export async function assistantState(root, { avatar, file, integrity, action, revision, plan, includeDescriptions, contextTokens, reply }) {
     if (!isRecallFile(avatar, '.png') || !isRecallFile(file) || typeof integrity !== 'string' || !integrity || integrity.length > 512) return 400;
     const key = JSON.stringify([avatar, file, integrity]);
     const target = path.join(root, 'memory-assistant', digest(key) + '.json');
@@ -45,6 +49,10 @@ export async function assistantState(root, { avatar, file, integrity, action, re
                 if (!validPlan(plan)) return 400;
                 state.plan = plan && { id: plan.id, model: plan.model, name: plan.name };
                 break;
+            case 'context':
+                if (!validContext(contextTokens)) return 400;
+                state.contextTokens = contextTokens;
+                break;
             case 'descriptions':
                 if (typeof includeDescriptions !== 'boolean') return 400;
                 state.includeDescriptions = includeDescriptions;
@@ -59,6 +67,11 @@ export async function assistantState(root, { avatar, file, integrity, action, re
             case 'applied': {
                 const last = state.thread.at(-1);
                 if (!last?.proposal) return 409;
+                if (last.proposal.contextTokens !== undefined) {
+                    if (!validContext(last.proposal.contextTokens)) return 400;
+                    if ((state.contextTokens || 0) !== last.proposal.previousLimit) return 409;
+                    state.contextTokens = last.proposal.contextTokens;
+                }
                 delete last.proposal;
                 last.applied = true;
                 break;

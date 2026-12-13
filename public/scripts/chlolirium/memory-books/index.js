@@ -933,3 +933,32 @@ export function initMemoryBooks() {
     });
     eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, updateRange);
 }
+
+// Assistant and manual creation share the exact same writer, context,
+// title format, warnings and final review.
+export async function summaryProgress(owner, signal) {
+    const session = currentSession();
+    if (!session || session.metadata !== owner.metadata) throw new Error('The active chat changed.');
+    const name = bookName(session);
+    const data = name ? (await readWorldInfoRevision(name, signal)).data : null;
+    if (!ownsSession(session) || bookName(session) !== name) throw new Error('The summary destination changed.');
+    const coverage = recoverSavedCoverage(data, session, session.metadata.STMemoryBooks?.highestMemoryProcessed);
+    const remaining = storyMessages(chat).filter(row => row.index > coverage);
+    const { interval } = summarySchedule(state(session));
+    return {
+        coveredThrough: coverage, unsummarized: remaining.length, due: remaining.length >= interval,
+        next: nextSummaryRange(remaining, coverage, interval) ?? nextSummaryRange(remaining, coverage, interval, true),
+    };
+}
+
+export async function openAssistantSummary(mount, owner, { range, digest, book: target }) {
+    const session = currentSession();
+    const valid = () => ownsSession(session) && owner.metadata === session.metadata && target && target === bookName(session)
+        && !draft && !active && sceneChange(session, range).digest === digest;
+    if (!session || !valid()) throw new Error('Check the destination, selected messages and any unfinished draft before trying again.');
+    await openMemory(mount);
+    if (!drawer.open || !valid()) throw new Error('The chat or selection changed. Request a fresh summary.');
+    collection.summarize();
+    setRange(session, range.start, range.end);
+    await action('capture', button('capture'));
+}

@@ -2092,6 +2092,10 @@ export async function commitWorldInfoRevision(name, data, expectedRevision) {
     });
     if (response.status === 409) throw new Error('This lorebook changed before the memory could be saved. Review the current entries and try again.');
     if (!response.ok) throw new Error('The memory was not saved to the lorebook.');
+    await refreshCommittedWorldInfo(name, data);
+}
+
+export async function refreshCommittedWorldInfo(name, data) {
     worldInfoCache.set(name, data);
     await eventSource.emit(event_types.WORLDINFO_UPDATED, name, data);
     if (currentLorebookName() === name) {

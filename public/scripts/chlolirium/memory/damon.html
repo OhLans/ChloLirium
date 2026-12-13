@@ -1,0 +1,71 @@
+<div class="widget">
+      <div class="scroll">
+        <header class="widget-head">
+          <button class="icon" data-damon="history" aria-label="Conversation" title="Conversation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5v5h5M3 10a9 9 0 1 1 2.2 8M12 7v5l3 2"/></svg></button>
+          <div class="sign"><span class="flourish"></span><button data-action="move" title="Drag or use arrow keys to move" data-name>Damon</button><span class="flourish"></span></div>
+          <button class="icon" data-damon="min" title="Minimize assistant" aria-label="Minimize assistant"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+          <button class="privacy" data-damon="style" title="Customize widget" aria-label="Customize widget"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>Private assistant<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg></button>
+        </header>
+        <div class="cover">
+          <div class="gallery" aria-label="Personal photos and GIFs">
+            <button type="button" class="frame f0" data-slot="0" aria-label="Replace first image" title="Choose image or GIF"><span class="photo"></span><span class="wear"></span><span class="glow"></span></button>
+            <button type="button" class="frame f1" data-slot="1" aria-label="Replace second image" title="Choose image or GIF"><span class="photo"></span><span class="wear"></span><span class="glow"></span></button>
+            <button type="button" class="frame f2" data-slot="2" aria-label="Replace third image" title="Choose image or GIF"><span class="photo"></span><span class="wear"></span><span class="glow"></span></button>
+            <button type="button" class="frame f3" data-slot="3" aria-label="Replace fourth image" title="Choose image or GIF"><span class="photo"></span><span class="wear"></span><span class="glow"></span></button>
+          </div>
+          <button class="poem" data-damon="style" title="Edit the quote"></button>
+          <div class="ornament" aria-hidden="true"><span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g fill="currentColor" stroke="none"><path d="M12 0Q12.7 11 20 12Q12.7 13 12 24Q11.3 13 4 12Q11.3 11 12 0ZM-4 7Q-4 11.6 0 12Q-4 12.4-4 17Q-4 12.4-8 12Q-4 11.6-4 7ZM28 7Q28 11.6 32 12Q28 12.4 28 17Q28 12.4 24 12Q28 11.6 28 7Z"/><circle cx="-12" cy="12" r="1"/><circle cx="36" cy="12" r="1"/></g></svg><span></span></div>
+        </div>
+        <div class="conversation" hidden>
+          <div class="convo-tools">
+            <button data-damon="gallery"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg> Gallery</button>
+            <button data-mw="assistant-model" aria-controls="mw-side" hidden>Assistant model</button>
+            <button data-damon="options" title="Assistant settings" aria-label="Assistant settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg></button>
+          </div>
+          <div id="damon-options" class="mw-scroll" hidden></div>
+          <div id="damon-log" class="mw-scroll" role="log" tabindex="0" aria-label="Private conversation"></div>
+        </div>
+        <div class="tailor" hidden>
+          <div class="convo-tools">
+            <button data-damon="done"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg> Done</button>
+            <strong>Customize</strong>
+            <button data-damon="hide">Hide widget</button>
+          </div>
+          <div class="mw-scroll">
+            <label>Assistant name<input name="name" maxlength="32" type="text"></label>
+            <label>Quote<textarea name="quote" rows="2" maxlength="280"></textarea></label>
+            <div class="choices" aria-label="Glass tint"></div>
+            <div class="colors">
+              <label>Glass<input name="glass" type="color"></label>
+              <label>Text<input name="ink" type="color"></label>
+              <label>Accent<input name="pearl" type="color"></label>
+            </div>
+            <label>Opacity<input name="opacity" type="range" min="10" max="100"></label>
+            <label>Frost<input name="blur" type="range" min="0" max="48"></label>
+            <label>Dust and scratches<input name="wear" type="range" min="0" max="100"></label>
+            <label>Width<input name="width" type="range" min="320" max="620" step="10"></label>
+            <label>Layout<select name="layout"><option value="grid">Grid</option><option value="strip">Filmstrip</option><option value="banner">Banner</option></select></label>
+            <label>Placement<select name="side"><option value="left">Left</option><option value="right">Right</option></select></label>
+            <label class="mw-check"><input name="glow" type="checkbox">Candlelight and reflections</label>
+            <label class="mw-check"><input name="ribbon" type="checkbox">Keep photos above replies</label>
+            <div class="mw-flex"><button class="mw-btn" data-damon="photos">Change photos</button><button class="mw-btn" data-damon="defaults">Restore photos</button></div>
+            <small>Choose up to four images or GIFs. Tap a photo in the gallery to replace it. Photos stay in this browser.</small>
+            <button class="mw-btn" data-damon="reset">Reset appearance and position</button>
+          </div>
+        </div>
+        <input type="file" accept="image/gif,image/png,image/webp,image/jpeg,image/avif" hidden multiple>
+      </div>
+      <div class="widget-foot">
+        <nav class="tasks" aria-label="Assistant shortcuts">
+          <button data-task="recall"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>Recall</button><span class="bar"></span>
+          <button data-task="books"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15"/></svg>Lorebooks</button><span class="bar"></span>
+          <button data-task="draft"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21 15 9M6.5 17.5 8 9l5.2-5.2a5 5 0 0 1 7 7L19 12h-4l1.5 2-2 2z"/></svg>Draft</button>
+        </nav>
+        <small data-damon-status hidden></small>
+        <form class="compose" id="mw-ask">
+          <textarea rows="1" placeholder="Ask Damon…" aria-label="Ask Memory" maxlength="4000" required></textarea>
+          <button class="send" title="Send to assistant" aria-label="Send to Memory"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 3 3 10.1q-1 .4 0 .9l7.2 2.8 2.9 7.3q.5.8.9-.1L21.5 3l-11.3 10.8"/></svg></button>
+        </form>
+      </div>
+    </div>
+<button class="mini" aria-label="Restore assistant" title="Restore assistant" hidden><span class="mini-image f0"></span><span data-name>Damon</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3Q10 12 2 13Q10 14 10 22Q11 14 18 13Q11 12 10 3ZM19 2Q19 6 16 6Q19 6 19 10Q19 6 22 6Q19 6 19 2Z"/></svg></button>

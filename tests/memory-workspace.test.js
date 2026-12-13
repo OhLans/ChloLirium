@@ -1,8 +1,10 @@
 import { jest } from '@jest/globals';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { writeFileSync } from 'node:fs';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chapterSeries, lastStoryTurn, sourceDigest, storyMessages } from '../public/shared/story-memory.js';
+import { bookRevision, saveLorebookPlan } from '../src/storage/memory-lorebooks.js';
 import { assistantState } from '../src/storage/memory-assistant.js';
 import { createChapter, snapshotDigest } from '../src/storage/memory-chapters.js';
 import { qdrantIndex, qdrantStatus } from '../src/storage/memory-qdrant.js';
@@ -125,7 +127,7 @@ test('Qdrant indexes only opaque identifiers and vectors, isolates chapters, and
     const snapshot = { messages: [{ name: 'Lee' }], passages: [{ index: 0, text: 'Private content', key: 'hash' }] };
     const entries = await recallVectorIndex(settings).prepare(file, snapshot, signal, async () => true);
     const requests = [];
-    const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async (url, options) => {
+    const fetch = jest.spyOn(global, 'fetch').mockImplementation(async (url, options) => {
         expect(url.startsWith('http://127.0.0.1:6333/collections')).toBe(true);
         const body = options.body && JSON.parse(options.body);
         requests.push({ url, body });
@@ -160,7 +162,7 @@ test('chapter status verifies distinct active passages without embedding, creati
     const two = { index: 1, text: 'Another line', key: 'bc' };
     const snapshot = { messages: [{ name: 'Author' }, { name: 'Reader' }], passages: [two, one, one] };
     const inspect = () => local.status(file, snapshot, remote, signal);
-    const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 404 }));
+    const fetch = jest.spyOn(global, 'fetch').mockResolvedValue(new Response('', { status: 404 }));
     expect(await inspect()).toEqual({ state: 'missing', total: 2 });
     expect(await local.status(file, { passages: [] }, remote, signal)).toMatchObject({ state: 'empty' });
     expect(provider.embed).not.toHaveBeenCalled();
@@ -188,4 +190,80 @@ test('chapter status verifies distinct active passages without embedding, creati
     expect(await local.status(file, { ...snapshot, passages: [one, { ...two, key: 'cd' }] }, remote, signal)).toMatchObject({ state: 'missing' });
     expect(await recallVectorIndex({ ...settings, provider: { ...provider, key: 'new' } }).status(file, snapshot, remote, signal)).toMatchObject({ state: 'missing' });
     expect(provider.embed).toHaveBeenCalledTimes(1);
+});
+
+test('Damon limits the context preference to one chapter and rejects stale updates', async () => {
+    await writeFile(path.join(dir, 'settings.json'), '{}');
+    const scope = { avatar, file, integrity: 'one' };
+    const load = { ...scope, action: 'load' };
+    const before = await assistantState(dir, load);
+    const change = { ...scope, action: 'context', revision: before.revision };
+    for (const contextTokens of [4095, 128001, 4096.5, '128000', null]) {
+        expect(await assistantState(dir, { ...change, contextTokens })).toBe(400);
+    }
+    const large = await assistantState(dir, { ...change, contextTokens: 128000 });
+    expect((await assistantState(dir, load)).contextTokens).toBe(128000);
+    expect((await assistantState(dir, { ...load, integrity: 'other' })).contextTokens).toBeUndefined();
+    expect(await assistantState(dir, { ...change, contextTokens: 0 })).toMatchObject({ conflict: true, contextTokens: 128000 });
+    const small = await assistantState(dir, { ...change, revision: large.revision, contextTokens: 4096 });
+    expect((await assistantState(dir, { ...change, revision: small.revision, contextTokens: 0 })).contextTokens).toBe(0);
+});
+
+async function preparePlan() {
+    const old = { entries: { 0: { uid: 0, content: 'Arrived' } } };
+    const empty = { entries: {} };
+    const previous = [{ lorebookName: 'Main', uid: '0' }];
+    const header = { chat_metadata: { integrity: 'one', chloMemoryBooks: { referenceEntries: previous, interval: 25 } } };
+    const tail = '\r\n{"name":"Someone","mes":"Keep this exact spacing."}\r\n';
+    const originals = { 'Main.json': JSON.stringify(old), 'Archive.json': JSON.stringify(empty), [file]: JSON.stringify(header) + tail };
+    for (const [name, text] of Object.entries(originals)) await writeFile(path.join(dir, name), text);
+    const books = [{ name: 'Archive', revision: bookRevision(empty), data: old }, { name: 'Main', revision: bookRevision(old), data: empty }];
+    const plan = { file, integrity: 'one', books, previous, references: [{ lorebookName: 'Archive', uid: '0' }] };
+    return { plan, originals, header, tail };
+}
+
+test('A combined plan verifies every book and chat reference before writing and preserves the exact transcript', async () => {
+    const { plan, originals, header, tail } = await preparePlan();
+    const [target, source] = plan.books;
+    for (const [patch, code] of [
+        [{ integrity: 'other' }, 409], [{ previous: [] }, 409],
+        [{ books: [target, { ...source, revision: 'stale' }] }, 409],
+        [{ books: [target, target] }, 400], [{ books: [{ ...source, name: '../Main' }] }, 400],
+    ]) {
+        expect(await saveLorebookPlan(dir, dir, { ...plan, ...patch })).toBe(code);
+        for (const [name, text] of Object.entries(originals)) expect(await readFile(path.join(dir, name), 'utf8')).toBe(text);
+    }
+    expect(await saveLorebookPlan(dir, dir, plan)).toEqual({ ok: true });
+    header.chat_metadata.chloMemoryBooks.referenceEntries = plan.references;
+    expect(await readFile(path.join(dir, file), 'utf8')).toBe(JSON.stringify(header) + tail);
+    for (const { name, data } of plan.books) expect(JSON.parse(await readFile(path.join(dir, name + '.json'), 'utf8'))).toEqual(data);
+    expect((await readdir(dir)).sort()).toEqual(Object.keys(originals).sort());
+});
+
+test.each([2, 3])('A failed write at position %i restores the original books without additional files', async position => {
+    const { plan, originals } = await preparePlan();
+    let calls = 0;
+    await expect(saveLorebookPlan(dir, dir, plan, (target, text) => {
+        if (++calls === position) throw new Error('test failure');
+        writeFileSync(target, text);
+    })).rejects.toThrow('test failure');
+    for (const [name, text] of Object.entries(originals)) expect(await readFile(path.join(dir, name), 'utf8')).toBe(text);
+    expect((await readdir(dir)).sort()).toEqual(Object.keys(originals).sort());
+});
+
+test('Approving an Assistant budget rechecks the previous choice and records the change once', async () => {
+    await writeFile(path.join(dir, 'settings.json'), '{}');
+    const scope = { avatar, file, integrity: 'one' };
+    const proposal = { contextTokens: 70000, previousLimit: 0 };
+    const reply = { question: 'Increase your context', answer: 'Please review', sources: [], proposal };
+    const append = { ...scope, action: 'append', reply };
+    const pending = await assistantState(dir, { ...append, revision: null });
+    expect(pending.contextTokens).toBeUndefined();
+    const approve = { ...scope, action: 'applied', revision: pending.revision };
+    const saved = await assistantState(dir, approve);
+    expect(saved).toMatchObject({ contextTokens: 70000, thread: [{ applied: true }] });
+    expect(saved.thread[0].proposal).toBeUndefined();
+    expect((await assistantState(dir, approve)).conflict).toBe(true);
+    const stale = await assistantState(dir, { ...append, revision: saved.revision });
+    expect(await assistantState(dir, { ...approve, revision: stale.revision })).toBe(409);
 });

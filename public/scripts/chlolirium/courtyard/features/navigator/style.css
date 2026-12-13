@@ -664,6 +664,7 @@
      * Rivelle Navigator intentionally repositions into the top-right corner.
      */
     body.rivelle-navigator-enabled #top-settings-holder > #chlo-memory-button > button,
+    body.rivelle-navigator-enabled #top-settings-holder > #chlo-damon-button > button,
     body.rivelle-navigator-enabled #top-settings-holder
         > .drawer:not(#rightNavHolder):not(#persona-management-button)
         > .drawer-toggle,

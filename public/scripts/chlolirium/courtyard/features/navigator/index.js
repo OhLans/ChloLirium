@@ -79,6 +79,14 @@ const LEFT_NAV = [
         panel: '#chlo-workspace',
     },
     {
+        key: 'damon',
+        title: 'Damon',
+        disclosure: true,
+        click: '#chlo-damon-button > button',
+        icon: '#chlo-damon-button .drawer-icon',
+        panel: '#chlo-damon',
+    },
+    {
         key: 'quickreplies',
         title: 'Quick Replies',
         disclosure: true,

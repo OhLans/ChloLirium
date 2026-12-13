@@ -108,7 +108,9 @@ async function run(action, file, body, signal) {
             await respond(access, model, 'Reply with OK.', 'Connection check', stop);
             return { connected: true };
         }
-        return await respond(access, model, assistantInstructions, input, stop);
+        let stage;
+        try { stage = JSON.parse(input)?.stage; } catch { /* Plain questions use the default. */ }
+        return await respond(access, model, assistantInstructions(stage), input, stop);
     } finally {
         jobs.delete(controller);
         if (!jobs.size) active.delete(key);

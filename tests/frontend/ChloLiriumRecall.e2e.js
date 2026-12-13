@@ -71,6 +71,8 @@ test.beforeEach(async ({ page }) => {
         requests.push(route.request().postDataJSON());
         await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: 'I remember our conversation.' } }] } });
     });
+
+
     await page.goto(url);
     await openChat(page);
 });
@@ -196,8 +198,8 @@ test('Assistant rejects invalid or stale references and can uncheck a single man
         const output = { answer: 'Review the selection.', proposal: { references, checked: false } };
         await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: JSON.stringify(output) } }] } });
     });
-    await openMemoryIcon(page);
-    const panel = page.locator('#chlo-workspace');
+    await openDamon(page);
+    const panel = page.locator('#chlo-workspace, #chlo-damon');
     const ask = async title => {
         await panel.getByLabel('Ask Memory').fill('Uncheck ' + title + ' in Additional references.');
         await panel.getByLabel('Send to Memory').click();
@@ -254,11 +256,13 @@ test('assistant edits and summarization require approval, and stale summaries st
         (await import('/script.js')).setOnlineStatus('Connected');
     });
     await openMemoryIcon(page);
-    const panel = page.locator('#chlo-workspace');
-    await panel.getByText('Memory settings', { exact: true }).click();
+    const panel = page.locator('#chlo-workspace, #chlo-damon');
+    await panel.locator('[data-mw=settings]').click();
     await panel.getByLabel('Memory model', { exact: true }).selectOption('memory');
     await panel.getByText('Save settings', { exact: true }).click();
     await expect(panel.locator('#mw-side')).toBeHidden();
+    await openDamon(page);
+    await panel.getByLabel('Assistant settings').click();
     await panel.getByLabel('Assistant Lorebook').selectOption('Orchard');
     await panel.getByLabel('Ask Memory').fill('Can you edit Gift to make it shorter?');
     await panel.getByLabel('Send to Memory').click();
@@ -276,8 +280,9 @@ test('assistant edits and summarization require approval, and stale summaries st
     await expect.poll(async () => (await read())[2]?.content).toBe(content);
     expect(models).toEqual(['qa/memory', 'qa/memory', 'qa/memory']);
     expect((await read())[2]).toMatchObject({ disable: true, STMB_start: 0, STMB_end: 0 });
+    await openMemoryIcon(page);
     await panel.getByText('Library', { exact: true }).click();
-    await panel.getByText('Story Memory', { exact: true }).click();
+    await panel.locator('#mw-body').getByText('Story Memory', { exact: true }).click();
     const tool = panel.locator('#mw-tool dialog[open]');
     await tool.getByText('Summary settings', { exact: true }).click();
     await expect(tool.getByLabel('Summary creation')).toHaveValue('auto');
@@ -344,8 +349,8 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
                 await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: JSON.stringify(output) } }] } });
             });
             const read = () => page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemoryBooks.referenceEntries);
-            await openMemoryIcon(page);
-            const panel = page.locator('#chlo-workspace');
+            await openDamon(page);
+            const panel = page.locator('#chlo-workspace, #chlo-damon');
             await panel.getByLabel('Ask Memory').fill('Include Chapters 001 and 002 as permanent summary references.');
             await panel.getByLabel('Send to Memory').click();
             const apply = panel.getByRole('button', { name: 'Include in summaries', exact: true });
@@ -362,7 +367,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await openChat(page);
             await openMemoryIcon(page);
             await panel.getByText('Library', { exact: true }).click();
-            await panel.getByText('Story Memory', { exact: true }).click();
+            await panel.locator('#mw-body').getByText('Story Memory', { exact: true }).click();
             const tool = panel.locator('#mw-tool dialog[open]');
             await tool.getByText('Summary context', { exact: true }).click();
             await expect(tool.getByLabel('Previous summaries')).toHaveValue('5');
@@ -398,8 +403,8 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
                 oai_settings.chat_completion_source = 'openrouter';
                 oai_settings.openrouter_model = 'qa/roleplay';
             });
-            await openMemoryIcon(page);
-            const panel = page.locator('#chlo-workspace');
+            await openDamon(page);
+            const panel = page.locator('#chlo-workspace, #chlo-damon');
             await panel.getByLabel('Ask Memory').fill(question);
             await panel.getByLabel('Send to Memory').click();
             const rendered = panel.locator('.mw-answer');
@@ -414,11 +419,11 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await expect(rendered.locator('pre code')).toContainText('*verbatim*');
             await expect(rendered.locator('button, img, a, [data-mw], [style], [class]')).toHaveCount(0);
             await expect(panel.locator('.mw-me')).toHaveText(question);
-            expect(await panel.locator('#mw-body').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+            expect(await panel.locator('#damon-log').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 
             await page.reload();
             await openChat(page);
-            await openMemoryIcon(page);
+            await openDamon(page);
             await expect(rendered.locator('strong')).toHaveText('Arrival:');
             const saved = await page.evaluate(async () => {
                 const { recallSession } = await import('/scripts/chlolirium/recall/generation.js');
@@ -457,8 +462,8 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
                 card.description = '{{char}} is a gardener.';
                 card.data.creator_notes = 'Private notes excluded.';
             }, scope);
-            await openMemoryIcon(page);
-            const panel = page.locator('#chlo-workspace');
+            await openDamon(page);
+            const panel = page.locator('#chlo-workspace, #chlo-damon');
             const input = panel.getByLabel('Ask Memory');
             const question = 'What can you tell me about the events of Chapter 2? Please reference the original messages and distinguish confirmed events from assumptions.';
             await input.fill(question);
@@ -488,6 +493,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await expect(panel.getByText('Author · #19')).toBeVisible();
             await panel.getByLabel('Back to Memory').click();
 
+            await panel.getByLabel('Assistant settings').click();
             await share.uncheck();
             await expect(share).toBeEnabled();
             await input.fill('Which speakers are quoted?');
@@ -552,8 +558,8 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
                     { name: 'Archivist', mes: 'carried', extra: { chloContinuation: { digest: getStringHash('carried') } } },
                     { name: 'Archivist', mes: 'z'.repeat(260000) });
             });
-            await openMemoryIcon(page);
-            const panel = page.locator('#chlo-workspace');
+            await openDamon(page);
+            const panel = page.locator('#chlo-workspace, #chlo-damon');
             await panel.getByLabel('Ask Memory').fill('Recap this chapter');
             await panel.getByLabel('Send to Memory').click();
             await expect(panel.locator('.mw-answer')).toHaveText('Combined answer');
@@ -600,10 +606,10 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
                         throw new Error('Unexpected request ' + action);
                 }
             });
-            await openMemoryIcon(page);
-            const panel = page.locator('#chlo-workspace');
+            await openDamon(page);
+            const panel = page.locator('#chlo-workspace, #chlo-damon');
             const picker = panel.locator('[data-mw=assistant-model]');
-            await expect(panel.getByLabel('Assistant Lorebook')).toBeVisible();
+            await expect(panel.getByLabel('Assistant settings')).toBeVisible();
             await picker.click();
             await panel.getByText('Continue with ChatGPT').click();
             await page.getByText('Got it', { exact: true }).click();
@@ -627,6 +633,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
                 expect.objectContaining({ source: 'character' }),
             ]));
             const share = panel.getByLabel('Include character and persona descriptions');
+            await panel.getByLabel('Assistant settings').click();
             await share.uncheck();
             await expect(share).toBeEnabled();
             const byline = panel.locator('.mw-byline');
@@ -639,7 +646,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             }, stale);
             await page.reload();
             await openChat(page);
-            await openMemoryIcon(page);
+            await openDamon(page);
             await expect(picker).toHaveText('ChatGPT · Example');
             await expect(byline).toContainText('ChatGPT · example-actual');
             await input.fill(question);
@@ -738,7 +745,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
         test('Memory docks independently and continues the selected reply in the next chapter', async ({ page }) => {
             await openMemoryIcon(page);
             const panel = page.locator('#chlo-workspace');
-            await expect(panel.getByLabel('Ask Memory')).toBeVisible();
+            await expect(panel.locator('[data-mw=assistant]')).toBeVisible();
             const picker = panel.locator('[data-mw=links]');
             await expect(picker.locator('.fa-chevron-down')).toBeVisible();
             await picker.getByText('Review links').click();
@@ -751,7 +758,8 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             });
             expect(offset).toBeLessThan(2);
             await panel.getByLabel('Back to Memory').click();
-            await panel.getByText('Set up linked chapters').click();
+            await panel.locator('[data-mw=assistant]').click();
+            await page.getByText('Set up linked chapters').click();
             await expect(chapter).toBeChecked();
             await expect(panel.getByRole('checkbox', { name: 'Alternate Timeline' })).not.toBeChecked();
             await panel.getByText('Save settings').click();
@@ -762,16 +770,17 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
                 oai_settings.openrouter_model = 'qa/roleplay';
                 (await import('/script.js')).setOnlineStatus('Connected');
             });
-            await panel.getByLabel('Ask Memory').fill('Do you remember the lingonberry cookies?');
-            await panel.getByLabel('Send to Memory').click();
-            await expect(panel.getByText('I remember our conversation.')).toBeVisible();
+            await page.getByLabel('Ask Memory').fill('Do you remember the lingonberry cookies?');
+            await page.getByLabel('Send to Memory').click();
+            await expect(page.getByText('I remember our conversation.')).toBeVisible();
             expect(prompt()).toContain(line);
             expect(prompt()).not.toContain('formal ceremony');
-            await panel.getByLabel('Ask Memory').fill('Can you summarize chapter 2?');
-            await panel.getByLabel('Send to Memory').click();
-            await expect(panel.getByText('I remember our conversation.')).toHaveCount(2);
+            await page.getByLabel('Ask Memory').fill('Can you summarize chapter 2?');
+            await page.getByLabel('Send to Memory').click();
+            await expect(page.getByText('I remember our conversation.')).toHaveCount(2);
             expect(prompt()).toContain(opening);
             expect(prompt()).not.toContain('formal ceremony');
+            await openMemoryIcon(page);
             await panel.getByText('Library', { exact: true }).click();
             await panel.getByText('Start next chapter').click();
             await expect(panel.getByLabel('New chat title')).toHaveValue('Chapter 04');
@@ -797,7 +806,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
         test('Memory opens its tools and uses flashbacks without a tracker or a chat overlay', async ({ page }) => {
             const panel = page.locator('#chlo-workspace');
             await openMemoryIcon(page);
-            await expect(panel.getByLabel('Ask Memory')).toBeVisible();
+            await expect(panel.locator('[data-mw=assistant]')).toBeVisible();
             await panel.getByText('Library', { exact: true }).click();
             for (const [title, control] of [['Story Memory', '[name=book]'], ['Recall', '[name=query]']]) {
                 await panel.getByText(title, { exact: true }).click();
@@ -977,3 +986,236 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
         });
     });
 }
+
+async function openDamon(page, history = true) {
+    const host = page.locator('#chlo-damon');
+    if (!await host.isVisible()) {
+        const rail = page.locator('#rn-left-rail [data-rn-key="damon"]');
+        await (await rail.isVisible() ? rail : page.locator('#chlo-damon-button > button')).click();
+    }
+    await expect(host).toBeVisible();
+    if (history && !await host.locator('#damon-log').isVisible()) await host.getByLabel('Conversation', { exact: true }).click();
+    return host;
+}
+
+for (const width of [1440, 390]) {
+    test('Damon gallery stays independent, customizable and on screen at ' + width, async ({ page }) => {
+        await page.setViewportSize({ width, height: 860 });
+
+        const host = await openDamon(page, false);
+        await expect(host.getByLabel('Ask Memory')).toBeVisible();
+        await expect(page.locator('#chlo-workspace')).toBeHidden();
+
+        await host.getByLabel('Customize widget').click();
+        await host.getByLabel('Assistant name').fill('Raven');
+        await host.getByText('Dusk', { exact: true }).click();
+        await host.getByLabel('Layout').selectOption('banner');
+        await host.getByText('Done', { exact: true }).click();
+        await expect(host.locator('.frame:visible')).toHaveCount(1);
+        const picker = page.waitForEvent('filechooser');
+        await host.getByLabel('Replace first image').click();
+        await (await picker).setFiles({
+            name: 'portrait.gif', mimeType: 'image/gif', buffer: Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'),
+        });
+        await expect(host.locator('.frame img')).toHaveCount(1);
+        await host.getByLabel('Minimize assistant').click();
+        await page.reload();
+        await openChat(page);
+        await host.getByLabel('Restore assistant').click();
+        await expect(host.getByLabel('Ask Memory')).toHaveAttribute('placeholder', 'Ask Raven…');
+        await expect(host.locator('.frame img')).toHaveCount(1);
+        await host.locator('[data-action=move]').press('Shift+ArrowRight');
+        const rect = await host.boundingBox();
+        expect(rect.x + rect.width).toBeLessThanOrEqual(width);
+        await host.getByLabel('Conversation', { exact: true }).click();
+        await host.getByLabel('Assistant settings').click();
+
+        await expect(host.getByLabel('Assistant Lorebook')).toBeVisible();
+        expect(requests).toHaveLength(0);
+    });
+}
+
+test('Damon reviews a combined cleanup, checks references and drafts with the real summary writer', async ({ page }) => {
+    const worlds = path.join(dataRoot, 'default-user', 'worlds');
+    const archive = path.join(worlds, 'Orchard.json');
+    const main = path.join(worlds, 'Main.json');
+    const data = file => readFile(file, 'utf8').then(JSON.parse);
+    const entries = (await data(archive)).entries;
+    entries[0].chloMemory = { tier: 0 };
+    entries[4] = { uid: 4, comment: 'Earlier arc', stmemorybooks: true, stmbSummary: true, content: 'Old draft' };
+    await writeFile(archive, JSON.stringify({ entries }));
+    await writeFile(main, JSON.stringify({ entries: {
+        0: { uid: 0, comment: '[CHAPTER 001] Arrival', content: 'They arrived.', chloMemory: { tier: 2 }, disable: true },
+        1: { uid: 1, comment: '[CHAPTER 002] Return', content: 'They returned.', chloMemory: { tier: 2 }, key: ['return'] },
+        2: { uid: 2, comment: 'Unrelated', content: 'Keep me.' },
+    } }));
+    await page.evaluate(async () => {
+        const { chat_metadata, saveChatConditional, characters, this_chid } = await import('/script.js');
+        const { oai_settings } = await import('/scripts/openai.js');
+        oai_settings.chat_completion_source = 'openrouter';
+        oai_settings.openrouter_model = 'qa/roleplay';
+        await (await import('/scripts/world-info.js')).updateWorldInfoList();
+        characters[this_chid].data.extensions.world = 'Main';
+        chat_metadata.chloMemoryBooks = { book: 'Orchard', referenceEntries: [{ lorebookName: 'Orchard', uid: '0' }] };
+        await saveChatConditional();
+    });
+    let proposal = { changes: [
+        { action: 'delete', book: 'Orchard', allMemories: true },
+        { action: 'move', book: 'Main', to: 'Orchard', uids: [0, '1'], reference: true },
+    ] };
+    const inputs = [];
+    await page.route('**/api/backends/chat-completions/generate', async route => {
+        const input = JSON.parse(route.request().postDataJSON().messages.at(-1).content);
+        inputs.push(input);
+        const output = input.source ? { title: 'The recipe', content: 'Breakfast.', keywords: ['apples'] } : { answer: 'Please review.', proposal };
+        await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: JSON.stringify(output) } }] } });
+    });
+    const panel = await openDamon(page);
+    const ask = async question => {
+        await panel.getByLabel('Ask Memory').fill(question);
+        await panel.getByLabel('Send to Memory').click();
+    };
+    const cleanup = 'Clear all memories from Orchard, move both chapters from my main Lorebook into it and include them in future summaries.';
+    await ask(cleanup);
+    const apply = panel.getByText('Apply 4 changes');
+    await expect(apply).toBeVisible();
+    await expect(apply).toBeDisabled();
+    expect(inputs[0].stage).toBe('organize');
+    expect(JSON.stringify(inputs[0])).not.toContain('They arrived.');
+    expect((await data(archive)).entries).toEqual(entries);
+    await panel.getByLabel('Delete 2 entries permanently').check();
+    const newer = await data(main);
+    newer.entries[2].content = 'Updated separately.';
+    await writeFile(main, JSON.stringify(newer));
+    await apply.click();
+    await expect(page.getByText(/A Lorebook or reference changed/)).toBeVisible();
+    expect((await data(archive)).entries).toEqual(entries);
+    await ask(cleanup);
+    await panel.getByLabel('Delete 2 entries permanently').check();
+    await apply.click();
+    await expect(panel.getByText('Changes applied')).toBeVisible();
+    expect((await data(main)).entries).toEqual({ 2: newer.entries[2] });
+    const moved = (await data(archive)).entries;
+    expect(moved[1]).toEqual(entries[1]);
+    expect(moved[2]).toMatchObject({ content: 'They arrived.', disable: true });
+    expect(moved[3]).toMatchObject({ content: 'They returned.', key: ['return'] });
+    expect(moved[0]).toBeUndefined();
+    expect(moved[4]).toBeUndefined();
+    const refs = ['2', '3'].map(uid => ({ lorebookName: 'Orchard', uid }));
+    expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemoryBooks.referenceEntries)).toEqual(refs);
+    proposal = { settings: { previous: 2, tokenWarningThreshold: 26000, flashCooldown: 9 } };
+    await ask('Set previous summaries to 2, the summary warning to 26000 and flashback cooldown to 9.');
+    await panel.getByText('Apply settings').click();
+    await expect(panel.getByText('Changes applied')).toHaveCount(2);
+    expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata)).toMatchObject({
+        chloMemory: { flashCooldown: 9 }, chloMemoryBooks: { tokenWarningThreshold: 26000, summaryContext: { limit: 2 }, referenceEntries: refs },
+    });
+    await ask('Create a summary of messages 0 through 0 and save it to the Lorebook.');
+    await panel.getByText('Generate draft for review').click();
+    const writer = page.locator('#mw-tool');
+    await expect(writer.getByText('Draft ready to review.')).toBeVisible();
+    expect(inputs.at(-1).additionalContext.map(row => row.memory)).toEqual(['They arrived.', 'They returned.']);
+    expect(inputs.at(-1).source).toHaveLength(1);
+    expect((await data(archive)).entries).toEqual(moved);
+    await writer.getByText('Save Memory', { exact: true }).click();
+    await expect.poll(async () => (await data(archive)).entries[0]?.comment).toMatch(/001.*The recipe/);
+});
+
+test('Damon keeps the context choice separate and inserts a reply without sending', async ({ page }) => {
+    const host = await openDamon(page);
+    const original = await page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings.openai_max_context);
+    await host.getByLabel('Assistant settings').click();
+    await host.getByLabel('Assistant context in tokens').fill('128000');
+    await host.getByText('Save context').click();
+    await expect(host.getByText('Context saved')).toBeVisible();
+    await page.reload();
+    await openChat(page);
+    await openDamon(page);
+    await host.getByLabel('Assistant settings').click();
+    await expect(host.getByLabel('Assistant context in tokens')).toHaveValue('128000');
+    expect(await page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings.openai_max_context)).toBe(original);
+    const draft = 'We could bake apple pie.';
+    await page.route('**/api/backends/chat-completions/generate', async route => {
+        requests.push(route.request().postDataJSON());
+        const output = { answer: 'A suggestion.', proposal: { draft } };
+        await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: JSON.stringify(output) } }] } });
+    });
+    await page.locator('#send_textarea').fill('Already here.');
+    await host.getByText('Draft', { exact: true }).click();
+    await host.getByLabel('Send to Memory').click();
+    const insert = host.getByText('Insert into chat box');
+    await expect(insert).toBeVisible();
+    await expect(page.locator('#send_textarea')).toHaveValue('Already here.');
+    await insert.click();
+    await expect(page.locator('#send_textarea')).toHaveValue('Already here.\n\n' + draft);
+    expect(requests).toHaveLength(1);
+    expect(await page.evaluate(() => SillyTavern.getContext().chat.length)).toBe(1);
+});
+
+test('Damon reviews the complete selected book read-only and previews new inactive entries', async ({ page }) => {
+    const file = path.join(dataRoot, 'default-user', 'worlds', 'Orchard.json');
+    const data = async () => JSON.parse(await readFile(file, 'utf8')).entries;
+    const entries = await data();
+    for (let uid = 2; uid < 10; uid++) {
+        entries[uid] = { uid, comment: 'Note ' + uid, content: 'Old reference ' + uid, disable: true, stmemorybooks: true, STMB_start: uid };
+    }
+    await writeFile(file, JSON.stringify({ entries }));
+    const inputs = [];
+    await page.route('**/api/backends/chat-completions/generate', async route => {
+        const input = JSON.parse(route.request().postDataJSON().messages.at(-1).content);
+        inputs.push(input);
+        const change = { action: 'create', book: 'Orchard', title: 'Season', content: 'Autumn' };
+        const proposal = input.stage === 'review' ? { uid: 0, content: 'Unrequested change' } : { changes: [change] };
+        await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: JSON.stringify({ answer: 'Done reading.', proposal }) } }] } });
+    });
+    const panel = await openDamon(page, false);
+    await panel.getByText('Lorebooks', { exact: true }).click();
+    await panel.getByLabel('Assistant Lorebook').selectOption('Orchard');
+    await panel.getByLabel('Send to Memory').click();
+    await expect(panel.getByText(/Reviewed all 10 entries/)).toBeVisible();
+    await expect(panel.getByText('Review Lorebook edit')).toHaveCount(0);
+    expect(inputs[0].contents.at(-1)).toMatchObject({ title: 'Note 9', content: 'Old reference 9' });
+    expect(inputs[0].recent).toBeUndefined();
+    await panel.getByLabel('Ask Memory').fill('Create a Lorebook entry called Season for autumn.');
+    await panel.getByLabel('Send to Memory').click();
+    const apply = panel.getByText('Apply 1 change', { exact: true });
+    await expect(apply).toBeVisible();
+    expect(await data()).toEqual(entries);
+    await apply.click();
+    await expect(panel.getByText('Changes applied')).toBeVisible();
+    expect((await data())[10]).toMatchObject({ comment: 'Season', content: 'Autumn', disable: true });
+});
+
+test('Damon can propose widget and context changes with no story or photo data', async ({ page }) => {
+    const host = await openDamon(page);
+    const inputs = [];
+    await page.route('**/api/backends/chat-completions/generate', async route => {
+        inputs.push(JSON.parse(route.request().postDataJSON().messages.at(-1).content));
+        const proposal = inputs.length === 1 ? { widget: { side: 'right', glass: '#312152', wear: 30 } } : { contextTokens: 70000 };
+        const content = JSON.stringify({ answer: 'Please review.', proposal });
+        await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content } }] } });
+    });
+    const ask = async text => {
+        await host.getByLabel('Ask Memory').fill(text);
+        await host.getByLabel('Send to Memory').click();
+    };
+    await ask('Move your widget to the right, turn the glass purple and reduce wear to 30.');
+    const apply = host.getByText('Apply to widget');
+    await expect(apply).toBeVisible();
+    expect(inputs[0].stage).toBe('widget');
+    expect(Object.keys(inputs[0]).sort()).toEqual(['appearance', 'contextTokens', 'history', 'question', 'stage']);
+    expect(inputs[0].appearance).not.toHaveProperty('quote');
+    await expect(host.locator('[name=side]')).toHaveValue('left');
+    await apply.click();
+    await expect(host.locator('[name=side]')).toHaveValue('right');
+    await expect(host.locator('[name=glass]')).toHaveValue('#312152');
+    await expect(host.getByText('Changes applied')).toBeVisible();
+    await ask('Set your context to 70,000 tokens.');
+    const change = host.getByText('Apply context');
+    await expect(change).toBeVisible();
+    await expect(host.getByLabel('Assistant context in tokens')).toHaveValue('0');
+    await change.click();
+    await expect(host.getByText('Changes applied')).toHaveCount(2);
+    await host.getByLabel('Assistant settings').click();
+    await expect(host.getByLabel('Assistant context in tokens')).toHaveValue('70000');
+});

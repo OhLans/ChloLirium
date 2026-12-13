@@ -4,9 +4,11 @@ import { getTokenCountAsync } from '../../tokenizers.js';
 import { lastStoryTurn, sourceDigest } from '../../../shared/story-memory.js';
 import { memoryReceipt, queueRecall, recallRequest, recallScope, recallSession, sameRecallSession } from '../recall/generation.js';
 import { trackerStory } from '../story-tracker/chronicle.js';
-import { observeConsolidation, observeSummary, openMemory } from '../memory-books/index.js';
-import { chatLabel, checkSession, nextChapter, observeChapter, preferences, saveStory, scheduleSummaries, storyIndex } from './story.js';
-import { ask, applyEdit, applyReferences, chapterTurns } from './assistant.js';
+import { observeConsolidation, observeSummary, openAssistantSummary, openMemory } from '../memory-books/index.js';
+import { chatLabel, checkSession, nextChapter, observeChapter, preferences, saveStory, storyIndex } from './story.js';
+import { settingLabels } from './assistant-settings.js';
+import { ask, applyProposal, chapterTurns } from './assistant.js';
+import { mountDamon, widgetLabels } from './damon.js';
 import { renderAnswer } from './answer.js';
 import { syncAssistant } from './assistant-state.js';
 import { sourceKey, sourceTitle } from './retrieval.js';
@@ -18,8 +20,9 @@ import { summaryModelName } from './connection.js';
 import { button, field, icon, node, report, row, section } from './controls.js';
 
 let root, body, side, details, actions, tool, form, notice, refreshNotice;
-let current, view = 'assistant', panel, mounted, asking, chapterView;
-const find = selector => root.querySelector(selector);
+let host, damon;
+let current, view = 'library', panel, mounted, asking, chapterView;
+const find = selector => root.querySelector(selector) ?? host.querySelector(selector);
 const extensions = () => document.querySelector('#rm_extensions_block.openDrawer');
 const visible = () => root.classList.contains('open');
 const setExpanded = value => document.querySelectorAll('button[aria-controls="chlo-workspace"]').forEach(el => el.setAttribute('aria-expanded', String(value)));
@@ -36,6 +39,11 @@ function closeDetails() {
     side.hidden = true;
     panel = null;
     find('#mw-side [data-mw=pin]').setAttribute('aria-pressed', 'false');
+    if (root.classList.contains('mw-solo')) {
+        root.classList.remove('mw-solo', 'open');
+        root.hidden = true;
+        setExpanded(false);
+    }
     return true;
 }
 
@@ -50,6 +58,11 @@ function close() {
 function show(title) {
     if (!closeDetails()) return false;
     if (extensions()) document.getElementById('chlo-extensions-close').click();
+    if (!visible()) {
+        root.hidden = false;
+        root.classList.add('open', 'mw-solo');
+        setExpanded(true);
+    }
     panel = {};
     side.hidden = false;
     tool.hidden = true;
@@ -314,34 +327,125 @@ function inspector({ session }) {
     body.append(node('small', 'Automatic costs include the reference instructions. Manual attachments are separate.'));
 }
 
-function proposalCard(session, index, item) {
+const toolLabels = {
+    summary: 'Story Memory', arc: 'Create arc', chapter: 'Create chapter summary', flashbacks: 'Flashbacks',
+    links: 'Linked chapters', memory: 'Memory settings', recall: 'Recall', storylines: 'Storylines', inspector: 'Inspector',
+    lorebooks: 'Lorebooks', interface: 'Interface settings', tracker: 'Story Tracker', appearance: 'Customize widget', model: 'Assistant model',
+};
+
+async function openSuggestion(session, toolName) {
+    checkSession(session);
+    switch (toolName) {
+        case 'appearance': return damon.show('style');
+        case 'model': return find('[data-mw=assistant-model]').click();
+        case 'summary':
+        case 'arc':
+        case 'chapter': return openTool('Story Memory', mount => openMemory(mount, ['summary', 'arc', 'chapter'].indexOf(toolName)));
+        case 'flashbacks':
+        case 'links':
+        case 'memory': return settings(toolName);
+        case 'recall': return openTool('Recall', (await import('../recall/index.js')).openRecall);
+        case 'storylines': return storylines(session);
+        case 'inspector':
+            view = 'inspector';
+            return toggle();
+        case 'tracker': return (await import('../story-tracker/index.js')).openTracker();
+        case 'lorebooks':
+        case 'interface': {
+            const drawer = document.querySelector(toolName === 'lorebooks' ? '#WIDrawerIcon' : '#user-settings-button > .drawer-toggle');
+            if (!drawer.closest('.drawer').querySelector('.openDrawer')) drawer.click();
+            damon.minimize();
+        }
+    }
+}
+
+function proposalCard(session, item) {
     const proposal = item.proposal;
     const card = node('div', '', 'mw-box');
-    if (proposal.references) {
+    const apply = async () => {
+        if (session.applying || asking || session.savingDescriptions) return;
+        session.applying = true;
+        form.querySelector('button').disabled = true;
+        try {
+            await applyProposal(session, item, damon);
+            if (sameRecallSession(session)) {
+                if (panel?.assistant) closeDetails();
+                refreshNotice();
+                render();
+            }
+        } finally {
+            session.applying = false;
+            if (current?.session === session) form.querySelector('button').disabled = !!asking || !!session.savingDescriptions;
+        }
+    };
+    if (proposal.widget) {
+        card.append(node('strong', 'Review widget changes'));
+        for (const [key, value] of Object.entries(proposal.widget)) {
+            card.append(node('p', widgetLabels[key] + ' · ' + proposal.before[key] + ' → ' + value));
+        }
+        card.append(node('small', 'Applies in this browser across chats.'), button('Apply to widget', apply, true));
+    } else if (proposal.contextTokens !== undefined) {
+        card.append(node('strong', 'Assistant context in this chat'),
+            node('p', (proposal.previousLimit || 'Auto') + ' → ' + (proposal.contextTokens || 'Auto')),
+            node('small', 'A larger limit may send more story text to the Assistant model.'),
+            button('Apply context', apply, true));
+    } else if (proposal.plan) {
+        const rows = proposal.plan.rows;
+        const deletions = rows.filter(r => r.action === 'delete').length;
+        card.append(node('strong', 'Review Lorebook changes'));
+        const list = node('ol');
+        for (const row of rows) {
+            const description = row.action === 'move' ? 'Move · ' + row.book + ' → ' + row.to
+                : row.action === 'delete' ? 'Delete · ' + row.book : 'Create inactive entry · ' + row.book;
+            const line = node('li', row.title + (row.uid ? ' (#' + row.uid + ')' : ''));
+            line.append(node('small', description));
+            if (row.content) line.append(node('p', row.content));
+            if (row.reference) line.append(node('small', '✓ Include in future summaries'));
+            if (row.action === 'delete' && row.checked) line.append(node('small', 'Remove from Additional references'));
+            list.append(line);
+        }
+        card.append(list, node('small', 'References apply to this chat. Lorebook changes affect every chat using those books.'));
+        const approve = button('Apply ' + rows.length + (rows.length === 1 ? ' change' : ' changes'), apply, true);
+        if (deletions) {
+            const confirm = field(card, 'Delete ' + deletions + (deletions === 1 ? ' entry' : ' entries') + ' permanently', 'checkbox', false);
+            approve.disabled = true;
+            confirm.onchange = () => { approve.disabled = !confirm.checked; };
+        }
+        card.append(approve);
+    } else if (proposal.summary) {
+        const { summary } = proposal;
+        card.append(node('strong', summary.book), node('small', 'Summary model · ' + summaryModelName(session.metadata)),
+            button('Generate draft for review', async () => {
+                await syncAssistant(session, 'check');
+                checkSession(session);
+                await openTool('Story Memory', mount => openAssistantSummary(mount, session, summary));
+            }, true));
+    } else if (proposal.draft) {
+        card.append(node('strong', 'Reply draft'), node('p', proposal.draft), button('Insert into chat box', () => {
+            checkSession(session);
+            const composer = document.getElementById('send_textarea');
+            composer.value += (composer.value ? '\n\n' : '') + proposal.draft;
+            composer.dispatchEvent(new Event('input', { bubbles: true }));
+            composer.focus();
+            if (window.innerWidth <= 760) damon.minimize();
+        }, true));
+    } else if (proposal.open) {
+        card.append(button(toolLabels[proposal.open], () => openSuggestion(session, proposal.open)));
+    } else if (proposal.changes) {
+        card.append(node('strong', 'Review settings for this chat'));
+        for (const [key, value] of Object.entries(proposal.changes)) {
+            card.append(node('p', settingLabels[key] + ' · ' + (proposal.before[key] || String(proposal.before[key] ?? '') || 'None') + ' → ' + value));
+        }
+        if (proposal.changes.creation === 'auto') card.append(node('small', 'Saving can start automatic summary generation immediately.'));
+        card.append(button('Apply settings', apply, true));
+    } else if (proposal.references) {
         card.append(node('strong', 'Additional references'), node('small', proposal.book));
         const list = node('ul');
         for (const entry of proposal.references) list.append(node('li', entry.title));
         card.append(list, node('small', 'Applies to new summaries in this chat.'));
-        card.append(button(proposal.checked ? 'Include in summaries' : 'Remove from references', async () => {
-            await syncAssistant(session, 'check');
-            await applyReferences(session, proposal);
-            await syncAssistant(session, 'applied');
-            if (sameRecallSession(session)) render();
-        }, true));
+        card.append(button(proposal.checked ? 'Include in summaries' : 'Remove from references', apply, true));
     } else if (proposal.interval) {
-        const auto = proposal.auto === true;
-        const mode = auto ? 'Save inactive drafts automatically' : 'Remind me to review before generating';
-        const cadence = proposal.interval === 1 ? 'Every message' : 'Every ' + proposal.interval + ' messages';
-        card.append(node('strong', 'Story Memory'), node('p', cadence + ' · ' + mode));
-        const select = field(card, 'Lorebook', 'select', proposal.book, bookChoices());
-        card.append(node('small', 'Includes earlier unsummarized messages.'), node('small', 'Summary model · ' + summaryModelName(session.metadata)));
-        card.append(button('Apply settings', async () => {
-            await syncAssistant(session, 'check');
-            await saveStory(session, index, { ...preferences(session), ...proposal, auto, remind: !auto, book: select.value });
-            await syncAssistant(session, 'applied');
-            scheduleSummaries();
-            render();
-        }, true));
+        card.append(node('small', 'This saved schedule proposal is from an earlier version. Ask again for an up-to-date review.'));
     } else {
         card.append(button('Review Lorebook edit', async () => {
             if (!show('Review edit')) return;
@@ -351,15 +455,7 @@ function proposalCard(session, index, item) {
             if (request !== panel) return;
             details.append(node('h4', proposal.book + ' · ' + proposal.title), node('small', before + ' → ' + after + ' tokens'),
                 node('h4', 'Original'), node('p', proposal.before), node('h4', 'Proposed'), node('p', proposal.content, 'mw-box'));
-            actions.append(button('Cancel', closeDetails), button('Save edit', async () => {
-                await syncAssistant(session, 'check');
-                await applyEdit(session, proposal);
-                await syncAssistant(session, 'applied');
-                if (sameRecallSession(session)) {
-                    closeDetails();
-                    render();
-                }
-            }, true));
+            actions.append(button('Cancel', closeDetails), button('Save edit', apply, true));
         }));
     }
     return card;
@@ -370,15 +466,19 @@ function replyHeader(receipt) {
     const provider = receipt?.provider === 'openrouter' ? 'OpenRouter' : receipt?.provider;
     const label = receipt?.model || (receipt?.requested && 'Requested ' + receipt.requested);
     const origin = [provider, label].filter(Boolean).join(' · ');
-    header.append(node('strong', '✧  Memory', 'mw-accent'), node('small', origin || 'Model not recorded'));
+    header.append(node('strong', '✧  ' + damon.name(), 'mw-accent'), node('small', origin || 'Model not recorded'));
     return header;
 }
 
-function descriptionSwitch(session) {
+function descriptionSwitch(session, body) {
     const descriptions = field(body, 'Include character and persona descriptions', 'checkbox', session.assistant.includeDescriptions !== false);
     descriptions.title = 'Share the two active descriptions with the Assistant model for questions in this chat.';
     descriptions.disabled = !!asking || !!session.savingDescriptions;
     descriptions.onchange = async () => {
+        if (session.savingDescriptions || session.applying) {
+            descriptions.checked = session.assistant.includeDescriptions !== false;
+            return;
+        }
         session.savingDescriptions = true;
         descriptions.disabled = true;
         form.querySelector('button').disabled = true;
@@ -390,7 +490,7 @@ function descriptionSwitch(session) {
             session.savingDescriptions = false;
             if (current?.session === session) {
                 form.querySelector('button').disabled = !!asking;
-                const control = find('#mw-body [data-mw-descriptions]');
+                const control = find('#damon-options [data-mw-descriptions]');
                 if (control) {
                     control.checked = session.assistant.includeDescriptions !== false;
                     control.disabled = !!asking;
@@ -401,22 +501,51 @@ function descriptionSwitch(session) {
     descriptions.dataset.mwDescriptions = '';
 }
 
-function assistant({ session, index }) {
+function contextControl(session, options) {
+    const limit = field(options, 'Assistant context in tokens', 'number', session.assistant.contextTokens || 0, [0, 128000]);
+    const hint = node('small', 'Auto is 0. Choose 4,096–128,000 for this chat. This includes instructions and room for a reply. Your roleplay context stays unchanged.');
+    const save = button('Save context', async () => {
+        const contextTokens = limit.valueAsNumber;
+        if (!limit.reportValidity()) return;
+        if (contextTokens && contextTokens < 4096) throw new Error('Use 0 for automatic sizing or at least 4,096 tokens.');
+        if (asking || session.savingDescriptions || session.applying) return;
+        session.savingDescriptions = true;
+        form.querySelector('button').disabled = true;
+        try {
+            await syncAssistant(session, 'context', { contextTokens });
+            save.textContent = 'Context saved';
+        } finally {
+            session.savingDescriptions = false;
+            if (current?.session === session) form.querySelector('button').disabled = !!asking;
+        }
+    });
+    save.disabled = limit.disabled = !!asking;
+    limit.oninput = () => { save.textContent = 'Save context'; };
+    options.append(hint, save);
+}
+
+function assistant({ session, index }, body, options) {
+    if (!session) return body.append(node('p', 'Open a character chat to talk to ' + damon.name() + '.'));
+    if (!index) return body.append(node('small', 'Reading chapters…'));
     if (!session.assistant) return body.append(node('small', 'Could not load the Assistant. Reopen Memory to try again.'));
     const history = session.assistant.thread;
-    const line = node('small', ' Private conversation', 'mw-private');
-    line.prepend(icon('lock'));
-    body.append(line);
     if (!history.length) {
-        body.append(node('h4', 'Ask about your story'), node('p', 'Find an earlier scene, review Lorebook entries or change your summary schedule.'),
-            node('small', 'Recaps and comparisons send full chapters or the requested message range to your Assistant model. Long reads may use several requests.'));
+        body.append(node('h4', 'Ask about your story'), node('p', 'Find an earlier scene, check continuity, draft a reply or organize your Lorebooks.'));
         if (!recallScope(session).file) body.append(row('Set up linked chapters', 'link', () => settings('links')));
     }
-    const book = field(body, 'Assistant Lorebook', 'select', current.book ?? preferences(session).book, bookChoices());
+    const book = field(options, 'Assistant Lorebook', 'select', current.book ?? preferences(session).book, bookChoices());
     book.onchange = () => { current.book = book.value; };
-    descriptionSwitch(session);
+    options.append(node('small', 'For cleanup requests the Assistant sees titles and IDs from this book, the summary destination, chat and character books, and books you name.'));
+    options.append(node('small', 'A full Lorebook review sends every entry in the selected book to your Assistant model. It only suggests changes.'));
+    contextControl(session, options);
+    descriptionSwitch(session, options);
+    options.append(node('small', 'Recaps and comparisons send full chapters or the requested message range to the Assistant model. Long reads may use several requests.'),
+        row('Story Memory', 'book', () => openTool('Story Memory', openMemory)),
+        row('Flashbacks', 'clock-rotate-left', () => settings('flashbacks')),
+        row('Memory settings', 'gear', () => settings()));
     for (const item of history) {
         body.append(node('div', item.question, 'mw-me'), replyHeader(item.receipt), renderAnswer(item));
+        if (item.reviewed) body.append(node('small', item.reviewed.book + ' · Reviewed all ' + item.reviewed.count + (item.reviewed.count === 1 ? ' entry' : ' entries')));
         const profiles = item.profiles ?? [];
         const readings = item.readings ?? [];
         const total = item.sources.length + profiles.length + readings.length;
@@ -441,9 +570,9 @@ function assistant({ session, index }) {
             }
         }
         if (item.applied) body.append(node('small', 'Changes applied'));
-        if (item === history.at(-1) && item.proposal && !item.applied) body.append(proposalCard(session, index, item));
+        if (item === history.at(-1) && item.proposal && !item.applied && !asking) body.append(proposalCard(session, item));
     }
-    if (history.length && !asking) body.append(button('Clear conversation', async () => {
+    if (history.length && !asking) options.append(button('Clear conversation', async () => {
         if (confirm('Clear this private conversation?')) {
             await syncAssistant(session, 'clear');
             render();
@@ -468,25 +597,34 @@ function render() {
     const session = current?.session;
     const index = current?.index;
     body.replaceChildren();
-    for (const tab of root.querySelectorAll('nav button')) tab.setAttribute('aria-pressed', String(tab.dataset.mw === view));
-    form.hidden = view !== 'assistant' || !index || !session?.assistant;
+    for (const tab of root.querySelectorAll('.mw-pane > nav button')) tab.setAttribute('aria-pressed', String(tab.dataset.mw === view));
+    const log = find('#damon-log');
+    const options = find('#damon-options');
+    log.replaceChildren();
+    options.replaceChildren();
+    if (!host.hidden) assistant(current, log, options);
+    form.hidden = !index || !session?.assistant;
+    const hint = find('[data-damon-status]');
+    hint.hidden = !form.hidden;
+    hint.textContent = form.hidden ? log.textContent : '';
     const provider = find('[data-mw=assistant-model]');
     provider.hidden = form.hidden;
     provider.disabled = !!asking;
     const plan = !form.hidden && session.assistant.plan;
     provider.textContent = plan ? 'ChatGPT · ' + plan.name : 'Assistant model';
     provider.title = plan ? 'Using ChatGPT plan · ' + plan.name : 'Choose the model for Ask Memory';
-    form.parentElement.hidden = !session;
+    find('.tasks').hidden = form.hidden;
     form.querySelector('button').disabled = !!asking || !!session?.savingDescriptions;
     find('#mw-story-name').textContent = index?.label || 'Chapters';
     find('[data-mw=links]').hidden = !session;
     find('[data-mw=links]').disabled = !index;
     find('[data-mw=settings]').disabled = !index;
     find('#mw-status').textContent = index ? (recallScope(session).file ? index.links.length + ' linked' : 'Review links') : '';
+    if (!visible() || root.classList.contains('mw-solo')) return;
     if (view === 'library') return library(current);
     if (!session) return body.append(node('p', 'Open a character chat for chapter recall, or go to Library for Story Memory.'));
     if (!index) return body.append(node('small', 'Reading chapters…'));
-    ({ assistant, inspector })[view](current);
+    inspector(current);
 }
 
 async function refreshIndex(owner) {
@@ -520,7 +658,7 @@ async function send(event) {
     event.preventDefault();
     const input = form.querySelector('textarea');
     const question = input.value.trim();
-    if (!question || asking || !current?.index || !current.session?.assistant || current.session.savingDescriptions) return;
+    if (!question || asking || !current?.index || !current.session?.assistant || current.session.savingDescriptions || current.session.applying) return;
     const owner = current;
     const { session, index, controller } = owner;
     checkSession(session);
@@ -528,10 +666,12 @@ async function send(event) {
     job.status.setAttribute('role', 'status');
     asking = job;
     input.value = '';
+    input.style.height = '';
+    damon.show('history');
     render();
     try {
         const signal = AbortSignal.any([controller.signal, job.controller.signal]);
-        await ask(session, question, index, owner.book ?? preferences(session).book, signal, text => { job.status.textContent = text; });
+        await ask(session, question, index, owner.book ?? preferences(session).book, signal, text => { job.status.textContent = text; }, damon);
     } catch (error) {
         if (current === owner && !input.value) input.value = question;
         throw error;
@@ -557,11 +697,20 @@ function bind() {
             form.requestSubmit();
         }
     });
-    root.addEventListener('click', event => {
+    damon = mountDamon(host, () => {
+        if (!current || !sameRecallSession(current.session) || !asking && !current.session?.assistant) void load().catch(report);
+        else render();
+    });
+    root.addEventListener('click', handleClick);
+    host.addEventListener('click', handleClick);
+    function handleClick(event) {
         const target = event.target.closest('[data-mw]');
         if (!target) return;
         const action = target.dataset.mw;
-        if (action === 'pin') target.setAttribute('aria-pressed', String(target.getAttribute('aria-pressed') !== 'true'));
+        if (action === 'assistant') {
+            close();
+            if (!visible()) damon.open('history');
+        } else if (action === 'pin') target.setAttribute('aria-pressed', String(target.getAttribute('aria-pressed') !== 'true'));
         else if (action === 'close') close();
         else if (action === 'back') closeDetails();
         else if (action === 'settings' || action === 'links') settings(action);
@@ -578,7 +727,7 @@ function bind() {
             view = action;
             render();
         }
-    });
+    }
     root.addEventListener('keydown', event => {
         if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
         event.preventDefault();
@@ -588,18 +737,26 @@ function bind() {
     });
 }
 
-async function toggle(preview = false) {
-    if (!mounted) mounted = fetch(new URL('./workspace.html', import.meta.url)).then(async response => {
+async function mount() {
+    if (!mounted) mounted = Promise.all(['workspace.html', 'damon.html'].map(async file => {
+        const response = await fetch(new URL('./' + file, import.meta.url));
         if (!response.ok) throw new Error('Could not open Memory.');
-        root.innerHTML = await response.text();
+        return response.text();
+    })).then(([workspace, widget]) => {
+        root.innerHTML = workspace;
+        host.innerHTML = widget;
         bind();
     }).catch(error => { mounted = null; throw error; });
     await mounted;
+}
+
+async function toggle(preview = false) {
+    await mount();
     if (visible() && !preview) return close();
     root.hidden = false;
     root.classList.add('open');
     setExpanded(true);
-    if (!asking || !sameRecallSession(current?.session)) await load();
+    if ((!asking && host.hidden) || !sameRecallSession(current?.session)) await load();
     else render();
     if (preview) chapter();
 }
@@ -625,6 +782,10 @@ function reminder(session, options, total) {
 
 export function initWorkspace() {
     root = document.getElementById('chlo-workspace');
+    host = document.getElementById('chlo-damon');
+    eventSource.once(event_types.APP_READY, () => {
+        void mount().then(() => damon.restore()).catch(report);
+    });
     notice = document.getElementById('chlo-chapter-notice');
     function displayNotice(ready, item) {
         ready.hidden = !item;
@@ -642,12 +803,22 @@ export function initWorkspace() {
     }
     observeSummary(item => displayNotice(document.getElementById('chlo-summary-notice'), item));
     observeConsolidation(item => displayNotice(document.getElementById('chlo-consolidation-notice'), item));
-    const css = node('link');
-    css.rel = 'stylesheet';
-    css.href = new URL('./style.css', import.meta.url).href;
-    document.head.append(css);
+    for (const file of ['./style.css', './damon.css']) {
+        const css = node('link');
+        css.rel = 'stylesheet';
+        css.href = new URL(file, import.meta.url).href;
+        document.head.append(css);
+    }
     document.addEventListener('click', event => {
-        if (event.target.closest('#chlo-memory-button > button')) {
+        if (event.target.closest('#chlo-damon-button > button')) {
+            if (extensions()) document.getElementById('chlo-extensions-close').click();
+            void mount().then(() => {
+                if (visible()) {
+                    close();
+                    if (!visible()) damon.open();
+                } else damon.toggle();
+            }).catch(report);
+        } else if (event.target.closest('#chlo-memory-button > button')) {
             if (extensions()) document.getElementById('chlo-extensions-close').click();
             void toggle().catch(report);
         } else if (visible() && event.target.closest('.drawer-toggle:not([aria-controls="rm_extensions_block"]), .chlo-extension-row, #chlo-extensions-manage')) {
@@ -655,7 +826,7 @@ export function initWorkspace() {
         }
     });
     document.addEventListener('pointerdown', event => {
-        if (!visible() || event.target.closest('#chlo-workspace,.chlo-story-notice,#rm_extensions_block,#rn-shell,#chlo-memory-button,.popup,.drawer-toggle')) return;
+        if (!visible() || event.target.closest('#chlo-workspace,#chlo-damon,#chlo-damon-button,.chlo-story-notice,#rm_extensions_block,#rn-shell,#chlo-memory-button,.popup,.drawer-toggle')) return;
         if (find('#mw-side [data-mw=pin][aria-pressed=true]')) return;
         if (!side.hidden) closeDetails();
         if (!find('[data-mw=pin][aria-pressed=true]')) close();
@@ -666,8 +837,9 @@ export function initWorkspace() {
         chapterView?.abort();
         current = null;
         if (mounted && side) closeDetails();
-        view = 'assistant';
-        if (visible()) void load().catch(report);
+        view = 'library';
+        if (mounted && form) form.reset();
+        if (visible() || !host.hidden) void load().catch(report);
         document.getElementById('mw-from')?.remove();
         const ref = chat[0]?.extra?.chloContinuation;
         if (ref) {

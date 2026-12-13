@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
+import { bookRevision } from '../storage/memory-lorebooks.js';
 
 import express from 'express';
 import sanitize from 'sanitize-filename';
@@ -35,10 +35,6 @@ export function readWorldInfoFile(directories, worldInfoName, allowDummy) {
 }
 
 export const router = express.Router();
-
-function bookRevision(data) {
-    return createHash('sha256').update(JSON.stringify(data)).digest('hex');
-}
 
 router.post('/list', async (request, response) => {
     try {

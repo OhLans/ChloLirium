@@ -12024,6 +12024,7 @@ jQuery(async function () {
             '.select2-results',
             '#extensionTopBarChatManager',
             '#chlo-workspace',
+            '#chlo-damon',
         ];
 
         for (const id of forbiddenTargets) {
