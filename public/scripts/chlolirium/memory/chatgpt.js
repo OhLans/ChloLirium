@@ -168,7 +168,7 @@ export function showAssistantModel(session, details, actions, signal, done) {
         choice.onchange = updateChoice;
         updateChoice();
         options.append(test, node('small', 'The test uses your plan and sends a short sample without story text.'),
-            node('p', 'When you ask a question, OpenAI receives it with recent messages, relevant passages, Lorebook excerpts and recent Assistant history.'));
+            node('p', 'When you ask a question, OpenAI receives it with recent messages, relevant passages, Lorebook excerpts, recent Assistant history and, when enabled, the active character and persona descriptions.'));
         actions.append(apply);
     }
 

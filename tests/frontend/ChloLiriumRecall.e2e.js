@@ -264,6 +264,67 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
     test.describe(`Memory on ${device}`, () => {
         test.use({ viewport, hasTouch: device === 'phone', isMobile: device === 'phone' });
 
+        test('Ask Memory uses active descriptions and both sides of chapter samples', async ({ page }) => {
+            const archive = path.join(dataRoot, 'default-user', 'chats', 'archivist');
+            const file = 'Chapter 02.jsonl';
+            const turns = Array.from({ length: 20 }, (_, i) => i % 2
+                ? { is_user: true, name: 'Author', mes: 'I visited the orchard on day ' + i + '.' }
+                : { name: 'Archivist', mes: 'The events of the chapter were recorded on day ' + i + '. ' + 'An apple fell to the ground. '.repeat(85) });
+            await writeFile(path.join(archive, file), [{ chat_metadata: { integrity: 'earlier' } }, ...turns].map(row => JSON.stringify(row)).join('\n'));
+            const snapshot = await readRecallChat(archive, file);
+            const scope = { file: 'Chapter 03.jsonl', avatar: 'archivist.png', automatic: 'words', links: [{ file, identity: snapshot.ids[0] }] };
+            const current = path.join(archive, scope.file);
+            const [header, ...rest] = (await readFile(current, 'utf8')).split('\n');
+            const meta = JSON.parse(header);
+            meta.chat_metadata.chloRecall = scope;
+            await writeFile(current, [JSON.stringify(meta), ...rest].join('\n'));
+            await page.evaluate(async scope => {
+                const { characters, this_chid, chat_metadata } = await import('/script.js');
+                const { power_user } = await import('/scripts/power-user.js');
+                const { oai_settings } = await import('/scripts/openai.js');
+                oai_settings.chat_completion_source = 'openrouter';
+                oai_settings.openrouter_model = 'qa/roleplay';
+                chat_metadata.chloRecall = scope;
+                power_user.persona_description = '{{user}} is a clockmaker. ' + 'Detail. '.repeat(450) + 'Age: 25.';
+                const card = characters[this_chid];
+                card.description = '{{char}} is a gardener.';
+                card.data.creator_notes = 'Private notes excluded.';
+            }, scope);
+            await openMemoryIcon(page);
+            const panel = page.locator('#chlo-workspace');
+            const input = panel.getByLabel('Ask Memory');
+            const question = 'What can you tell me about the events of Chapter 2? Please reference the original messages and distinguish confirmed events from assumptions.';
+            await input.fill(question);
+            const share = panel.getByLabel('Include character and persona descriptions');
+            await expect(share).toBeChecked();
+            await panel.getByLabel('Send to Memory').click();
+            await expect(panel.locator('.mw-byline')).toBeVisible();
+            const payload = JSON.parse(requests[0].messages.at(-1).content);
+            expect(payload.profiles).toEqual([
+                { source: 'persona', name: expect.any(String), description: expect.stringMatching(/is a clockmaker.*Age: 25\.$/) },
+                { source: 'character', name: expect.any(String), description: expect.stringContaining('is a gardener.') },
+            ]);
+            for (const profile of payload.profiles) expect(profile.description.startsWith(profile.name + ' is')).toBe(true);
+            expect(JSON.stringify(payload)).not.toContain('Private notes excluded.');
+            expect(payload.passages).toHaveLength(6);
+            expect(new Set(payload.passages.map(p => p.speaker))).toEqual(new Set(['Author', 'Archivist']));
+            expect(new Set(payload.passages.map(p => p.role))).toEqual(new Set(['user', 'character']));
+            expect(payload.passages.map(p => p.index)).toEqual([...new Set(payload.passages.map(p => p.index))].sort((a, b) => a - b));
+            await panel.getByText('Sources · 8').click();
+            await expect(panel.getByText(/Persona description · /)).toBeVisible();
+            await expect(panel.getByText(/Character description · /)).toBeVisible();
+
+            await share.uncheck();
+            await expect(share).toBeEnabled();
+            await input.fill('Which speakers are quoted?');
+            await panel.getByLabel('Send to Memory').click();
+            await expect(panel.locator('.mw-byline')).toHaveCount(2);
+            const next = JSON.parse(requests[1].messages.at(-1).content);
+            expect(next.profiles).toEqual([]);
+            expect(JSON.stringify(next)).not.toContain('is a gardener.');
+            expect(JSON.stringify(next)).not.toContain('Age: 25.');
+        });
+
         test('ChatGPT plan stays optional and never forwards failed questions to the chat provider', async ({ page }) => {
             const account = { id: 'one', label: 'Reader', signedIn: true, enabled: true };
             const choice = { id: account.id, model: 'example' };
@@ -311,9 +372,20 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await panel.getByText('Use for this chat').click();
             await expect(picker).toHaveText('ChatGPT · Example');
             const input = panel.getByLabel('Ask Memory');
+            await page.evaluate(async () => {
+                const { power_user } = await import('/scripts/power-user.js');
+                power_user.persona_description = 'The reader is an architect.';
+            });
             await input.fill(question);
             await panel.getByLabel('Send to Memory').click();
             await expect(panel.getByText('Plan answer')).toBeVisible();
+            expect(JSON.parse(calls.ask[0].input).profiles).toEqual(expect.arrayContaining([
+                expect.objectContaining({ source: 'persona', description: 'The reader is an architect.' }),
+                expect.objectContaining({ source: 'character' }),
+            ]));
+            const share = panel.getByLabel('Include character and persona descriptions');
+            await share.uncheck();
+            await expect(share).toBeEnabled();
             const byline = panel.locator('.mw-byline');
             await expect(byline).toContainText('ChatGPT · example-actual');
             // A tab opened before model selection may save stale global preferences.
@@ -330,6 +402,8 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await input.fill(question);
             await panel.getByLabel('Send to Memory').click();
             await expect(page.getByText(/ChatGPT usage limit reached/)).toBeVisible();
+            await expect(share).not.toBeChecked();
+            expect(JSON.parse(calls.ask[1].input).profiles).toEqual([]);
             await expect(input).toHaveValue(question);
             expect(calls.ask).toMatchObject([choice, choice]);
             expect(calls.ask.map(row => JSON.parse(row.input).question)).toEqual([question, question]);

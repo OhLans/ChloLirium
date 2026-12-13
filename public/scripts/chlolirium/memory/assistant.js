@@ -1,4 +1,5 @@
-import { chat, extractMessageFromData } from '../../../script.js';
+import { characters, chat, extractMessageFromData, name1, name2, this_chid } from '../../../script.js';
+import { power_user } from '../../power-user.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
 import { syncAssistant } from './assistant-state.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
@@ -11,6 +12,21 @@ import { isMemoryEntry } from '../memory-books/book.js';
 import { checkSession, preferences } from './story.js';
 import { askWithPlan } from './chatgpt.js';
 import { assistantInstructions, storyMessages } from '../../../shared/story-memory.js';
+
+// Ask Memory reads the two active descriptions as evidence. Resolve names
+// without executing card macros or pulling in prompts, notes or other cards.
+function activeDescriptions() {
+    const character = characters[this_chid];
+    const characterName = character?.name || name2;
+    const profiles = [
+        { source: 'persona', name: name1, description: power_user.persona_description },
+        { source: 'character', name: characterName, description: character?.description ?? character?.data?.description },
+    ];
+    return profiles.filter(row => typeof row.description === 'string' && row.description.trim()).map(row => ({
+        ...row,
+        description: row.description.trim().replace(/\{\{\s*(user|char)\s*\}\}/gi, (_, key) => key.toLowerCase() === 'user' ? name1 : characterName),
+    }));
+}
 
 function connection(profile, plan) {
     if (plan) return { provider: 'ChatGPT', requested: plan.name };
@@ -61,14 +77,15 @@ export async function ask(session, question, index, book, signal) {
     await syncAssistant(session, 'check', {}, signal);
     checkSession(session);
     const settings = preferences(session);
-    const { thread, plan } = session.assistant;
+    const { thread, plan, includeDescriptions = true } = session.assistant;
+    const profiles = includeDescriptions ? activeDescriptions() : [];
     const number = question.match(/\bchapter\s*#?\s*(\d+)/i)?.[1];
     const linked = recallScope(session).file ? index.links : [];
     const chapter = number && [...linked, session].find(row => Number(row.file.match(/\d+(?!.*\d)/)?.[0]) === Number(number))?.file;
     if (number && !chapter) throw new Error('That chapter is not linked. Review Linked chapters in Memory settings.');
     const mode = settings.automatic === 'meaning' ? 'meaning' : 'words';
     const [archive, entries] = await Promise.all([
-        linked.length ? recallRequest(session, 'search', { linked: true, chapter, query: question, mode, embedding: settings.embedding, overview: !!chapter }, signal) : { results: [] },
+        linked.length ? recallRequest(session, 'search', { linked: true, chapter, query: question, mode, embedding: settings.embedding, overview: chapter ? 'conversation' : false }, signal) : { results: [] },
         relevantEntries(session, book, question, signal, chapter),
     ]);
     const results = archive.results.slice(0, 6);
@@ -78,11 +95,12 @@ export async function ask(session, question, index, book, signal) {
         return { ...entry, content: entry.content.slice(0, entryLimit), tokens: await getTokenCountAsync(entry.content) };
     }));
     signal.throwIfAborted();
+    checkSession(session);
     const input = {
-        question, chapters: linked.map(link => link.file), current: session.file,
+        question, chapters: linked.map(link => link.file), current: session.file, profiles,
         recent: storyMessages(chat, Math.max(0, chat.length - 4)).map(row => ({ ...row, text: row.text.slice(-1800) })),
         history: thread.slice(-4).map(({ question, answer }) => ({ question, answer })),
-        passages: results.map(({ file, index, text }) => ({ file, index, text })),
+        passages: results.map(({ file, index, name, role, text }) => ({ file, index, speaker: name, role, text })),
         selectedBook: book, availableBooks: world_names.filter(name => name === book || name === settings.book || question.toLowerCase().includes(name.toLowerCase())), entries: selected,
         schedule: { book: settings.book, interval: settings.interval, auto: settings.auto, remind: settings.remind },
     };
@@ -109,6 +127,7 @@ export async function ask(session, question, index, book, signal) {
     }
     if (typeof packet.model === 'string' && packet.model.trim()) receipt.model = packet.model.trim();
     const reply = { question, answer: typeof response?.answer === 'string' ? response.answer : text, receipt,
+        profiles: profiles.map(({ source, name }) => ({ source, name })),
         sources: results.map(sourcePointer), proposal: validateProposal(response?.proposal, settings, entries, book) };
     await syncAssistant(session, 'append', { reply }, signal);
 }

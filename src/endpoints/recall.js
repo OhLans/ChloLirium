@@ -208,6 +208,33 @@ function addResult(best, entry, limit) {
     if (best.length > limit) best.pop();
 }
 
+// Preserve the strongest matches. Fill the rest from different parts of
+// the conversation so long replies cannot crowd out the other speaker.
+function conversationSamples(file, snapshot, matches) {
+    const chosen = matches.slice(0, 3);
+    const used = new Set(chosen.map(row => row.index));
+    const remaining = 6 - chosen.length;
+    for (let i = 0; i < remaining; i++) {
+        const target = i * (snapshot.messages.length - 1) / (remaining - 1);
+        const users = chosen.filter(row => row.role === 'user').length;
+        let best, distance = Infinity;
+        for (const passage of snapshot.passages) {
+            if (used.has(passage.index)) continue;
+            const user = snapshot.messages[passage.index].role === 'user';
+            const overrepresented = user ? users * 2 > chosen.length : users * 2 < chosen.length;
+            const cost = Math.abs(passage.index - target) + (overrepresented ? snapshot.messages.length : 0);
+            if (cost < distance) {
+                best = passage;
+                distance = cost;
+            }
+        }
+        if (!best) break;
+        used.add(best.index);
+        chosen.push(matches.find(row => row.index === best.index) ?? { ...recallSource(file, snapshot, best), reason: 'Chapter sample' });
+    }
+    return chosen.sort((a, b) => a.index - b.index);
+}
+
 async function beforeDeadline(run, signal) {
     signal.throwIfAborted();
     let onAbort;
@@ -276,6 +303,10 @@ router.post('/search', handle(async (body, { directory, directories, signal }) =
         }
         // A request for a chapter recap often contains no distinctive search terms.
         if (linked && !automatic && body.chapter && body.overview && snapshot.passages.length) {
+            if (body.overview === 'conversation') {
+                const samples = conversationSamples(file, snapshot, best);
+                return { results: samples.map(({ score, key, ...source }) => source), fallback, missingLinks: 0 };
+            }
             const count = Math.min(6, snapshot.passages.length);
             for (let i = 0; i < count; i++) {
                 const passage = snapshot.passages[Math.round(i * (snapshot.passages.length - 1) / Math.max(1, count - 1))];

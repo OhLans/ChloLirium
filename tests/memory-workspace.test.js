@@ -49,6 +49,22 @@ test('Assistant migrates exact chapter preferences and preserves unknown authors
     expect(await assistantState(dir, load)).toMatchObject({ plan: null, thread: [] });
 });
 
+test('Assistant description sharing is local to the chapter and invalidates a stale send', async () => {
+    const scope = { avatar, file, integrity: 'chapter' };
+    await writeFile(path.join(dir, 'settings.json'), '{}');
+    const before = await assistantState(dir, { ...scope, action: 'load' });
+    const toggle = { ...scope, action: 'descriptions', revision: before.revision };
+    expect(await assistantState(dir, { ...toggle, includeDescriptions: 'false' })).toBe(400);
+    const off = await assistantState(dir, { ...toggle, includeDescriptions: false });
+    expect(await assistantState(dir, { ...scope, action: 'check', revision: before.revision })).toMatchObject({ conflict: true, includeDescriptions: false });
+    await assistantState(dir, { ...scope, action: 'clear', revision: off.revision });
+    const reloaded = await assistantState(dir, { ...scope, action: 'load' });
+    expect(reloaded.includeDescriptions).toBe(false);
+    expect((await assistantState(dir, { ...scope, file: prior.file, action: 'load' })).includeDescriptions).toBeUndefined();
+    const on = await assistantState(dir, { ...toggle, revision: reloaded.revision, includeDescriptions: true });
+    expect(on.includeDescriptions).toBe(true);
+});
+
 test('Assistant serializes competing tabs and refuses a send using an outdated choice', async () => {
     const scope = { avatar, file, integrity: 'chapter' };
     await writeFile(path.join(dir, 'settings.json'), '{}');

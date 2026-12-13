@@ -362,6 +362,33 @@ function replyHeader(receipt) {
     return header;
 }
 
+function descriptionSwitch(session) {
+    const descriptions = field(body, 'Include character and persona descriptions', 'checkbox', session.assistant.includeDescriptions !== false);
+    descriptions.title = 'Share the two active descriptions with the Assistant model for questions in this chat.';
+    descriptions.disabled = !!asking || !!session.savingDescriptions;
+    descriptions.onchange = async () => {
+        session.savingDescriptions = true;
+        descriptions.disabled = true;
+        form.querySelector('button').disabled = true;
+        try {
+            await syncAssistant(session, 'descriptions', { includeDescriptions: descriptions.checked });
+        } catch (error) {
+            report(error);
+        } finally {
+            session.savingDescriptions = false;
+            if (current?.session === session) {
+                form.querySelector('button').disabled = !!asking;
+                const control = find('#mw-body [data-mw-descriptions]');
+                if (control) {
+                    control.checked = session.assistant.includeDescriptions !== false;
+                    control.disabled = !!asking;
+                }
+            }
+        }
+    };
+    descriptions.dataset.mwDescriptions = '';
+}
+
 function assistant({ session, index }) {
     if (!session.assistant) return body.append(node('small', 'Could not load the Assistant. Reopen Memory to try again.'));
     const history = session.assistant.thread;
@@ -374,12 +401,18 @@ function assistant({ session, index }) {
     }
     const book = field(body, 'Assistant Lorebook', 'select', current.book ?? preferences(session).book, bookChoices());
     book.onchange = () => { current.book = book.value; };
+    descriptionSwitch(session);
     for (const item of history) {
         body.append(node('div', item.question, 'mw-me'), replyHeader(item.receipt), node('p', item.answer));
-        if (item.sources.length) {
-            const sources = section(body, 'Sources · ' + item.sources.length);
+        const profiles = item.profiles ?? [];
+        if (item.sources.length || profiles.length) {
+            const sources = section(body, 'Sources · ' + (item.sources.length + profiles.length));
+            for (const profile of profiles) {
+                const label = profile.source === 'persona' ? 'Persona description' : 'Character description';
+                sources.append(node('small', profile.name ? label + ' · ' + profile.name : label));
+            }
             for (const ref of item.sources) sources.append(row(chatLabel(ref.file) + ' · #' + ref.index, 'book-open', () => source(session, ref)));
-            if (item === history.at(-1)) {
+            if (item.sources.length && item === history.at(-1)) {
                 const controls = node('div', '', 'mw-flex');
                 const first = item.sources[0];
                 controls.append(button('View source', () => source(session, first)), button('Use in next reply', () => attach(session, first, false)));
@@ -418,7 +451,7 @@ function render() {
     provider.textContent = plan ? 'ChatGPT · ' + plan.name : 'Assistant model';
     provider.title = plan ? 'Using ChatGPT plan · ' + plan.name : 'Choose the model for Ask Memory';
     form.parentElement.hidden = !session;
-    form.querySelector('button').disabled = !!asking;
+    form.querySelector('button').disabled = !!asking || !!session?.savingDescriptions;
     find('#mw-story-name').textContent = index?.label || 'Chapters';
     find('[data-mw=links]').hidden = !session;
     find('[data-mw=links]').disabled = !index;
@@ -461,7 +494,7 @@ async function send(event) {
     event.preventDefault();
     const input = form.querySelector('textarea');
     const question = input.value.trim();
-    if (!question || asking || !current?.index || !current.session?.assistant) return;
+    if (!question || asking || !current?.index || !current.session?.assistant || current.session.savingDescriptions) return;
     const owner = current;
     const { session, index, controller } = owner;
     checkSession(session);

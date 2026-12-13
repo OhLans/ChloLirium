@@ -28,7 +28,7 @@ async function readState(root, file, key) {
 
 // One profile and one chapter per file. General settings saves may come from
 // old tabs and must never be able to change where a question goes.
-export async function assistantState(root, { avatar, file, integrity, action, revision, plan, reply }) {
+export async function assistantState(root, { avatar, file, integrity, action, revision, plan, includeDescriptions, reply }) {
     if (!isRecallFile(avatar, '.png') || !isRecallFile(file) || typeof integrity !== 'string' || !integrity || integrity.length > 512) return 400;
     const key = JSON.stringify([avatar, file, integrity]);
     const target = path.join(root, 'memory-assistant', digest(key) + '.json');
@@ -44,6 +44,10 @@ export async function assistantState(root, { avatar, file, integrity, action, re
             case 'choose':
                 if (!validPlan(plan)) return 400;
                 state.plan = plan && { id: plan.id, model: plan.model, name: plan.name };
+                break;
+            case 'descriptions':
+                if (typeof includeDescriptions !== 'boolean') return 400;
+                state.includeDescriptions = includeDescriptions;
                 break;
             case 'append':
                 if (typeof reply?.question !== 'string' || typeof reply.answer !== 'string' || !Array.isArray(reply.sources)) return 400;

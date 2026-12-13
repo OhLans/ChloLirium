@@ -41,14 +41,24 @@ Refresh any older tabs once after updating. If a second tab changes this
 chat’s choice or conversation, the next send pauses and keeps your draft.
 Check the updated model and conversation before sending again.
 
+By default, Ask Memory includes the current character and persona descriptions
+with each question. Turn off **Include character and persona descriptions**
+under **Assistant Lorebook** to omit these fields in this chat. The setting
+applies to both the ChatGPT plan and Memory model. It leaves earlier answers
+intact. **Sources** lists which descriptions and chapter excerpts were supplied.
+
+For a numbered chapter, the Assistant samples up to six passages, including
+both speakers when available. It keeps current profile facts separate from
+earlier events. Ask for a detailed review if you want more than a brief recap.
+
 Only Ask Memory uses this choice. Regular replies, summaries, consolidations,
 flashbacks and embeddings keep their existing connections. A failed Assistant
 request stops and leaves your question available for another try. Use
 **Manage usage** to check your limits.
 
 When you ask a question, OpenAI receives the question, recent story text,
-relevant passages, recent Assistant exchanges, selected Lorebook excerpts
-and related details such as chapter names and the summary schedule.
+relevant passages, recent Assistant exchanges, selected Lorebook excerpts,
+enabled descriptions and details such as chapter names and the summary schedule.
 Your ChatGPT conversation history and saved memories stay separate.
 The Assistant still presents proposed changes for review.
 
