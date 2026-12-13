@@ -15,6 +15,7 @@ import { applySettings, assistantSettings, settingProposal } from './assistant-s
 import { saveReferenceSelection, selectedReferences, summaryProgress } from '../memory-books/index.js';
 import { referenceOptions, referenceTitle, setReferenceChecks } from '../memory-books/references.js';
 import { checkSession, preferences } from './story.js';
+import { assistantPlan } from './plan.js';
 import { askWithPlan } from './chatgpt.js';
 import { chapterRequest } from './chapter-request.js';
 import { readChapters } from './chapter-reading.js';
@@ -252,7 +253,7 @@ export async function ask(session, question, index, book, signal, progress, widg
     await syncAssistant(session, 'check', {}, signal);
     checkSession(session);
     const settings = preferences(session);
-    const { thread, plan, includeDescriptions = true, contextTokens } = session.assistant;
+    const { thread, includeDescriptions = true, contextTokens } = session.assistant;
     const linked = recallScope(session).file ? index.links : [];
     const customize = /\b(?:(?:your|assistant|damon[’']s?|the|my|this) widget|(?:your|assistant|damon[’']s) context(?: limit| window| size| budget)?|move yourself|widget (?:color|layout|opacity|width))\b/iu.test(question);
     const previous = thread.at(-1);
@@ -267,6 +268,7 @@ export async function ask(session, question, index, book, signal, progress, widg
     }
     const history = thread.slice(contextTokens ? -30 : -4).map(({ question, answer }) => ({ question, answer }));
     const profile = settings.assistantRoute ?? settings.profile ?? settings.assistant;
+    const plan = assistantPlan(session);
     const receipt = connection(profile, plan);
     const stage = task ? 'tool-' + task : customize ? 'widget' : organize ? 'organize' : request.references ? 'references' : request.files ? 'originals'
         : !request.chapter && reviewBook.test(question) ? 'review' : 'search';

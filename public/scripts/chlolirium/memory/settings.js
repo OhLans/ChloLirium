@@ -11,7 +11,7 @@ export function bookChoices() {
 
 export function showSettings({ session, index, details, actions, done, signal }, start) {
     const options = preferences(session);
-    const readProfile = memoryModelField(details, options);
+    const readProfile = memoryModelField(details, options, false, signal);
     const fields = {};
     const add = (parent, title, key, type, choices) => fields[key] = field(parent, title, type, options[key], choices);
     const links = section(details, 'Linked chapters', start === 'links');

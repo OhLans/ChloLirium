@@ -75,7 +75,7 @@ function local(request) {
 }
 
 async function run(action, file, body, signal) {
-    const { id, ticket, model, input } = body;
+    const { id, ticket, model, input, instructions } = body;
     if (action === 'accounts') return { accounts: accounts(await readPlan(file)) };
     if (action === 'start') return start(file, id);
     if (action === 'finish' || action === 'cancel') {
@@ -91,9 +91,13 @@ async function run(action, file, body, signal) {
         for (const [token, prior] of pending) if (prior.file === file && prior.account === id) cancel(token);
         return signOut(file, id);
     }
-    if (!['models', 'test', 'ask'].includes(action)) throw new PlanError('Unknown action.', 404);
+    if (!['models', 'test', 'ask', 'memory'].includes(action)) throw new PlanError('Unknown action.', 404);
     if (action !== 'models' && (typeof model !== 'string' || !model || model.length > 200)) throw new PlanError('Select a ChatGPT model.');
     if (action === 'ask' && (typeof input !== 'string' || !input || input.length > assistantInputLimit)) throw new PlanError('Invalid Assistant input.');
+    if (action === 'memory' && (typeof input !== 'string' || typeof instructions !== 'string'
+        || input.length + instructions.length > assistantInputLimit || !input.trim() || !instructions.trim())) {
+        throw new PlanError('Check the Memory prompt and input size. Try a smaller selection.');
+    }
     const controller = new AbortController();
     const jobs = active.get(key) ?? new Set();
     jobs.add(controller);
@@ -108,6 +112,7 @@ async function run(action, file, body, signal) {
             await respond(access, model, 'Reply with OK.', 'Connection check', stop);
             return { connected: true };
         }
+        if (action === 'memory') return await respond(access, model, instructions, input, stop);
         let stage;
         try { stage = JSON.parse(input)?.stage; } catch { /* Plain questions use the default. */ }
         return await respond(access, model, assistantInstructions(stage), input, stop);

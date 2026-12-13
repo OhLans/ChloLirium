@@ -573,6 +573,118 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             expect(requests).toHaveLength(0);
         });
 
+        test('Memory plan keeps the original selection, routes summaries and flashbacks and respects Damon’s override', async ({ page }) => {
+            test.setTimeout(150_000);
+            await page.evaluate(async () => {
+                const { chat_metadata, saveChatConditional } = await import('/script.js');
+                chat_metadata.chloMemory = { profile: 'memory', flashbacks: true, flashbook: 'Orchard' };
+                chat_metadata.chloMemoryBooks = { book: 'Orchard', start: 0, end: 0, interval: 25, tokenWarningThreshold: 25000 };
+                await saveChatConditional();
+            });
+            const calls = [], catalogs = [];
+            const account = { id: 'one', label: 'private@example.test', signedIn: true, enabled: true };
+            let signedIn = true;
+            await page.route('**/api/chatgpt-plan/**', route => {
+                const action = route.request().url().split('/').pop();
+                const data = route.request().postDataJSON();
+                if (action === 'accounts') return route.fulfill({ json: { accounts: [
+                    { ...account, signedIn, enabled: signedIn }, { id: 'two', label: 'Disabled', signedIn: true, enabled: false },
+                ] } });
+                if (action === 'models') {
+                    catalogs.push(data);
+                    return route.fulfill({ json: { models: [{ id: 'writer', name: 'Writer' }, { id: 'reader', name: 'Reader' }] } });
+                }
+                calls.push({ action, ...data });
+                if (!signedIn) return route.fulfill({ status: 401, json: { message: 'Please reconnect.' } });
+                const input = JSON.parse(data.input);
+                const output = action === 'ask' ? { answer: 'Answer by ' + data.model } : input.candidates ? { ids: ['0'] }
+                    : { title: 'The orchard', content: 'They cooked.', keywords: ['apples'] };
+                return route.fulfill({ json: { text: JSON.stringify(output), model: data.model + '-actual',
+                    usage: { prompt_tokens: 70, completion_tokens: 31, total_tokens: 101 } } });
+            });
+            const panel = page.locator('#chlo-workspace, #chlo-damon');
+            const main = panel.getByLabel('Memory model', { exact: true });
+            const flash = panel.getByLabel('Flashbacks', { exact: true });
+            const save = async () => {
+                await panel.getByText('Save settings', { exact: true }).click();
+                await expect(panel.locator('#mw-side')).toBeHidden();
+            };
+            await openMemoryIcon(page);
+            await panel.locator('[data-mw=settings]').click();
+            await expect(main.locator('optgroup option')).toHaveCount(2);
+            expect(catalogs).toEqual([{ id: 'one' }]);
+            await expect(main).toHaveValue('memory');
+            await main.selectOption('chatgpt-plan:one:writer');
+            await expect(panel.getByText('Manage usage')).toBeVisible();
+            await panel.getByText('Task models', { exact: true }).click();
+            await flash.selectOption('chatgpt-plan:one:reader');
+            await save();
+            await page.reload();
+            await openChat(page);
+            const metadata = await page.evaluate(() => SillyTavern.getContext().chatMetadata);
+            expect(metadata.chloMemory).toMatchObject({ profile: 'chatgpt-plan:one:writer', flashRoute: 'chatgpt-plan:one:reader' });
+            expect(JSON.stringify(metadata)).not.toContain(account.label);
+            expect(metadata.chloMemoryBooks).toMatchObject({ interval: 25, tokenWarningThreshold: 25000 });
+            expect(calls).toHaveLength(0);
+            await openMemoryIcon(page);
+            await panel.locator('[data-mw=settings]').click();
+            await expect(main.locator('optgroup option')).toHaveCount(2);
+            await expect(main).toHaveValue('chatgpt-plan:one:writer');
+            await expect(flash).toHaveValue('chatgpt-plan:one:reader');
+            await panel.getByLabel('Back to Memory').click();
+            await panel.getByText('Library', { exact: true }).click();
+            await panel.locator('#mw-body').getByText('Story Memory', { exact: true }).click();
+            const tool = panel.locator('#mw-tool dialog[open]');
+            await tool.getByRole('button', { name: 'Create summary', exact: true }).click();
+            await expect(tool.getByText('Draft ready to review.')).toBeVisible();
+            expect(calls[0]).toMatchObject({ action: 'memory', id: 'one', model: 'writer' });
+            await expect(tool.locator('[data-role=receipts]')).toContainText('writer-actual: 101 tokens');
+            expect(calls[0].instructions).toBeTruthy();
+            expect(calls[0].input).toContain('What should we cook?');
+            await tool.getByRole('button', { name: 'Discard draft', exact: true }).click();
+            await panel.getByLabel('Back to Memory').click();
+            await panel.getByLabel('Close Memory').click();
+            await openDamon(page);
+            const ask = async () => {
+                await panel.getByLabel('Ask Memory').fill('What did we cook?');
+                await panel.getByLabel('Send to Memory').click();
+            };
+            await ask();
+            await expect(panel.locator('.mw-answer').last()).toHaveText('Answer by writer');
+            await panel.locator('[data-mw=assistant-model]').click();
+            await panel.getByLabel('ChatGPT model').selectOption('reader');
+            await panel.getByText('Use for this chat').click();
+            await expect(panel.locator('#mw-side')).toBeHidden();
+            await ask();
+            await expect(panel.locator('.mw-answer').last()).toHaveText('Answer by reader');
+            expect(calls.slice(1).map(row => [row.action, row.model])).toEqual([['ask', 'writer'], ['ask', 'reader']]);
+            expect(requests).toHaveLength(0);
+            await reply(page, 'What was in the blue tin?');
+            expect(calls.at(-1)).toMatchObject({ action: 'memory', id: 'one', model: 'reader' });
+            expect(JSON.parse(calls.at(-1).input).candidates).toBeTruthy();
+            expect(requests.map(r => r.model)).toEqual(['qa/roleplay']);
+            expect(prompt()).toContain('The blue tin was his first gift.');
+
+            signedIn = false;
+            await page.reload();
+            await openChat(page);
+            await openMemoryIcon(page);
+            await panel.locator('[data-mw=settings]').click();
+            await expect(panel.getByText(/A selected ChatGPT model is unavailable/)).toBeVisible();
+            await expect(main).toHaveValue('chatgpt-plan:one:writer');
+            const failure = await page.evaluate(async () => {
+                const { requestMemoryCompletion } = await import('/scripts/chlolirium/memory-books/agents.js');
+                return requestMemoryCompletion(SillyTavern.getContext().chatMetadata.chloMemory.profile,
+                    [{ content: 'Summarize' }, { content: 'scene' }], 4096).catch(error => error.message);
+            });
+            expect(failure).toBe('Please reconnect.');
+            expect(requests).toHaveLength(1);
+            await main.selectOption('memory');
+            await flash.selectOption('inherit');
+            await save();
+            expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemory)).toMatchObject({ profile: 'memory', flashRoute: null });
+        });
+
         test('ChatGPT plan stays optional and never forwards failed questions to the chat provider', async ({ page }) => {
             const account = { id: 'one', label: 'Reader', signedIn: true, enabled: true };
             const choice = { id: account.id, model: 'example' };
@@ -1238,6 +1350,34 @@ async function agentFixture(page, respond) {
     };
     return { ask, panel };
 }
+
+test('Damon offers eligible Memory plan routes for review, then rechecks them before saving', async ({ page }) => {
+    let available = true;
+    const label = 'private@example.test';
+    const routeId = 'chatgpt-plan:one:sample';
+    await page.route('**/api/chatgpt-plan/accounts', route => route.fulfill({ json: { accounts: [
+        { id: 'one', label, signedIn: true, enabled: true },
+        { id: 'two', label: 'Second', signedIn: true, enabled: true },
+    ] } }));
+    await page.route('**/api/chatgpt-plan/models', route => route.request().postDataJSON().id === 'two'
+        ? route.fulfill({ status: 401, json: {} })
+        : route.fulfill({ json: { models: [{ id: available ? 'sample' : 'different', name: 'Sample model' }] } }));
+    const { ask, panel } = await agentFixture(page, () => ({ proposal: { settings: { summaryRoute: routeId } } }));
+    const input = await ask('Assign my ChatGPT Sample model to summaries.');
+    expect(input.connections).toContainEqual([routeId, 'ChatGPT · Sample model · Account 1']);
+    expect(JSON.stringify(input)).not.toContain(label);
+    const assignment = () => page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemory?.summaryRoute);
+    expect(await assignment()).toBeUndefined();
+    const apply = panel.getByText('Apply settings', { exact: true });
+    available = false;
+    await apply.click();
+    await expect(page.getByText(/That setting or value is unavailable/)).toBeVisible();
+    expect(await assignment()).toBeUndefined();
+    available = true;
+    await apply.click();
+    await expect(panel.getByText('Changes applied')).toBeVisible();
+    expect(await assignment()).toBe(routeId);
+});
 
 test('Damon tools respect permissions, target a selection, and discard edits to stale drafts', async ({ page }) => {
     const { ask, panel } = await agentFixture(page, () => ({ proposal: { variants: ['golden'] } }));

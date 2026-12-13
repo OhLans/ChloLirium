@@ -20,7 +20,7 @@ Only the most recent proposal can be applied. Review the changes before sending 
 | Flashbacks | “Create a flashback about losing the key. Test it against Chapter 2.” Expand **Test selection before saving**, check which scenes should match and run the test. |
 | Tracker | “Reconstruct the timeline from the last three chapters.” A correction becomes a new baseline, replacing previous automatic records and alternative swipe reviews for that tracker. |
 | Presets | “Compare the Night and Morning presets. Copy the dialogue block from Night into Morning.” Give exact preset names. Review the target and enabled state. Generation parameters are global. |
-| Model assignments | “Assign my Light profile to summaries and flashbacks.” Use saved connection names. A ChatGPT plan selected for Damon takes priority over his fallback profile. |
+| Model assignments | “Assign my Light profile to summaries and flashbacks.” Use saved connection names or eligible ChatGPT model names. Review assignments under **Memory settings → Task models**. A ChatGPT model explicitly chosen in Damon takes priority over his fallback. |
 | Writing | Select a passage in the composer, right-click, choose **Ask Damon** and ask “Translate this into natural English. Give me two versions.” Replace the selection with one option. You decide when to send. |
 | Interface | “Make the character names bigger, remove the glow and widen the lorebook panel.” Try “Show me where to change injection depth.” |
 | Routines | “Remember a routine named Evening check. Check my memory system, then inspect the last prompt.” Review and save the steps, then type the name. |

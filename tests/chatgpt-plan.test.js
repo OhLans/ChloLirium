@@ -28,7 +28,7 @@ beforeEach(async () => {
     dir = await mkdtemp(path.join(os.tmpdir(), 'chlo-signin-'));
     user = { directories: { root: path.join(dir, 'reader') }, profile: { handle: 'reader', created: 1 } };
     const app = express();
-    app.use(express.json(), (req, res, next) => {
+    app.use(express.json({ limit: '1mb' }), (req, res, next) => {
         req.user = user;
         next();
     }, router);
@@ -165,6 +165,7 @@ test('declining, cancelling, bad nonce and missing plan permission cannot start 
     const result = await connect();
     expect(result).toMatchObject({ status: 200, welcome: false, accounts: [{ enabled: false, signedIn: true }] });
     expect((await post('test', { id: result.id, model: 'sample' })).status).toBe(403);
+    expect((await post('memory', { id: result.id, model: 'sample', instructions: 'Summarize', input: 'story' })).status).toBe(403);
     expect(upstream.generations).toHaveLength(0);
     upstream.scope += ' ' + direct;
     const retried = await connect(result.id);
@@ -193,6 +194,29 @@ test('connection test ignores story material and incomplete or limited responses
     expect(limit).toMatchObject({ status: 429, requestId: 'req_1', code: 'subscription_sharing_usage_limit_exceeded' });
     expect(limit.message).not.toContain(body.input);
     expect(upstream.generations).toHaveLength(4);
+});
+
+test('Memory carries custom instructions and source separately, returns usage and never retries a failed job', async () => {
+    const { id } = await connect();
+    const body = { id, model: 'sample', instructions: 'Summarize in JSON.', input: '{"source":["scene"]}', max_output_tokens: 4096, temperature: 0.8 };
+    for (const invalid of [{ instructions: ' ' }, { input: 5 }, { input: 'x'.repeat(512000) }]) {
+        expect((await post('memory', { ...body, ...invalid })).status).toBe(400);
+    }
+    expect(upstream.generations).toHaveLength(0);
+    const response = {
+        model: 'sample-reported', usage: { input_tokens: 21, output_tokens: 7, total_tokens: 28, secret: 'private' },
+        output: [{ content: [{ type: 'output_text', text: 'summary' }] }],
+    };
+    upstream.result = new Response('data: ' + JSON.stringify({ type: 'response.completed', response }) + '\n\n');
+    expect(await post('memory', body)).toEqual({
+        status: 200, model: 'sample-reported', text: 'summary', usage: { prompt_tokens: 21, completion_tokens: 7, total_tokens: 28 },
+    });
+    expect(upstream.generations).toEqual([{
+        model: body.model, instructions: body.instructions, input: [{ role: 'user', content: body.input }], stream: true, store: false,
+    }]);
+    upstream.result = Response.json({}, { status: 429 });
+    expect((await post('memory', body)).status).toBe(429);
+    expect(upstream.generations).toHaveLength(2);
 });
 
 test('temporary errors preserve credentials, a revoked grant ends the local session', async () => {

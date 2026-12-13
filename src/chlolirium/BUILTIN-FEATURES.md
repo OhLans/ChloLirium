@@ -16,14 +16,14 @@ loads the shared interface styles and each feature's local styles. See the
 
 The native Quick Replies drawer, editor and command engine share `public/scripts/chlolirium/quick-replies/`. Saved sets remain in each profile’s `QuickReplies/` folder.
 
-## ChatGPT for the Memory Assistant
+## ChatGPT for Damon and Memory
 
 To try [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source),
 open ChloLirium on the same computer that runs the server, using
 `127.0.0.1` or `localhost`. This preview works with a local browser connection.
 Access through a LAN address or reverse proxy is unavailable.
 
-1. Open a character chat and go to **Memory → Assistant → Assistant model**.
+1. Open a character chat and go to **Damon → Assistant model**.
 2. Select **Continue with ChatGPT**. Review the permissions in the OpenAI tab.
    Return to ChloLirium after signing in. No API key is required.
 3. Choose an eligible model. **Test connection** sends a short fixed sample
@@ -51,19 +51,31 @@ For a numbered chapter, the Assistant samples up to six passages, including
 both speakers when available. It keeps current profile facts separate from
 earlier events. Ask for a detailed review if you want more than a brief recap.
 
-Only Ask Memory uses this choice. Regular replies, summaries, consolidations,
-flashbacks and embeddings keep their existing connections. A failed Assistant
-request stops and leaves your question available for another try. Use
-**Manage usage** to check your limits.
+**Use for this chat** applies only to Damon. To use a connected account for
+Memory, open **Memory settings → Memory model**, choose a ChatGPT model and
+select **Save settings**. Opening the list keeps your existing choice.
+Group chats use **Story Memory → Summary settings → Memory model**.
 
-When you ask a question, OpenAI receives the question, recent story text,
+In a character chat, **Task models** lets you override the shared choice for
+summaries (including consolidation and review), flashbacks or Damon’s fallback.
+These settings carry over to the next chapter. Damon’s own choice still wins
+in the current chat. Choose **Use default** to clear an individual task override.
+
+Tasks routed to ChatGPT, including automatic jobs, send the relevant story
+text, instructions and references to OpenAI using your allowance or credits.
+The summary input warning and reminder schedule still apply. The plan does
+not accept the response token limit. A failed request stops without sending
+the content to another provider. Roleplay, Story Tracker and embedding
+connections stay separate. Use **Manage usage** to check your limits.
+
+When Damon uses ChatGPT, OpenAI receives the question, recent story text,
 relevant passages, recent Assistant exchanges, selected Lorebook excerpts,
 enabled descriptions and details such as chapter names and the summary schedule.
 Your ChatGPT conversation history and saved memories stay separate.
 The Assistant still presents proposed changes for review.
 
 **Sign out** ends the selected account's session across chats on this installation.
-Chats using it will need a new sign-in or an explicit switch back to the Memory model.
+Tasks using it will need a new sign-in or an explicit change of model.
 To review or revoke access, open [ChatGPT usage settings](https://chatgpt.com/settings/usage).
 Keep the server's data directory private. The local credential files under
 `.chatgpt/` contain secrets and sit outside downloadable user profiles.
@@ -72,7 +84,7 @@ Keep the server's data directory private. The local credential files under
 
 Open **Memory → Library → Story Memory** and choose the **Destination Lorebook**.
 All three tabs use this book. Link it to the chat if you want World Info to
-use its active entries in replies. Set a shared Chat Completion profile under
+use its active entries in replies. Choose a shared model under
 **Memory settings → Memory model** or, in group chats, **Summary settings**.
 
 ### Summarize

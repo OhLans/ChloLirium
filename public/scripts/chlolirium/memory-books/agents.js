@@ -2,6 +2,7 @@ import { extractMessageFromData } from '../../../script.js';
 import { ChatCompletionService } from '../../custom-request.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { createGenerationParameters, getChatCompletionModel, oai_settings } from '../../openai.js';
+import { completeMemoryPlan, planFromProfile } from '../memory/plan.js';
 import { entryTier, LEVELS, readGeneratedDraft, readUsage } from './model.js';
 
 export function sourceEntries(entries) {
@@ -42,6 +43,11 @@ export async function runMemoryJob({ task, profile, prompt, source, previousSumm
 }
 
 export async function requestMemoryCompletion(profile, messages, maxTokens, signal, privateChat = false) {
+    const plan = planFromProfile(profile);
+    if (plan) {
+        const { text, model, usage } = await completeMemoryPlan(plan, messages[0].content, messages[1].content, signal);
+        return { model: model || plan.model, usage, choices: [{ message: { role: 'assistant', content: text }, finish_reason: 'stop' }] };
+    }
     let packet;
     if (profile) {
         packet = await ConnectionManagerRequestService.sendRequest(profile, messages, maxTokens, {

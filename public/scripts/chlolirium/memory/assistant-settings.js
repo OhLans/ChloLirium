@@ -3,9 +3,10 @@ import { world_names } from '../../world-info.js';
 import { recallRequest, sameRecallSession } from '../recall/generation.js';
 import { sceneContextOptions, MAX_PREVIOUS_SUMMARIES } from '../memory-books/model.js';
 import { checkSession, preferences, scheduleSummaries } from './story.js';
-import { choices } from './connection.js';
+import { choices, routingChoices } from './connection.js';
+import { planFromProfile } from './plan.js';
 
-const route = value => value === null || choices().some(([id]) => id === value);
+const route = (value, connections = choices()) => value === null || connections.some(([id]) => id === value);
 const integer = (min, max) => value => Number.isSafeInteger(value) && value >= min && value <= max;
 const boolean = value => typeof value === 'boolean';
 const isBook = name => world_names.includes(name);
@@ -33,11 +34,11 @@ export function assistantSettings(session) {
     return { ...values, creation: prefs.auto ? 'auto' : prefs.remind ? 'remind' : 'manual', previous: context.limit, relevant: !!context.relevant };
 }
 
-export function settingProposal(patch, before, names) {
+export function settingProposal(patch, before, names, connections) {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Request one specific settings change.');
     const changes = {};
     for (const [key, value] of Object.entries(patch)) {
-        if (!Object.hasOwn(allowed, key) || !allowed[key](value) || (allowed[key] === isBook && !names.includes(value))) {
+        if (!Object.hasOwn(allowed, key) || !allowed[key](value, connections) || (allowed[key] === isBook && !names.includes(value))) {
             throw new Error('That setting or value is unavailable. Check Memory settings.');
         }
         if (value !== before[key]) changes[key] = value;
@@ -53,13 +54,16 @@ export function settingProposal(patch, before, names) {
 export async function applySettings(session, { changes, before }) {
     checkSession(session);
     const { metadata } = session;
+    const usesPlan = Object.entries(changes).some(([key, value]) => key.endsWith('Route') && planFromProfile(value));
+    const connections = usesPlan ? await routingChoices() : undefined;
+    checkSession(session);
     const saved = await recallRequest(session, 'chats', { scopeOnly: true });
     checkSession(session);
     const old = { chloMemory: metadata.chloMemory, chloMemoryBooks: metadata.chloMemoryBooks };
     if (JSON.stringify(before) !== JSON.stringify(assistantSettings(session))
         || JSON.stringify(saved.summaries) !== JSON.stringify(old.chloMemoryBooks)
         || JSON.stringify(saved.memory) !== JSON.stringify(old.chloMemory)) throw new Error('Settings changed. Reload this chat and request a new review.');
-    settingProposal(changes, before, world_names);
+    settingProposal(changes, before, world_names, connections);
     const next = { ...before, ...changes };
     const summaries = { ...old.chloMemoryBooks };
     const memory = { ...old.chloMemory };

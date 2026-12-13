@@ -1,39 +1,14 @@
-import { getRequestHeaders } from '../../../script.js';
 import { Popup } from '../../popup.js';
 import { syncAssistant } from './assistant-state.js';
 import { button, field, node } from './controls.js';
-
-async function request(action, payload, signal) {
-    const response = await fetch('/api/chatgpt-plan/' + action, {
-        method: 'POST', headers: getRequestHeaders(), body: JSON.stringify(payload), signal, cache: 'no-store',
-    });
-    const data = await response.json().catch(() => ({}));
-    if (response.ok && !Object.keys(data).length && action !== 'cancel') {
-        throw new Error('The local server did not return a ChatGPT response. Update ChloLirium and restart the server.');
-    }
-    if (!response.ok) {
-        const error = data.code === 'subscription_sharing_usage_limit_exceeded' || response.status === 429
-            ? 'ChatGPT usage limit reached. Open Assistant model → Manage usage.'
-            : data.message || 'ChatGPT connection failed. Check Assistant model.';
-        throw new Error(error + (data.requestId ? ' (' + data.requestId + ')' : ''));
-    }
-    return data;
-}
+import { assistantPlan, request, usageLink } from './plan.js';
 
 export async function askWithPlan({ id, model }, input, signal) {
     return request('ask', { id, model, input }, signal);
 }
 
-function usageLink() {
-    const link = node('a', 'Manage usage');
-    link.href = 'https://chatgpt.com/settings/usage';
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    return link;
-}
-
 export function showAssistantModel(session, details, actions, signal, done) {
-    const current = session.assistant.plan;
+    const current = assistantPlan(session);
     const panel = node('div', '', 'mw-plan');
     const status = node('small', 'Checking local accounts…');
     status.setAttribute('role', 'status');
@@ -43,7 +18,8 @@ export function showAssistantModel(session, details, actions, signal, done) {
     heading.append(title, usageLink());
     panel.append(heading, node('p', 'Use your ChatGPT allowance or credits for Ask Memory in this chat. Other Memory tasks keep their current model.'), options, status);
     details.append(panel);
-    if (current) actions.append(button('Use Memory model', () => select(null)));
+    if (session.assistant.plan) actions.append(button('Use Memory model', () => select(null)));
+    else if (current) panel.insertBefore(node('small', 'Using ' + current.name + ' from Memory settings. Choose a model here to override it for this chat.'), options);
     let working = false;
     function select(plan) {
         return run(async () => {
@@ -133,7 +109,7 @@ export function showAssistantModel(session, details, actions, signal, done) {
             signIn(account?.id);
             if (account?.signedIn) status.textContent = 'Sign-in succeeded. Continue again to allow ChatGPT plan usage.';
             if (!account?.signedIn) {
-                if (account && current?.id === id) status.textContent = 'This account is signed out. Sign in again or use the Memory model.';
+                if (account && current?.id === id) status.textContent = 'This account is signed out. Sign in again or choose another model.';
                 return;
             }
         }
@@ -162,7 +138,7 @@ export function showAssistantModel(session, details, actions, signal, done) {
         const apply = button('Use for this chat', () => select({ id, model: choice.value, name: choice.selectedOptions[0].textContent }), true);
         function updateChoice() {
             status.textContent = '';
-            apply.disabled = id === current?.id && choice.value === current.model;
+            apply.disabled = !!session.assistant.plan && id === current?.id && choice.value === current.model;
             apply.textContent = apply.disabled ? 'In use for this chat' : 'Use for this chat';
         }
         choice.onchange = updateChoice;

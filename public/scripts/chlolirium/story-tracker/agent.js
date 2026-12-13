@@ -3,6 +3,7 @@ import { ChatCompletionService } from '../../custom-request.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { createGenerationParameters, getChatCompletionModel, getChatCompletionPreset, oai_settings, promptManager } from '../../openai.js';
 import { getPresetManager } from '../../preset-manager.js';
+import { completeMemoryPlan, planFromProfile } from '../memory/plan.js';
 import { foldTrackerUpdate, readRetriedThoughts, readTrackerUpdate } from './model.js';
 import { buildThoughtRetryPrompt, buildTrackerAgentPrompt } from './prompts.js';
 
@@ -71,8 +72,11 @@ export async function retryStoryThought(profile, state, turns, signal, { agentPr
     return { ...update, note: [note, retryThoughtNote].filter(Boolean).join(' ') };
 }
 
-export function chooseFlashbacks(profile, turns, candidates, signal, agentPrompts) {
-    return ask(profile, buildTrackerAgentPrompt('flashbacks', agentPrompts), { turns, candidates }, 550, signal);
+export async function chooseFlashbacks(profile, turns, candidates, signal, agentPrompts) {
+    const instructions = buildTrackerAgentPrompt('flashbacks', agentPrompts);
+    const plan = planFromProfile(profile);
+    if (plan) return (await completeMemoryPlan(plan, instructions, JSON.stringify({ turns, candidates }), signal)).text;
+    return ask(profile, instructions, { turns, candidates }, 550, signal);
 }
 
 export function observeBondHistory(profile, cast, bonds, sources, signal, agentPrompts, focusPairs) {

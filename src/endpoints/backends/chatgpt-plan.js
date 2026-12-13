@@ -204,7 +204,7 @@ export async function respond(access, model, instructions, text, signal) {
         body: JSON.stringify({ model, instructions, input: [{ role: 'user', content: text }], store: false, stream: true }),
     });
     if (!response.ok) throw failure(response, await response.json().catch(() => null));
-    let answer = '', done = false, reportedModel;
+    let answer = '', done = false, reportedModel, usage;
     const parser = createParser({
         maxBufferSize: 4 * 1024 * 1024,
         onEvent({ data }) {
@@ -216,6 +216,11 @@ export async function respond(access, model, instructions, text, signal) {
             if (event.type === 'response.completed') {
                 done = true;
                 if (typeof event.response?.model === 'string') reportedModel = event.response.model;
+                const tokens = event.response?.usage;
+                if (tokens) {
+                    const count = n => Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+                    usage = { prompt_tokens: count(tokens.input_tokens), completion_tokens: count(tokens.output_tokens), total_tokens: count(tokens.total_tokens) };
+                }
                 if (!answer) answer = event.response?.output?.flatMap(item => item.content ?? [])
                     .filter(part => part.type === 'output_text').map(part => part.text).join('') || '';
             }
@@ -227,5 +232,5 @@ export async function respond(access, model, instructions, text, signal) {
         if (done) break;
     }
     if (!done || !answer.trim()) throw new PlanError('ChatGPT did not finish a text reply. Please try again.', 502);
-    return { text: answer.trim(), model: reportedModel };
+    return { text: answer.trim(), model: reportedModel, usage };
 }

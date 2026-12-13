@@ -13,7 +13,7 @@ import { assistantSettings, settingProposal } from './assistant-settings.js';
 import { namedBook } from './lorebook-plan.js';
 import { bookChanges, bookNames, inspectBooks } from './book-editor.js';
 import { checkSession } from './story.js';
-import { choices } from './connection.js';
+import { routingChoices } from './connection.js';
 import { selectedText, replaceSelection } from './targets.js';
 import { promptEvidence } from './evidence.js';
 import { appearance, reviewAppearance, applyAppearance, presetContext, presetReview, applyPreset } from './frontend.js';
@@ -136,7 +136,7 @@ export async function runTask(ctx) {
     if (['prepare', 'diagnostic', 'tracker', 'flashback', 'books', 'writing'].includes(task)) input.profiles = profiles;
     if (['diagnostic', 'prepare', 'routing', 'flashback', 'prompt'].includes(task)) input.settings = assistantSettings(session);
     if (task === 'routine') input.routines = routines().map(r => r.name);
-    if (task === 'routing') Object.assign(input, { connections: choices(), shared: settings.profile, plan: session.assistant.plan?.name });
+    if (task === 'routing') Object.assign(input, { connections: await routingChoices(signal), shared: settings.profile, plan: session.assistant.plan?.name });
     if (task === 'appearance') {
         input.appearance = appearance();
         input.settings = assistantSettings(session);
@@ -251,7 +251,7 @@ export async function runTask(ctx) {
     } else if (task === 'routine' && typeof change.run === 'string' && findRoutine(change.run)) proposal = { tool: 'run', name: change.run };
     else if (input.settings && change.settings) {
         if (task !== 'routing' && Object.keys(change.settings).some(k => k.endsWith('Route'))) throw new Error('Request a connection change separately.');
-        proposal = settingProposal(change.settings, input.settings, world_names);
+        proposal = settingProposal(change.settings, input.settings, world_names, input.connections);
     }
     return { ...result, proposal };
 }

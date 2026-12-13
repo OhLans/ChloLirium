@@ -17,7 +17,8 @@ import { showChapterIndex } from './chapter-index.js';
 import { showFlashbacks } from './flashback-panel.js';
 import { bookChoices, showSettings } from './settings.js';
 import { openWorldInfoEditor } from '../../world-info.js';
-import { choices, summaryModelName } from './connection.js';
+import { assistantPlan, planFromProfile } from './plan.js';
+import { modelName, summaryModelName } from './connection.js';
 import { button, field, icon, node, report, row, section } from './controls.js';
 
 let root, body, side, details, actions, tool, form, notice, refreshNotice;
@@ -447,9 +448,12 @@ function proposalCard(session, item) {
     } else if (proposal.changes) {
         card.append(node('strong', 'Review settings for this chat'));
         for (const [key, value] of Object.entries(proposal.changes)) {
-            const show = v => key.endsWith('Route') ? v == null ? 'Inherit' : choices().find(([id]) => id === v)?.[1] || 'Missing connection' : String(v ?? '') || 'None';
+            const show = v => key.endsWith('Route') ? v == null ? 'Inherit' : modelName(v) : String(v ?? '') || 'None';
             card.append(node('p', settingLabels[key] + ' · ' + show(proposal.before[key]) + ' → ' + show(value)));
             if (key === 'assistantRoute' && session.assistant.plan) card.append(node('small', 'The active ChatGPT plan still takes priority.'));
+        }
+        if (Object.entries(proposal.changes).some(([key, value]) => key.endsWith('Route') && planFromProfile(value))) {
+            card.append(node('small', 'Selected tasks, including automatic ones, will send their story text and references to OpenAI and use your ChatGPT allowance or credits.'));
         }
         if (proposal.changes.creation === 'auto') card.append(node('small', 'Saving can start automatic summary generation immediately.'));
         card.append(button('Apply settings', apply, true));
@@ -657,7 +661,7 @@ function render() {
     const provider = find('[data-mw=assistant-model]');
     provider.hidden = form.hidden;
     provider.disabled = !!asking;
-    const plan = !form.hidden && session.assistant.plan;
+    const plan = !form.hidden && assistantPlan(session);
     provider.textContent = plan ? 'ChatGPT · ' + plan.name : 'Assistant model';
     provider.title = plan ? 'Using ChatGPT plan · ' + plan.name : 'Choose the model for Ask Memory';
     find('.tasks').hidden = form.hidden;

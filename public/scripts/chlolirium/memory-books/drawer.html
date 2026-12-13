@@ -45,7 +45,7 @@
                 <label>Token warning threshold <input class="text_pole" type="number" name="tokenWarningThreshold" min="1" required></label>
                 <p class="chlo-memory-hint">Checks the full input, including instructions and earlier summaries. A large request waits for your approval.</p>
                 <label>Response token limit <input type="number" class="text_pole" name="maxTokens" min="256" max="64000" required></label>
-                <p class="chlo-memory-hint">Maximum tokens the model can generate. Use the summary prompt to guide length.</p>
+                <p class="chlo-memory-hint">ChatGPT plan models ignore this limit. Use the summary prompt to guide length.</p>
                 <button type="button" class="menu_button" data-action="settings">Save settings</button>
             </details>
             <details>
@@ -88,6 +88,7 @@
                         <div data-role="advanced"></div>
                     </details>
                     <label>Response token limit <input type="number" name="consolidationTokens" class="text_pole" min="256" max="64000" required></label>
+                    <p class="chlo-memory-hint">ChatGPT plan models ignore this limit. Use the consolidation prompt to guide length.</p>
                     <button type="button" class="menu_button" data-action="save-levels">Save settings</button>
                 </fieldset>
             </details>
