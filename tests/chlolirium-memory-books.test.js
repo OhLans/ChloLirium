@@ -1,5 +1,5 @@
 import { expect, test } from '@jest/globals';
-import { consolidationIndex, levelSettings, memoryTitleForSave, orderMemoryEntries, readGeneratedDraft, sceneContextOptions, selectPreviousSceneSummaries, uniqueReferences } from '../public/scripts/chlolirium/memory-books/model.js';
+import { consolidationIndex, levelSettings, nextSummaryRange, summarySchedule, memoryTitleForSave, orderMemoryEntries, readGeneratedDraft, sceneContextOptions, selectPreviousSceneSummaries, uniqueReferences } from '../public/scripts/chlolirium/memory-books/model.js';
 
 const summary = { title: 'The walk', summary: 'The bridge was open.', keywords: ['bridge'] };
 
@@ -85,6 +85,7 @@ test('earlier context follows saved order across chats and message order in this
         { ...here(7, 2), disable: true },
         here(11, 0),
         here(90, 1),
+        { ...here(22, 1), chloExcludeFromSummaryContext: true },
     ];
     const selection = {
         sceneStart: 3,
@@ -95,6 +96,9 @@ test('earlier context follows saved order across chats and message order in this
     expect(titles(7)).toEqual(['Archive 2', 'Archive 3', 'Local 11', 'Local 90', 'Local 7']);
     expect(titles(2)).toEqual(['Local 90', 'Local 7']);
     expect(titles(0)).toEqual([]);
+    // An excluded entry still marks where the current chat begins in the shared book.
+    for (const entry of memories.filter(selection.isCurrentChat)) entry.chloExcludeFromSummaryContext = true;
+    expect(titles(7)).toEqual(['Archive 2', 'Archive 3']);
 });
 
 test('context settings ignore the old date field and keep the count', () => {
@@ -158,4 +162,25 @@ test('a custom title can hide or move a number without affecting order or the ne
     expect(memoryTitleForSave(book, 0, 'Forest', null, '{{title}} ([00])')).toEqual({ title: 'Forest (03)', sequence: 3, customTitle: true });
     expect(memoryTitleForSave(book, 0, 'Quiet bank', second)).toEqual({ title: 'Quiet bank' });
     expect(memoryTitleForSave(book, 1, 'The coast', null, '{{title}}')).toEqual({ title: '[ARC 001] - The coast', sequence: 1 });
+});
+
+test('default summary settings keep cadence, warning threshold and previous entries independent', () => {
+    expect(summarySchedule()).toEqual({ interval: 25, tokenWarningThreshold: 25000, auto: false, remind: true });
+    expect(sceneContextOptions()).toEqual({ limit: 5 });
+    expect(sceneContextOptions({ limit: 0 })).toEqual({ limit: 0 });
+    expect(summarySchedule({ auto: true, interval: 0, summaryLimit: 350 })).toEqual(summarySchedule());
+    expect(summarySchedule({ auto: true })).toEqual(summarySchedule());
+    expect(summarySchedule({ auto: true, interval: 8, tokenWarningThreshold: 41000 }))
+        .toEqual({ interval: 8, tokenWarningThreshold: 41000, auto: true, remind: false });
+    expect(summarySchedule({ remind: false, interval: 3 })).toMatchObject({ auto: false, remind: false });
+});
+
+test('summaries start after the last covered message, taking only complete intervals until chapter end', () => {
+    const messages = Array.from({ length: 60 }, (_, i) => ({ index: i * 2 }));
+    expect(nextSummaryRange(messages.slice(0, 24), -1, 25)).toBeNull();
+    expect(nextSummaryRange(messages, -1, 25)).toEqual({ start: 0, end: 48, milestone: 'messages-48' });
+    expect(nextSummaryRange(messages, 48, 25)).toMatchObject({ start: 50, end: 98 });
+    expect(nextSummaryRange(messages, 98, 25)).toBeNull();
+    expect(nextSummaryRange(messages, 98, 25, true)).toMatchObject({ start: 100, end: 118 });
+    expect(nextSummaryRange(messages, 118, 25, true)).toBeNull();
 });

@@ -1,6 +1,6 @@
 import { sourceDigest } from '../../../shared/story-memory.js';
 import { createWorldInfoEntry, readWorldInfoRevision, commitWorldInfoRevision, nextWorldInfoDisplayIndex } from '../../world-info.js';
-import { applyMode, consolidationIndex, entryTier, memoryTitleForSave, orderMemoryEntries, selectPreviousSceneSummaries, sourceIds, storyMessages } from './model.js';
+import { applyMode, consolidationIndex, entryTier, manualOnly, memoryTitleForSave, orderMemoryEntries, selectPreviousSceneSummaries, sourceIds, storyMessages } from './model.js';
 
 export function isMemoryEntry(entry) {
     return !!entry?.chloMemory || (entry?.stmemorybooks === true && (entry.stmbSummary || Number.isInteger(entry.STMB_start)));
@@ -73,8 +73,12 @@ export async function saveDraft(bookName, draft, change, ownsSource) {
             throw new Error('Another consolidation already includes one of these entries. Refresh the selection and try again.');
         }
     }
-    if (existing && change.manualOnly !== undefined) {
-        existing.chloConsolidation = { ...existing.chloConsolidation, manualOnly: change.manualOnly };
+    if (existing && (change.manualOnly !== undefined || change.excludeFromContext !== undefined)) {
+        if (change.manualOnly !== undefined && change.manualOnly !== manualOnly(existing)) {
+            existing.chloConsolidation = { ...existing.chloConsolidation, manualOnly: change.manualOnly };
+        }
+        if (change.excludeFromContext === true) existing.chloExcludeFromSummaryContext = true;
+        if (change.excludeFromContext === false) delete existing.chloExcludeFromSummaryContext;
         if (!draft) {
             await commitWorldInfoRevision(bookName, data, revision);
             return data;

@@ -8,7 +8,7 @@ export function sourceEntries(entries) {
     return entries.map(entry => ({ id: String(entry.uid), title: entry.comment ?? '', memory: entry.content, tier: entryTier(entry), corrections: entry.chloMemory?.corrections ?? [] }));
 }
 
-export async function runMemoryJob({ task, profile, prompt, source, previousSummaries, relevantMemories, additionalContext, draft, note, tier, maxTokens, signal, onUsage }) {
+export async function runMemoryJob({ task, profile, prompt, source, previousSummaries, relevantMemories, additionalContext, draft, note, tier, maxTokens, signal, beforeSend, onUsage }) {
     const parent = LEVELS[tier]?.toLowerCase() ?? 'summary';
     const child = LEVELS[tier - 1]?.toLowerCase() ?? 'message';
     let instructions = prompt.replaceAll('{{stmbtier}}', parent).replaceAll('{{stmbchildtier}}', child);
@@ -30,6 +30,7 @@ export async function runMemoryJob({ task, profile, prompt, source, previousSumm
             ...(relevantMemories?.length ? { relevantMemories } : {}), source,
             ...(draft ? { draft } : {}), ...(note ? { authorNote: note } : {}) }) },
     ];
+    if (beforeSend && !await beforeSend(messages)) return null;
     const packet = await requestMemoryCompletion(profile, messages, maxTokens, signal);
     onUsage(readUsage(packet, task));
     const text = extractMessageFromData(packet, 'openai');

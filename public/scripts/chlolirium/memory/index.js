@@ -4,7 +4,7 @@ import { getTokenCountAsync } from '../../tokenizers.js';
 import { lastStoryTurn, storyMessages, sourceDigest } from '../../../shared/story-memory.js';
 import { memoryReceipt, queueRecall, recallRequest, recallScope, recallSession, sameRecallSession } from '../recall/generation.js';
 import { trackerStory } from '../story-tracker/chronicle.js';
-import { observeConsolidation, openMemory } from '../memory-books/index.js';
+import { observeConsolidation, observeSummary, openMemory } from '../memory-books/index.js';
 import { chatLabel, checkSession, nextChapter, observeChapter, preferences, saveStory, scheduleSummaries, storyIndex } from './story.js';
 import { ask, applyEdit, clearConversation, conversation, markApplied } from './assistant.js';
 import { sourceKey, sourceTitle } from './retrieval.js';
@@ -306,11 +306,14 @@ function proposalCard(session, index, item) {
     const proposal = item.proposal;
     const card = node('div', '', 'mw-box');
     if (proposal.interval) {
-        card.append(node('strong', 'Story Memory'), node('p', 'Every ' + proposal.interval + ' messages\nSummary target · ' + proposal.summaryLimit + ' tokens'));
+        const auto = proposal.auto === true;
+        const mode = auto ? 'Save inactive drafts automatically' : 'Remind me to review before generating';
+        const cadence = proposal.interval === 1 ? 'Every message' : 'Every ' + proposal.interval + ' messages';
+        card.append(node('strong', 'Story Memory'), node('p', cadence + ' · ' + mode));
         const select = field(card, 'Lorebook', 'select', proposal.book, bookChoices());
         card.append(node('small', 'Includes earlier unsummarized messages.'), node('small', 'Summary model · ' + summaryModelName(session.metadata)));
         card.append(button('Apply settings', async () => {
-            await saveStory(session, index, { ...preferences(session), ...proposal, auto: true, book: select.value });
+            await saveStory(session, index, { ...preferences(session), ...proposal, auto, remind: !auto, book: select.value });
             markApplied(session);
             scheduleSummaries();
             render();
@@ -511,13 +514,12 @@ function reminder(session, options, total) {
 export function initWorkspace() {
     root = document.getElementById('chlo-workspace');
     notice = document.getElementById('chlo-chapter-notice');
-    const ready = document.getElementById('chlo-consolidation-notice');
-    observeConsolidation(item => {
+    function displayNotice(ready, item) {
         ready.hidden = !item;
         ready.replaceChildren();
         if (!item) return;
         const info = node('span');
-        info.append(node('strong', item.level + ' ready to create'), node('small', item.sources));
+        info.append(node('strong', item.title ?? item.level + ' ready to create'), node('small', item.sources));
         ready.replaceChildren(icon('book-open'), info, button('Later', item.later),
             button('Review', () => item.review(async mount => {
                 if (!visible()) await toggle();
@@ -525,7 +527,9 @@ export function initWorkspace() {
                 render();
                 await openTool('Story Memory', mount);
             }), true));
-    });
+    }
+    observeSummary(item => displayNotice(document.getElementById('chlo-summary-notice'), item));
+    observeConsolidation(item => displayNotice(document.getElementById('chlo-consolidation-notice'), item));
     const css = node('link');
     css.rel = 'stylesheet';
     css.href = new URL('./style.css', import.meta.url).href;

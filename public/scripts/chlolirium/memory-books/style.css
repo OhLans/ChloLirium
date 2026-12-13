@@ -175,6 +175,11 @@ body:not(.chlo-memory-markers) #chat .chlo-memory-marker {
     padding-inline-start: 1.4em;
 }
 
+.chlo-memory-drawer [data-role="range-preview"] {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
 .chlo-memory-footer {
     flex: none;
     padding: 12px 0 max(14px, env(safe-area-inset-bottom));

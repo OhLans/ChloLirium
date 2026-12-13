@@ -175,7 +175,10 @@ test('saving other settings preserves old routes until the user explicitly selec
     await panel.getByText('Summary settings', { exact: true }).click();
     await expect(panel.locator('[data-role=model]')).toContainText('Current chat connection');
     await expect(panel.locator('[data-role=cadence]')).toContainText('Every 25 messages');
-    await expect(panel.locator('[data-role=milestones]')).toBeHidden();
+    await expect(panel.getByLabel('Summary creation')).toHaveValue('remind');
+    await expect(panel.getByLabel('Token warning threshold')).toHaveValue('25000');
+    await expect(panel.locator('#sm-new').getByLabel('Response token limit', { exact: true })).toHaveValue('4096');
+    await expect(panel.locator('[data-role=milestones]')).toHaveCount(0);
     await panel.getByRole('button', { name: 'Create summary', exact: true }).click();
     await expect(panel.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('Window light');
     expect(requests[0].model).toBe('qa/roleplay');
@@ -191,7 +194,7 @@ test('create, discuss and consolidate memories with the supplied prompts and one
     await workspace.getByText('Save settings', { exact: true }).click();
     await expect(workspace.locator('#mw-side')).toBeHidden();
     const panel = await openMemory(page, workspace);
-    await expect(panel.locator('#sm-new > details > summary')).toHaveText(['Summary settings', 'Summary prompt', 'Summary context']);
+    await expect(panel.locator('#sm-new > details > summary')).toHaveText(['Summary settings', 'Summary prompt', 'Message range', 'Summary context']);
     await expect(panel.locator('footer [data-action=capture]')).toBeInViewport();
     await closeSavedMemory(panel, true);
     await expect(panel.getByText('Selected: messages 0–1')).toBeVisible();
@@ -213,8 +216,9 @@ test('create, discuss and consolidate memories with the supplied prompts and one
     await panel.getByRole('button', { name: 'Save settings' }).click();
     await panel.getByRole('button', { name: 'Create summary', exact: true }).click();
     await expect(panel.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('Window light');
-    expect(requests[0]).toMatchObject({ model: 'qa/writer', instruction: stock.scene.text });
-    expect(requests[0].previousSummaries).toBeUndefined();
+    expect(requests[0].model).toBe('qa/writer');
+    expect(requests[0].instruction).toContain(stock.scene.text);
+    expect(requests[0].previousSummaries).toEqual([{ title: 'The well', memory: 'Water from the well.' }]);
     expect(requests[0].source.map(turn => turn.index)).toEqual([0, 1]);
     expect(await entries()).toHaveLength(3);
     await panel.getByText('Discuss summary', { exact: true }).click();
@@ -417,7 +421,7 @@ test('relevant memories alone respect the marked scene, swipes and manual picks'
     await writeFile(bookFile, JSON.stringify(book));
     await page.evaluate(() => {
         const meta = SillyTavern.getContext().chatMetadata;
-        meta.chloMemoryBooks = { start: 2, end: 2, referenceEntries: [{ lorebookName: 'Story QA', uid: '4' }] };
+        meta.chloMemoryBooks = { start: 2, end: 2, summaryContext: { limit: 0 }, referenceEntries: [{ lorebookName: 'Story QA', uid: '4' }] };
     });
     const panel = await openMemory(page);
     await panel.getByText('Summary context', { exact: true }).click();
@@ -589,12 +593,12 @@ test('automatic drafts use the title format and stay inactive after reload on a 
     await expect(panel.getByText('Prompt saved.', { exact: true })).toBeVisible();
     await expect(panel.getByRole('combobox', { name: 'Summary prompt', exact: true }).locator('option:checked')).toHaveText('Short scene notes');
     await panel.getByText('Summary prompt', { exact: true }).click();
-    await panel.getByLabel('Messages per summary').fill('0');
-    await panel.getByLabel('First draft (tokens)').fill('15');
-    await panel.getByLabel('Rollover (tokens)').fill('40');
-    await panel.getByLabel('Automatically save inactive drafts in this chat').check();
+    await panel.getByLabel('Messages per summary').fill('2');
+    await panel.getByLabel('Summary creation').selectOption('auto');
+    await panel.getByLabel('Token warning threshold').fill('30211');
     await panel.getByRole('button', { name: 'Save settings' }).click();
-    await expect(panel.getByText('Story Memory reached the rollover point.', { exact: false })).toBeVisible();
+    await expect.poll(async () => (await entries()).filter(row => row.chloMemory?.milestone).length).toBe(2);
+    expect(requests[0].instruction).not.toContain('within 350 tokens');
     expect(requests).toHaveLength(2);
     expect(requests.map(request => request.model)).toEqual(['qa/writer', 'qa/writer']);
     expect(requests[0].instruction).toContain('Write it as concise notes.');
@@ -619,15 +623,15 @@ test('automatic drafts use the title format and stay inactive after reload on a 
     })).toBe(true);
     const transcript = path.join(dataRoot, 'default-user/chats/qa-card/Fixture.jsonl');
     const settings = path.join(dataRoot, 'default-user/settings.json');
-    await expect.poll(async () => JSON.parse((await readFile(transcript, 'utf8')).split('\n')[0]).chat_metadata.chloMemoryBooks?.rollover).toBe(true);
+    await expect.poll(async () => JSON.parse((await readFile(transcript, 'utf8')).split('\n')[0]).chat_metadata.chloMemoryBooks?.tokenWarningThreshold).toBe(30211);
     await expect.poll(async () => JSON.parse(await readFile(settings, 'utf8')).extension_settings.chloMemoryBooks)
-        .toMatchObject({ first: 15, rollover: 40 });
+        .toMatchObject({ titleFormat: 'custom', maxTokens: 4096 });
     const rescan = page.waitForResponse(response => response.url().endsWith('/api/worldinfo/get')
         && response.request().postDataJSON()?.withRevision === true);
     await page.reload();
     await openFixture(page);
     expect(await (await rescan).json()).toMatchObject({ data: { entries: { [saved[1].uid]: { disable: true } } } });
-    expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemoryBooks.rollover)).toBe(true);
+    expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemoryBooks)).toMatchObject({ auto: true, interval: 2, tokenWarningThreshold: 30211 });
     expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemoryBooks.summaryContext))
         .toEqual({ limit: 1 });
     expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemoryBooks.referenceEntries))
@@ -821,9 +825,95 @@ test('imported entries stay manual and moving an inactive arc does not recycle i
     await tab(panel, 'Browse');
     await panel.getByRole('button', { name: 'Open Imported 10' }).click();
     await panel.getByLabel('Keep out of reminders and Select next').uncheck();
+    await panel.getByLabel('Exclude from automatic summary context').check();
     await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
     await expect(panel.getByText('Memory saved.', { exact: true })).toBeVisible();
     await tab(panel, 'Consolidate');
     await expect(panel.locator('[data-role=progress]')).toHaveText('1 / 3 summaries');
-    expect((await entries()).find(entry => entry.uid === 10)).toEqual({ ...book.entries[10], chloConsolidation: { manualOnly: false } });
+    expect((await entries()).find(entry => entry.uid === 10)).toEqual({ ...book.entries[10], chloExcludeFromSummaryContext: true, chloConsolidation: { manualOnly: false } });
+});
+
+test('a summary reminder selects 25 messages and checks the full request before sending', async ({ page }) => {
+    const file = JSON.parse(await readFile(bookFile, 'utf8'));
+    const longMemory = 'river '.repeat(27000) + 'end of previous summary';
+    file.entries[1].content = longMemory;
+    await writeFile(bookFile, JSON.stringify(file));
+    const notice = page.locator('#chlo-summary-notice');
+    await page.evaluate(async () => {
+        const { chat, eventSource, eventTypes } = SillyTavern.getContext();
+        while (chat.length < 24) chat.push({ name: 'Reader', is_user: true, mes: 'A new event ' + chat.length });
+        chat.push({ name: 'Note', is_system: true, mes: 'system note' });
+        await eventSource.emit(eventTypes.GENERATION_ENDED);
+    });
+    const panel = await openMemory(page);
+    await expect(notice).toBeHidden();
+    await panel.getByText('Summary context', { exact: true }).click();
+    await expect(panel.getByRole('combobox', { name: 'Previous summaries' })).toHaveValue('5');
+    await page.locator('#mw-side').getByLabel('Back to Memory').click();
+    await page.getByLabel('Close Memory', { exact: true }).click();
+    await page.evaluate(async () => {
+        const { chat, eventSource, eventTypes } = SillyTavern.getContext();
+        chat.push({ name: 'Archivist', mes: 'Only this version', swipes: ['Old version', 'Only this version'], swipe_id: 1 });
+        await eventSource.emit(eventTypes.GENERATION_ENDED);
+    });
+    await expect(notice).toContainText('Messages 0–25');
+    await notice.getByRole('button', { name: 'Review', exact: true }).click();
+    await expect(panel.getByLabel('Last message')).toHaveValue('25');
+    await expect(panel.locator('[data-role=range-preview]')).toContainText('25 messages');
+    expect(requests).toHaveLength(0);
+    const generate = panel.getByRole('button', { name: 'Create summary', exact: true });
+    await generate.click();
+    await expect(page.getByText('Token warning threshold exceeded')).toBeVisible();
+    expect(requests).toHaveLength(0);
+    await page.getByText('Adjust selection', { exact: true }).click();
+    await panel.getByLabel('Last message').fill('22');
+    await panel.getByLabel('Last message').blur();
+    await expect(panel.locator('[data-role=range]')).toHaveText('Selected: messages 0–22');
+    await panel.getByLabel('Last message').fill('25');
+    await panel.getByLabel('Last message').blur();
+    await generate.click();
+    await page.getByText('Generate anyway', { exact: true }).click();
+    await expect(panel.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('Window light');
+    expect(requests).toHaveLength(1);
+    expect(requests[0].source).toHaveLength(25);
+    expect(requests[0].source.at(-1).text).toBe('Only this version');
+    expect(requests[0].previousSummaries[0].memory).toBe(longMemory);
+    expect(requests[0].max_tokens).toBe(4096);
+    expect(await entries()).toHaveLength(3);
+    await panel.getByRole('button', { name: 'Save Memory', exact: true }).click();
+    await expect.poll(async () => (await entries()).length).toBe(4);
+    await page.evaluate(async () => {
+        const { chat, eventSource, eventTypes } = SillyTavern.getContext();
+        for (let id = 0; id < 25; id++) chat.push({ name: 'Archivist', mes: 'Later ' + id });
+        await eventSource.emit(eventTypes.GENERATION_ENDED);
+    });
+    await expect(notice).toContainText('Messages 26–50');
+    expect(requests).toHaveLength(1);
+});
+
+test('automatic summaries wait for approval over the threshold and Manual stops reminders on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const panel = await openMemory(page);
+    await panel.getByText('Summary settings', { exact: true }).click();
+    const save = panel.getByRole('button', { name: 'Save settings', exact: true });
+    const mode = panel.getByLabel('Summary creation');
+    await mode.selectOption('auto');
+    await panel.getByLabel('Messages per summary').fill('3');
+    await panel.getByLabel('Token warning threshold').fill('60');
+    await save.click();
+    const notice = page.locator('#chlo-summary-notice');
+    await expect(notice).toContainText('Automatic summary paused');
+    expect(requests).toHaveLength(0);
+    await page.locator('#mw-side').getByLabel('Back to Memory').click();
+    await page.getByLabel('Close Memory', { exact: true }).click();
+    await notice.getByRole('button', { name: 'Review', exact: true }).click();
+    await expect(panel.getByLabel('Last message')).toHaveValue('2');
+    await panel.getByRole('button', { name: 'Create summary', exact: true }).click();
+    await page.getByText('Adjust selection', { exact: true }).click();
+    await mode.selectOption('manual');
+    await save.click();
+    await expect(panel.getByText('Memory settings saved.')).toBeVisible();
+    await expect(notice).toBeHidden();
+    expect(requests).toHaveLength(0);
+    expect(await entries()).toHaveLength(3);
 });

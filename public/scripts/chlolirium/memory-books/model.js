@@ -48,16 +48,24 @@ export function consolidationIndex(entries) {
 
 export { storyMessages } from '../../../shared/story-memory.js';
 
-export function nextCheckpoint(counts, endCovered, first, rollover) {
-    let total = 0;
-    for (const { index, tokens } of counts) {
-        total += tokens;
-        if (index <= endCovered) continue;
-        const before = total - tokens;
-        const milestone = before < first && total >= first ? 'first' : before < rollover && total >= rollover ? 'rollover' : null;
-        if (milestone) return { start: endCovered + 1, end: index, milestone };
-    }
-    return null;
+// A legacy interval of zero (or missing on old automatic chats) counted
+// tokens. Ask for review instead of starting paid generations on upgrade.
+export function summarySchedule(saved = {}) {
+    const byMessage = Number.isSafeInteger(saved.interval) && saved.interval > 0 && saved.interval <= 10000;
+    const auto = !!saved.auto && byMessage;
+    return {
+        interval: byMessage ? saved.interval : 25,
+        auto, remind: !auto && (saved.auto || saved.remind !== false),
+        tokenWarningThreshold: Number.isSafeInteger(saved.tokenWarningThreshold) && saved.tokenWarningThreshold > 0
+            ? saved.tokenWarningThreshold : 25000,
+    };
+}
+
+export function nextSummaryRange(messages, covered, interval, finish = false) {
+    const remaining = messages.filter(row => row.index > covered);
+    if (!remaining.length || (!finish && remaining.length < interval)) return null;
+    const last = finish ? remaining.at(-1) : remaining[interval - 1];
+    return { start: remaining[0].index, end: last.index, milestone: 'messages-' + last.index };
 }
 
 export function entryTier(entry) {
@@ -173,7 +181,7 @@ export function orderMemoryEntries(entries) {
     return [...tiers.keys()].sort((a, b) => a - b).flatMap(tier => orderOneTier(tiers.get(tier))).map(row => row.entry);
 }
 
-export function sceneContextOptions(settings) {
+export function sceneContextOptions(settings = { limit: 5 }) {
     const limit = Number(settings?.limit);
     return {
         limit: Number.isInteger(limit) ? Math.min(MAX_PREVIOUS_SUMMARIES, Math.max(0, limit)) : 0,
@@ -203,7 +211,7 @@ export function selectPreviousSceneSummaries(entries, { options, sceneStart, isC
         if (entry.stmbSummary || entryTier(entry) !== SCENE_TIER) continue;
         const current = isCurrentChat(entry);
         foundThisChat ||= current;
-        if (typeof entry.content !== 'string' || !entry.content.trim()) continue;
+        if (entry.chloExcludeFromSummaryContext || typeof entry.content !== 'string' || !entry.content.trim()) continue;
         if (current) {
             const end = entry.STMB_end;
             if (Number.isInteger(end) && end >= 0 && end < sceneStart) fromThisChat.push(entry);

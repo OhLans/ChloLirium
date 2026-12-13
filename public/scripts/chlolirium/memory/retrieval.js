@@ -37,7 +37,7 @@ export async function summaries(session, name, query, signal, { chapter, data, r
         const file = meta.chatId + '.jsonl';
         if ((chapter && file !== chapter) || (file !== session.file && !linked.has(file))) continue;
         const range = { file, start: entry.STMB_start, end: entry.STMB_end, digest: meta.sourceDigest };
-        if (scene && (entry.stmbSummary || entryTier(entry) || !Number.isInteger(range.start) || !Number.isInteger(range.end)
+        if (scene && (entry.chloExcludeFromSummaryContext || entry.stmbSummary || entryTier(entry) || !Number.isInteger(range.start) || !Number.isInteger(range.end)
             || range.start < 0 || range.end < range.start || (file === session.file && range.end >= scene.start)
             || scene.excluded.has(sourceKey({ file, book: name, uid: entry.uid })))) continue;
         const hit = scene?.hits.some(row => row.file === file && row.index >= range.start && row.index <= range.end);
@@ -81,7 +81,7 @@ export async function relevantSceneMemories(change, name, data, signal) {
     if (avatar && linked.size && ['words', 'meaning'].includes(scope.automatic) && memoryEntries(data).some(entry => {
         const meta = entry.chloMemory;
         return meta?.owner === owner && meta.sourceDigest && linked.has(meta.chatId + '.jsonl')
-            && !entry.stmbSummary && !entryTier(entry) && entry.disabledBySummaryId === undefined;
+            && !entry.chloExcludeFromSummaryContext && !entry.stmbSummary && !entryTier(entry) && entry.disabledBySummaryId === undefined;
     })) {
         try {
             const archive = await recallRequest(session, 'search', { automatic: true, query: query.slice(-12000) }, signal);

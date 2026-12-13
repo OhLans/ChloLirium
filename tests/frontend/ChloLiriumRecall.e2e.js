@@ -143,8 +143,9 @@ test('assistant edits and summarization require approval, and stale summaries st
         if (system.includes('private story editor')) {
             const { question } = JSON.parse(messages.at(-1).content);
             output = question.includes('edit') ? { answer: 'Here is a shorter draft.', proposal: { uid: 0, content: revised } }
-                : { answer: 'Ready to schedule.', proposal: { interval: 1, book: 'Orchard', summaryLimit: 120 } };
-        } else if (system.includes('within 120 tokens')) {
+                : { answer: 'Ready to schedule.', proposal: { interval: 1, auto: true, book: 'Orchard', summaryLimit: 120 } };
+        } else if (model === 'qa/memory' && messages[1]?.content.includes('"source"')) {
+            expect(system).not.toContain('within 120 tokens');
             output = { title: 'The picnic', content, keywords: ['golden apples'] };
         } else {
             writers.push(JSON.stringify(messages));
@@ -173,7 +174,7 @@ test('assistant edits and summarization require approval, and stale summaries st
     expect((await read())[0].content).not.toBe(revised);
     await panel.getByText('Save edit').click();
     await expect.poll(async () => (await read())[0].content).toBe(revised);
-    await panel.getByLabel('Ask Memory').fill('Summarize every message in Orchard.');
+    await panel.getByLabel('Ask Memory').fill('Automatically summarize every message in Orchard.');
     await panel.getByLabel('Send to Memory').click();
     await expect(panel.getByText('Ready to schedule.')).toBeVisible();
     expect((await read())[2]).toBeUndefined();
@@ -185,11 +186,12 @@ test('assistant edits and summarization require approval, and stale summaries st
     await panel.getByText('Story Memory', { exact: true }).click();
     const tool = panel.locator('#mw-tool dialog[open]');
     await tool.getByText('Summary settings', { exact: true }).click();
-    await tool.getByLabel('Automatically save inactive drafts in this chat').uncheck();
-    await tool.getByLabel('Automatic summary target in tokens').fill('410');
+    await expect(tool.getByLabel('Summary creation')).toHaveValue('auto');
+    await tool.getByLabel('Summary creation').selectOption('manual');
+    await tool.getByLabel('Token warning threshold').fill('25410');
     await tool.getByText('Save settings', { exact: true }).first().click();
     await expect(tool.getByText('Memory settings saved.')).toBeVisible();
-    expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemoryBooks.summaryLimit)).toBe(410);
+    expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemoryBooks.tokenWarningThreshold)).toBe(25410);
     await panel.getByLabel('Back to Memory').click();
     await reply(page, 'Where did we get golden apples?');
     expect(writers.at(-1)).toContain(content);

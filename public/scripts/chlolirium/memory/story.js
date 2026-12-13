@@ -6,6 +6,7 @@ import { getTokenCountAsync } from '../../tokenizers.js';
 import { chatLabel, prepareRecallArchive, recallEmbedding, recallRequest, recallScope, recallSession, sameRecallSession } from '../recall/generation.js';
 import { continueTimeline, trackerOptions, trackerSession, trackerStory } from '../story-tracker/chronicle.js';
 import { chapterSeries, lastStoryTurn, storyMessages } from '../../../shared/story-memory.js';
+import { summarySchedule } from '../memory-books/model.js';
 import { finishChapter, scheduleSummaries } from '../memory-books/index.js';
 
 export function checkSession(session) {
@@ -26,7 +27,7 @@ export function preferences(session) {
         flashbacks: Boolean(tracker?.book && trackerOptions().enabled && trackerOptions().features.flashbacks),
         flashbook: tracker?.book || '', flashProfile: tracker?.profile ?? '', flashPrompt: trackerOptions().agentPrompts.flashbacks ?? '',
         ...settings, book: book.book ?? meta.STMemoryBooks?.manualLorebook ?? meta.world_info ?? '',
-        interval: book.interval ?? (book.auto ? 0 : 25), auto: !!book.auto, summaryLimit: book.summaryLimit || 350,
+        ...summarySchedule(book),
         automatic: scope.file ? scope.automatic : 'words', embedding: scope.embedding ?? embedding, qdrant: !!scope.qdrant,
     };
 }
@@ -63,11 +64,11 @@ export async function saveStory(session, index, options, links = index.links) {
     checkSession(session);
     if (options.auto && (!session.metadata.chloMemoryBooks?.auto || session.metadata.chloMemoryBooks.book !== options.book)
         && !world_names?.includes(options.book)) throw new Error('Select a Story Memory Lorebook.');
-    const { book, interval, auto, summaryLimit, automatic, embedding, qdrant, ...settings } = options;
+    const { book, interval, auto, remind, tokenWarningThreshold, automatic, embedding, qdrant, ...settings } = options;
     const { metadata, avatar, file } = session;
     const previous = { chloMemory: metadata.chloMemory, chloMemoryBooks: metadata.chloMemoryBooks, chloRecall: metadata.chloRecall };
     metadata.chloMemory = { ...settings, label: index.label, configured: true };
-    metadata.chloMemoryBooks = { ...metadata.chloMemoryBooks, book, interval, auto, summaryLimit };
+    metadata.chloMemoryBooks = { ...metadata.chloMemoryBooks, book, interval, auto, remind, tokenWarningThreshold };
     metadata.chloRecall = { avatar, file, automatic, embedding, qdrant, links: links.map(({ file, identity }) => ({ file, identity })) };
     const scope = metadata.chloRecall;
     try {

@@ -1,20 +1,22 @@
 import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, isGenerating, saveChatConditional, saveSettings, saveSettingsDebounced } from '../../../script.js';
 import { extensionNames, extension_settings, getContext } from '../../extensions.js';
 import { memoryModelField, summaryModelName } from '../memory/connection.js';
-import { getTokenCountAsync } from '../../tokenizers.js';
+import { countTokensOpenAIAsync } from '../../tokenizers.js';
+import { Popup, POPUP_RESULT } from '../../popup.js';
 import { METADATA_KEY, readWorldInfoRevision, world_names } from '../../world-info.js';
 import { runMemoryJob, sourceEntries } from './agents.js';
 import { contextForScene, isMemoryEntry, memoryEntries, recoverSavedCoverage, saveDraft, savedSource, sourceDigest } from './book.js';
 import { createCollection } from './collection.js';
-import { cleanKeywords, consolidationIndex, LEVELS, levelSettings, PLURALS, sourceIds, DEFAULT_SCENE_TITLE_FORMAT, entryKeywords, entryMode, entryTier, MAX_PREVIOUS_SUMMARIES, nextCheckpoint, orderMemoryEntries, sceneContextOptions, storyMessages, uniqueReferences } from './model.js';
+import { cleanKeywords, consolidationIndex, LEVELS, levelSettings, PLURALS, sourceIds, DEFAULT_SCENE_TITLE_FORMAT, entryKeywords, entryMode, entryTier, MAX_PREVIOUS_SUMMARIES, nextSummaryRange, summarySchedule, orderMemoryEntries, sceneContextOptions, storyMessages, uniqueReferences } from './model.js';
 import { createPromptEditor, loadMemoryPrompts, resolveMemoryPrompt } from './prompts.js';
 import { createReferencePicker } from './reference-picker.js';
 import { readReferenceSelection, resolveAdditionalContext } from './references.js';
 
 const KEY = 'chloMemoryBooks';
-const defaults = { first: 25000, rollover: 50000, maxTokens: 4096, writer: '', consolidator: '', reviewer: '',
+const defaults = { maxTokens: 4096, writer: '', consolidator: '', reviewer: '',
     titleFormat: 'numbered', customTitleFormat: DEFAULT_SCENE_TITLE_FORMAT };
-const countCache = new WeakMap();
+let notifySummary, snoozed, paused;
+let scheduleVersion = 0;
 const formatNumber = new Intl.NumberFormat();
 let drawer, mounting, active, draft, book, promptEditor, referencePicker, autoTimer, autoError;
 let readGroupProfile;
@@ -93,9 +95,32 @@ function updateRange() {
         if (Number.isInteger(index)) document.querySelector(`#chat .mes[mesid="${index}"] [data-memory-marker="${marker}"]`)?.setAttribute('aria-pressed', 'true');
     }
     if (!drawer?.open) return;
+    field('rangeStart').value = start ?? '';
+    field('rangeEnd').value = end ?? '';
+    field('rangeStart').max = field('rangeEnd').max = Math.max(0, chat.length - 1);
+    const messages = Number.isInteger(start) && Number.isInteger(end) && start >= 0 && end < chat.length
+        ? storyMessages(chat, start, end) : [];
+    const sample = row => row.speaker + ' · ' + row.text.trim().slice(0, 90) + (row.text.trim().length > 90 ? '…' : '');
+    role('range-preview').textContent = messages.length
+        ? [messages.length + (messages.length === 1 ? ' message' : ' messages'), sample(messages[0]), ...(messages.length > 1 ? [sample(messages.at(-1))] : [])].join('\n')
+        : 'Enter a valid range using the message numbers in this chat.';
     role('range').textContent = Number.isInteger(start) && Number.isInteger(end)
         ? `Selected: messages ${start}–${end}`
         : 'Use Mark summary start and Mark summary end in the message menu.';
+}
+
+function setRange(session, start, end) {
+    Object.assign(state(session, true), { start, end });
+    if (legacyActive()) Object.assign(session.metadata.STMemoryBooks ??= {}, { sceneStart: start, sceneEnd: end });
+    updateRange();
+    void persist(session).catch(() => status('Could not save your selection.'));
+}
+
+function adjustSelection() {
+    const editor = role('range-editor');
+    editor.open = true;
+    editor.scrollIntoView({ block: 'nearest' });
+    field('rangeEnd').focus({ preventScroll: true });
 }
 
 function setBusy(message) {
@@ -106,7 +131,7 @@ function setBusy(message) {
     for (const action of ['capture', 'save', 'discuss', 'review', 'consolidate', 'link', 'discard', 'retry', 'clear', 'settings']) {
         button(action).disabled = !!message;
     }
-    for (const name of ['book', 'tier', 'mode', 'title', 'content', 'keywords', 'note', 'retire', 'manualOnly', 'interval', 'summaryLimit', 'titleFormat', 'customTitleFormat']) {
+    for (const name of ['book', 'tier', 'mode', 'title', 'content', 'keywords', 'note', 'retire', 'manualOnly', 'excludeFromContext', 'rangeStart', 'rangeEnd', 'creation', 'interval', 'tokenWarningThreshold', 'maxTokens', 'titleFormat', 'customTitleFormat']) {
         field(name).disabled = !!message;
     }
     field('book').disabled ||= !!draft;
@@ -153,7 +178,6 @@ function renderBook() {
     const linked = session?.metadata[METADATA_KEY] === name && Boolean(name);
     button('link').hidden = linked || !name;
     role('link-status').textContent = linked ? 'Linked to this chat.' : name ? 'Memories save here. Link this book to use it in chat.' : 'Choose where to save your memories.';
-    role('rollover').hidden = !state(session).rollover;
     button('retry').hidden = !autoError;
     collection.render(book);
     setBusy(busyMessage);
@@ -196,11 +220,12 @@ function fillSettings(session) {
         hint.textContent = 'Change it in Memory settings → Memory model.';
         model.append(hint);
     }
-    for (const name of ['maxTokens', 'first', 'rollover']) field(name).value = prefs[name];
+    field('maxTokens').value = prefs.maxTokens;
     for (const editor of promptEditor) editor.reset();
-    field('auto').checked = !!state(session).auto;
-    field('summaryLimit').value = state(session).summaryLimit ?? 350;
-    field('interval').value = state(session).interval ?? (state(session).auto ? 0 : 25);
+    const schedule = summarySchedule(state(session));
+    field('creation').value = schedule.auto ? 'auto' : schedule.remind ? 'remind' : 'manual';
+    field('interval').value = schedule.interval;
+    field('tokenWarningThreshold').value = schedule.tokenWarningThreshold;
     updateCadence();
     const context = sceneContextOptions(state(session).summaryContext);
     field('contextLimit').replaceChildren(option('0', 'Off'),
@@ -214,10 +239,12 @@ function fillSettings(session) {
 
 function updateCadence() {
     const interval = field('interval').valueAsNumber;
-    role('milestones').hidden = interval !== 0;
-    role('cadence').textContent = interval > 0
-        ? `Every ${interval === 1 ? 'message' : interval + ' messages'}. Set 0 to use token milestones.`
-        : 'Drafts use the story’s token count.';
+    const mode = field('creation').value;
+    field('interval').closest('label').hidden = mode === 'manual';
+    const every = interval === 1 ? 'Every message' : 'Every ' + (interval || '…') + ' messages';
+    role('cadence').textContent = mode === 'manual' ? 'Choose the messages and create a draft when you’re ready.'
+        : mode === 'remind' ? every + ' · Review the range before generating. Both sides count. Swipes don’t.'
+            : every + ' · Save an inactive draft automatically. Oversized requests wait for review.';
 }
 
 function updateRetirement() {
@@ -355,16 +382,13 @@ async function writePrefs(session) {
         field('customTitleFormat').focus();
         throw new Error('Enter a custom title format.');
     }
-    if (!field('interval').checkValidity()) throw new Error('Enter a whole number from 0 to 10000 for the summary interval.');
-    if (!field('summaryLimit').checkValidity()) throw new Error('Use a target between 50 and 8192 tokens for automatic summaries.');
-    const limits = role('milestones').hidden ? ['maxTokens'] : ['maxTokens', 'first', 'rollover'];
-    for (const name of limits) {
-        const value = Number(field(name).value);
-        if (!field(name).checkValidity() || !Number.isSafeInteger(value) || !field(name).value) throw new Error('Enter valid whole numbers for the memory settings.');
-        prefs[name] = value;
-    }
-    if (!role('milestones').hidden && prefs.rollover <= prefs.first) throw new Error('Set the rollover point after the first draft.');
-    if (field('auto').checked && (!bookName(session) || (legacyActive() && extension_settings.STMemoryBooks?.moduleSettings?.autoSummaryEnabled))) {
+    if (field('creation').value !== 'manual' && !field('interval').checkValidity()) throw new Error('Choose an interval of 1–10000 messages.');
+    const threshold = field('tokenWarningThreshold').valueAsNumber;
+    if (!Number.isSafeInteger(threshold) || threshold < 1) throw new Error('Enter a positive whole number for the token warning threshold.');
+    if (!field('maxTokens').checkValidity()) throw new Error('Set the response limit between 256 and 64000 tokens.');
+    prefs.maxTokens = field('maxTokens').valueAsNumber;
+    const auto = field('creation').value === 'auto';
+    if (auto && (!bookName(session) || (legacyActive() && extension_settings.STMemoryBooks?.moduleSettings?.autoSummaryEnabled))) {
         throw new Error('Choose a Lorebook and turn off Automatic Memories in the installed MemoryBooks extension before enabling these drafts.');
     }
     extension_settings[KEY] = prefs;
@@ -373,18 +397,20 @@ async function writePrefs(session) {
         const profile = readGroupProfile?.();
         if (profile !== undefined) (session.metadata.chloMemory ??= {}).profile = profile;
         const saved = state(session, true);
-        saved.auto = field('auto').checked;
-        saved.summaryLimit = field('summaryLimit').valueAsNumber;
-        saved.interval = field('interval').valueAsNumber;
+        saved.auto = auto;
+        saved.remind = field('creation').value === 'remind';
+        saved.tokenWarningThreshold = threshold;
+        if (field('interval').checkValidity()) saved.interval = field('interval').valueAsNumber;
     }
-    autoError = undefined;
+    autoError = paused = snoozed = undefined;
     await persist(session);
-    queueAuto();
+    queueSummaries();
     return prefs;
 }
 
 async function withJob(session, progress, callback) {
     if (!session || active) return;
+    const version = scheduleVersion;
     const job = active = { session, controller: new AbortController() };
     setBusy(progress);
     try {
@@ -397,19 +423,46 @@ async function withJob(session, progress, callback) {
             active = null;
             setBusy('');
             await persist(session);
+            // Recheck changes that arrived while this job held the writer.
+            if (version !== scheduleVersion) queueSummaries();
         }
     }
+}
+
+// Check the assembled input, including full context and instructions, once.
+// Approval is valid only for this request and never changes the saved threshold.
+async function checkSummaryInput(change, messages, signal) {
+    const target = bookName(change.session);
+    const { tokenWarningThreshold } = summarySchedule(state(change.session));
+    const estimate = await countTokensOpenAIAsync(messages, true);
+    signal.throwIfAborted();
+    if (!ownsChange(change, target)) return false;
+    if (!Number.isFinite(estimate) || estimate <= 0) throw new Error('Could not estimate the summary request. Try again.');
+    if (estimate > tokenWarningThreshold) {
+        const counts = formatNumber.format(estimate) + ' estimated input tokens · ' + formatNumber.format(tokenWarningThreshold) + ' warning threshold';
+        if (change.batchKey) {
+            paused = { key: change.batchKey, counts };
+            return false;
+        }
+        const result = await Popup.show.confirm('Token warning threshold exceeded', counts
+            + '<br><br>Choose fewer messages or raise the threshold in Summary settings. Generating now sends the full selection and context.', {
+            okButton: 'Generate anyway', cancelButton: 'Adjust selection', defaultResult: POPUP_RESULT.NEGATIVE,
+        });
+        if (result !== POPUP_RESULT.AFFIRMATIVE) return false;
+    }
+    signal.throwIfAborted();
+    return ownsChange(change, target);
 }
 
 async function askAgent(task, change, prefs, signal, before, note) {
     const legacy = task === 'Discuss' || task === 'Review' ? prefs.reviewer || prefs.writer
         : change.tier ? prefs.consolidator || prefs.writer : prefs.writer;
     const profile = change.session.metadata.chloMemory?.profile ?? legacy;
-    let prompt = task === 'Review' ? '' : await resolveMemoryPrompt(change.tier ? 'arc' : 'scene', prefs, change.tier);
+    const prompt = task === 'Review' ? '' : await resolveMemoryPrompt(change.tier ? 'arc' : 'scene', prefs, change.tier);
     signal.throwIfAborted();
-    const limit = state(change.session).summaryLimit;
-    if (limit && task === 'Automatic summary') prompt += '\nKeep the summary content within ' + limit + ' tokens.';
-    return await runMemoryJob({ task, profile, prompt, source: change.source, previousSummaries: change.previousSummaries, relevantMemories: change.relevantMemories, draft: before, note,
+    const beforeSend = task === 'Summarize' || task === 'Automatic summary'
+        ? messages => checkSummaryInput(change, messages, signal) : undefined;
+    return await runMemoryJob({ task, profile, prompt, beforeSend, source: change.source, previousSummaries: change.previousSummaries, relevantMemories: change.relevantMemories, draft: before, note,
         additionalContext: change.additionalContext, tier: change.tier, maxTokens: change.tier ? prefs.consolidationTokens ?? prefs.maxTokens : prefs.maxTokens, signal, onUsage: receipt => recordUsage(change.session, receipt) });
 }
 
@@ -461,15 +514,10 @@ async function action(name, node) {
         updateRange();
         return await persist(session);
     }
-    if (name === 'dismiss') {
-        state(session, true).rollover = false;
-        renderBook();
-        return await persist(session);
-    }
     if (name === 'retry') {
         autoError = undefined;
         renderBook();
-        queueAuto();
+        queueSummaries();
         return;
     }
     if (name === 'discard') {
@@ -513,6 +561,10 @@ async function action(name, node) {
             }
             const result = await askAgent(task, change, prefs, signal);
             if (!ownsChange(change, target)) return;
+            if (!result) {
+                if (drawer.open) adjustSelection();
+                return status('Adjust the message range or the warning threshold, then try again.');
+            }
             showDraft({ result, change });
             status('Draft ready to review.');
         });
@@ -521,15 +573,16 @@ async function action(name, node) {
     if (name === 'save') {
         const change = { ...draft.change, mode: field('mode').value, retireSources: field('retire').checked, sceneTitleFormat: sceneTitleFormat(preferences()) };
         if (!role('manual').hidden) change.manualOnly = field('manualOnly').checked;
+        if (!role('context-exclusion').hidden) change.excludeFromContext = field('excludeFromContext').checked;
         const original = change.previousEntry && JSON.parse(change.previousEntry);
-        // Changing queue membership alone must preserve legacy activation keys,
+        // Changing summary preferences alone must preserve legacy activation keys,
         // formatting and source metadata, including entries without keywords.
-        const queueOnly = original && change.manualOnly !== undefined && change.mode === entryMode(original)
+        const preferencesOnly = original && (change.manualOnly !== undefined || change.excludeFromContext !== undefined) && change.mode === entryMode(original)
             && field('title').value === original.comment && field('content').value === original.content
             && field('keywords').value === entryKeywords(original).join(', ')
             && !change.retireSources && !draft.result.memberIds
             && change.corrections.length === (original.chloMemory?.corrections?.length ?? 0);
-        const result = queueOnly ? null : readDraft();
+        const result = preferencesOnly ? null : readDraft();
         if (draft.result.memberIds) result.memberIds = draft.result.memberIds;
         return await withJob(session, 'Saving memory…', async () => {
             const saved = await saveDraft(target, result, change, () => ownsChange(change, target));
@@ -539,6 +592,7 @@ async function action(name, node) {
             showDraft(null);
             void referencePicker.refresh();
             status('Memory saved.');
+            queueSummaries();
         });
     }
     if (name === 'discuss' || name === 'review') {
@@ -560,6 +614,7 @@ async function action(name, node) {
             change.mode = field('mode').value;
             change.retireSources = field('retire').checked;
             if (!role('manual').hidden) change.manualOnly = field('manualOnly').checked;
+            if (!role('context-exclusion').hidden) change.excludeFromContext = field('excludeFromContext').checked;
             showDraft({ result, change });
             role('previous').textContent = 'Previous draft\n' + before.content;
             role('previous').hidden = false;
@@ -568,17 +623,56 @@ async function action(name, node) {
     }
 }
 
-function queueAuto() {
-    if (autoTimer || active || !state(currentSession()).auto || autoError) return;
+function queueSummaries() {
+    ++scheduleVersion;
+    if (autoTimer || active || autoError) return;
     autoTimer = setTimeout(() => {
         autoTimer = null;
-        void runAuto().catch(error => {
+        void runScheduled().catch(error => {
             autoError = error.message;
             status(autoError);
             renderBook();
             toastr.warning(autoError, 'Story Memory');
         });
     }, 0);
+}
+
+export function observeSummary(callback) {
+    notifySummary = callback;
+}
+
+function summaryNotice(session, target, range, key, total) {
+    const warning = paused?.key === key ? paused.counts : '';
+    const id = JSON.stringify([key, total, warning]);
+    if (snoozed === id) return notifySummary?.(null);
+    const valid = () => ownsSession(session) && bookName(session) === target;
+    function later() {
+        if (!valid()) return;
+        snoozed = id;
+        notifySummary(null);
+    }
+    notifySummary?.({
+        title: warning ? 'Automatic summary paused' : 'Summary ready to create',
+        sources: warning || 'Messages ' + range.start + '–' + range.end + ' · Review before generating',
+        later,
+        async review(open) {
+            if (!valid()) return;
+            if (draft || active) throw new Error('Finish the current memory task or draft first.');
+            if (drawer?.open) await refreshBook();
+            else await open(mount => valid() && openMemory(mount));
+            if (!valid() || !drawer?.open || draft || active) return;
+            const coverage = recoverSavedCoverage(book, session, session.metadata.STMemoryBooks?.highestMemoryProcessed);
+            const next = nextSummaryRange(storyMessages(chat), coverage, summarySchedule(state(session)).interval);
+            if (!next || next.start !== range.start || next.end !== range.end) {
+                queueSummaries();
+                return status('The selection changed. Review the latest reminder.');
+            }
+            collection.summarize();
+            setRange(session, range.start, range.end);
+            adjustSelection();
+            later();
+        },
+    });
 }
 
 export function observeConsolidation(callback) {
@@ -641,66 +735,59 @@ function checkReminder() {
 export function scheduleSummaries() {
     checkReminder();
     autoError = undefined;
-    queueAuto();
+    queueSummaries();
 }
 
 export async function finishChapter() {
     if (active || isGenerating()) throw new Error('Wait for the current memory task or reply.');
-    await runAuto(true);
+    await runScheduled(true);
 }
 
-async function runAuto(finish = false) {
+async function runScheduled(finish = false) {
     const session = currentSession();
-    if (!session || (!finish && !state(session).auto) || active || isGenerating()) return;
-    if (legacyActive() && extension_settings.STMemoryBooks?.moduleSettings?.autoSummaryEnabled) {
+    const saved = state(session);
+    const { interval, auto, remind, tokenWarningThreshold } = summarySchedule(saved);
+    const target = bookName(session);
+    if (!finish) notifySummary?.(null);
+    if (!session || active || isGenerating() || (!finish && !auto && !remind)) return;
+    // A regular character Lorebook alone does not enroll a chat in Story Memory.
+    if (!finish && !auto && (!target || !(saved.book || saved.remind || session.metadata.STMemoryBooks?.manualLorebook))) return;
+    if ((auto || finish) && legacyActive() && extension_settings.STMemoryBooks?.moduleSettings?.autoSummaryEnabled) {
         throw new Error('Turn off Automatic Memories in the installed MemoryBooks extension to avoid making duplicate drafts.');
     }
-    const target = bookName(session);
     if (!target) throw new Error('Select the Lorebook for automatic drafts.');
-    const prefs = preferences();
-    const counts = [];
+    const version = scheduleVersion;
     const source = storyMessages(chat);
-    const interval = state(session).interval;
-    for (const message of (finish || interval ? [] : source)) {
-        const turn = chat[message.index];
-        let record = countCache.get(turn);
-        if (record?.text !== message.text) {
-            record = { text: message.text, tokens: await getTokenCountAsync(message.text) };
-            countCache.set(turn, record);
-        }
-        if (!ownsSession(session)) return;
-        counts.push({ index: message.index, tokens: record.tokens });
-    }
-    if (active || isGenerating() || !ownsSession(session)) return;
+    if (!finish && source.length < interval) return;
     const { data } = await readWorldInfoRevision(target);
-    if (active || isGenerating() || !ownsSession(session) || target !== bookName(session) || interval !== state(session).interval || (!finish && !state(session).auto)) {
+    if (active || isGenerating() || !ownsSession(session) || target !== bookName(session) || version !== scheduleVersion) {
         if (finish) throw new Error('The selected messages or settings changed. Reopen the chapter preview.');
         return;
     }
     const coverage = recoverSavedCoverage(data, session, session.metadata.STMemoryBooks?.highestMemoryProcessed);
-    const remaining = source.filter(row => row.index > coverage);
-    const batch = finish ? remaining : remaining.slice(0, interval);
-    const range = finish || interval
-        ? batch.length && (finish || batch.length === interval)
-            ? { start: batch[0].index, end: batch.at(-1).index, milestone: 'messages-' + batch.at(-1).index } : null
-        : nextCheckpoint(counts, coverage, prefs.first, prefs.rollover);
+    const range = nextSummaryRange(source, coverage, interval, finish);
     if (!range) return;
+    const key = JSON.stringify([session.owner, session.id, target, interval, range.start, range.end, tokenWarningThreshold]);
+    if (!finish && (remind || paused?.key === key)) return summaryNotice(session, target, range, key, source.length);
+    const prefs = preferences();
     const change = { ...sceneChange(session, range), milestone: range.milestone, mode: 'inactive', sceneTitleFormat: sceneTitleFormat(prefs) };
     if (change.digest !== sourceDigest(source.filter(row => row.index >= range.start && row.index <= range.end))) {
         if (finish) throw new Error('The selected messages changed. Reopen the chapter preview.');
-        return queueAuto();
+        return queueSummaries();
     }
+    if (!finish) change.batchKey = key;
     const completed = await withJob(session, 'Writing an inactive memory draft…', async signal => {
         await prepareSceneContext(change, target, signal, data);
         if (!ownsChange(change, target)) return;
         const result = await askAgent('Automatic summary', change, prefs, signal);
         if (!ownsChange(change, target)) return;
+        if (!result) {
+            if (finish) throw new Error('Summary cancelled. Adjust the selection in Story Memory before starting a new chapter.');
+            status('Automatic summary paused. Review the message range before generating.');
+            return false;
+        }
         const saved = await saveDraft(target, result, change, () => ownsChange(change, target));
         if (!ownsSession(session)) return;
-        if (change.milestone === 'rollover') {
-            state(session, true).rollover = true;
-            toastr.info('Your rollover draft is ready. Open Story Memory to review it when you’re ready for a new chat.', 'Story Memory');
-        }
         book = saved;
         renderBook();
         void referencePicker?.refresh();
@@ -709,7 +796,8 @@ async function runAuto(finish = false) {
         return true;
     });
     if (finish && !completed) throw new Error('The selected messages changed before the final summary was saved.');
-    if (!finish) queueAuto();
+    if (!finish && completed === false) return summaryNotice(session, target, range, key, source.length);
+    if (!finish && completed) queueSummaries();
 }
 
 function whenReady() {
@@ -733,6 +821,7 @@ function whenReady() {
         });
         document.body.append(drawer);
         field('interval').addEventListener('input', updateCadence);
+        field('creation').addEventListener('change', updateCadence);
         field('mode').addEventListener('change', updateRetirement);
         drawer.addEventListener('click', event => {
             const control = event.target.closest('[data-action], [data-entry]');
@@ -741,7 +830,10 @@ function whenReady() {
         drawer.addEventListener('change', event => {
             const input = event.target;
             const session = currentSession();
-            if (input === field('book') && session) {
+            if (session && (input === field('rangeStart') || input === field('rangeEnd'))) {
+                const read = name => field(name).checkValidity() ? field(name).valueAsNumber : null;
+                setRange(session, read('rangeStart'), read('rangeEnd'));
+            } else if (input === field('book') && session) {
                 const saved = state(session, true);
                 saved.book = input.value;
                 referencePicker.reset(session, world_names ?? [], input.value);
@@ -750,7 +842,7 @@ function whenReady() {
                 updateReminder(null);
                 showDraft(null);
                 void persist(session);
-                void refreshBook().then(queueAuto).catch(error => status(error.message));
+                void refreshBook().then(queueSummaries).catch(error => status(error.message));
             } else if (session && (input === field('contextLimit') || input === field('contextRelevant'))) {
                 state(session, true).summaryContext = sceneContextOptions({ limit: field('contextLimit').value, relevant: field('contextRelevant').checked });
                 void persist(session).catch(() => status('Could not save summary context. Please try again.'));
@@ -797,7 +889,8 @@ export function initMemoryBooks() {
     });
     eventSource.on(event_types.CHAT_CHANGED, () => {
         if (active && !ownsSession(active.session)) active.controller.abort();
-        autoError = undefined;
+        autoError = snoozed = paused = undefined;
+        notifySummary?.(null);
         ++loadSequence;
         if (drawer?.open) drawer.close();
         if (collection) showDraft(null);
@@ -805,10 +898,11 @@ export function initMemoryBooks() {
         collection?.clear();
         checkReminder();
         updateRange();
-        queueAuto();
+        queueSummaries();
     });
-    eventSource.on(event_types.GENERATION_ENDED, queueAuto);
-    eventSource.on(event_types.MESSAGE_SENT, queueAuto);
+    for (const type of ['GENERATION_ENDED', 'MESSAGE_SENT', 'MESSAGE_DELETED', 'MESSAGE_EDITED', 'MESSAGE_SWIPED']) {
+        eventSource.on(event_types[type], queueSummaries);
+    }
     eventSource.on(event_types.WORLDINFO_UPDATED, (name, data) => {
         if (name !== bookName(currentSession())) return;
         ++loadSequence;
@@ -817,11 +911,12 @@ export function initMemoryBooks() {
             renderBook();
         }
         updateReminder(data);
+        queueSummaries();
     });
     eventSource.on(event_types.APP_READY, () => {
         checkReminder();
         updateRange();
-        queueAuto();
+        queueSummaries();
     });
     eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, updateRange);
 }

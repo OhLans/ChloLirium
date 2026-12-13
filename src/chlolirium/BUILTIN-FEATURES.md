@@ -29,9 +29,8 @@ Use **Mark summary start** and **Mark summary end** on the first and last
 messages. Choose **Create summary** to draft an individual summary for review.
 Story Memory also recognizes existing MemoryBooks markers and book selections.
 
-- **Summary settings** controls the title format, response token limit and
-  automatic drafts, including their interval and target length. Choose
-  **Save settings** after editing. The default
+- In **Summary settings**, choose **Manual**, **Remind me** (default) or
+  **Automatic**. Save changes with **Save settings**. The default
   `[000] - {{title}}` produces **001 - Title**. Custom formats can include
   `{{title}}` and `[0]`, `[00]` or `[000]`. Hiding the number preserves the
   sequence. Existing titles stay as saved.
@@ -39,8 +38,9 @@ Story Memory also recognizes existing MemoryBooks markers and book selections.
   to make an editable copy of the selected prompt. Custom prompts belong to
   Story Memory and leave third-party prompt files untouched.
 - **Summary context** saves your choices automatically for this chat.
-  **Previous summaries** includes up to seven earlier individual summaries
-  from this Lorebook in full, including inactive entries. Choose **Off** to
+  **Previous summaries** includes the latest five individual summaries by
+  default. You can choose up to seven. The writer receives their full text
+  from this Lorebook, including inactive entries. Choose **Off** to
   skip them. Current-chat summaries must end before the selected messages.
   The chat recall budget has no effect on these summaries.
 
@@ -57,12 +57,40 @@ first and skips duplicate text in references and matches. **Summary context used
 shows the titles included in a draft or saved summary. These selections leave
 chat activation and consolidation unchanged. Your model's context window applies.
 
-Automatic drafts are opt-in per chat and save as inactive. The default
-interval for new chats is 25 messages. Enter 0 to use token milestones
-(defaults of 25,000 and 50,000 story tokens). Older chats using token
-milestones keep that schedule. The rollover draft triggers a reminder.
-If MemoryBooks is installed, disable its Automatic Memories before enabling
-automatic drafts for the same chat.
+#### Timing and review
+
+**Remind me** offers **Review** when 25 story messages are available after
+the last saved summary. Your messages and replies each count once. Swipes
+only change the selected text. System messages, empty messages and unchanged
+carryovers from the previous chat are skipped. **Later** keeps the same batch
+available for a future reminder. **Review** opens **Message range** with
+the first and last message numbers and a preview. Adjust either number
+before choosing **Create summary**. Only **Save Memory** saves this draft.
+
+**Manual** uses your selection without a reminder. **Automatic** saves
+complete batches as inactive drafts. Turn off Automatic Memories in the
+original MemoryBooks extension before using Automatic here. Existing
+automatic message schedules keep their interval. Old token schedules
+switch to review at 25 messages. Choose a destination book for your story.
+
+#### Token warning
+
+The **Token warning threshold** defaults to 25,000 input tokens. Memory
+estimates the assembled request with the chat tokenizer, including the
+summary instructions, selected messages and references. Counts may differ
+from your provider. **Adjust selection** returns to the message range.
+**Generate anyway** sends that request in full once. An oversized
+automatic draft waits for review. The model's context limit still applies.
+
+The **Response token limit** defaults to 4,096 output tokens. Your summary
+prompt controls the desired length. The previous automatic length target
+and token milestones no longer apply.
+
+To keep an inaccurate older summary out of automatic context, open it in
+**Browse**, check **Exclude from automatic summary context** and save.
+This skips the entry in both previous summaries and relevant matches.
+You can still select it explicitly in Additional references. Consolidation
+reminders and Lorebook activation are independent.
 
 ### Consolidate
 

@@ -91,12 +91,12 @@ function sameStat(a, b) {
 }
 
 function chapterSettings(meta = {}) {
-    const { book, auto, summaryContext, referenceEntries, interval, summaryLimit } = meta.chloMemoryBooks ?? {};
+    const { book, auto, remind, summaryContext, referenceEntries, interval, tokenWarningThreshold } = meta.chloMemoryBooks ?? {};
     const workspace = { ...meta.chloMemory };
     delete workspace.snooze;
     delete workspace.dismissed;
     return { persona: meta.persona, world_info: meta.world_info, chloMemory: workspace,
-        chloMemoryBooks: { book, auto, summaryContext, referenceEntries, interval, summaryLimit } };
+        chloMemoryBooks: { book, auto, remind, summaryContext, referenceEntries, interval, tokenWarningThreshold } };
 }
 
 async function scan(file, stat, headerOnly) {

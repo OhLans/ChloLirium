@@ -33,20 +33,32 @@
                     </label>
                     <p class="chlo-memory-hint" id="chlo-memory-title-format-hint">Use [000] for the number and {{title}} for the summary title.</p>
                 </div>
-                <label>Response token limit <input type="number" class="text_pole" name="maxTokens" min="256" max="64000"></label>
-                <label class="mw-check"><input type="checkbox" name="auto"> Automatically save inactive drafts in this chat</label>
-                <label>Messages per summary <input class="text_pole" type="number" name="interval" min="0" max="10000" required></label>
+                <label>Summary creation
+                    <select class="text_pole" name="creation">
+                        <option value="manual">Manual</option>
+                        <option value="remind">Remind me</option>
+                        <option value="auto">Automatic</option>
+                    </select>
+                </label>
+                <label>Messages per summary <input class="text_pole" type="number" name="interval" min="1" max="10000" required></label>
                 <p class="chlo-memory-hint" data-role="cadence"></p>
-                <label>Automatic summary target in tokens <input class="text_pole" type="number" name="summaryLimit" min="50" max="8192" required></label>
-                <div class="chlo-memory-pair" data-role="milestones">
-                    <label>First draft (tokens) <input type="number" class="text_pole" name="first" min="1"></label>
-                    <label>Rollover (tokens) <input type="number" class="text_pole" name="rollover" min="2"></label>
-                </div>
+                <label>Token warning threshold <input class="text_pole" type="number" name="tokenWarningThreshold" min="1" required></label>
+                <p class="chlo-memory-hint">Checks the full input, including instructions and earlier summaries. A large request waits for your approval.</p>
+                <label>Response token limit <input type="number" class="text_pole" name="maxTokens" min="256" max="64000" required></label>
+                <p class="chlo-memory-hint">Maximum tokens the model can generate. Use the summary prompt to guide length.</p>
                 <button type="button" class="menu_button" data-action="settings">Save settings</button>
             </details>
             <details>
                 <summary>Summary prompt<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
                 <fieldset class="chlo-memory-prompts" data-kind="scene"></fieldset>
+            </details>
+            <details data-role="range-editor">
+                <summary>Message range<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
+                <div class="chlo-memory-pair">
+                    <label>First message <input class="text_pole" type="number" name="rangeStart" min="0" required></label>
+                    <label>Last message <input class="text_pole" type="number" name="rangeEnd" min="0" required></label>
+                </div>
+                <p class="chlo-memory-hint" data-role="range-preview"></p>
             </details>
             <details data-role="summary-context">
                 <summary>Summary context<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
@@ -111,14 +123,11 @@
             <ul data-role="receipts"></ul>
         </details>
         <button type="button" class="menu_button" data-action="retry" hidden>Retry automatic draft</button>
-        <aside class="chlo-memory-notice" data-role="rollover" hidden>
-            Story Memory reached the rollover point. Review your drafts when you’re ready to start a new chat.
-            <button type="button" class="menu_button" data-action="dismiss">Keep writing</button>
-        </aside>
         <section data-role="draft" hidden>
             <h3 data-role="draft-title"></h3>
             <div data-role="savings" class="sm-savings" hidden></div>
             <label class="mw-check" data-role="manual" hidden><input type="checkbox" name="manualOnly"> Keep out of reminders and Select next</label>
+            <label class="mw-check" data-role="context-exclusion" hidden><input type="checkbox" name="excludeFromContext"> Exclude from automatic summary context</label>
             <details data-role="history" hidden>
                 <summary>Consolidation history<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
                 <div data-role="tree"></div>

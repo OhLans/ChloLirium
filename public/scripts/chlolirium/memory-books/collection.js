@@ -118,6 +118,7 @@ export function createCollection(drawer, { field, role, button, preferences, sta
             else if (!entry.chloMemory) parts.push('Imported');
             parts.push('Manual only');
         }
+        if (entry.chloExcludeFromSummaryContext) parts.push('Excluded from summary context');
         if (!entry.content?.trim()) parts.push('Empty');
         text.append(node('small', parts.join(' · ')));
         return text;
@@ -274,6 +275,8 @@ export function createCollection(drawer, { field, role, button, preferences, sta
         const entry = change?.uid === undefined ? null : index.byId.get(String(change.uid));
         role('manual').hidden = !entry || tier >= LEVELS.length - 1 || index.parents.has(String(entry.uid));
         field('manualOnly').checked = change?.manualOnly ?? (!!entry && manualOnly(entry));
+        role('context-exclusion').hidden = !entry || !!tier;
+        field('excludeFromContext').checked = change?.excludeFromContext ?? !!entry?.chloExcludeFromSummaryContext;
         const historyPanel = role('history');
         historyPanel.open = false;
         role('tree').replaceChildren();
@@ -296,6 +299,7 @@ export function createCollection(drawer, { field, role, button, preferences, sta
             fillLevels();
             activate('sm-new');
         },
+        summarize() { activate('sm-new'); },
         review(tier) {
             field('tier').value = String(tier);
             activate('sm-merge');

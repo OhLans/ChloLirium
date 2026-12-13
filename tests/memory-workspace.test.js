@@ -28,7 +28,7 @@ test('preserves the author’s chapter numbering and selects only earlier matche
 
 test.each([true, false])('continues only the selected turn (user %s), once, with a fresh identity', async isUser => {
     const metadata = { integrity: 'current', world_info: 'World', chloMemory: { budget: 450, dismissed: true },
-        chloMemoryBooks: { book: 'Lore', interval: 25, start: 5 }, chloRecall: { avatar, file, links: [prior] } };
+        chloMemoryBooks: { book: 'Lore', interval: 25, remind: true, tokenWarningThreshold: 15200, start: 5 }, chloRecall: { avatar, file, links: [prior] } };
     const turns = [{ is_system: true, mes: 'system' }, { name: 'Author', is_user: isUser, mes: 'Selected!', swipes: ['Old', 'Selected!'], swipe_id: 1 },
         { is_system: true, mes: 'footer' }];
     const original = [{ chat_metadata: metadata }, ...turns].map(row => JSON.stringify(row)).join('\n');
@@ -51,7 +51,7 @@ test.each([true, false])('continues only the selected turn (user %s), once, with
     const [header, turn] = (await readFile(path.join(dir, title + '.jsonl'), 'utf8')).split('\n').map(line => JSON.parse(line));
     expect(header.chat_metadata.chloMemory).toEqual({ budget: 450 });
     expect(header.chat_metadata.world_info).toBe('World');
-    expect(header.chat_metadata.chloMemoryBooks).toEqual({ book: 'Lore', interval: 25 });
+    expect(header.chat_metadata.chloMemoryBooks).toEqual({ book: 'Lore', interval: 25, remind: true, tokenWarningThreshold: 15200 });
     expect(storyMessages([turn])).toHaveLength(0);
     turn.mes = 'Edited';
     expect(storyMessages([turn])).toHaveLength(1);
