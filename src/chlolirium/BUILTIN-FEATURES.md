@@ -16,6 +16,39 @@ loads the shared interface styles and each feature's local styles. See the
 
 The native Quick Replies drawer, editor and command engine share `public/scripts/chlolirium/quick-replies/`. Saved sets remain in each profile’s `QuickReplies/` folder.
 
+## ChatGPT for the Memory Assistant
+
+To try [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source),
+open ChloLirium on the same computer that runs the server, using
+`127.0.0.1` or `localhost`. This preview works with a local browser connection.
+Access through a LAN address or reverse proxy is unavailable.
+
+1. Open a character chat and go to **Memory → Assistant → Assistant model**.
+2. Select **Continue with ChatGPT**. Review the permissions in the OpenAI tab.
+   Return to ChloLirium after signing in. No API key is required.
+3. Choose an eligible model. **Test connection** sends a short fixed sample
+   without your conversation or story. It uses your ChatGPT allowance or credits.
+4. Choose **Use for this chat** to route Ask Memory questions to that model.
+   Click its name above the question box to change it. **Use Memory model**
+   returns this chat to the configured Memory connection.
+
+Only Ask Memory uses this choice. Regular replies, summaries, consolidations,
+flashbacks and embeddings keep their existing connections. A failed Assistant
+request stops and leaves your question available for another try. Use
+**Manage usage** to check your limits.
+
+When you ask a question, OpenAI receives the question, recent story text,
+relevant passages, recent Assistant exchanges, selected Lorebook excerpts
+and related details such as chapter names and the summary schedule.
+Your ChatGPT conversation history and saved memories stay separate.
+The Assistant still presents proposed changes for review.
+
+**Sign out** ends the selected account's session across chats on this installation.
+Chats using it will need a new sign-in or an explicit switch back to the Memory model.
+To review or revoke access, open [ChatGPT usage settings](https://chatgpt.com/settings/usage).
+Keep the server's data directory private. The local credential files under
+`.chatgpt/` contain secrets and sit outside downloadable user profiles.
+
 ## Story Memory
 
 Open **Memory → Library → Story Memory** and choose the **Destination Lorebook**.

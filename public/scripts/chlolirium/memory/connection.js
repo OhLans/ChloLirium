@@ -30,9 +30,9 @@ export function memoryModelField(parent, settings, group = false) {
     const hint = node('small');
     function describe() {
         hint.textContent = mixed && select.value === 'legacy'
-            ? 'Your tasks use different connections. Choose a model to use it for all Memory tasks.'
+            ? 'Your tasks use different connections. Choose a model to set a shared default.'
             : group ? 'Used for summaries, consolidation and reviews in this group chat.'
-                : 'Used for the assistant, summaries, consolidation, reviews and flashbacks in this chat and its next chapters.';
+                : 'Default for summaries, consolidation, reviews, flashbacks and the Assistant in this chat and its next chapters. Assistant model can override it for one chat.';
     }
     select.onchange = describe;
     describe();

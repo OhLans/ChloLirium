@@ -158,6 +158,36 @@ body:has(#rm_extensions_block.openDrawer):has(#chlo-workspace.open #mw-side[hidd
 #chlo-workspace .mw-scroll small { display: block; opacity: .8; }
 #chlo-workspace .mw-me { margin-left: 9%; background: var(--mw-soft); }
 #chlo-workspace .mw-pane > footer { padding: 10px 16px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--mw-line); }
+#chlo-workspace .mw-footer-links { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+#chlo-workspace .mw-footer-links [data-mw=settings] { flex: none; }
+#chlo-workspace [data-mw=assistant-model] {
+    min-width: 0;
+    font-size: .9em;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+    color: var(--mw-accent);
+}
+#chlo-workspace .mw-plan p { margin-block: 10px 14px; }
+#chlo-workspace .mw-plan h4 { flex: 1; }
+#chlo-workspace .mw-plan a { font-size: .9em; color: var(--mw-accent); text-decoration: underline; }
+#chlo-workspace .mw-plan small { line-height: 1.5; margin-top: 8px; }
+#chlo-workspace .mw-plan [role=status]:not(:empty) { border-inline-start: 2px solid var(--mw-accent); padding-inline: 8px; opacity: 1; }
+#chlo-workspace .mw-plan button[data-oai-siwc-button] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    gap: 9px;
+    min-height: 42px;
+    background: #111;
+    color: #fff;
+    border-color: #777;
+    text-shadow: none;
+    margin-block: 12px;
+}
+#chlo-workspace .mw-plan button[data-oai-siwc-button]:hover { background: #222; }
+#chlo-workspace .mw-plan button img { width: 20px; height: 20px; filter: brightness(0) invert(1); }
 #chlo-workspace #mw-actions:empty { display: none; }
 #chlo-workspace #mw-ask { padding: 6px; margin-top: 8px; }
 #mw-ask textarea { flex: 1; min-width: 0; padding: 5px; border: 0; background: transparent; color: inherit; resize: vertical; font: inherit; max-height: 20dvh; }

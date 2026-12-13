@@ -16,7 +16,10 @@
     </nav>
     <div id="mw-body" class="mw-scroll"></div>
     <footer>
-        <button data-mw="settings"><i class="fa-solid fa-gear"></i> Memory settings</button>
+        <div class="mw-footer-links">
+            <button data-mw="settings"><i class="fa-solid fa-gear"></i> Memory settings</button>
+            <button data-mw="assistant-model" aria-controls="mw-side" hidden>Assistant model</button>
+        </div>
         <form id="mw-ask">
             <textarea rows="1" placeholder="Ask Memory…" aria-label="Ask Memory" maxlength="4000" required></textarea>
             <button type="submit" aria-label="Send to Memory"><i class="fa-solid fa-paper-plane"></i></button>

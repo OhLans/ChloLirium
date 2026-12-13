@@ -8,6 +8,7 @@ import { observeConsolidation, observeSummary, openMemory } from '../memory-book
 import { chatLabel, checkSession, nextChapter, observeChapter, preferences, saveStory, scheduleSummaries, storyIndex } from './story.js';
 import { ask, applyEdit, clearConversation, conversation, markApplied } from './assistant.js';
 import { sourceKey, sourceTitle } from './retrieval.js';
+import { assistantPlan, showAssistantModel } from './chatgpt.js';
 import { showChapterIndex } from './chapter-index.js';
 import { showFlashbacks } from './flashback-panel.js';
 import { bookChoices, showSettings } from './settings.js';
@@ -396,6 +397,12 @@ function render() {
     body.replaceChildren();
     for (const tab of root.querySelectorAll('nav button')) tab.setAttribute('aria-pressed', String(tab.dataset.mw === view));
     form.hidden = view !== 'assistant' || !index;
+    const provider = find('[data-mw=assistant-model]');
+    provider.hidden = form.hidden;
+    provider.disabled = !!asking;
+    const plan = !form.hidden && assistantPlan(session);
+    provider.textContent = plan ? 'ChatGPT · ' + plan.name : 'Assistant model';
+    provider.title = plan ? 'Using ChatGPT plan · ' + plan.name : 'Choose the model for Ask Memory';
     form.parentElement.hidden = !session;
     form.querySelector('button').disabled = !!asking;
     find('#mw-story-name').textContent = index?.label || 'Chapters';
@@ -437,7 +444,7 @@ async function send(event) {
     input.value = '';
     render();
     try {
-        await ask(session, question, index, owner.book ?? preferences(session).book, controller.signal);
+        await ask(session, question, index, owner.book ?? preferences(session).book, controller.signal, assistantPlan(session));
     } catch (error) {
         if (current === owner && !input.value) input.value = question;
         throw error;
@@ -471,7 +478,14 @@ function bind() {
         else if (action === 'close') close();
         else if (action === 'back') closeDetails();
         else if (action === 'settings' || action === 'links') settings(action);
-        else {
+        else if (action === 'assistant-model') {
+            if (!current?.index || asking || !show('Assistant model')) return;
+            panel.controller = new AbortController();
+            showAssistantModel(current.session, details, actions, panel.controller.signal, () => {
+                closeDetails();
+                render();
+            });
+        } else {
             if (!find('#mw-side [data-mw=pin][aria-pressed=true]') && !closeDetails()) return;
             view = action;
             render();

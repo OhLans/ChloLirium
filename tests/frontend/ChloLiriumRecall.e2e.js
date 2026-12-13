@@ -263,6 +263,72 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
     test.describe(`Memory on ${device}`, () => {
         test.use({ viewport, hasTouch: device === 'phone', isMobile: device === 'phone' });
 
+        test('ChatGPT plan stays optional and never forwards failed questions to the chat provider', async ({ page }) => {
+            const account = { id: 'one', label: 'Reader', signedIn: true, enabled: true };
+            const choice = { id: account.id, model: 'example' };
+            let signedIn = false;
+            const calls = { finish: [], test: [], ask: [] };
+            const question = 'What happened at the orchard?';
+            await page.context().route(url + '/sign-in/**', route => route.fulfill({ contentType: 'text/html', body: 'Sign in' }));
+            await page.route('**/api/chatgpt-plan/**', route => {
+                const action = route.request().url().split('/').pop();
+                const data = route.request().postDataJSON();
+                calls[action]?.push(data);
+                switch (action) {
+                    case 'accounts':
+                        return signedIn ? route.fulfill({ json: { accounts: [account] } }) : route.continue();
+                    case 'start':
+                        return route.fulfill({ json: { ticket: 'trial', url: url + '/sign-in/qa' } });
+                    case 'finish':
+                        signedIn = true;
+                        return route.fulfill({ json: { accounts: [account], id: account.id, welcome: true } });
+                    case 'models':
+                        return route.fulfill({ json: { models: [{ id: 'example', name: 'Example' }] } });
+                    case 'test':
+                        return route.fulfill({ json: { connected: true } });
+                    case 'ask':
+                        if (calls.ask.length > 1) return route.fulfill({ status: 429, json: {} });
+                        return route.fulfill({ json: { text: JSON.stringify({ answer: 'Plan answer' }) } });
+                    case 'logout':
+                        return route.fulfill({ json: { confirmed: true, accounts: [{ ...account, enabled: false, signedIn: false }] } });
+                    default:
+                        throw new Error('Unexpected request ' + action);
+                }
+            });
+            await openMemoryIcon(page);
+            const panel = page.locator('#chlo-workspace');
+            const picker = panel.locator('[data-mw=assistant-model]');
+            await expect(panel.getByLabel('Assistant Lorebook')).toBeVisible();
+            await picker.click();
+            await panel.getByText('Continue with ChatGPT').click();
+            await page.getByText('Got it', { exact: true }).click();
+            await panel.getByText('Test connection').click();
+            await expect(panel.getByText('Connected. ChatGPT answered the test message.')).toBeVisible();
+            expect(calls.finish).toEqual([{ ticket: 'trial' }]);
+            expect(calls.test).toEqual([choice]);
+            await panel.getByText('Use for this chat').click();
+            await expect(picker).toHaveText('ChatGPT · Example');
+            const input = panel.getByLabel('Ask Memory');
+            await input.fill(question);
+            await panel.getByLabel('Send to Memory').click();
+            await expect(panel.getByText('Plan answer')).toBeVisible();
+            await input.fill(question);
+            await panel.getByLabel('Send to Memory').click();
+            await expect(page.getByText(/ChatGPT usage limit reached/)).toBeVisible();
+            await expect(input).toHaveValue(question);
+            expect(calls.ask).toMatchObject([choice, choice]);
+            expect(calls.ask.map(row => JSON.parse(row.input).question)).toEqual([question, question]);
+            expect(requests).toHaveLength(0);
+            await picker.click();
+            await panel.getByText('Sign out', { exact: true }).click();
+            await expect(panel.getByText('Continue with ChatGPT')).toBeVisible();
+            await panel.getByText('Use Memory model').click();
+            await expect(picker).toHaveText('Assistant model');
+            await reply(page, 'Hello');
+            expect(requests).toHaveLength(1);
+            expect(calls.ask).toHaveLength(2);
+        });
+
         test('chapter status verifies Qdrant after refresh and keeps unsaved links out of the index', async ({ page }) => {
             const panel = page.locator('#chlo-workspace');
             const side = panel.locator('#mw-details');
