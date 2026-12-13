@@ -264,6 +264,58 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
     test.describe(`Memory on ${device}`, () => {
         test.use({ viewport, hasTouch: device === 'phone', isMobile: device === 'phone' });
 
+        test('Ask Memory formats new and saved Markdown replies without changing the text', async ({ page }) => {
+            const question = 'What does **this** mean?';
+            const answer = [
+                '## Chapter 2 — The orchard', '', '### Notes',
+                '- **Arrival:** At *noon* (#7).', '- A second visit.', '',
+                '> “We’ll be back!” — #15', '', '---', '',
+                '1. Read the `blue_tin` label.', '2. Bring the basket.', '',
+                '#40 is a citation… 2 * 3 = 6. \\*literal\\*', 'Next line.', '',
+                '```', '*verbatim* ' + 'x'.repeat(120), '```', '',
+                '<p data-mw="close" class="mw-row" style="color:red"><button>Fake action</button></p>',
+                '![image](/unwanted-image.png) [link](/unwanted-link)',
+            ].join('\n');
+            await page.route('**/api/backends/chat-completions/generate', route => route.fulfill({
+                json: { choices: [{ message: { role: 'assistant', content: JSON.stringify({ answer }) } }] },
+            }));
+            await page.evaluate(async () => {
+                const { oai_settings } = await import('/scripts/openai.js');
+                oai_settings.chat_completion_source = 'openrouter';
+                oai_settings.openrouter_model = 'qa/roleplay';
+            });
+            await openMemoryIcon(page);
+            const panel = page.locator('#chlo-workspace');
+            await panel.getByLabel('Ask Memory').fill(question);
+            await panel.getByLabel('Send to Memory').click();
+            const rendered = panel.locator('.mw-answer');
+            await expect(rendered.locator('h2')).toHaveText('Chapter 2 — The orchard');
+            await expect(rendered.locator('h3')).toHaveText('Notes');
+            await expect(rendered.locator('ul li strong')).toHaveText('Arrival:');
+            await expect(rendered.locator('em')).toHaveText('noon');
+            await expect(rendered.locator('blockquote')).toHaveText('“We’ll be back!” — #15');
+            await expect(rendered.locator('hr')).toHaveCount(1);
+            await expect(rendered.locator('ol li code')).toHaveText('blue_tin');
+            await expect(rendered.locator('p:has(br)')).toContainText('#40 is a citation… 2 * 3 = 6. *literal*');
+            await expect(rendered.locator('pre code')).toContainText('*verbatim*');
+            await expect(rendered.locator('button, img, a, [data-mw], [style], [class]')).toHaveCount(0);
+            await expect(panel.locator('.mw-me')).toHaveText(question);
+            expect(await panel.locator('#mw-body').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+            await page.reload();
+            await openChat(page);
+            await openMemoryIcon(page);
+            await expect(rendered.locator('strong')).toHaveText('Arrival:');
+            const saved = await page.evaluate(async () => {
+                const { recallSession } = await import('/scripts/chlolirium/recall/generation.js');
+                const { syncAssistant } = await import('/scripts/chlolirium/memory/assistant-state.js');
+                const session = recallSession();
+                await syncAssistant(session, 'load');
+                return session.assistant.thread[0].answer;
+            });
+            expect(saved).toBe(answer);
+        });
+
         test('Ask Memory uses active descriptions and both sides of chapter samples', async ({ page }) => {
             const archive = path.join(dataRoot, 'default-user', 'chats', 'archivist');
             const file = 'Chapter 02.jsonl';
@@ -351,7 +403,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
                         return route.fulfill({ json: { connected: true } });
                     case 'ask':
                         if (calls.ask.length > 1) return route.fulfill({ status: 429, json: {} });
-                        return route.fulfill({ json: { text: JSON.stringify({ answer: 'Plan answer' }), model: 'example-actual' } });
+                        return route.fulfill({ json: { text: JSON.stringify({ answer: '**Plan answer**' }), model: 'example-actual' } });
                     case 'logout':
                         return route.fulfill({ json: { confirmed: true, accounts: [{ ...account, enabled: false, signedIn: false }] } });
                     default:
@@ -378,7 +430,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             });
             await input.fill(question);
             await panel.getByLabel('Send to Memory').click();
-            await expect(panel.getByText('Plan answer')).toBeVisible();
+            await expect(panel.locator('.mw-answer strong')).toHaveText('Plan answer');
             expect(JSON.parse(calls.ask[0].input).profiles).toEqual(expect.arrayContaining([
                 expect.objectContaining({ source: 'persona', description: 'The reader is an architect.' }),
                 expect.objectContaining({ source: 'character' }),

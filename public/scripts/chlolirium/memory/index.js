@@ -7,6 +7,7 @@ import { trackerStory } from '../story-tracker/chronicle.js';
 import { observeConsolidation, observeSummary, openMemory } from '../memory-books/index.js';
 import { chatLabel, checkSession, nextChapter, observeChapter, preferences, saveStory, scheduleSummaries, storyIndex } from './story.js';
 import { ask, applyEdit } from './assistant.js';
+import { renderAnswer } from './answer.js';
 import { syncAssistant } from './assistant-state.js';
 import { sourceKey, sourceTitle } from './retrieval.js';
 import { showAssistantModel } from './chatgpt.js';
@@ -403,7 +404,7 @@ function assistant({ session, index }) {
     book.onchange = () => { current.book = book.value; };
     descriptionSwitch(session);
     for (const item of history) {
-        body.append(node('div', item.question, 'mw-me'), replyHeader(item.receipt), node('p', item.answer));
+        body.append(node('div', item.question, 'mw-me'), replyHeader(item.receipt), renderAnswer(item));
         const profiles = item.profiles ?? [];
         if (item.sources.length || profiles.length) {
             const sources = section(body, 'Sources · ' + (item.sources.length + profiles.length));
