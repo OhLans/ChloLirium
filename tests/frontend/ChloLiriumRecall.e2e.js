@@ -1219,3 +1219,234 @@ test('Damon can propose widget and context changes with no story or photo data',
     await host.getByLabel('Assistant settings').click();
     await expect(host.getByLabel('Assistant context in tokens')).toHaveValue('70000');
 });
+
+async function agentFixture(page, respond) {
+    const inputs = [];
+    await page.route('**/api/backends/chat-completions/generate', async route => {
+        const input = JSON.parse(route.request().postDataJSON().messages.at(-1).content);
+        inputs.push(input);
+        const output = { answer: 'Agent result ' + inputs.length, ...respond(input) };
+        await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: JSON.stringify(output) } }] } });
+    });
+    const panel = await openDamon(page);
+    const ask = async question => {
+        const n = inputs.length + 1;
+        await panel.getByLabel('Ask Memory').fill(question);
+        await panel.getByLabel('Send to Memory').click();
+        await expect(panel.getByText('Agent result ' + n, { exact: true })).toBeVisible();
+        return inputs.at(-1);
+    };
+    return { ask, panel };
+}
+
+test('Damon tools respect permissions, target a selection, and discard edits to stale drafts', async ({ page }) => {
+    const { ask, panel } = await agentFixture(page, () => ({ proposal: { variants: ['golden'] } }));
+    const composer = page.locator('#send_textarea');
+    await composer.fill('A green apple');
+    const attach = async () => {
+        await composer.evaluate(el => el.setSelectionRange(2, 7));
+        await composer.dispatchEvent('contextmenu', { clientX: 250, clientY: 300 });
+        await page.locator('#damon-target').click();
+    };
+    await attach();
+    await panel.locator('[data-access=ask]').click();
+    const first = await ask('Translate the selection.');
+    expect(first.selection).toBe('green');
+    expect(first.mode).toBe('ask');
+    await panel.locator('[data-access=act]').click();
+    await expect(panel.getByText('Replace selection')).toHaveCount(0);
+    await attach();
+    await ask('Rewrite it.');
+    await expect(composer).toHaveValue('A green apple');
+    await panel.getByText('Replace selection').click();
+    await expect(composer).toHaveValue('A golden apple');
+    await expect(panel.getByText('Changes applied')).toBeVisible();
+    await attach();
+    await ask('Rewrite it again.');
+    await composer.fill('Keep this!');
+    await panel.getByText('Replace selection').click();
+    await expect(page.getByText(/The composer changed/)).toBeVisible();
+    await expect(composer).toHaveValue('Keep this!');
+    expect(await page.evaluate(() => SillyTavern.getContext().chat.length)).toBe(1);
+});
+
+test('Damon tools review book changes, retain the roleplay model and run a named routine', async ({ page }) => {
+    const file = path.join(dataRoot, 'default-user', 'worlds', 'Orchard.json');
+    await page.evaluate(async () => {
+        const { chat_metadata, saveChatConditional } = await import('/script.js');
+        chat_metadata.chloMemoryBooks = { book: 'Orchard' };
+        await saveChatConditional();
+    });
+    const { ask, panel } = await agentFixture(page, input => {
+        if (input.stage === 'tool-books') return { proposal: { books: { changes: [
+            { book: 'Orchard', uid: 0, patch: { key: ['tin'], constant: false, content: 'Tin.' } },
+            { book: 'Orchard', uid: 1, divider: 'Instruments' },
+        ] } } };
+        if (input.stage === 'tool-routing') return { proposal: { settings: { summaryRoute: 'memory', flashRoute: 'memory' } } };
+        if (input.stage === 'tool-routine') return { proposal: { routine: { name: 'Evening', steps: ['Check everything.', 'Prepare next chapter.'] } } };
+        return { proposal: { settings: { interval: 35 } } };
+    });
+    await panel.locator('[data-access=act]').click();
+    const first = await ask('Edit keywords and add dividers to the Orchard lorebook.');
+    expect(first.books[0].entries).toHaveLength(2);
+    expect(JSON.parse(await readFile(file, 'utf8')).entries[0].key).toEqual(['blue tin']);
+    await panel.getByText('Apply 2 changes').click();
+    await expect(panel.getByText('Changes applied')).toBeVisible();
+    const saved = JSON.parse(await readFile(file, 'utf8'));
+    expect(saved.chloEntryDividers[0].title).toBe('Instruments');
+    expect(saved.entries[0].key).toEqual(['tin']);
+    const model = () => page.evaluate(async () => (await import('/scripts/openai.js')).getChatCompletionModel());
+    const before = await model();
+    await ask('Assign Memory QA to summaries and flashbacks.');
+    await panel.locator('.mw-box .mw-primary').last().click();
+    await expect(panel.getByText('Changes applied')).toHaveCount(2);
+    expect(await model()).toBe(before);
+    expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemory.summaryRoute)).toBe('memory');
+    await ask('Create a routine named Evening.');
+    await panel.getByText('Apply changes', { exact: true }).click();
+    await expect(panel.getByText('Changes applied')).toHaveCount(3);
+    await panel.getByLabel('Ask Memory').fill('Evening');
+    await panel.getByLabel('Send to Memory').click();
+    await expect(panel.getByLabel('Ask Memory')).toHaveValue('Check everything.');
+    await ask('Check everything.');
+    await panel.getByText('Next · Prepare next chapter.').click();
+    await expect(panel.getByLabel('Ask Memory')).toHaveValue('Prepare next chapter.');
+    await ask('Prepare next chapter.');
+    await expect(panel.getByText('Review next chapter')).toBeVisible();
+    await ask('Set reminders to every 35 messages.');
+    await expect(panel.getByText('Changes applied')).toHaveCount(4);
+});
+
+test('Damon tools check real prompt capture, explicit sharing, citations and appearance', async ({ page }) => {
+    await reply(page, 'Check the old clock.');
+    const { ask, panel } = await agentFixture(page, input => {
+        if (input.stage === 'originals') return { citations: [{ file: input.current, index: 0 }, { file: input.current, index: 100 }] };
+        if (input.stage === 'tool-appearance') return { proposal: { appearance: { position: 'right', glow: false, nameSize: 115, loreWidth: 700, accent: '#a3807e' } } };
+        return {};
+    });
+    const first = await ask('Inspect the last prompt.');
+    expect(first.prompts[0].messages).toBeUndefined();
+    await panel.getByText('Routines', { exact: true }).click();
+    await panel.getByLabel(/Share latest prompt/).check();
+    const second = await ask('Inspect the actual prompt.');
+    expect(second.prompts[0].messages.some(m => m.text.includes('Check the old clock.'))).toBeTruthy();
+    expect(second.configuration.presets.length).toBeGreaterThan(0);
+    const third = await ask('Inspect the last prompt.');
+    expect(third.prompts[0].messages).toBeUndefined();
+    await ask('Read this chapter.');
+    await expect(panel.locator('.damon-cites button')).toHaveCount(1);
+    await panel.locator('.damon-cites button').click();
+    await expect(page.locator('#mw-details')).toContainText('A new morning');
+    await page.getByRole('button', { name: 'Close details', exact: true }).click();
+    await ask('Move the chat right, increase character names and change my accent color.');
+    await panel.getByText('Apply changes', { exact: true }).click();
+    await expect(panel.getByText('Changes applied')).toBeVisible();
+    await expect(page.locator('body')).toHaveAttribute('data-chat-position', 'right');
+    expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--chlo-lore-width'))).toBe('700px');
+});
+
+test('Damon tools test a flashback in isolation and review a tracker correction and preset edit', async ({ page }) => {
+    await reply(page, 'Bake something with apples.');
+    await page.evaluate(async () => {
+        const { chat_metadata, saveChatConditional } = await import('/script.js');
+        const tracker = await import('/scripts/chlolirium/story-tracker/chronicle.js');
+        const { trackerFormat } = await import('/scripts/chlolirium/story-tracker/model.js');
+        tracker.changeTrackerOptions({ enabled: false });
+        tracker.addTimeline(tracker.trackerSession(), { name: 'Orchard', format: trackerFormat, events: [],
+            clock: { date: '2026-02-01' }, cast: { present: ['Reader', 'Typo'], known: ['Reader', 'Typo'] } });
+        chat_metadata.chloMemory = { flashbook: 'Orchard', flashbacks: true };
+        await saveChatConditional();
+    });
+    const { ask, panel } = await agentFixture(page, input => {
+        if (input.candidates) return { ids: [input.candidates.find(row => row.title === 'Baking').id] };
+        if (input.stage === 'tool-flashback') return { proposal: { flashback: { title: 'Baking', content: 'They baked apple pie.', when: 'Baking with apples', relevant: [0] } } };
+        if (input.stage === 'tool-tracker') return { proposal: { tracker: { cast: { present: ['Reader'], known: ['Reader'] } } } };
+        if (input.stage === 'tool-preset') {
+            const block = input.configuration.presets.find(row => row.name === input.configuration.active).blocks.find(row => !row.marker && row.content);
+            return { proposal: { preset: { blocks: [{ identifier: block.identifier, content: 'Use brief sentences.' }] } } };
+        }
+        return {};
+    });
+    const flash = await ask('Create a flashback about baking.');
+    expect(flash.windows[0].turns.at(-1).text).toContain('apples');
+    await panel.getByText('Test selection before saving').click();
+    await panel.getByText(/Run on 1 scene/).click();
+    await expect(panel.getByText(/Hit 1 · Unnecessary 0/)).toBeVisible();
+    const file = path.join(dataRoot, 'default-user', 'worlds', 'Orchard.json');
+    expect(await readFile(file, 'utf8')).not.toContain('Baking');
+    await panel.getByText('Refine cues', { exact: true }).click();
+    const refined = await ask(await panel.getByLabel('Ask Memory').inputValue());
+    expect(refined.windows).toEqual(flash.windows);
+    expect(refined.previousFlashback.title).toBe('Baking');
+    const apply = panel.getByText('Apply changes', { exact: true });
+    await apply.click();
+    await expect(panel.getByText('Changes applied')).toHaveCount(1);
+    expect(await readFile(file, 'utf8')).toContain('Baking');
+    const original = await ask('Correct my tracker.');
+    expect(original.tracker.cast.present).toContain('Typo');
+    await apply.click();
+    await expect(panel.getByText('Changes applied')).toHaveCount(2);
+    expect(await page.evaluate(async () => {
+        const tracker = await import('/scripts/chlolirium/story-tracker/chronicle.js');
+        return tracker.projectStory(tracker.trackerStory()).cast.present;
+    })).toEqual(['Reader']);
+    await ask('Edit my preset to encourage shorter sentences.');
+    await apply.click();
+    await expect(panel.getByText('Changes applied')).toHaveCount(3);
+    expect(await page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings.prompts.some(row => row.content === 'Use brief sentences.'))).toBe(true);
+    expect(await page.evaluate(() => SillyTavern.getContext().chat.length)).toBe(3);
+});
+
+test('Damon tools omit excluded fixes and finish routine reads in order on phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const steps = ['Inspect the last prompt.', 'Check everything.'];
+    const { ask, panel } = await agentFixture(page, input => {
+        if (input.stage === 'tool-routine') return { proposal: { routine: { name: 'Daily check', steps } } };
+        if (input.stage === 'tool-diagnostic') return { issues: [
+            { title: 'Cadence', settings: { interval: 46 } },
+            { title: 'Budget', settings: { budget: 713 } },
+            { title: 'Warning', settings: { tokenWarningThreshold: 23456 } },
+        ] };
+        return {};
+    });
+    await ask('Teach a routine named Daily check.');
+    await panel.getByText('Apply changes', { exact: true }).click();
+    await expect(panel.getByText('Changes applied')).toBeVisible();
+    await panel.getByLabel('Ask Memory').fill('Daily check');
+    await panel.getByLabel('Send to Memory').click();
+    await panel.getByRole('button', { name: 'Run remaining', exact: true }).click();
+    await expect(panel.getByText('Agent result 3')).toBeVisible();
+    await panel.getByLabel('Ask Memory').fill('Fix everything except the third issue.');
+    await panel.getByLabel('Send to Memory').click();
+    await expect(panel.getByText(/Review settings for findings 1, 2/)).toBeVisible();
+    await expect(panel.getByText(/23456/)).toHaveCount(0);
+    await panel.getByText('Apply settings').click();
+    await expect(panel.getByText('Changes applied')).toHaveCount(2);
+    const saved = await page.evaluate(() => SillyTavern.getContext().chatMetadata);
+    expect(saved.chloMemoryBooks.interval).toBe(46);
+    expect(saved.chloMemory.budget).toBe(713);
+    expect(saved.chloMemoryBooks.tokenWarningThreshold).not.toBe(23456);
+    const bounds = await panel.boundingBox();
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+});
+
+test('Damon guides to injection depth and only reads the right-clicked Lorebook entry', async ({ page }) => {
+    await page.evaluate(async () => {
+        const { chat_metadata, saveChatConditional } = await import('/script.js');
+        chat_metadata.chloMemoryBooks = { book: 'Orchard' };
+        await saveChatConditional();
+    });
+    const { ask, panel } = await agentFixture(page, () => ({}));
+    await panel.getByLabel('Ask Memory').fill('Show me where to change injection depth.');
+    await panel.getByLabel('Send to Memory').click();
+    await panel.getByText('Show me where', { exact: true }).click();
+    const depth = page.locator('#chlo-lore-entries .chlo-lore-entry-row:has([aria-expanded=true]) input[name=depth]');
+    await expect(depth).toBeVisible();
+    await expect.poll(() => depth.evaluate(el => el.getAnimations().length)).toBeGreaterThan(0);
+    const row = page.locator('#chlo-lore-entries .chlo-lore-entry-row[uid="1"]');
+    await row.dispatchEvent('contextmenu', { clientX: 120, clientY: 210 });
+    await page.locator('#damon-target').click();
+    const input = await ask('Why is this here?');
+    expect(input.target).toMatchObject({ book: 'Orchard', uid: '1' });
+    expect(input.books[0].entries.map(e => e.uid)).toEqual(['1']);
+});

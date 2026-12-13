@@ -5,6 +5,8 @@ import { SlashCommand } from '../../slash-commands/SlashCommand.js';
 import { SlashCommandParser } from '../../slash-commands/SlashCommandParser.js';
 import { world_info_position } from '../../world-info.js';
 
+import { activationFor } from '../memory/evidence.js';
+
 let pending;
 let latest;
 let registered = false;
@@ -20,6 +22,7 @@ export function beginLoreCapture(type, dryRun) {
 export function recordLoreScan(capture, entries) {
     if (!capture || capture !== pending || capture.chatId !== getCurrentChatId()) return;
     try {
+        capture.reasons = entries.map(activationFor);
         capture.entries = structuredClone(entries);
     } catch (error) {
         // Third-party lore providers can attach non-cloneable properties.

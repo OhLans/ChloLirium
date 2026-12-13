@@ -159,7 +159,7 @@ export function projectStory(story, records = story.records) {
     });
 }
 
-function storySnapshot(story) {
+export function storySnapshot(story) {
     const state = projectStory(story);
     return { ...state, bonds: retainBackgroundBonds(state.bonds, story.base.bonds) };
 }
@@ -715,4 +715,31 @@ export function initTrackerHistory() {
             queueUpdate();
         });
     }
+}
+
+// Manual corrections follow the same review boundary as a corrected clock.
+export function reviewedTracker(patch, apply = false) {
+    const session = trackerSession();
+    const story = trackerStory(session);
+    if (!story || !owns(session, story) || trackerFeedback(story).busy) throw new Error('Wait for a linked, idle Story Tracker.');
+    if (apply) reconcile(story);
+    const before = storySnapshot(story);
+    const fields = Object.keys(patch);
+    if (!fields.length || fields.some(key => !['clock', 'events', 'cast', 'thoughts', 'bonds'].includes(key))) throw new Error('Unknown tracker field.');
+    const { state } = parseTimeline({ ...before, ...patch, name: story.name, format: trackerFormat });
+    if (patch.thoughts) state.thoughts = privateThoughts(patch.thoughts.map(({ who, thought }) => ({ who, thought, inferred: true })));
+    for (const key of ['events', 'thoughts', 'bonds']) {
+        if (fields.includes(key) && (!Array.isArray(patch[key]) || patch[key].length !== state[key].length)) throw new Error('Check the proposed tracker rows.');
+    }
+    if (fields.includes('cast') && (!Array.isArray(patch.cast?.known) || !Array.isArray(patch.cast?.present))) throw new Error('Supply both cast lists.');
+    if (fields.includes('bonds')) fields.push('bondActors');
+    const select = data => Object.fromEntries(fields.map(key => [key, data[key]]));
+    const review = { id: story.id, digest: getStringHash(JSON.stringify(before)), before: select(before), after: select(state) };
+    if (apply) {
+        if (JSON.stringify(review) !== JSON.stringify(apply)) throw new Error('The tracker changed. Ask again.');
+        Object.assign(story, { base: { ...before, ...review.after }, records: [], alternateReviews: [], ...reviewBoundary() });
+        resetRuntime();
+        save();
+    }
+    return review;
 }

@@ -9,15 +9,18 @@ import { flashbackInstructions } from '../story-tracker/prompts.js';
 const selections = new WeakMap();
 
 // Old timelines use their saved preset placement until Memory takes over.
-export async function selectFlashbacks(owner, book, profile, prompts, turns, signal, { maximum = 2, eligible = () => true } = {}) {
+export async function selectFlashbacks(owner, book, profile, prompts, turns, signal, { maximum = 2, eligible = () => true, data } = {}) {
     if (!world_names?.includes(book)) throw new Error('That flashback Lorebook is no longer available.');
     const limit = AbortSignal.any([signal, AbortSignal.timeout(9500)]);
-    const response = await fetch('/api/worldinfo/get', {
-        method: 'POST', headers: getRequestHeaders(), cache: 'no-store', signal: limit,
-        body: JSON.stringify({ name: book }),
-    });
-    if (!response.ok) throw new Error('Couldn’t open the flashback Lorebook.');
-    const entries = shortlistFlashbacks(flashbackEntries(await response.json()).filter(eligible), turns);
+    if (!data) {
+        const response = await fetch('/api/worldinfo/get', {
+            method: 'POST', headers: getRequestHeaders(), cache: 'no-store', signal: limit,
+            body: JSON.stringify({ name: book }),
+        });
+        if (!response.ok) throw new Error('Couldn’t open the flashback Lorebook.');
+        data = await response.json();
+    }
+    const entries = shortlistFlashbacks(flashbackEntries(data).filter(eligible), turns);
     if (!entries.length || !turns.length) return [];
     const candidates = entries.map(({ text: _text, ...card }) => card);
     const rules = { flashbacks: prompts.flashbacks

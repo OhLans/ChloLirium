@@ -23,7 +23,7 @@ export async function suggestFlashback(session, file, focus, signal) {
     checkSession(session);
     const settings = preferences(session);
     const passages = sources.map(({ text }, i) => ({ number: i + 1, text }));
-    const packet = await requestMemoryCompletion(settings.profile ?? settings.flashProfile, [
+    const packet = await requestMemoryCompletion(settings.flashRoute ?? settings.profile ?? settings.flashProfile, [
         { role: 'system', content: instructions },
         { role: 'user', content: JSON.stringify({ focus, passages }) },
     ], 900, signal, true);

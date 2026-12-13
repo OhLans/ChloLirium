@@ -2,7 +2,7 @@ import { extension_settings } from '../../extensions.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { field, node } from './controls.js';
 
-function choices() {
+export function choices() {
     const profiles = extension_settings.connectionManager?.profiles ?? [];
     return [['', 'Current chat connection'], ...profiles
         .filter(profile => ConnectionManagerRequestService.isProfileSupported(profile))
@@ -10,7 +10,7 @@ function choices() {
 }
 
 export function summaryModelName(metadata) {
-    const id = metadata?.chloMemory?.profile ?? extension_settings.chloMemoryBooks?.writer ?? '';
+    const id = metadata?.chloMemory?.summaryRoute ?? metadata?.chloMemory?.profile ?? extension_settings.chloMemoryBooks?.writer ?? '';
     return choices().find(([value]) => value === id)?.[1] ?? 'Unavailable connection';
 }
 
@@ -33,6 +33,13 @@ export function memoryModelField(parent, settings, group = false) {
             ? 'Your tasks use different connections. Choose a model to set a shared default.'
             : group ? 'Used for summaries, consolidation and reviews in this group chat.'
                 : 'Default for summaries, consolidation, reviews, flashbacks and the Assistant in this chat and its next chapters. Assistant model can override it for one chat.';
+    }
+    if (!group) {
+        for (const [key, task] of [['summaryRoute', 'Summary writer'], ['flashRoute', 'Flashbacks'], ['assistantRoute', 'Assistant fallback']]) {
+            if (settings[key] == null) continue;
+            const override = field(parent, task, 'select', settings[key], [['inherit', 'Use default'], ...choices()]);
+            override.onchange = () => { settings[key] = override.value === 'inherit' ? null : override.value; };
+        }
     }
     select.onchange = describe;
     describe();

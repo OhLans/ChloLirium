@@ -61,6 +61,15 @@
           <button data-task="books"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15"/></svg>Lorebooks</button><span class="bar"></span>
           <button data-task="draft"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21 15 9M6.5 17.5 8 9l5.2-5.2a5 5 0 0 1 7 7L19 12h-4l1.5 2-2 2z"/></svg>Draft</button>
         </nav>
+        <div class="damon-tools">
+          <div role="group" aria-label="Assistant permissions">
+            <button type="button" data-access="ask" title="Read and explain only">Ask</button>
+            <button type="button" data-access="review" title="Review every change">Review</button>
+            <button type="button" data-access="act" title="Apply routine widget and reminder changes directly">Act</button>
+          </div>
+          <button type="button" id="damon-routines">Routines</button>
+        </div>
+        <div id="damon-context" hidden></div>
         <small data-damon-status hidden></small>
         <form class="compose" id="mw-ask">
           <textarea rows="1" placeholder="Ask Damon…" aria-label="Ask Memory" maxlength="4000" required></textarea>

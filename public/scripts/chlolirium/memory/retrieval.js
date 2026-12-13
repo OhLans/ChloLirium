@@ -103,7 +103,7 @@ async function flashbacks(session, options, recent, signal) {
     const recentIds = new Set(recentFlashbacks(session.metadata, chat, options.flashbook)
         .filter(row => row.age > 0 && row.age <= options.flashCooldown).map(row => row.uid));
     const eligible = ({ id }) => !recentIds.has(id) && !options.exclusions.includes(sourceKey({ book: options.flashbook, uid: id }));
-    const entries = await selectFlashbacks(session.metadata, options.flashbook, options.profile ?? options.flashProfile, prompts, turns, signal,
+    const entries = await selectFlashbacks(session.metadata, options.flashbook, options.flashRoute ?? options.profile ?? options.flashProfile, prompts, turns, signal,
         { maximum: options.flashMax, eligible });
     return entries.map(row => ({ title: row.title, text: row.text, book: options.flashbook, uid: row.id, reason: 'Flashbacks' }));
 }

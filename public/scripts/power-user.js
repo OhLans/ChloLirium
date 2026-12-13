@@ -2625,7 +2625,7 @@ async function importTheme(file) {
  * @param {{select?: boolean}} options Select the saved theme.
  * @returns {Promise<object|undefined>} A promise that resolves when the theme is saved.
  */
-async function saveTheme(name = undefined, theme = undefined, { select = true } = {}) {
+export async function saveTheme(name = undefined, theme = undefined, { select = true } = {}) {
     const character = typeof name !== 'string' && appliedCharacterTheme ? getThemeCharacter() : undefined;
     if (typeof name !== 'string') {
         const newName = await callGenericPopup('Enter a theme preset name:', POPUP_TYPE.INPUT, themeDisplayName(getAppliedThemeName()));

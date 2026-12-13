@@ -31,7 +31,7 @@ export async function readChapters(input, { budget, count, send, progress, signa
     // Keep profile facts for the final answer. Intermediate calls only
     // extract evidence from the original text so they cannot confuse the two.
     const section = { question: input.question, reading: input.reading, stage: 'section' };
-    const synthesis = { ...base, stage: 'synthesis' };
+    const synthesis = { ...base, stage: base.stage?.startsWith('tool-') ? base.stage : 'synthesis' };
     // Old answers are optional context. Prefer the actual requested text.
     if (base.history?.length) {
         synthesis.history = [];

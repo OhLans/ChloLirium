@@ -1,6 +1,7 @@
 import { characters, chat, extractMessageFromData, name1, name2, this_chid } from '../../../script.js';
 import { power_user } from '../../power-user.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
+import { applyTask, extendedRead, messageTarget, runTask, taskFor } from './agent.js';
 import { syncAssistant } from './assistant-state.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { getChatCompletionModel, model_list, oai_settings } from '../../openai.js';
@@ -189,7 +190,7 @@ async function complete(plan, profile, input, receipt, signal, responseTokens) {
         response = { answer: text };
     }
     if (typeof packet.model === 'string' && packet.model.trim()) receipt.model = packet.model.trim();
-    return { answer: typeof response?.answer === 'string' ? response.answer : text, proposal: response?.proposal };
+    return { answer: typeof response?.answer === 'string' ? response.answer : text, proposal: response?.proposal, issues: response?.issues, citations: response?.citations };
 }
 
 function readingLimits(plan, profile, receipt, requested, stage) {
@@ -201,7 +202,7 @@ function readingLimits(plan, profile, receipt, requested, stage) {
     const advertised = Number(model?.context_length);
     const context = requested ? Math.min(requested, advertised || requested)
         : advertised || (plan ? 96000 : profile ? 32768 : oai_settings.openai_max_context || 32768);
-    const responseTokens = Math.min(2048, Math.floor(context / 7));
+    const responseTokens = Math.min(['tool-books', 'tool-preset', 'tool-tracker', 'tool-writing'].includes(stage) ? 8192 : 2048, Math.floor(context / 7));
     const overhead = Math.ceil(assistantInstructions(stage).length / 3) + 80;
     return { responseTokens, budget: Math.floor((context - responseTokens - overhead) * 0.95) };
 }
@@ -230,12 +231,14 @@ async function fitQuestion(input, budget) {
 const reviewBook = /\b(?:review|audit|analy[sz]e|scan|read|check)\s+(?:(?:my|the|this)\s+)?(?:whole|entire|full) (?:selected |assistant )?lorebook\b|\b(?:lorebook\b.*\b(?:duplicates?|contradictions?)|(?:duplicates?|contradictions?)\b.*\b(?:my|the|selected|entire) lorebook)\b/iu;
 const writeSummary = /\b(?:create|make|write|generate|save|add|draft)\s+(?:(?:me|a|the|new|story|next|another)\s+)*summary\b|\bsummari[sz]e\b.*\b(?:save|add|lorebook)\b|(?:создай|сделай|запиши|сохрани).*?(?:резюме|саммари|сводк)/iu;
 
-export async function applyProposal(session, item, widget) {
+export async function applyProposal(session, item, widget, choice = 0) {
     await syncAssistant(session, 'check');
     if (session.assistant.thread.at(-1) !== item || item.applied) throw new Error('Review the most recent request.');
     const { proposal } = item;
     checkSession(session);
-    if (proposal.contextTokens !== undefined) {
+    if (session.access === 'ask') throw new Error('Ask mode is read-only.');
+    if (proposal.tool) await applyTask(item, choice, session);
+    else if (proposal.contextTokens !== undefined) {
         if ((session.assistant.contextTokens || 0) !== proposal.previousLimit) throw new Error('The Assistant context has changed. Request a fresh review.');
     } else if (proposal.widget) widget.apply(proposal);
     else if (proposal.plan) await applyPlan(session, proposal);
@@ -245,27 +248,47 @@ export async function applyProposal(session, item, widget) {
     if (session.assistant.thread.at(-1) === item) await syncAssistant(session, 'applied');
 }
 
-export async function ask(session, question, index, book, signal, progress, widget) {
+export async function ask(session, question, index, book, signal, progress, widget, { target, share = false, force } = {}) {
     await syncAssistant(session, 'check', {}, signal);
     checkSession(session);
     const settings = preferences(session);
     const { thread, plan, includeDescriptions = true, contextTokens } = session.assistant;
     const linked = recallScope(session).file ? index.links : [];
     const customize = /\b(?:(?:your|assistant|damon[’']s?|the|my|this) widget|(?:your|assistant|damon[’']s) context(?: limit| window| size| budget)?|move yourself|widget (?:color|layout|opacity|width))\b/iu.test(question);
-    const organize = !customize && isOrganization(question);
-    const request = organize || customize ? {} : chapterRequest(question, session.file, linked);
+    const previous = thread.at(-1);
+    const bookTarget = target?.kind === 'book' ? { ...target, book: target.book || settings.book } : null;
+    const directMove = bookTarget && isOrganization(question + ' entry') && /\b(move|delete|transfer|relocate)\b/i.test(question);
+    const task = force || (!customize && !directMove && taskFor(question, target, previous?.task));
+    const organize = !customize && !task && (directMove || isOrganization(question));
+    const request = organize || customize || task ? {} : chapterRequest(question, session.file, linked);
+    if (!organize && !customize && !task && !request.files && !request.references) {
+        const files = extendedRead(question, linked, session.file);
+        if (files) request.files = request.chapter ? [request.chapter] : files;
+    }
     const history = thread.slice(contextTokens ? -30 : -4).map(({ question, answer }) => ({ question, answer }));
-    const profile = settings.profile ?? settings.assistant;
+    const profile = settings.assistantRoute ?? settings.profile ?? settings.assistant;
     const receipt = connection(profile, plan);
-    const stage = customize ? 'widget' : organize ? 'organize' : request.references ? 'references' : request.files ? 'originals'
+    const stage = task ? 'tool-' + task : customize ? 'widget' : organize ? 'organize' : request.references ? 'references' : request.files ? 'originals'
         : !request.chapter && reviewBook.test(question) ? 'review' : 'search';
     const limits = readingLimits(plan, profile, receipt, contextTokens, stage);
     const single = async data => {
+        if (session.access === 'ask') data.mode = 'ask';
         await fitQuestion(data, limits.budget);
         checkSession(session);
         signal.throwIfAborted();
         return complete(plan, profile, data, receipt, signal, limits.responseTokens);
     };
+    if (task) {
+        const result = await runTask({ session, task, question, target, previous, linked, single, history, signal, book, settings, share,
+            longRead: input => readChapters(input, { budget: limits.budget, count: getTokenCountAsync, progress, signal, send: async data => {
+                await syncAssistant(session, 'check', {}, signal);
+                checkSession(session);
+                return complete(plan, profile, data, receipt, signal, data.stage === 'section' ? Math.min(768, limits.responseTokens) : limits.responseTokens);
+            } }),
+            mode: session.access, profiles: includeDescriptions ? activeDescriptions() : [], read: chapterTurns });
+        checkSession(session);
+        return syncAssistant(session, 'append', { reply: { question, ...result, receipt } }, signal);
+    }
     if (stage === 'widget') {
         const before = widget.appearance();
         const { answer, proposal: change } = await single({ question, stage, history, appearance: before, contextTokens: contextTokens || 0 });
@@ -290,7 +313,7 @@ export async function ask(session, question, index, book, signal, progress, widg
         return syncAssistant(session, 'append', { reply: { question, answer, reviewed, receipt, sources: [] } }, signal);
     }
     if (organize) {
-        const result = await planRequest(session, question, book, settings.book, history, signal, single);
+        const result = await planRequest(session, question, book, settings.book, history, signal, single, bookTarget);
         return syncAssistant(session, 'append', { reply: { question, ...result, receipt, sources: [] } }, signal);
     }
     if (request.references) {
@@ -306,7 +329,7 @@ export async function ask(session, question, index, book, signal, progress, widg
     const wantsSummary = writeSummary.test(question) && !/\b(?:when|should|how|why|if|every|automatic(?:ally)?|schedule|interval|remind(?:er)?|don’t|do not|don't)\b/iu.test(question);
     const status = wantsSummary || (!request.files && /summar|remind|саммари|резюме|сводк/iu.test(question))
         ? await summaryProgress(session, signal) : undefined;
-    if (wantsSummary && !request.chapter && (!request.files || request.files.length === 1 && request.files[0] === session.file)) {
+    if (session.access !== 'ask' && wantsSummary && !request.chapter && (!request.files || request.files.length === 1 && request.files[0] === session.file)) {
         const range = request.range ?? status.next;
         if (!range) throw new Error('There are no new story messages to summarize. Specify an exact range to revisit earlier messages.');
         const turns = await chapterTurns(session, session.file, range, signal);
@@ -334,7 +357,7 @@ export async function ask(session, question, index, book, signal, progress, widg
     checkSession(session);
     const recent = request.files ? [] : storyMessages(chat, Math.max(0, chat.length - (contextTokens ? 30 : 4)));
     const input = {
-        settings: assistantSettings(session), summaryProgress: status, assistantContext: contextTokens || 'auto',
+        selectedMessage: messageTarget(target), settings: assistantSettings(session), summaryProgress: status, assistantContext: contextTokens || 'auto',
         question, chapters: linked.map(link => link.file), current: session.file, profiles,
         recent: recent.map(row => ({ ...row, text: row.text.slice(contextTokens ? -Math.max(1800, limits.budget) : -1800) })),
         history,
@@ -362,7 +385,16 @@ export async function ask(session, question, index, book, signal, progress, widg
         ? await readChapters(input, { budget: limits.budget, count: getTokenCountAsync, send, progress, signal })
         : await single(input);
     checkSession(session);
-    const reply = { question, answer: response.answer, receipt, readings, parts: response.parts,
+    const citations = [];
+    if (request.files && Array.isArray(response.citations)) {
+        for (const cite of response.citations.slice(0, 30)) {
+            const row = passages.find(p => p.file === cite?.file && p.index === cite.index);
+            if (!row || citations.some(c => c.file === row.file && c.start === row.index)) continue;
+            const digest = sourceDigest([{ index: row.index, speaker: row.speaker, user: row.role === 'user', text: row.text }]);
+            citations.push({ file: row.file, start: row.index, end: row.index, digest });
+        }
+    }
+    const reply = { question, answer: response.answer, receipt, readings, citations, parts: response.parts,
         profiles: profiles.map(({ source, name }) => ({ source, name })),
         sources: sources.slice(0, input.passages.length), proposal: request.files ? undefined : validateProposal(response.proposal, settings, input.entries, book, input) };
     await syncAssistant(session, 'append', { reply }, signal);

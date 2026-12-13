@@ -3,11 +3,15 @@ import { world_names } from '../../world-info.js';
 import { recallRequest, sameRecallSession } from '../recall/generation.js';
 import { sceneContextOptions, MAX_PREVIOUS_SUMMARIES } from '../memory-books/model.js';
 import { checkSession, preferences, scheduleSummaries } from './story.js';
+import { choices } from './connection.js';
 
+const route = value => value === null || choices().some(([id]) => id === value);
 const integer = (min, max) => value => Number.isSafeInteger(value) && value >= min && value <= max;
 const boolean = value => typeof value === 'boolean';
 const isBook = name => world_names.includes(name);
 const allowed = {
+    summaryRoute: route, flashRoute: route, assistantRoute: route,
+    flashPrompt: text => typeof text === 'string' && text.length <= 8000,
     interval: integer(1, 10000), creation: mode => ['manual', 'remind', 'auto'].includes(mode), book: isBook,
     tokenWarningThreshold: integer(1, 2000000), previous: integer(0, MAX_PREVIOUS_SUMMARIES), relevant: boolean,
     budget: integer(0, 16000), threshold: integer(0, 2000000),
@@ -15,6 +19,7 @@ const allowed = {
 };
 
 export const settingLabels = {
+    summaryRoute: 'Summary connection', flashRoute: 'Flashback connection', assistantRoute: 'Assistant fallback connection', flashPrompt: 'Selection instructions',
     interval: 'Messages per summary', creation: 'Summary creation', book: 'Destination Lorebook',
     tokenWarningThreshold: 'Summary input warning', previous: 'Previous summaries', relevant: 'Include relevant memories',
     budget: 'Chat recall budget', threshold: 'Chapter reminder', flashbacks: 'Recall flashbacks',

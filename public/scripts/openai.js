@@ -3162,6 +3162,8 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null, on
     const model = getChatCompletionModel(oai_settings);
     const { generate_data, stream, canMultiSwipe } = await createGenerationParameters(oai_settings, model, type, messages, { jsonSchema });
     await eventSource.emit(event_types.CHAT_COMPLETION_SETTINGS_READY, generate_data);
+    const evidence = onChatCompletionAccepted ? { model: generate_data.model, preset: oai_settings.preset_settings_openai,
+        context: oai_settings.openai_max_context, tokenCounts: { ...promptManager?.tokenHandler?.counts } } : null;
     const submitted = onChatCompletionAccepted ? structuredClone(generate_data.messages) : null;
 
     const generate_url = '/api/backends/chat-completions/generate';
@@ -3194,7 +3196,7 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null, on
                     tryParseStreamingError(response, rawData);
                     const parsed = JSON.parse(rawData);
                     if (onChatCompletionAccepted) {
-                        onChatCompletionAccepted(submitted);
+                        onChatCompletionAccepted(submitted, evidence);
                         onChatCompletionAccepted = undefined;
                     }
 
@@ -3227,7 +3229,7 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null, on
             toastr.error(message, t`API returned an error`);
             throw new Error(message);
         }
-        onChatCompletionAccepted?.(submitted);
+        onChatCompletionAccepted?.(submitted, evidence);
 
         if (type !== 'quiet') {
             const logprobs = parseChatCompletionLogprobs(data);

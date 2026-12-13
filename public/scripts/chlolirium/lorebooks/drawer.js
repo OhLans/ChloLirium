@@ -427,9 +427,10 @@ function compactSelect(name, accessibleName, labels, abbreviations) {
     };
 }
 
-export function createLorebookRow(entry, { isCustomOrder, open, current, save, remove }) {
+export function createLorebookRow(entry, { name, isCustomOrder, open, current, save, remove }) {
     const row = node('div', 'world_entry chlo-lore-entry-grid chlo-lore-entry-row');
     row.setAttribute('uid', String(entry.uid));
+    if (name) row.dataset.damonBook = name;
     $(row).data('uid', entry.uid);
     const title = entry.comment?.trim() || entry.key.slice(0, 3).join(', ') || t`Untitled entry`;
     row.setAttribute('role', 'group');

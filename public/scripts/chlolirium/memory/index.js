@@ -16,11 +16,15 @@ import { showAssistantModel } from './chatgpt.js';
 import { showChapterIndex } from './chapter-index.js';
 import { showFlashbacks } from './flashback-panel.js';
 import { bookChoices, showSettings } from './settings.js';
-import { summaryModelName } from './connection.js';
+import { openWorldInfoEditor } from '../../world-info.js';
+import { choices, summaryModelName } from './connection.js';
 import { button, field, icon, node, report, row, section } from './controls.js';
 
 let root, body, side, details, actions, tool, form, notice, refreshNotice;
-let host, damon;
+import { bindAgent, diff, toolCard } from './agent-ui.js';
+import { findRoutine } from './agent.js';
+
+let host, damon, agent;
 let current, view = 'library', panel, mounted, asking, chapterView;
 const find = selector => root.querySelector(selector) ?? host.querySelector(selector);
 const extensions = () => document.querySelector('#rm_extensions_block.openDrawer');
@@ -362,12 +366,12 @@ async function openSuggestion(session, toolName) {
 function proposalCard(session, item) {
     const proposal = item.proposal;
     const card = node('div', '', 'mw-box');
-    const apply = async () => {
+    const apply = async (choice = 0) => {
         if (session.applying || asking || session.savingDescriptions) return;
         session.applying = true;
         form.querySelector('button').disabled = true;
         try {
-            await applyProposal(session, item, damon);
+            await applyProposal(session, item, damon, typeof choice === 'number' ? choice : 0);
             if (sameRecallSession(session)) {
                 if (panel?.assistant) closeDetails();
                 refreshNotice();
@@ -375,10 +379,13 @@ function proposalCard(session, item) {
             }
         } finally {
             session.applying = false;
+            agent.sync();
             if (current?.session === session) form.querySelector('button').disabled = !!asking || !!session.savingDescriptions;
         }
     };
-    if (proposal.widget) {
+    if (proposal.tool) {
+        toolCard(card, proposal, { apply, session, read: chapterTurns, signal: current.controller.signal, controls: agent, guide: key => guideSetting(session, key) });
+    } else if (proposal.widget) {
         card.append(node('strong', 'Review widget changes'));
         for (const [key, value] of Object.entries(proposal.widget)) {
             card.append(node('p', widgetLabels[key] + ' · ' + proposal.before[key] + ' → ' + value));
@@ -395,16 +402,22 @@ function proposalCard(session, item) {
         card.append(node('strong', 'Review Lorebook changes'));
         const list = node('ol');
         for (const row of rows) {
-            const description = row.action === 'move' ? 'Move · ' + row.book + ' → ' + row.to
-                : row.action === 'delete' ? 'Delete · ' + row.book : 'Create inactive entry · ' + row.book;
+            const description = row.action === 'edit' ? 'Edit · ' + row.book : row.action === 'order' ? 'Reorder · ' + row.book
+                : row.action === 'divider' ? 'Insert divider before #' + row.uid + ' · ' + row.book
+                    : row.into ? 'Merge into #' + row.into + ' and delete original · ' + row.book
+                        : row.action === 'move' ? 'Move · ' + row.book + ' → ' + row.to
+                            : row.action === 'delete' ? 'Delete · ' + row.book : 'Create inactive entry · ' + row.book;
             const line = node('li', row.title + (row.uid ? ' (#' + row.uid + ')' : ''));
             line.append(node('small', description));
+            if (row.patch) diff(line, row.before, row.patch);
+            if (row.order) line.append(node('p', row.order.join(' → ')));
             if (row.content) line.append(node('p', row.content));
             if (row.reference) line.append(node('small', '✓ Include in future summaries'));
-            if (row.action === 'delete' && row.checked) line.append(node('small', 'Remove from Additional references'));
+            if (row.action === 'delete' && row.checked) line.append(node('small', row.into ? 'Redirect reference to #' + row.into : 'Remove from Additional references'));
             list.append(line);
         }
         card.append(list, node('small', 'References apply to this chat. Lorebook changes affect every chat using those books.'));
+        if (proposal.plan.saved) card.append(node('strong', Math.abs(proposal.plan.saved) + ' estimated tokens ' + (proposal.plan.saved > 0 ? 'saved' : 'added')));
         const approve = button('Apply ' + rows.length + (rows.length === 1 ? ' change' : ' changes'), apply, true);
         if (deletions) {
             const confirm = field(card, 'Delete ' + deletions + (deletions === 1 ? ' entry' : ' entries') + ' permanently', 'checkbox', false);
@@ -434,7 +447,9 @@ function proposalCard(session, item) {
     } else if (proposal.changes) {
         card.append(node('strong', 'Review settings for this chat'));
         for (const [key, value] of Object.entries(proposal.changes)) {
-            card.append(node('p', settingLabels[key] + ' · ' + (proposal.before[key] || String(proposal.before[key] ?? '') || 'None') + ' → ' + value));
+            const show = v => key.endsWith('Route') ? v == null ? 'Inherit' : choices().find(([id]) => id === v)?.[1] || 'Missing connection' : String(v ?? '') || 'None';
+            card.append(node('p', settingLabels[key] + ' · ' + show(proposal.before[key]) + ' → ' + show(value)));
+            if (key === 'assistantRoute' && session.assistant.plan) card.append(node('small', 'The active ChatGPT plan still takes priority.'));
         }
         if (proposal.changes.creation === 'auto') card.append(node('small', 'Saving can start automatic summary generation immediately.'));
         card.append(button('Apply settings', apply, true));
@@ -529,6 +544,8 @@ function assistant({ session, index }, body, options) {
     if (!index) return body.append(node('small', 'Reading chapters…'));
     if (!session.assistant) return body.append(node('small', 'Could not load the Assistant. Reopen Memory to try again.'));
     const history = session.assistant.thread;
+    session.access = agent.mode();
+    agent.options(options, session);
     if (!history.length) {
         body.append(node('h4', 'Ask about your story'), node('p', 'Find an earlier scene, check continuity, draft a reply or organize your Lorebooks.'));
         if (!recallScope(session).file) body.append(row('Set up linked chapters', 'link', () => settings('links')));
@@ -545,6 +562,35 @@ function assistant({ session, index }, body, options) {
         row('Memory settings', 'gear', () => settings()));
     for (const item of history) {
         body.append(node('div', item.question, 'mw-me'), replyHeader(item.receipt), renderAnswer(item));
+        if (item.guide && item === history.at(-1)) body.append(button('Show me where', () => guideSetting(session, item.guide)));
+        if (item.issues?.length) {
+            const list = section(body, 'Suggested fixes · ' + item.issues.length);
+            for (const [i, issue] of item.issues.entries()) {
+                list.append(node('p', (i + 1) + '. ' + issue.title));
+                if (issue.settings && item === history.at(-1) && session.access !== 'ask') list.append(button('Review fix ' + (i + 1), () => agent.fill('Fix issue ' + (i + 1))));
+            }
+        }
+        if (item.citations?.length) {
+            const links = node('div', '', 'damon-cites');
+            for (const range of item.citations) links.append(button(chatLabel(range.file) + ' · #' + range.start, () => originalScene(session, { range }, true)));
+            body.append(links);
+        }
+        if (item.checklist && item === history.at(-1)) {
+            const { progress, consolidation, draft, indexed, linked } = item.checklist;
+            body.append(node('small', (indexed ?? '?') + ' of ' + linked + ' linked chapters indexed · current chapter is live'));
+            body.append(node('small', progress.unsummarized + ' unsummarized · ' + (consolidation ?? []).map(c => c.available + '/' + c.required + (c.tier === 1 ? ' summaries' : ' arcs')).join(' · ')));
+            if (session.access !== 'ask' && item.task === 'prepare') {
+                const controls = node('div', '', 'mw-flex');
+                if (draft) controls.append(button('Draft missing summary · #' + draft.range.start + '–' + draft.range.end, async () => {
+                    await syncAssistant(session, 'check');
+                    checkSession(session);
+                    await openTool('Story Memory', mount => openAssistantSummary(mount, session, draft));
+                }));
+                for (const c of consolidation ?? []) if (c.available >= c.required) controls.append(button(c.tier === 1 ? 'Review arc' : 'Review chapter', () => openSuggestion(session, c.tier === 1 ? 'arc' : 'chapter')));
+                controls.append(button('Review next chapter', () => chapter()));
+                body.append(controls);
+            }
+        }
         if (item.reviewed) body.append(node('small', item.reviewed.book + ' · Reviewed all ' + item.reviewed.count + (item.reviewed.count === 1 ? ' entry' : ' entries')));
         const profiles = item.profiles ?? [];
         const readings = item.readings ?? [];
@@ -570,7 +616,7 @@ function assistant({ session, index }, body, options) {
             }
         }
         if (item.applied) body.append(node('small', 'Changes applied'));
-        if (item === history.at(-1) && item.proposal && !item.applied && !asking) body.append(proposalCard(session, item));
+        if (item === history.at(-1) && session.access !== 'ask' && item.proposal && !item.applied && !asking) body.append(proposalCard(session, item));
     }
     if (history.length && !asking) options.append(button('Clear conversation', async () => {
         if (confirm('Clear this private conversation?')) {
@@ -594,6 +640,7 @@ function assistant({ session, index }, body, options) {
 
 function render() {
     chapterView?.abort();
+    agent?.sync();
     const session = current?.session;
     const index = current?.index;
     body.replaceChildren();
@@ -659,6 +706,10 @@ async function send(event) {
     const input = form.querySelector('textarea');
     const question = input.value.trim();
     if (!question || asking || !current?.index || !current.session?.assistant || current.session.savingDescriptions || current.session.applying) return;
+    if (findRoutine(question) && !agent.context().target) {
+        input.value = '';
+        return agent.start(question);
+    }
     const owner = current;
     const { session, index, controller } = owner;
     checkSession(session);
@@ -671,14 +722,25 @@ async function send(event) {
     render();
     try {
         const signal = AbortSignal.any([controller.signal, job.controller.signal]);
-        await ask(session, question, index, owner.book ?? preferences(session).book, signal, text => { job.status.textContent = text; }, damon);
+        await ask(session, question, index, owner.book ?? preferences(session).book, signal, text => { job.status.textContent = text; }, damon, agent.context());
+        agent.sent(question);
+        const item = session.assistant.thread.at(-1);
+        const patch = item?.proposal;
+        const routine = patch?.widget || (patch?.changes && Object.keys(patch.changes).every(key => ['interval', 'creation'].includes(key))
+            && patch.changes.creation !== 'auto' && patch.before.creation !== 'auto');
+        if (session.access === 'act' && routine && /\b(set|turn|move|make|change|switch|remind|enable|disable|adjust|increase|reduce)\b/i.test(question)
+            && !/\?|\b(?:never|not|don.t|without|only explain|why|how|should|if|review|suggest|would|could)\b/i.test(question)) {
+            await applyProposal(session, item, damon);
+        }
     } catch (error) {
+        if (current === owner) agent.pause();
         if (current === owner && !input.value) input.value = question;
         throw error;
     } finally {
         if (current === owner) {
             asking = false;
             render();
+            agent.advance(session.assistant.thread.at(-1));
         }
     }
 }
@@ -701,6 +763,8 @@ function bind() {
         if (!current || !sameRecallSession(current.session) || !asking && !current.session?.assistant) void load().catch(report);
         else render();
     });
+    agent = bindAgent(host, damon, { refresh: render, active: () => current?.session,
+        busy: () => !!asking || !!current?.session?.applying, closePanel: () => { if (visible()) close(); return !visible(); } });
     root.addEventListener('click', handleClick);
     host.addEventListener('click', handleClick);
     function handleClick(event) {
@@ -834,6 +898,7 @@ export function initWorkspace() {
     refreshNotice = observeChapter(reminder);
     eventSource.on(event_types.CHAT_CHANGED, () => {
         current?.controller.abort();
+        agent?.clear();
         chapterView?.abort();
         current = null;
         if (mounted && side) closeDetails();
@@ -856,4 +921,31 @@ export function initWorkspace() {
         panel?.refresh?.();
         if (visible() && view === 'inspector') render();
     });
+}
+
+async function guideSetting(session, key) {
+    await openSuggestion(session, key === 'appearance' ? 'interface' : 'lorebooks');
+    if (key === 'injection') {
+        if (!document.querySelector('#chlo-lore-editor-form input[name=depth]') && (current.book || preferences(session).book)) {
+            await openWorldInfoEditor(current.book || preferences(session).book);
+        }
+        document.querySelector('#chlo-lore-entries-tab')?.click();
+        if (!document.querySelector('#chlo-lore-editor-form input[name=depth]')) document.querySelector('#chlo-lore-entries .chlo-lore-entry-button')?.click();
+    } else if (key !== 'appearance') document.querySelector('#chlo-lore-settings-tab')?.click();
+    for (let attempt = 0; attempt < 30; attempt++) {
+        checkSession(session);
+        if (key === 'injection') document.querySelector('[aria-controls=chlo-lore-editor-activation]')?.click();
+        const selector = { scan: '#world_info_depth', budget: '#world_info_budget', appearance: '#themes',
+            injection: '#chlo-lore-editor-form input[name=depth], #chlo-lore-entries .chlo-lore-entry-row:has([aria-expanded=true]) input[name=depth]' }[key];
+        const field = [...document.querySelectorAll(selector)].find(el => el.checkVisibility({ visibilityProperty: true }));
+        if (field) {
+            field.scrollIntoView({ block: 'center' });
+            const focus = field.disabled ? field.closest('.chlo-lore-entry-row, .chlo-lore-placement')?.querySelector('[name=position]') : field;
+            focus?.focus({ preventScroll: true });
+            field.animate([{ outline: '3px solid var(--customThemeColor, currentColor)' }, { outline: '3px solid transparent' }], 3500);
+            return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 70));
+    }
+    throw new Error('Open an entry or the corresponding settings tab and try again.');
 }

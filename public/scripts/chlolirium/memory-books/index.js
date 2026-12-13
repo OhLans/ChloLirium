@@ -474,7 +474,8 @@ async function checkSummaryInput(change, messages, signal) {
 async function askAgent(task, change, prefs, signal, before, note) {
     const legacy = task === 'Discuss' || task === 'Review' ? prefs.reviewer || prefs.writer
         : change.tier ? prefs.consolidator || prefs.writer : prefs.writer;
-    const profile = change.session.metadata.chloMemory?.profile ?? legacy;
+    const memory = change.session.metadata.chloMemory;
+    const profile = memory?.summaryRoute ?? memory?.profile ?? legacy;
     const prompt = task === 'Review' ? '' : await resolveMemoryPrompt(change.tier ? 'arc' : 'scene', prefs, change.tier);
     signal.throwIfAborted();
     const beforeSend = task === 'Summarize' || task === 'Automatic summary'

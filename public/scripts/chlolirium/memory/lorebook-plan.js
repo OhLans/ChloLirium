@@ -1,6 +1,6 @@
 import { characters, this_chid } from '../../../script.js';
-import { createWorldInfoEntry, deleteWIOriginalDataValue, nextWorldInfoDisplayIndex, readWorldInfoRevision, refreshCommittedWorldInfo, world_names } from '../../world-info.js';
-import { releaseEntryDividerAnchor } from '../lorebooks/entry-dividers.js';
+import { setLorebookEntryFields, createWorldInfoEntry, deleteWIOriginalDataValue, nextWorldInfoDisplayIndex, readWorldInfoRevision, refreshCommittedWorldInfo, world_names } from '../../world-info.js';
+import { getEntryDividers, releaseEntryDividerAnchor } from '../lorebooks/entry-dividers.js';
 import { isMemoryEntry } from '../memory-books/book.js';
 import { entryTier, LEVELS } from '../memory-books/model.js';
 import { referenceTitle, setReferenceChecks } from '../memory-books/references.js';
@@ -28,7 +28,7 @@ export function namedBook(question, name) {
     return !!name && new RegExp('(?:^|[^\\p{L}\\d])' + escaped + '(?![\\p{L}\\d])', 'iu').test(question);
 }
 
-async function snapshots(session, names, signal) {
+export async function snapshots(session, names, signal) {
     const [selection, ...books] = await Promise.all([
         selectedReferences(session, signal),
         ...names.map(async name => ({ name, ...await readWorldInfoRevision(name, signal) })),
@@ -40,10 +40,10 @@ async function snapshots(session, names, signal) {
 
 // Only titles and flags from the selected, active or explicitly named books.
 // Entry contents never go to the model to plan a move or deletion.
-export async function planRequest(session, question, selectedBook, destination, history, signal, send) {
+export async function planRequest(session, question, selectedBook, destination, history, signal, send, target = null) {
     const characterBook = characters[this_chid]?.data?.extensions?.world;
     const chatBook = session.metadata.world_info;
-    const names = world_names.filter(name => [selectedBook, destination, characterBook, chatBook].includes(name)
+    const names = world_names.filter(name => [selectedBook, destination, characterBook, chatBook, target?.book].includes(name)
         || namedBook(question, name));
     if (!names.length || names.length > 8) throw new Error('Select the Assistant Lorebook and name the other book in your request.');
     const { books, refs } = await snapshots(session, names, signal);
@@ -54,10 +54,14 @@ export async function planRequest(session, question, selectedBook, destination, 
             reference: refs.some(r => r.lorebookName === name && r.uid === uid),
         })),
     }));
-    const response = await send({ question, stage: 'organize', history, selectedBook, destination, characterBook, chatBook, catalog });
+    if (target && !books.get(target.book)?.data.entries[target.uid]) throw new Error('Select the entry again.');
+    const response = await send({ question, stage: 'organize', history, selectedBook, destination, characterBook, chatBook, catalog, target: target || undefined });
     checkSession(session);
     if (!response.proposal) return { answer: response.answer };
-    const plan = validateChanges(response.proposal.changes, books, refs, question);
+    const plan = validateChanges(response.proposal.changes, books, refs, target ? question + ' entry' : question);
+    if (target && (plan.rows.length !== 1 || plan.rows[0].book !== target.book || plan.rows[0].uid !== String(target.uid))) {
+        throw new Error('This change does not match the selected entry. Ask for just that entry.');
+    }
     return { answer: response.answer, proposal: { plan } };
 }
 
@@ -109,12 +113,26 @@ function validateChanges(changes, books, refs, question) {
 function transform({ rows }, books, refs) {
     const moved = new Map();
     const added = new Map();
-    const removed = new Set(rows.filter(row => row.action !== 'create').map(row => key(row.book, row.uid)));
+    const removed = new Set(rows.filter(row => ['move', 'delete'].includes(row.action)).map(row => key(row.book, row.uid)));
     const targets = new Set();
     // Assign fresh IDs before removing anything. A selected reference must
     // never silently point at the replacement for a deleted entry.
     for (const row of rows) {
-        if (row.action === 'delete') continue;
+        if (row.action === 'delete') {
+            if (row.into) {
+                moved.set(key(row.book, row.uid), { name: row.book, uid: row.into });
+                if (row.checked) refs = setReferenceChecks(refs, row.book, [row.into], true);
+            }
+            continue;
+        }
+        if (['order', 'edit', 'divider'].includes(row.action)) {
+            const { data } = books.get(row.book);
+            if (row.action === 'edit') setLorebookEntryFields(data, row.uid, row.patch);
+            if (row.action === 'divider') data.chloEntryDividers = [...getEntryDividers(data),
+                { id: crypto.randomUUID(), title: row.title, anchor: row.uid, side: 'before' }];
+            if (row.action === 'order') row.order.forEach((uid, index) => { data.entries[uid].displayIndex = index; });
+            continue;
+        }
         const name = row.to ?? row.book;
         targets.add(name);
         const { data } = books.get(name);
@@ -133,7 +151,7 @@ function transform({ rows }, books, refs) {
         if (row.reference) refs = setReferenceChecks(refs, name, [String(uid)], true);
     }
     for (const row of rows) {
-        if (row.action === 'create') continue;
+        if (!['move', 'delete'].includes(row.action)) continue;
         const { data } = books.get(row.book);
         delete data.entries[row.uid];
         deleteWIOriginalDataValue(data, row.uid);
@@ -148,12 +166,13 @@ function transform({ rows }, books, refs) {
             const map = id => {
                 if (origin === name) {
                     const local = key(name, id);
+                    if (moved.get(local)?.name === name) return moved.get(local).uid;
                     return removed.has(local) || added.has(local) ? null : id;
                 }
                 const target = moved.get(key(origin, id));
                 return target?.name === name ? target.uid : null;
             };
-            if (Array.isArray(item.stmbSourceEntryUids)) item.stmbSourceEntryUids = item.stmbSourceEntryUids.map(map).filter(id => id != null);
+            if (Array.isArray(item.stmbSourceEntryUids)) item.stmbSourceEntryUids = [...new Set(item.stmbSourceEntryUids.map(map).filter(id => id != null && String(id) !== String(item.uid)))];
             if (item.disabledBySummaryId != null) {
                 const parent = map(item.disabledBySummaryId);
                 if (parent != null) item.disabledBySummaryId = parent;

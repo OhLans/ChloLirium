@@ -4,6 +4,10 @@ import { recallRequest } from '../recall/generation.js';
 // Keep private Assistant data off chat_metadata. Only a verified server
 // revision can choose the destination of the next question.
 export async function syncAssistant(session, action, changes = {}, signal) {
+    if (action === 'append' && session.access === 'ask') {
+        delete changes.reply.proposal;
+        changes.reply.readOnly = true;
+    }
     const integrity = session.metadata.integrity;
     const revision = session.assistant?.revision;
     const state = await recallRequest(session, 'assistant', { integrity, action, revision, ...changes }, signal);

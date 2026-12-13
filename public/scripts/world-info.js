@@ -1,3 +1,4 @@
+import { noteActivation } from './chlolirium/memory/evidence.js';
 import { compactPagination } from './chlolirium/compact-pagination.js';
 import { Fuse } from '../lib.js';
 
@@ -2474,7 +2475,7 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
                 const uid = entry.uid;
                 const current = () => data.entries[uid];
                 return createLorebookRow(entry, {
-                    isCustomOrder, current,
+                    name, isCustomOrder, current,
                     open: opener => {
                         const selected = current();
                         if (selected) return editLorebookEntry(name, data, addMissingWorldInfoFields([selected])[0], { opener });
@@ -2817,7 +2818,7 @@ export function setWIOriginalDataValue(data, uid, key, value) {
     }
 }
 
-function setLorebookEntryFields(data, uid, fields) {
+export function setLorebookEntryFields(data, uid, fields) {
     Object.assign(data.entries[uid], fields);
     for (const [key, value] of Object.entries(fields)) {
         if (key === 'disable') setWIOriginalDataValue(data, uid, 'enabled', !value);
@@ -3402,6 +3403,7 @@ export async function getWorldEntry(name, data, entry, { split = false, actionsD
     if (!data.entries[entry.uid]) return;
 
     const headerTemplate = WI_ENTRY_HEADER_TEMPLATE.clone();
+    headerTemplate.attr({ 'data-damon-entry': entry.uid, 'data-damon-book': name });
     headerTemplate.data('uid', entry.uid);
     headerTemplate.attr('uid', entry.uid);
 
@@ -3587,6 +3589,7 @@ export async function getWorldEntry(name, data, entry, { split = false, actionsD
 
     function addEditorDrawerContent() {
         const editTemplate = WI_ENTRY_EDIT_TEMPLATE.clone();
+        editTemplate.attr({ 'data-damon-entry': entry.uid, 'data-damon-book': name });
 
         // UID display
         editTemplate.find('.world_entry_form_uid_value').text(`(UID: ${entry.uid})`);
@@ -5054,6 +5057,7 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
 
             if (entry.decorators.includes('@@activate')) {
                 log('activated by @@activate decorator');
+                noteActivation(entry, 'Decorator');
                 activatedNow.add(entry);
                 continue;
             }
@@ -5065,6 +5069,7 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
 
             if (buffer.getExternallyActivated(entry)) {
                 log('externally activated');
+                noteActivation(buffer.getExternallyActivated(entry), 'External');
                 activatedNow.add(buffer.getExternallyActivated(entry));
                 continue;
             }
@@ -5072,12 +5077,14 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
             // Now do checks for immediate activations
             if (entry.constant) {
                 log('activated because of constant');
+                noteActivation(entry, 'Constant');
                 activatedNow.add(entry);
                 continue;
             }
 
             if (isSticky) {
                 log('activated because active sticky');
+                noteActivation(entry, 'Sticky');
                 activatedNow.add(entry);
                 continue;
             }
@@ -5101,6 +5108,7 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
                 continue;
             }
 
+            noteActivation(entry, 'Keyword · ' + primaryKeyMatch);
             const hasSecondaryKeywords = (
                 entry.selective && //all entries are selective now
                 Array.isArray(entry.keysecondary) && //always true

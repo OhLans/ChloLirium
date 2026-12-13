@@ -203,6 +203,7 @@ import { prepareRecall, recordRecall, sameRecallSession } from './scripts/chloli
 import { prepareTracker, recordTracker, trackerPresetContent } from './scripts/chlolirium/story-tracker/chronicle.js';
 import { compactPagination } from './scripts/chlolirium/compact-pagination.js';
 import { displayPastChats, initChatHistory, isChatHistoryOpen, setChatHistoryOpen } from './scripts/chlolirium/chat-history/index.js';
+import { recordPrompt } from './scripts/chlolirium/memory/evidence.js';
 import { beginLoreCapture, recordLoreScan, registerLoreActivityCommand } from './scripts/chlolirium/lorebooks/activity.js';
 import { registerSwipeCleanupCommands } from './scripts/chlolirium/keep-swipes.js';
 import { registerChloScriptCommands } from './scripts/chlolirium/stscript/index.js';
@@ -5426,9 +5427,11 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         console.debug(`pushed prompt bits to itemizedPrompts array. Length is now: ${itemizedPrompts.length}`);
 
         if (main_api !== 'openai') recordRecall(recall, generate_data.prompt ?? generate_data.input);
-        const requestOptions = { jsonSchema, onChatCompletionAccepted: tracker || recall ? messages => {
+        const promptOwner = chat_metadata;
+        const requestOptions = { jsonSchema, onChatCompletionAccepted: tracker || recall || loreCapture ? (messages, settings) => {
             recordRecall(recall, messages);
             if (tracker) recordTracker(tracker, messages);
+            if (promptOwner === chat_metadata) recordPrompt(promptOwner, chat, messages, loreCapture, recall, tracker, settings);
         } : undefined };
 
         if (isStreamingEnabled() && type !== 'quiet') {
