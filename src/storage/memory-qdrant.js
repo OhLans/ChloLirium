@@ -6,7 +6,7 @@ const root = 'http://127.0.0.1:6333/collections';
 async function request(path, signal, method = 'GET', body) {
     const response = await fetch(path ? root + '/' + path : root, { signal, redirect: 'error', method,
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    if (method === 'GET' && response.status === 404) return null;
+    if (response.status === 404 && (method === 'GET' || path.endsWith('/points/count'))) return null;
     if (!response.ok) throw new Error('Local Qdrant unavailable');
     return (await response.json()).result;
 }
@@ -22,6 +22,14 @@ export async function qdrantStatus() {
 export function qdrantIndex(directory, owner, provider) {
     const collection = 'chlo_' + digest(JSON.stringify([directory, owner, provider])).slice(0, 32);
     const archive = (file, keys) => digest(JSON.stringify([file, keys]));
+    const batchFilter = batch => ({ must: [{ key: 'batch', match: { value: batch } }] });
+    async function countBatch(batch, signal) {
+        const result = await request(collection + '/points/count', signal, 'POST', { filter: batchFilter(batch), exact: true });
+        return result?.count ?? 0;
+    }
+    function count(file, keys, signal) {
+        return countBatch(archive(file, [...keys].sort()), signal);
+    }
     async function prepare(file, entries, signal) {
         const keys = Object.keys(entries).sort();
         if (!keys.length) return;
@@ -30,9 +38,7 @@ export function qdrantIndex(directory, owner, provider) {
         if (!await request(collection, signal)) {
             await request(collection, signal, 'PUT', { vectors: { size, distance: 'Cosine' } });
         }
-        const filter = { must: [{ key: 'batch', match: { value: batch } }] };
-        const count = await request(collection + '/points/count', signal, 'POST', { filter, exact: true });
-        if (count.count === keys.length) return;
+        if (await countBatch(batch, signal) === keys.length) return;
         for (let i = 0; i < keys.length; i += 64) {
             const points = keys.slice(i, i + 64).map(key => {
                 const bytes = Buffer.from(entries[key], 'base64');
@@ -43,18 +49,18 @@ export function qdrantIndex(directory, owner, provider) {
             await request(collection + '/points?wait=true', signal, 'PUT', { points });
         }
         await request(collection + '/points/delete?wait=true', signal, 'POST', { filter: {
-            must: [{ key: 'file', match: { value: digest(file) } }], must_not: filter.must,
+            must: [{ key: 'file', match: { value: digest(file) } }], must_not: batchFilter(batch).must,
         } });
     }
     async function search(file, entries, vector, signal) {
         const batch = archive(file, Object.keys(entries).sort());
         const result = await request(collection + '/points/query', signal, 'POST', {
             query: Array.from(vector), limit: 32, with_payload: true,
-            filter: { must: [{ key: 'batch', match: { value: batch } }] },
+            filter: batchFilter(batch),
         });
         if (!result.points?.length) throw new Error('Chapter not yet indexed');
         const scores = new Map(result.points.map(row => [row.payload.key, row.score]));
         return key => scores.get(key) ?? 0;
     }
-    return { prepare, search };
+    return { prepare, search, count };
 }

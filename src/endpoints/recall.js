@@ -129,30 +129,70 @@ function isCurrent(directory, file, snapshot) {
     return async () => (await readRecallChat(directory, file, true))?.revision === snapshot.revision;
 }
 
+function chapterIndexes(scope, directory, directories) {
+    const provider = scope.mode === 'meaning' && resolveProvider(directories, scope.embedding);
+    const owner = path.basename(directory);
+    const index = provider && recallVectorIndex({ vectorsDirectory: directories.vectors, owner, provider });
+    const remote = index && scope.qdrant && qdrantIndex(directories.vectors, owner, provider.key);
+    return { index, remote };
+}
+
+// Only the active chat's saved links may be inspected. Include unavailable
+// links in the denominator so a missing chapter cannot yield an all-clear.
+router.post('/index-status', handle(async (body, { directory, directories, signal }) => {
+    const scope = await savedScope(body, directory);
+    if (!scope?.links.size || scope.mode !== 'meaning') return { chapters: [] };
+    const { index, remote } = chapterIndexes(scope, directory, directories);
+    // Keep an unresponsive loopback service from costing one timeout per link.
+    const checkSignal = remote ? boundedSignal(signal, 3500) : signal;
+    const chapters = [];
+    for (const [file, identity] of scope.links) {
+        signal.throwIfAborted();
+        try {
+            const snapshot = await readRecallChat(directory, file);
+            if (!snapshot?.ids.includes(identity)) {
+                chapters.push({ file, state: 'unavailable' });
+                continue;
+            }
+            const result = index ? await index.status(file, snapshot, remote, checkSignal) : { state: 'provider' };
+            chapters.push({ file, ...result });
+        } catch {
+            signal.throwIfAborted();
+            chapters.push({ file, state: checkSignal.aborted ? 'offline' : 'error' });
+        }
+    }
+    return { chapters, qdrant: scope.qdrant };
+}));
+
 router.post('/prepare', handle(async (body, { directory, directories, signal }) => {
     const scope = await savedScope(body, directory);
     if (!scope?.links.size || !['words', 'meaning'].includes(scope.mode)) return { ready: false };
-    const provider = scope.mode === 'meaning' && resolveProvider(directories, scope.embedding);
-    const index = provider && recallVectorIndex({ vectorsDirectory: directories.vectors, owner: path.basename(directory), provider });
-    let remote = index && scope.qdrant && qdrantIndex(directories.vectors, path.basename(directory), provider.key);
+    const { index, remote } = chapterIndexes(scope, directory, directories);
+    let ready = scope.mode === 'words' || !!index;
+    let qdrant = Boolean(remote);
+    let found = 0;
     for await (const { file, snapshot } of readRecallBatch(directory, [...scope.links.keys()], false, signal)) {
         if (!snapshot.ids.includes(scope.links.get(file))) continue;
+        found++;
         if (index && snapshot.passages.length) {
             try {
-                const entries = await index.prepare(file, snapshot, signal, isCurrent(directory, file, snapshot));
-                if (remote) {
+                const current = isCurrent(directory, file, snapshot);
+                const entries = await index.prepare(file, snapshot, signal, current);
+                if (qdrant && await current()) {
                     try {
                         await remote.prepare(file, entries, boundedSignal(signal, 30_000));
                     } catch {
-                        remote = null;
+                        signal.throwIfAborted();
+                        qdrant = false;
                     }
                 }
             } catch {
-                return { ready: false };
+                signal.throwIfAborted();
+                ready = false;
             }
         }
     }
-    return { ready: scope.mode === 'words' || !!index, qdrant: Boolean(remote) };
+    return { ready: ready && found === scope.links.size, qdrant };
 }));
 
 function addResult(best, entry, limit) {

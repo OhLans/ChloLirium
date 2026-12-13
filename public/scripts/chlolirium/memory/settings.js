@@ -1,4 +1,5 @@
 import { world_names } from '../../world-info.js';
+import { showChapterIndex } from './chapter-index.js';
 import { memoryModelField } from './connection.js';
 import { recallRequest } from '../recall/generation.js';
 import { preferences, saveStory, scheduleSummaries, chatLabel } from './story.js';
@@ -8,7 +9,7 @@ export function bookChoices() {
     return [['', 'None'], ...world_names.map(name => [name, name])];
 }
 
-export function showSettings({ session, index, details, actions, done }, start) {
+export function showSettings({ session, index, details, actions, done, signal }, start) {
     const options = preferences(session);
     const readProfile = memoryModelField(details, options);
     const fields = {};
@@ -28,12 +29,21 @@ export function showSettings({ session, index, details, actions, done }, start) 
     function refresh() {
         model.parentElement.hidden = provider.value === 'transformers';
         if (provider.value !== options.embedding.source) model.value = provider.value === 'openai' ? 'text-embedding-3-small' : 'openai/text-embedding-3-small';
-        else model.value = options.embedding.model;
+        else model.value = options.embedding.model ?? '';
     }
     refresh();
     provider.onchange = refresh;
     search.append(node('small', 'Meaning search embeds linked passages and recent text with this provider. Remote providers may charge for indexing.'));
     add(search, 'Use local Qdrant for meaning search', 'qdrant', 'checkbox');
+    const labels = new Map(selected.filter(row => row.input.checked).map(({ input, item }) => [item.file, input.parentElement]));
+    const indexChanged = () => fields.automatic.value !== options.automatic || fields.qdrant.checked !== options.qdrant
+        || provider.value !== options.embedding.source || model.value.trim() !== (options.embedding.model ?? '')
+        || selected.some(({ input, item }) => input.checked !== labels.has(item.file));
+    const updateIndex = showChapterIndex(session, links, labels, signal, indexChanged);
+    if (updateIndex) {
+        details.addEventListener('input', updateIndex, { signal });
+        provider.addEventListener('change', updateIndex, { signal });
+    }
     const result = node('small');
     search.append(button('Test Qdrant', async () => {
         const { connected } = await recallRequest(session, 'qdrant', {});

@@ -6,6 +6,18 @@ const key = 'chloRecall';
 const replyTypes = new Set(['normal', 'regenerate', 'swipe', 'continue']);
 const recallHeader = 'Recall: quoted passages from saved story chats.';
 let pending, lastRecall, archiveWork, lastArchive;
+const archiveEvents = new EventTarget();
+
+export function observeRecallArchive(session, signal, render) {
+    const update = () => render(sameRecallSession(archiveWork?.session, session));
+    archiveEvents.addEventListener('change', update, { signal });
+    update();
+}
+
+export function refreshRecallArchive(session) {
+    if (!sameRecallSession(session) || recallScope(session).automatic !== 'meaning' || archiveWork) return;
+    prepareRecallArchive(true);
+}
 
 export function recallSession() {
     const id = getCurrentChatId();
@@ -49,16 +61,23 @@ export function prepareRecallArchive(force = false) {
         archiveWork.controller.abort();
         archiveWork = undefined;
     }
-    if (!enabled || archiveWork) return;
+    if (!enabled || archiveWork) {
+        if (!enabled) archiveEvents.dispatchEvent(new Event('change'));
+        return;
+    }
     if (!force && sameRecallSession(lastArchive?.session, session) && Date.now() - lastArchive.started < 60_000) return;
 
     const controller = new AbortController();
     const job = archiveWork = { controller, session };
     lastArchive = { session, started: Date.now() };
+    archiveEvents.dispatchEvent(new Event('change'));
     void recallRequest(session, 'prepare', {}, controller.signal).catch(() => {
         // Word search is still available if the embedding provider is offline.
     }).finally(() => {
-        if (archiveWork === job) archiveWork = undefined;
+        if (archiveWork === job) {
+            archiveWork = undefined;
+            archiveEvents.dispatchEvent(new Event('change'));
+        }
     });
 }
 

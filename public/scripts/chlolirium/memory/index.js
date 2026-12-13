@@ -8,13 +8,14 @@ import { observeConsolidation, observeSummary, openMemory } from '../memory-book
 import { chatLabel, checkSession, nextChapter, observeChapter, preferences, saveStory, scheduleSummaries, storyIndex } from './story.js';
 import { ask, applyEdit, clearConversation, conversation, markApplied } from './assistant.js';
 import { sourceKey, sourceTitle } from './retrieval.js';
+import { showChapterIndex } from './chapter-index.js';
 import { showFlashbacks } from './flashback-panel.js';
 import { bookChoices, showSettings } from './settings.js';
 import { summaryModelName } from './connection.js';
 import { button, field, icon, node, report, row, section } from './controls.js';
 
 let root, body, side, details, actions, tool, form, notice, refreshNotice;
-let current, view = 'assistant', panel, mounted, asking;
+let current, view = 'assistant', panel, mounted, asking, chapterView;
 const find = selector => root.querySelector(selector);
 const extensions = () => document.querySelector('#rm_extensions_block.openDrawer');
 const visible = () => root.classList.contains('open');
@@ -37,6 +38,7 @@ function closeDetails() {
 
 function close() {
     if (!closeDetails()) return;
+    chapterView?.abort();
     root.hidden = true;
     root.classList.remove('open');
     setExpanded(false);
@@ -150,14 +152,21 @@ function chapter() {
 function chapterList(session, index) {
     const chapters = section(body, 'Chapters', true);
     chapters.querySelector('summary').prepend(icon('book-open'));
+    const labels = new Map();
     for (const link of index.links) {
-        chapters.append(row(chatLabel(link.file), 'book-open', async () => {
+        const item = row(chatLabel(link.file), 'book-open', async () => {
             checkSession(session);
             const { chats } = await recallRequest(session, 'chats', {});
             checkSession(session);
             if (!chats.some(c => c.file === link.file && c.matches.includes(link.identity))) throw new Error('Review your chapter links.');
             await openCharacterChat(chatLabel(link.file));
-        }));
+        });
+        labels.set(link.file, item);
+        chapters.append(item);
+    }
+    if (visible()) {
+        chapterView = new AbortController();
+        showChapterIndex(session, chapters, labels, chapterView.signal);
     }
     const active = row(chatLabel(session.file), 'book-open', () => settings('links'), 'Current');
     active.setAttribute('aria-pressed', 'true');
@@ -381,6 +390,7 @@ function assistant({ session, index }) {
 }
 
 function render() {
+    chapterView?.abort();
     const session = current?.session;
     const index = current?.index;
     body.replaceChildren();
@@ -551,6 +561,7 @@ export function initWorkspace() {
     refreshNotice = observeChapter(reminder);
     eventSource.on(event_types.CHAT_CHANGED, () => {
         current?.controller.abort();
+        chapterView?.abort();
         current = null;
         if (mounted && side) closeDetails();
         view = 'assistant';

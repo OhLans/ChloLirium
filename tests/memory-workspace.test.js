@@ -89,3 +89,43 @@ test('Qdrant indexes only opaque identifiers and vectors, isolates chapters, and
     expect(await qdrantStatus()).toEqual({ connected: false });
     expect((await query())('hash')).toBeCloseTo(1);
 });
+
+test('chapter status verifies distinct active passages without embedding, creating a collection or writing points', async () => {
+    const provider = { key: 'demo', embed: jest.fn(async texts => texts.map(() => [3, 4])) };
+    const settings = { vectorsDirectory: dir, owner: avatar, provider };
+    const local = recallVectorIndex(settings);
+    const remote = qdrantIndex(dir, avatar, provider.key);
+    const signal = new AbortController().signal;
+    const one = { index: 0, text: 'Private content', key: 'ab' };
+    const two = { index: 1, text: 'Another line', key: 'bc' };
+    const snapshot = { messages: [{ name: 'Author' }, { name: 'Reader' }], passages: [two, one, one] };
+    const inspect = () => local.status(file, snapshot, remote, signal);
+    const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 404 }));
+    expect(await inspect()).toEqual({ state: 'missing', total: 2 });
+    expect(await local.status(file, { passages: [] }, remote, signal)).toMatchObject({ state: 'empty' });
+    expect(provider.embed).not.toHaveBeenCalled();
+    const writing = local.prepare(file, snapshot, signal, async () => true);
+    expect(await inspect()).toMatchObject({ state: 'indexing' });
+    const entries = await writing;
+    expect(await local.status(file, snapshot, false, signal)).toEqual({ state: 'indexed', total: 2 });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await inspect()).toEqual({ state: 'incomplete', points: 0, total: 2 });
+    fetch.mockResolvedValueOnce(Response.json({ result: { count: 1 } }));
+    expect(await inspect()).toEqual({ state: 'incomplete', points: 1, total: 2 });
+    fetch.mockResolvedValueOnce(Response.json({ result: { count: 2 } }));
+    expect(await inspect()).toEqual({ state: 'indexed', points: 2, total: 2 });
+    fetch.mockRejectedValueOnce(new Error('offline'));
+    expect(await inspect()).toEqual({ state: 'offline', total: 2 });
+    for (const [url, options] of fetch.mock.calls) {
+        expect(url).toMatch(/\/points\/count$/);
+        expect(JSON.parse(options.body)).toMatchObject({ exact: true });
+        expect(options.body).not.toMatch(/Ryuken|Private content|Another line/);
+    }
+    const batch = JSON.parse(fetch.mock.calls[0][1].body).filter.must[0].match.value;
+    fetch.mockResolvedValueOnce(Response.json({ result: { points: [{ payload: { key: 'ab' }, score: 1 }] } }));
+    await remote.search(file, entries, [0.6, 0.8], signal);
+    expect(JSON.parse(fetch.mock.calls.at(-1)[1].body).filter.must[0].match.value).toBe(batch);
+    expect(await local.status(file, { ...snapshot, passages: [one, { ...two, key: 'cd' }] }, remote, signal)).toMatchObject({ state: 'missing' });
+    expect(await recallVectorIndex({ ...settings, provider: { ...provider, key: 'new' } }).status(file, snapshot, remote, signal)).toMatchObject({ state: 'missing' });
+    expect(provider.embed).toHaveBeenCalledTimes(1);
+});

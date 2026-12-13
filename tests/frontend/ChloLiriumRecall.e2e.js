@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { readRecallChat } from '../../src/storage/chat-recall.js';
+import { recallVectorIndex } from '../../src/storage/recall-vectors.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const line = 'The lingonberry cookies were a dare, not a gift.';
@@ -129,6 +131,43 @@ function prompt() {
     return requests.at(-1)?.messages.map(item => item.content).join('\n') ?? '';
 }
 
+test('the saved scope verifies current passages and reports changed and unavailable chapters', async ({ page }) => {
+    const user = path.join(dataRoot, 'default-user');
+    const archive = path.join(user, 'chats', 'archivist');
+    const file = 'Chapter 02.jsonl';
+    const provider = { key: 'openrouter:qa/model', embed: async texts => texts.map(() => [3, 4]) };
+    const snapshot = await readRecallChat(archive, file);
+    const index = recallVectorIndex({ owner: 'archivist', vectorsDirectory: path.join(user, 'vectors'), provider });
+    const entries = await index.prepare(file, snapshot, new AbortController().signal, async () => true);
+    const current = path.join(archive, 'Chapter 03.jsonl');
+    const [header, ...turns] = (await readFile(current, 'utf8')).split('\n');
+    const meta = JSON.parse(header);
+    meta.chat_metadata.chloRecall = {
+        file: 'Chapter 03.jsonl', avatar: 'archivist.png', automatic: 'meaning', embedding: { source: 'openrouter', model: 'qa/model' },
+        links: [{ file, identity: snapshot.ids[0] }, { file: 'Missing.jsonl', identity: 'old' }, { file: 'Chapter 03.jsonl', identity: 'current' }],
+    };
+    await writeFile(current, [JSON.stringify(meta), ...turns].join('\n'));
+    const inspect = () => page.evaluate(async () => {
+        const { recallRequest, recallSession } = await import('/scripts/chlolirium/recall/generation.js');
+        return await recallRequest(recallSession(), 'index-status', { links: [{ file: 'Alternate Timeline.jsonl' }], qdrant: true });
+    });
+    const initial = await inspect();
+    expect(initial.qdrant).toBe(false);
+    expect(initial.chapters).toEqual([
+        { file, state: 'indexed', total: Object.keys(entries).length },
+        { file: 'Missing.jsonl', state: 'unavailable' },
+    ]);
+    const chapter = path.join(archive, file);
+    const original = await readFile(chapter, 'utf8');
+    await writeFile(chapter, original.replace('unused alternate swipe', 'different alternate'));
+    expect(await inspect()).toEqual(initial);
+    await writeFile(chapter, original.replace(opening, 'Another opening.'));
+    expect((await inspect()).chapters[0].state).toBe('missing');
+    await writeFile(chapter, original.replace('earlier', 'new identity'));
+    expect((await inspect()).chapters[0].state).toBe('unavailable');
+    expect(requests).toHaveLength(0);
+});
+
 test('assistant edits and summarization require approval, and stale summaries stay out of automatic recall', async ({ page }) => {
     const file = path.join(dataRoot, 'default-user', 'worlds', 'Orchard.json');
     const read = async () => JSON.parse(await readFile(file, 'utf8')).entries;
@@ -223,6 +262,56 @@ test('assistant edits and summarization require approval, and stale summaries st
 for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
     test.describe(`Memory on ${device}`, () => {
         test.use({ viewport, hasTouch: device === 'phone', isMobile: device === 'phone' });
+
+        test('chapter status verifies Qdrant after refresh and keeps unsaved links out of the index', async ({ page }) => {
+            const panel = page.locator('#chlo-workspace');
+            const side = panel.locator('#mw-details');
+            const library = panel.locator('#mw-body');
+            const chapters = [{ file: 'Chapter 02.jsonl', state: 'offline', total: 14 }];
+            let runs = 0, release;
+            const hold = new Promise(resolve => { release = resolve; });
+            await page.route('**/api/recall/prepare', async route => {
+                if (++runs === 2) await hold;
+                await route.fulfill({ json: { ready: true, qdrant: runs === 2 } });
+            });
+            await page.route('**/api/recall/index-status', route => route.fulfill({ json: { chapters, qdrant: true } }));
+            await openMemoryIcon(page);
+            await panel.getByText('Library', { exact: true }).click();
+            await library.getByText('Link chapters', { exact: true }).click();
+            await expect(side.getByRole('button', { name: 'Refresh index' })).toHaveCount(0);
+            await side.getByText('Automatic recall', { exact: true }).click();
+            await side.getByLabel('Retrieve by').selectOption('meaning');
+            await side.getByLabel('Use local Qdrant').check();
+            await panel.getByText('Save settings', { exact: true }).click();
+            await expect(library).toContainText('Qdrant · 0 of 1 indexed');
+            await expect(library).toContainText('Local search still works');
+            const badge = library.locator('.mw-index-state');
+            await expect(badge).toHaveText('Needs attention');
+            await expect(library.locator('.mw-row').filter({ hasText: 'Current' }).locator('.mw-index-state')).toHaveCount(0);
+            await library.getByText('Link chapters', { exact: true }).click();
+            await expect(side.locator('.mw-index-state')).toHaveText('Needs attention');
+            const other = side.getByRole('checkbox', { name: 'Alternate Timeline' });
+            await other.check();
+            const refresh = side.getByRole('button', { name: 'Refresh index' });
+            await expect(refresh).toBeDisabled();
+            await expect(panel.getByRole('button', { name: 'Refresh index' })).toHaveCount(1);
+            await other.uncheck();
+            expect(runs).toBe(1);
+            chapters[0].state = 'incomplete';
+            await refresh.click();
+            await expect(side.locator('.mw-index-state')).toHaveText('Indexing…');
+            await expect(side.locator('.mw-index-bar button')).toBeDisabled();
+            chapters[0].state = 'indexed';
+            release();
+            await expect(side).toContainText('Qdrant · 1 of 1 indexed');
+            await expect(side.locator('.mw-index-state')).toHaveText('Indexed');
+            await expect(refresh).toBeEnabled();
+            expect(await side.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+            await panel.getByLabel('Back to Memory').click();
+            await expect(badge).toHaveText('Indexed');
+            expect(runs).toBe(2);
+            expect(requests).toHaveLength(0);
+        });
 
         test('Memory docks independently and continues the selected reply in the next chapter', async ({ page }) => {
             await openMemoryIcon(page);

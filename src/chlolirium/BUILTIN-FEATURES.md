@@ -187,7 +187,7 @@ bar colors. Your transcript and original Lorebooks are not edited.
 
 ## Recall
 
-Open **Wand → Recall** in a chat with one character. Search all saved chats
+Open **Memory → Library → Recall** in a chat with one character. Search all saved chats
 for that character, or just the chats linked to your current story. Results
 show the original passage, the chat, and the speaker. **View full message**
 opens the complete turn. **Use in next reply** or **Use full message** attaches
@@ -195,22 +195,33 @@ one reference to one reply in the current chat. In Recall, you can remove a
 queued reference or see the last references included in a reply.
 
 **Words and phrases** works locally. **Words and meaning** adds semantic
-matches using the local model, OpenAI, or OpenRouter selected in Vector
-Storage. With an online provider the search sends it the cue and any
+matches using the local model, OpenAI, or OpenRouter selected in
+**Memory settings → Automatic recall**. With an online provider the search sends it the cue and any
 passages that still need embeddings. Recall keeps the resulting vectors
 in its own index. Unchanged passages reuse their vectors. You don’t need
 to export anything to Data Bank.
 
-Automatic recall is off by default. Under **Linked chats & automatic
-recall**, choose the earlier chats that belong to this story, choose
-whether to look for matching words or also meaning, and use **Save
-linked chats**. With meaning enabled, Recall prepares linked chats in
-the background and uses the embedding provider selected when you saved
-those links. When a new reply starts, it can add up to two matching
-passages from those linked chats. It can skip a slow search or use word
-matches if meaning search isn’t ready. If a linked chat was renamed or
-replaced, select it again. Opening Recall or linking a chat with
-automatic recall off does not add memory to replies.
+### Linked chapter index
+
+In **Memory settings → Linked chapters**, select earlier chats in this
+timeline. Under **Automatic recall**, choose **Keywords and meaning**.
+Enable **Use local Qdrant for meaning search** to store vectors in Qdrant.
+Save settings to start indexing the linked chats in the background.
+
+**Memory → Library → Chapters** and **Memory settings → Linked chapters**
+show how many saved links are indexed. The current chat is excluded.
+Opening the list checks coverage without requesting embeddings.
+
+- **Indexed** means the saved passages match the local cache for the selected
+  model. With Qdrant enabled, the count for the current batch must also match.
+- **Indexing…** means preparation is in progress. The list updates automatically.
+- **Needs attention** gives a reason. Check moved or replaced chats under
+  **Linked chapters**. If Qdrant is offline, Recall can still use local vectors.
+
+Use **Refresh index** to retry after starting Qdrant or changing a chapter.
+It reuses unchanged vectors. Online embedding providers may charge for
+missing or changed passages. Keyword search remains available while the
+index is being prepared.
 
 Recall does not create, revise, or activate Story Memory summaries.
 An excerpt is labeled as a quote from a past chat, so it can provide

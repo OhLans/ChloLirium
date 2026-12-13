@@ -70,7 +70,7 @@ export function recallVectorIndex({ vectorsDirectory, owner, provider }) {
             const next = Object.create(null);
             const missing = new Map();
             for (const { key, text, index } of snapshot.passages) {
-                if (typeof old?.[key] === 'string') next[key] = old[key];
+                if (typeof old?.[key] === 'string' && old[key].length) next[key] = old[key];
                 else missing.set(key, (snapshot.messages[index].name + ': ' + text).trim());
             }
             const entries = Array.from(missing);
@@ -98,7 +98,29 @@ export function recallVectorIndex({ vectorsDirectory, owner, provider }) {
         }
     }
 
-    return { prepare, read: file => load(fileFor(file)) };
+    // Inspect the exact set for this transcript and embedding model. This must
+    // never embed, upload or repair anything just because a panel was opened.
+    async function status(file, snapshot, remote, signal) {
+        const keys = new Set(snapshot.passages.map(p => p.key));
+        const total = keys.size;
+        if (!total) return { state: 'empty', total };
+        const indexFile = fileFor(file);
+        if (jobs.has(indexFile)) return { state: 'indexing', total };
+        const entries = await load(indexFile);
+        const local = !!entries && Object.keys(entries).length === total
+            && [...keys].every(key => typeof entries[key] === 'string' && entries[key].length > 0);
+        if (!local) return { state: 'missing', total };
+        if (!remote) return { state: 'indexed', total };
+        try {
+            const points = await remote.count(file, keys, signal);
+            return { state: points === total ? 'indexed' : 'incomplete', points, total };
+        } catch {
+            signal.throwIfAborted();
+            return { state: 'offline', total };
+        }
+    }
+
+    return { prepare, status, read: file => load(fileFor(file)) };
 }
 
 export function recallEmbeddingSearch({ vectorsDirectory, owner, provider, query, automatic, signal, qdrant }) {
