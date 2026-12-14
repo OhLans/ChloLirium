@@ -1980,7 +1980,7 @@ async function expectLorebookControlsOnOneLine(row) {
     })).toEqual({ count: 7, aligned: true, fits: true });
 }
 
-test('Lorebook Entries widen beside centered and right-aligned chat', async ({ page }) => {
+test('Lorebook tabs keep one width beside centered and right-aligned chat', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 900 });
     await page.evaluate(async () => {
         const { power_user } = await import('/scripts/power-user.js');
@@ -2003,15 +2003,18 @@ test('Lorebook Entries widen beside centered and right-aligned chat', async ({ p
     await page.locator('#rn-left-rail [data-rn-key="worldinfo"]').click();
     const drawer = page.locator('#WorldInfo');
     const library = drawer.getByRole('tabpanel', { name: 'Library' });
-    const libraryWidth = (await drawer.boundingBox()).width;
+    await expect(library).toBeVisible();
+    await expect(drawer).toHaveCSS('width', '720px');
+    const libraryChat = await chat.boundingBox();
     await library.getByRole('button', { name: 'City notes', exact: true }).click();
     const entries = drawer.getByRole('tabpanel', { name: 'Entries' });
     const open = entries.getByRole('button', { name: 'Harbor district', exact: true });
     await expect(open).toBeVisible();
     const list = await drawer.boundingBox();
-    expect(list.width).toBeGreaterThan(libraryWidth + 100);
     expect(list.width).toBe(720);
     const moved = await chat.boundingBox();
+    expect(moved.x).toBeCloseTo(libraryChat.x, 0);
+    expect(moved.width).toBeCloseTo(libraryChat.width, 0);
     expect(moved.x).toBeGreaterThan(centered.x);
     expect(moved.x).toBeCloseTo(list.x + list.width, 0);
 
@@ -2052,11 +2055,11 @@ test('Lorebook Entries widen beside centered and right-aligned chat', async ({ p
     expect(restored.width).toBeCloseTo(right.width, 0);
 });
 
-test('Lorebook Entries keep rows even and remember a resized desktop list', async ({ page }) => {
+test('Lorebook Entries keep rows even and share the saved desktop width with Library and Settings', async ({ page }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 1920, height: 900 });
     const drawer = page.locator('#WorldInfo');
-    const grip = drawer.getByRole('separator', { name: 'Resize Entries' });
+    const grip = drawer.getByRole('separator', { name: 'Resize Lorebooks' });
     const rows = drawer.locator('.chlo-lore-entry-row');
     const openBook = async () => {
         if (!await drawer.isVisible()) await page.locator('#rn-left-rail [data-rn-key="worldinfo"]').click();
@@ -2100,8 +2103,19 @@ test('Lorebook Entries keep rows even and remember a resized desktop list', asyn
     await page.waitForFunction(async () => (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
     await openBook();
     await expect(grip).toHaveAttribute('aria-valuenow', '800');
+    const chat = page.locator('#sheld');
+    const beside = await chat.boundingBox();
+    for (const name of ['Library', 'Settings', 'Entries']) {
+        await drawer.getByRole('tab', { name, exact: true }).click();
+        await expect(drawer).toHaveCSS('width', '800px');
+        expect((await chat.boundingBox()).x).toBeCloseTo(beside.x, 0);
+    }
     await page.setViewportSize({ width: 390, height: 840 });
-    await expect(grip).toBeHidden();
+    for (const name of ['Library', 'Settings', 'Entries']) {
+        await drawer.getByRole('tab', { name, exact: true }).click();
+        await expect(grip).toBeHidden();
+        await expect(drawer).toHaveCSS('width', '390px');
+    }
     await expectLorebookControlsOnOneLine(rows.first());
     await page.setViewportSize({ width: 1920, height: 900 });
     await expect(drawer).toHaveCSS('width', '800px');
@@ -2111,14 +2125,17 @@ test('Lorebook Entries keep rows even and remember a resized desktop list', asyn
     await expect(drawer).toHaveCSS('width', '790px');
     await drag(150);
     await expect(drawer).toHaveCSS('width', '900px');
-    await grip.dblclick();
-    await expect(drawer).toHaveCSS('width', '720px');
-    for (const name of ['Settings', 'Library']) {
+    for (const name of ['Entries', 'Settings', 'Library']) {
         await drawer.getByRole('tab', { name, exact: true }).click();
-        await expect(grip).toBeHidden();
-        expect((await drawer.boundingBox()).width).toBeLessThan(720);
+        await expect(grip).toBeVisible();
+        await drag(-80);
+        await expect(drawer).toHaveCSS('width', name === 'Entries' ? '820px' : '640px');
+        await grip.dblclick();
+        await expect(drawer).toHaveCSS('width', '720px');
     }
     await page.evaluate(async () => (await import('/script.js')).saveSettings());
+    const settings = JSON.parse(await readFile(path.join(dataRoot, 'default-user', 'settings.json'), 'utf8'));
+    expect(settings.accountStorage).not.toHaveProperty('damon-lore-width');
 });
 
 test('Lorebooks Library saves movable dividers between book cards', async ({ page }) => {

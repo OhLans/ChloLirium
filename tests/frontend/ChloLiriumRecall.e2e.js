@@ -1268,7 +1268,7 @@ test('Memory and Damon align cards with tabs on short and scrolling pages', asyn
     expect(requests).toHaveLength(0);
 });
 
-test('Memory and Damon dock and slide like Lorebooks without moving chat', async ({ page }) => {
+test('Memory and Damon keep the standard drawer width and slide without moving chat', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 950 });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.evaluate(() => {
@@ -1287,7 +1287,9 @@ test('Memory and Damon dock and slide like Lorebooks without moving chat', async
     await page.locator('#rn-left-rail [data-rn-key="worldinfo"]').click();
     await expect(lore).toBeVisible();
     await lore.evaluate(el => Promise.all(el.getAnimations().map(anim => anim.finished)));
-    const bounds = await lore.boundingBox();
+    const loreBounds = await lore.boundingBox();
+    expect(loreBounds.width).toBe(720);
+    const bounds = { ...loreBounds, width: before.x - loreBounds.x };
     const font = await lore.locator('.chlo-lore-tabs button').first().evaluate(el => getComputedStyle(el).fontSize);
     await page.locator('#chlo-close-lorebooks').click();
     await expect(lore).toBeHidden();

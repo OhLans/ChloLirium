@@ -28,19 +28,20 @@ export function setEntryWidth(width) {
     displayWidth(width);
 }
 
-export function initEntryWidth(entries) {
+export function initLorebookWidth(pane) {
     displayWidth(getEntryWidth());
-    const pane = entries.parentElement;
+    const reset = () => setEntryWidth(null);
+
     const grip = document.createElement('div');
     grip.className = 'chlo-lore-resize';
     grip.tabIndex = 0;
     grip.setAttribute('role', 'separator');
     grip.setAttribute('aria-orientation', 'vertical');
-    grip.setAttribute('aria-controls', entries.id);
-    grip.setAttribute('aria-label', t`Resize Entries`);
+    grip.setAttribute('aria-controls', pane.id);
+    grip.setAttribute('aria-label', t`Resize Lorebooks`);
     grip.setAttribute('aria-valuemin', String(minWidth));
-    grip.title = t`Drag or use the arrow keys to resize Entries. Double-click or press Enter to reset.`;
-    entries.after(grip);
+    grip.title = t`Drag or use the arrow keys to resize Lorebooks. Double-click or press Enter to reset.`;
+    pane.append(grip);
 
     // Mirror the space CSS leaves for the editor and chat. A viewport change
     // can constrain the displayed width without overwriting the preferred one.
@@ -79,14 +80,14 @@ export function initEntryWidth(entries) {
     grip.addEventListener('lostpointercapture', event => {
         if (drag?.id === event.pointerId) cancelDrag();
     });
-    grip.addEventListener('dblclick', () => setEntryWidth(null));
+    grip.addEventListener('dblclick', reset);
     grip.addEventListener('keydown', event => {
         if (drag) {
             if (event.key !== 'Escape') return;
             grip.releasePointerCapture(drag.id);
             cancelDrag();
         } else if (event.key === 'Enter') {
-            setEntryWidth(null);
+            reset();
         } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
             const width = clamp(pane.offsetWidth + (event.key === 'ArrowLeft' ? -10 : 10));
             if (width !== pane.offsetWidth) setEntryWidth(width);
