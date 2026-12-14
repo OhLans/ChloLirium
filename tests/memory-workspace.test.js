@@ -8,7 +8,7 @@ import { bookRevision, saveLorebookPlan } from '../src/storage/memory-lorebooks.
 import { assistantState } from '../src/storage/memory-assistant.js';
 import { createChapter, snapshotDigest } from '../src/storage/memory-chapters.js';
 import { qdrantIndex, qdrantStatus } from '../src/storage/memory-qdrant.js';
-import { readRecallChat } from '../src/storage/chat-recall.js';
+import { digest, readRecallChat } from '../src/storage/chat-recall.js';
 import { recallEmbeddingSearch, recallVectorIndex } from '../src/storage/recall-vectors.js';
 
 const file = 'Ryuken - 9.jsonl';
@@ -57,6 +57,31 @@ test('Assistant migrates exact chapter preferences and preserves unknown authors
     await assistantState(dir, { ...scope, action: 'clear', revision: direct.revision });
     await writeFile(pathToSettings, JSON.stringify(settings));
     expect(await assistantState(dir, load)).toMatchObject({ plan: null, thread: [] });
+});
+
+test('A cleared chapter cannot reimport old settings or a restored pre-clear thread', async () => {
+    const scope = { avatar, file, integrity: 'current' };
+    const key = JSON.stringify([avatar, file, scope.integrity]);
+    const target = path.join(dir, 'memory-assistant', digest(key) + '.json');
+    const thread = Array.from({ length: 30 }, (_, i) => ({ question: 'Old question ' + i, answer: 'Old answer', sources: [] }));
+    const settings = { accountStorage: { ['memory-assistant:' + key]: JSON.stringify(thread) } };
+    await writeFile(path.join(dir, 'settings.json'), JSON.stringify(settings));
+    const load = { ...scope, action: 'load' };
+    const old = await assistantState(dir, load);
+    expect(old.thread).toEqual(thread);
+    const stale = await readFile(target);
+    const cleared = await assistantState(dir, { ...scope, action: 'clear', revision: old.revision });
+    expect(cleared.thread).toEqual([]);
+    await rm(target);
+    expect((await assistantState(dir, load)).thread).toEqual([]);
+    await writeFile(target, stale);
+    const reply = { question: 'New question', answer: 'New answer', sources: [] };
+    const append = { ...scope, action: 'append', reply };
+    expect(await assistantState(dir, { ...append, revision: old.revision })).toMatchObject({ conflict: true, thread: [] });
+    const clean = await assistantState(dir, load);
+    expect(clean.thread).toEqual([]);
+    await assistantState(dir, { ...append, revision: clean.revision });
+    expect((await assistantState(dir, load)).thread).toEqual([reply]);
 });
 
 test('Assistant description sharing is local to the chapter and invalidates a stale send', async () => {

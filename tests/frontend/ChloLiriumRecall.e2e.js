@@ -57,14 +57,7 @@ test.beforeEach(async ({ page }, testInfo) => {
     await once(socket, 'listening');
     url = 'http://127.0.0.1:' + socket.address().port;
     await new Promise(resolve => socket.close(resolve));
-    server = spawn(process.execPath, ['server.js', '--configPath', config, '--dataRoot', dataRoot, '--port', new URL(url).port, '--listen', 'false', '--browserLaunchEnabled', 'false'], { cwd: root });
-    let log = '';
-    for (const pipe of [server.stdout, server.stderr]) pipe.on('data', chunk => { log = (log + chunk).slice(-6000); });
-    for (let i = 0; ; i++) {
-        if (i === 400 || server.exitCode !== null) throw new Error(log);
-        try { if ((await fetch(url + '/csrf-token')).ok) break; } catch { /* Starting. */ }
-        await delay(100);
-    }
+    await startServer();
 
     requests = [];
     await page.route('**/api/backends/chat-completions/generate', async route => {
@@ -84,13 +77,28 @@ test.beforeEach(async ({ page }, testInfo) => {
 });
 
 test.afterEach(async () => {
+    await stopServer();
+    if (dataRoot) await rm(dataRoot, { recursive: true, force: true });
+});
+
+async function startServer() {
+    server = spawn(process.execPath, ['server.js', '--configPath', path.join(dataRoot, 'config.yaml'), '--dataRoot', dataRoot, '--port', new URL(url).port, '--listen', 'false', '--browserLaunchEnabled', 'false'], { cwd: root });
+    let log = '';
+    for (const pipe of [server.stdout, server.stderr]) pipe.on('data', chunk => { log = (log + chunk).slice(-6000); });
+    for (let i = 0; ; i++) {
+        if (i === 400 || server.exitCode !== null) throw new Error(log);
+        try { if ((await fetch(url + '/csrf-token')).ok) break; } catch { /* Starting. */ }
+        await delay(100);
+    }
+}
+
+async function stopServer() {
     if (server?.exitCode === null && server.signalCode === null) {
         const done = once(server, 'exit');
         server.kill('SIGTERM');
         await done;
     }
-    if (dataRoot) await rm(dataRoot, { recursive: true, force: true });
-});
+}
 
 async function openChat(page, file = 'Chapter 03') {
     await page.evaluate(async file => {
@@ -1538,6 +1546,7 @@ async function agentFixture(page, respond) {
 
 for (const [width, scope, other, label] of [[1440, 'chat', 'frontend', 'this chat'], [390, 'frontend', 'chat', 'Frontend']]) {
     test('Damon clears only the selected private conversation at ' + width, async ({ page }) => {
+        test.setTimeout(120_000);
         await page.setViewportSize({ width, height: 860 });
         const { ask, panel } = await agentFixture(page, () => ({}));
         const picker = panel.getByLabel('Conversation scope');
@@ -1564,6 +1573,16 @@ for (const [width, scope, other, label] of [[1440, 'chat', 'frontend', 'this cha
         await expect(clear).toBeHidden();
         expect(confirmation).toContain(label);
         await expect(input).toHaveValue('My unsent draft');
+        await page.goto('about:blank');
+        await stopServer();
+        await startServer();
+        await page.goto(url);
+        await openChat(page);
+        await openDamon(page);
+        await expect(picker).toHaveValue(scope);
+        await expect(input).toBeVisible();
+        await expect(clear).toBeHidden();
+        await expect(panel.locator('.mw-me')).toHaveCount(0);
         await picker.selectOption(other);
         await expect(panel.getByText('Keep this question')).toBeVisible();
         await picker.selectOption(scope);
@@ -1573,6 +1592,25 @@ for (const [width, scope, other, label] of [[1440, 'chat', 'frontend', 'this cha
         expect(await page.evaluate(() => SillyTavern.getContext().chat.map(row => row.mes))).toEqual(['A new morning. What should we cook?']);
     });
 }
+
+test('Damon drops stale history when a suspended chapter returns after another tab cleared it', async ({ page }) => {
+    const { ask, panel } = await agentFixture(page, () => ({}));
+    await ask('Old conversation');
+    const input = panel.getByLabel('Ask Damon');
+    await input.fill('My draft');
+    await page.evaluate(async () => {
+        const { recallSession } = await import('/scripts/chlolirium/recall/generation.js');
+        const { syncAssistant } = await import('/scripts/chlolirium/memory/assistant-state.js');
+        const other = recallSession();
+        await syncAssistant(other, 'load');
+        await syncAssistant(other, 'clear');
+        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    await expect(panel.getByText('Ask about your story')).toBeVisible();
+    await expect(panel.locator('.mw-me')).toHaveCount(0);
+    await expect(input).toHaveValue('My draft');
+    expect((await ask('After clearing')).history).toEqual([]);
+});
 
 test('Damon offers eligible Memory plan routes for review, then rechecks them before saving', async ({ page }) => {
     let available = true;

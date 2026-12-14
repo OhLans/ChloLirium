@@ -11,7 +11,7 @@ import { ask, applyProposal, chapterTurns, delegate } from './assistant.js';
 import { mountDamon, widgetLabels } from './damon.js';
 import { renderAnswer } from './answer.js';
 import { approvalCard, showAgents, showRules } from './specialists.js';
-import { checkAssistant, syncAssistant } from './assistant-state.js';
+import { checkAssistant, historyWasCleared, syncAssistant } from './assistant-state.js';
 import { sourceKey, sourceTitle } from './retrieval.js';
 import { showAssistantModel } from './chatgpt.js';
 import { showChapterIndex } from './chapter-index.js';
@@ -26,7 +26,7 @@ let root, body, side, details, actions, tool, form, notice, refreshNotice;
 import { bindAgent, diff, toolCard } from './agent-ui.js';
 import { findRoutine } from './agent.js';
 
-let host, damon, agent, drawer, preferFrontend = false;
+let host, damon, agent, drawer;
 const activeAssistant = () => current?.damonSession;
 const selectedBook = session => session.selectedBook ?? (session.frontend ? '' : preferences(session).book);
 const assistantReady = session => !!session?.assistant && (session.frontend || !!current?.index);
@@ -702,7 +702,9 @@ async function clearConversation(session) {
     find('#damon-clear').disabled = true;
     form.querySelector('button').disabled = true;
     try {
-        await syncAssistant(session, 'clear', {}, session.signal);
+        // The confirmed write belongs to this revision even if the user leaves the chapter.
+        await syncAssistant(session, 'clear');
+        if (activeAssistant() === session) toastr.success(session.frontend ? 'Frontend conversation cleared.' : 'Private conversation cleared for this chat.');
     } finally {
         session.applying = false;
         if (activeAssistant() === session) render();
@@ -924,7 +926,7 @@ async function load() {
     if (owner.session) owner.session.signal = owner.controller.signal;
     asking = false;
     form.reset();
-    await Promise.all([useScope(!owner.session || preferFrontend), owner.session && refreshIndex(owner)]);
+    await Promise.all([useScope(!owner.session || damon.preferFrontend), owner.session && refreshIndex(owner)]);
 }
 
 async function useScope(frontend) {
@@ -951,14 +953,22 @@ async function useScope(frontend) {
 function switchScope(event) {
     const was = activeAssistant();
     if (!was || busy()) return render();
-    preferFrontend = event.target.value === 'frontend';
+    damon.preferFrontend = event.target.value === 'frontend';
     const input = form.querySelector('textarea');
     was.draft = input.value;
     agent.clear();
-    const loading = useScope(preferFrontend);
+    const loading = useScope(damon.preferFrontend);
     input.value = activeAssistant().draft ?? '';
     input.dispatchEvent(new Event('input'));
     void loading.catch(report);
+}
+
+async function refreshHistory() {
+    const session = activeAssistant();
+    if (busy() || !session?.assistant?.thread.length || host.hidden || document.hidden) return;
+    if (await historyWasCleared(session) && activeAssistant() === session && !busy()) {
+        await useScope(!!session.frontend);
+    }
 }
 
 function renderManagement(session, section) {
@@ -1062,8 +1072,18 @@ function bind() {
     damon = mountDamon(host, drawer, () => {
         if (!current || (current.session ? !sameRecallSession(current.session) : !!recallSession())) void load().catch(report);
         else if (!asking && !activeAssistant()?.assistant) void useScope(!!activeAssistant()?.frontend).catch(report);
-        else render();
+        else {
+            render();
+            void refreshHistory().catch(report);
+        }
     }, showSection);
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) void refreshHistory().catch(report);
+    });
+    document.addEventListener('visibilitychange', () => void refreshHistory().catch(report));
+    find('[data-damon=history]').addEventListener('click', event => {
+        if (event.currentTarget.getAttribute('aria-expanded') === 'false') void refreshHistory().catch(report);
+    });
     for (const container of [host, drawer]) container.querySelector('[data-scope]').onchange = switchScope;
     for (const control of host.querySelectorAll('[data-manage]')) control.onclick = () => damon.settings(control.dataset.manage);
     agent = bindAgent(host, damon, { refresh: render, active: activeAssistant,

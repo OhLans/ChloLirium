@@ -99,6 +99,7 @@ export async function recallRequest(session, action, body, signal) {
         headers: getRequestHeaders(),
         cache: 'no-store',
         body: JSON.stringify({ ...body, avatar: session.avatar, file: session.file }),
+        keepalive: action === 'assistant' && body?.action === 'clear',
         signal,
     });
     if (!response.ok) {

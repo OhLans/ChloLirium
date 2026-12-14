@@ -16,18 +16,28 @@ function validPlan(plan) {
         && plan[key].length > 0 && plan[key].length <= 512);
 }
 
-async function readState(root, file, key) {
+async function lastClear(file) {
+    try {
+        const time = Number(await readFile(file, 'utf8'));
+        if (!Number.isSafeInteger(time) || time <= 0) throw new Error('Invalid Assistant clear time');
+        return time;
+    } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        return 0;
+    }
+}
+
+async function readState(root, file, key, clearedAt) {
     try {
         return JSON.parse(await readFile(file, 'utf8'));
     } catch (error) {
         if (error.code !== 'ENOENT') throw error;
     }
-    // Read the previous version's exact keys once. A cleared conversation
-    // keeps an empty record so a stale settings snapshot cannot revive it.
+    // A missing file is only eligible for legacy history import before the first clear.
     if (key === 'frontend') return { plan: null, thread: [], revision: null };
     const { accountStorage } = JSON.parse(await readFile(path.join(root, SETTINGS_FILE), 'utf8'));
     const plan = JSON.parse(accountStorage?.['assistant-plan:' + key] || 'null');
-    const thread = JSON.parse(accountStorage?.['memory-assistant:' + key] || '[]');
+    const thread = clearedAt ? [] : JSON.parse(accountStorage?.['memory-assistant:' + key] || '[]');
     if (!validPlan(plan) || !Array.isArray(thread)) throw new Error('Invalid Assistant settings');
     return { plan, thread, revision: null };
 }
@@ -40,8 +50,18 @@ export async function assistantState(root, { scope, avatar, file, integrity, act
         : !isRecallFile(avatar, '.png') || !isRecallFile(file) || typeof integrity !== 'string' || !integrity || integrity.length > 512) return 400;
     const key = frontend ? 'frontend' : JSON.stringify([avatar, file, integrity]);
     const target = path.join(root, 'memory-assistant', digest(key) + '.json');
+    const marker = target + '.cleared';
     return withChatFileWrite(target, async () => {
-        const state = await readState(root, target, key);
+        const clearedAt = await lastClear(marker);
+        const state = await readState(root, target, key, clearedAt);
+        // A restored record can carry a valid old revision. Invalidate it before
+        // checking a stale tab's request, and keep the non-history preferences.
+        if (clearedAt > (state.clearedAt ?? 0)) {
+            state.thread = [];
+            state.clearedAt = clearedAt;
+            state.revision = randomUUID();
+            await writeFileAtomic(target, JSON.stringify(state), { mode: 0o600 });
+        }
         if (action !== 'load' && state.revision !== revision) return { ...state, conflict: true };
         switch (action) {
             case 'load':
@@ -70,6 +90,7 @@ export async function assistantState(root, { scope, avatar, file, integrity, act
                 break;
             case 'clear':
                 state.thread = [];
+                state.clearedAt = Math.max(Date.now(), (state.clearedAt ?? 0) + 1);
                 break;
             case 'dismiss':
             case 'approve':
@@ -112,7 +133,16 @@ export async function assistantState(root, { scope, avatar, file, integrity, act
         }
         state.revision = randomUUID();
         await mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
+        // Commit the content-free marker first. If interrupted, the next read
+        // completes the clear even when the previous JSON is still on disk.
+        if (action === 'clear') await writeFileAtomic(marker, String(state.clearedAt), { mode: 0o600 });
         await writeFileAtomic(target, JSON.stringify(state), { mode: 0o600 });
+        if (action === 'clear') {
+            const saved = JSON.parse(await readFile(target, 'utf8'));
+            if (saved.revision !== state.revision || saved.thread.length !== 0 || saved.clearedAt !== state.clearedAt) {
+                throw new Error('Could not verify the cleared Assistant conversation');
+            }
+        }
         return state;
     });
 }

@@ -8,6 +8,20 @@ export function checkAssistant(session) {
     if (!session.frontend) checkSession(session);
 }
 
+function requestState(session, action, changes, signal) {
+    const scope = session.frontend ? 'frontend' : undefined;
+    const integrity = session.metadata.integrity;
+    const revision = session.assistant?.revision;
+    return recallRequest(session, 'assistant', { scope, integrity, action, revision, ...changes }, signal);
+}
+
+// Check a restored view without replacing a live conversation or its draft.
+export async function historyWasCleared(session) {
+    const before = session.assistant;
+    const saved = await requestState(session, 'check', {}, session.signal);
+    return before === session.assistant && saved.conflict && saved.clearedAt > (before.clearedAt ?? 0);
+}
+
 // Keep private Assistant data off chat_metadata. Only a verified server
 // revision can choose the destination of the next question.
 export async function syncAssistant(session, action, changes = {}, signal) {
@@ -16,9 +30,7 @@ export async function syncAssistant(session, action, changes = {}, signal) {
         changes.reply.readOnly = true;
     }
     const integrity = session.metadata.integrity;
-    const revision = session.assistant?.revision;
-    const scope = session.frontend ? 'frontend' : undefined;
-    const state = await recallRequest(session, 'assistant', { scope, integrity, action, revision, ...changes }, signal);
+    const state = await requestState(session, action, changes, signal);
     signal?.throwIfAborted();
     if (state.unchanged) return;
     if (!Array.isArray(state.thread) || !Object.hasOwn(state, 'plan')) throw new Error('Reopen the assistant widget to load the conversation.');

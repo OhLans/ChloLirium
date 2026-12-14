@@ -298,5 +298,7 @@ export function mountDamon(host, drawer, onOpen, onSection) {
     });
     show('gallery');
     return { open, show, name, settings, closeSettings, appearance, review, apply, minimize: actions.min, restore: () => { if (state.visible) open('gallery', state.minimized); },
+        get preferFrontend() { return state.preferFrontend === true; },
+        set preferFrontend(value) { state.preferFrontend = value; save(); },
         toggle: () => drawer.hidden ? settings() : closeSettings() };
 }
