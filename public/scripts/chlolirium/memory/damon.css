@@ -240,3 +240,19 @@ body.reduced-motion #chlo-damon * { animation: none !important; transition: none
 #chlo-damon .damon-diff { white-space: pre-wrap; overflow-wrap: anywhere; font-size:.9em; margin:.5em 0; }
 #chlo-damon .damon-cites { display:flex; flex-wrap:wrap; gap:.25em; }
 #chlo-damon .damon-cites button { font-size:.85em; }
+
+#chlo-damon #damon-memory[data-pending]::after {
+    content: "";
+    display: inline-block;
+    width: .45em;
+    aspect-ratio: 1;
+    margin-inline-start: .35em;
+    vertical-align: middle;
+    border-radius: 50%;
+    background: currentColor;
+}
+#damon-settings #damon-personal article { padding-block: 4px; border-top: 1px solid var(--mw-line); }
+#damon-settings #damon-personal article p { margin: 4px 0 8px; overflow-wrap: anywhere; }
+#damon-settings #damon-personal article label.mw-check { font-size: .9em; margin: 0; padding-inline: 0; }
+#damon-settings #damon-personal .mw-flex { flex-wrap: wrap; }
+#damon-settings #damon-personal > small { display: block; padding-block: 6px; }

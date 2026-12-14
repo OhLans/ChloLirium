@@ -11,7 +11,7 @@
         <button data-section="agents">Agents</button>
         <button data-section="context">Context</button>
         <button data-section="tools">Tools</button>
-        <button data-section="routines">Routines</button>
+        <button data-section="personal">Memory</button>
         <button data-section="rules">Rules</button>
     </nav>
     <section data-settings="general" class="chlo-settings-scroll mw-scroll">
@@ -70,8 +70,13 @@
         <input type="file" accept="image/gif,image/png,image/webp,image/jpeg,image/avif" hidden multiple>
     </section>
     <section data-settings="context" class="chlo-settings-scroll mw-scroll" id="damon-options" hidden></section>
-    <section data-settings="tools" class="chlo-settings-scroll mw-scroll" id="damon-tool-list" hidden></section>
-    <section data-settings="routines" class="chlo-settings-scroll mw-scroll" id="damon-routine-list" hidden></section>
+    <section data-settings="tools" class="chlo-settings-scroll mw-scroll" hidden>
+        <div id="damon-tool-list" class="mw-scroll"></div>
+        <details><summary>Routines<i class="fa-solid fa-chevron-right" aria-hidden="true"></i></summary>
+            <div class="mw-scroll" id="damon-routine-list"></div>
+        </details>
+    </section>
+    <section data-settings="personal" class="chlo-settings-scroll mw-scroll" id="damon-personal" hidden></section>
     <section data-settings="agents" class="chlo-settings-scroll mw-scroll" id="damon-agents" hidden></section>
     <section data-settings="rules" class="chlo-settings-scroll mw-scroll" id="damon-rules" hidden></section>
 </aside>

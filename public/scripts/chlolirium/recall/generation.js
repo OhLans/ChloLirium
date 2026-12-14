@@ -103,6 +103,7 @@ export async function recallRequest(session, action, body, signal) {
         signal,
     });
     if (!response.ok) {
+        if (action === 'personal') throw new Error(response.status === 422 ? 'Personal memory is full. Forget an entry before adding another.' : 'Could not sync personal memory. Reopen Damon’s Memory and try again.');
         if (action === 'assistant') throw new Error('Could not sync the Assistant. Check the server connection and reopen Memory.');
         const message = action === 'scene' ? 'Scene unavailable. Check that the original messages and chapter links still match.'
             : action === 'transcript'

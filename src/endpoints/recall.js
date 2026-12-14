@@ -1,5 +1,6 @@
 import { saveLorebookPlan } from '../storage/memory-lorebooks.js';
 import { assistantState } from '../storage/memory-assistant.js';
+import { personalMemory } from '../storage/damon-memory.js';
 import { qdrantIndex, qdrantStatus } from '../storage/memory-qdrant.js';
 import { createChapter, snapshotDigest } from '../storage/memory-chapters.js';
 import path from 'node:path';
@@ -71,6 +72,9 @@ function handle(action, allowFrontend = false) {
 router.post('/lorebooks', handle((body, { directories, directory }) => saveLorebookPlan(directory, directories.worlds, body), true));
 
 router.post('/assistant', handle((body, { directories }) => assistantState(directories.root, body), true));
+
+router.post('/personal', handle((body, { directories, directory }) =>
+    personalMemory(directories.root, body, () => savedScope(body, directory)), true));
 
 router.post('/qdrant', handle(() => qdrantStatus()));
 

@@ -23,7 +23,7 @@ The moon and the sliders in the widget open Damon’s settings.
 - **Agents** lists the specialists saved in this conversation. Design one with Damon or enter the instructions yourself.
 - **Context** holds the Assistant Lorebook and the character and persona switch.
 - **Tools** lets you choose a tool, inspect a prompt or start a question from a shortcut. Shortcuts fill your private composer and wait for you to send.
-- **Routines** lets you create, reorder, edit, start and delete named routines. You can also teach one through conversation.
+- **Memory** holds Damon’s personal memory. You can also open it from the widget. Find saved routines under **Tools → Routines**.
 - **Rules** holds private preferences for this conversation and, when available, rules for the linked tracker timeline.
 
 **Tools → Tool for next question** lets you choose a tool explicitly when a short follow-up could mean several things. Automatic tool selection works best with English requests.
@@ -36,6 +36,22 @@ The moon and the sliders in the widget open Damon’s settings.
 
 Only the most recent proposal can be applied. Review the changes before sending another question. A bulk deletion needs a check in that review. Damon creates no extra backups. If the source changed, ask again.
 
+## Personal memory
+
+Try “Remember that I prefer light edits when polishing my prose.” This direct request stays local. A dot on **Memory** marks suggestions for review. Expand **Suggestions** to approve, edit or dismiss one. Use **Add memory** to enter a preference yourself.
+
+- **Ask first** is the default. Suggestions wait for approval before joining the saved preferences Damon uses.
+- **Automatic** saves recognized preferences. With the **Ask** permission, Damon still waits for approval.
+- **Explicit only** learns from direct requests such as “Remember that…” and “Запомни, что…”. Manual entries work in every mode.
+
+Learning recognizes short English and Russian statements such as “I prefer…” and repeated corrections with the same wording in recent private messages. It skips attachments, routines, specialist output and roleplay. It makes no extra model calls. You can disable repeated corrections separately. Turning off personal memory pauses both learning and recall.
+
+Saved preferences belong to your local profile. They survive clearing the conversation, restarting and switching assistant models. Sharing across conversations starts on. Uncheck **Use across conversations** for a local entry. For **Story-specific preferences**, start in **This chat**. A later chapter can use a story preference only when it links to the original chapter and sharing is on. Frontend never receives those entries. Turn off **Remember preferences across conversations** to use only entries from the current conversation.
+
+Damon sends saved preferences to your chosen assistant provider with private requests. Pin important entries to prioritize them within the token limit (512 by default). These preferences stay separate from the roleplay prompt, Story Memory, specialist tasks and agent approvals.
+
+Search, edit or forget individual entries, or check several and choose **Forget selected**. **Clear personal memory** removes saved entries and suggestions across the entire profile after confirmation. It leaves rules and conversation history intact. A preference you discussed can still appear in recent conversation history until you clear that conversation separately.
+
 ## Approving agents
 
 In **Review**, try “Propose an agent called Ada that checks a single Lorebook for contradictory dates.” Read the instructions, data source and connection. Click **Create agent** and confirm to save it. **Dismiss** discards the proposal. Edits and deletions also need confirmation. Act, routines and saved rules cannot grant consent.
@@ -46,7 +62,7 @@ A run makes two model requests. The specialist receives the reviewed instruction
 
 ## Choosing where a correction belongs
 
-- “Remember that I prefer brief answers” proposes a private rule. This affects Damon’s replies in the selected conversation.
+- “Update your private rules to keep answers brief” proposes a private rule. This affects Damon’s replies in the selected conversation.
 - “Fix the tracker cast and make this permanent. Add new arrivals and move anyone who leaves to known characters.” Review the current correction and the future instructions together. The tracker uses those instructions on later reviews of this timeline. You can edit the rules alone without replacing the current tracker state.
 - “Show me my Story Tracker cast prompt” inspects account defaults. **Tools → Extension settings and prompts** supports Story Tracker prompts and tracking switches, Story Memory summary and default consolidation prompts and the response limit, and Guided Generations prompts and selected switches. A request can send the supported fields of the named extension to your Assistant provider. Review the before and after text before applying. Story Memory keeps the previous presets and any level overrides. Guided Generations uses your edited text in place of its file default.
 

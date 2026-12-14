@@ -159,7 +159,7 @@ export async function runTask(ctx) {
     const { task, session, question, target, book, settings, single, history, linked, signal, profiles, mode, read, previous } = ctx;
     const input = { question, stage: 'tool-' + task, current: session.file, history, target, mode, selectedMessage: messageTarget(target) };
     const result = { task, sources: [] };
-    if (task === 'frontend') input.tools = ['Lorebooks', 'Presets', 'Interface', 'Story Tracker defaults', 'Guided Generations', 'Story Memory prompts', 'Routines', 'Rules', 'Agents'];
+    if (task === 'frontend') input.tools = ['Lorebooks', 'Presets', 'Interface', 'Story Tracker defaults', 'Guided Generations', 'Story Memory prompts', 'Personal memory', 'Tools → Routines', 'Rules', 'Agents'];
     if (task === 'extension') {
         input.extension = result.extension = extensionFor(question) || previous?.extension;
         input.extensionSettings = await extensionSnapshot(input.extension, question);

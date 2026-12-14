@@ -2,6 +2,7 @@ import { characters, chat, extractMessageFromData, name1, name2, this_chid } fro
 import { power_user } from '../../power-user.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
 import { applyTask, extendedRead, messageTarget, runTask, taskFor } from './agent.js';
+import { withPersonalMemory, personalContext } from './personal.js';
 import { syncAssistant, checkAssistant } from './assistant-state.js';
 import { storySnapshot, trackerStory } from '../story-tracker/chronicle.js';
 import { presetContext } from './frontend.js';
@@ -222,6 +223,10 @@ async function fitQuestion(input, budget) {
         return tokens > 0 && tokens <= budget;
     };
     if (await fits()) return;
+    if (input.personalMemory) {
+        delete input.personalMemory;
+        if (await fits()) return;
+    }
     for (const key of ['history', 'recent', 'entries', 'passages']) {
         while (input[key]?.length > (key === 'history' ? 0 : 1)) {
             const count = Math.ceil(input[key].length / 2);
@@ -253,9 +258,14 @@ export async function applyProposal(session, item, widget, choice = 0) {
     if (session.assistant.thread.at(-1) === item) await syncAssistant(session, 'applied');
 }
 
-export async function ask(session, question, index, book, signal, progress, widget, { target, share = false, force } = {}) {
+export async function ask(session, question, index, book, signal, progress, widget, options = {}) {
     await syncAssistant(session, 'check', {}, signal);
     checkAssistant(session);
+    return withPersonalMemory(session, question, options, signal, (context, direct) =>
+        answerQuestion(session, question, index, book, signal, progress, widget, options, context, direct));
+}
+
+async function answerQuestion(session, question, index, book, signal, progress, widget, { target, share = false, force }, context, direct) {
     const frontend = session.frontend;
     if (frontend && (share || ['tracker', 'message'].includes(target?.kind))) throw new Error('Switch to This chat to use story data.');
     const settings = frontend ? {} : preferences(session);
@@ -283,14 +293,15 @@ export async function ask(session, question, index, book, signal, progress, widg
         const files = extendedRead(question, linked, session.file);
         if (files) request.files = request.chapter ? [request.chapter] : files;
     }
-    const history = thread.slice(contextTokens ? -30 : -4).map(({ question, answer }) => ({ question, answer }));
+    const history = thread.filter(row => !row.localMemory).slice(contextTokens ? -30 : -4).map(({ question, answer }) => ({ question, answer }));
     const profile = assistantProfile(session);
     const plan = assistantPlan(session);
     const receipt = connection(profile, plan);
     const stage = task ? 'tool-' + task : customize ? 'widget' : organize ? 'organize' : request.references ? 'references' : request.files ? 'originals'
         : !request.chapter && reviewBook.test(question) ? 'review' : 'search';
     const limits = readingLimits(plan, profile, receipt, contextTokens, stage);
-    const context = rules ? { privateRules: rules } : {};
+    if (rules) context.privateRules = rules;
+    if (direct) receipt.direct = true;
     if (frontend) context.scope = 'Frontend';
     const single = async data => {
         Object.assign(data, context);
@@ -459,7 +470,8 @@ export async function delegate(session, change, signal, progress) {
     progress('Running ' + agent.name + '…');
     const findings = await read(data, route);
     progress('Combining findings…');
-    const result = await read({ question: task, findings: findings.answer, privateRules: rules, stage: 'tool-combine', mode: 'ask' });
+    const context = await personalContext(session, task, signal);
+    const result = await read({ ...context, question: task, findings: findings.answer, privateRules: rules, stage: 'tool-combine', mode: 'ask' });
     checkAssistant(session);
     await syncAssistant(session, 'append', { reply: { ...result, question: agent.name + ' · ' + task, findings, sources: [], readOnly: true } }, signal);
 }

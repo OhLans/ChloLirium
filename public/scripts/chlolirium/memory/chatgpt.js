@@ -25,7 +25,7 @@ export function showAssistantModel(session, details, actions, signal, done) {
     const applied = current ? 'ChatGPT · ' + current.name : modelName(active);
     const scope = session.frontend ? 'Frontend' : 'this chat';
     panel.prepend(node('small', 'Active in ' + scope + ' · ' + applied));
-    panel.append(node('small', 'Only private assistant requests use this choice. Roleplay and Memory keep their own connections.'));
+    panel.append(node('small', 'Only private assistant requests use this choice. Roleplay and Story Memory keep their own connections. Your chosen assistant model can receive saved preferences when personal memory is on.'));
     let working = false;
     const test = button('Test connection', () => run(async () => {
         status.textContent = 'Testing…';

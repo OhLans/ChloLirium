@@ -174,7 +174,7 @@ export function bindAgent(host, damon, { refresh, closePanel, busy, active }) {
             }));
         }
     }
-    find('#damon-routines').onclick = () => damon.settings('routines');
+    find('#damon-memory').onclick = () => damon.settings('personal');
     function setMode(next) {
         if (busy()) return;
         mode = next;
@@ -194,7 +194,7 @@ export function bindAgent(host, damon, { refresh, closePanel, busy, active }) {
         input.focus();
     });
     sync();
-    return { sync, fill, start, options, listRoutines, mode: () => mode, context: () => ({ target, share, force }),
+    return { sync, fill, start, options, listRoutines, mode: () => mode, context: () => ({ target, share, force, routine: !!queue?.length }),
         advance(item) {
             if (!running || !queue?.length || item?.proposal || input.value.trim()) { running = false; sync(); return; }
             fill(queue[0]);

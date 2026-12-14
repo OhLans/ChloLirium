@@ -8,6 +8,7 @@ import { observeConsolidation, observeSummary, openAssistantSummary, openMemory 
 import { chatLabel, checkSession, nextChapter, observeChapter, preferences, saveStory, storyIndex } from './story.js';
 import { settingLabels } from './assistant-settings.js';
 import { ask, applyProposal, chapterTurns, delegate } from './assistant.js';
+import { mountPersonal } from './personal-panel.js';
 import { mountDamon, widgetLabels } from './damon.js';
 import { renderAnswer } from './answer.js';
 import { approvalCard, showAgents, showRules } from './specialists.js';
@@ -661,6 +662,8 @@ function contextControl(session, options) {
 }
 
 let connectionView;
+let personal;
+
 function showSection(section) {
     connectionView?.abort();
     connectionView = null;
@@ -679,7 +682,7 @@ function showSection(section) {
     }
     const session = activeAssistant();
     if (section === 'tools' && session?.assistant) agent.options(find('#damon-tool-list'), session);
-    if (section === 'routines') agent.listRoutines(find('#damon-routine-list'));
+    if (section === 'personal') personal.refresh();
     if (['agents', 'rules'].includes(section)) renderManagement(session, section);
     if (section !== 'connections') return;
     if (!session?.assistant || busy()) {
@@ -697,7 +700,7 @@ async function clearConversation(session) {
     if (session !== activeAssistant() || busy() || !session?.assistant?.thread.length) return;
     checkAssistant(session);
     const scope = session.frontend ? 'in Frontend' : 'for this chat';
-    if (!confirm(`Clear your private conversation with ${damon.name()} ${scope}? Your roleplay, settings, rules and agents will stay intact.`)) return;
+    if (!confirm(`Clear your private conversation with ${damon.name()} ${scope}? Your personal memories, roleplay, settings, rules and agents will stay intact.`)) return;
     session.applying = true;
     find('#damon-clear').disabled = true;
     form.querySelector('button').disabled = true;
@@ -732,13 +735,13 @@ function assistantOptions(session) {
     const sharing = settingsCard(options);
     if (session.frontend) {
         sharing.append(node('small', 'Frontend uses its own private history. Story messages, tracker records and character descriptions stay in This chat. You can share named books, presets, supported extension settings or selected writing.'));
-        if (!drawer.hidden && !tools.hidden) agent.options(tools, session);
+        if (!drawer.hidden && !tools.parentElement.hidden) agent.options(tools, session);
         return;
     }
     descriptionSwitch(session, sharing);
     sharing.append(node('small', 'Recaps and comparisons send full chapters or the requested message range. Long reads may use several requests. Lookups can include recent messages, relevant passages and Lorebook excerpts.'),
         node('small', 'Sharing a captured prompt requires opting in for that inspection. Shift + right-click opens the browser menu.'));
-    if (!drawer.hidden && !tools.hidden) agent.options(tools, session);
+    if (!drawer.hidden && !tools.parentElement.hidden) agent.options(tools, session);
     else tools.replaceChildren();
 }
 
@@ -851,6 +854,7 @@ function render() {
     if (!host.hidden) assistant({ session, index }, log);
     assistantOptions(session);
     agent.listRoutines(find('#damon-routine-list'));
+    personal.render();
     if (!drawer.hidden && !find('[data-settings=connections]').hidden) showSection('connections');
     form.hidden = !assistantReady(session);
     const hint = find('[data-damon-status]');
@@ -944,6 +948,7 @@ async function useScope(frontend) {
     render();
     try {
         await syncAssistant(session, 'load', {}, session.signal);
+        if (activeAssistant() === session) personal.refresh();
     } finally {
         session.loading = false;
         if (activeAssistant() === session) render();
@@ -1061,6 +1066,7 @@ function bind() {
     tool = find('#mw-tool');
     actions = find('#mw-actions');
     form = find('#mw-ask');
+    personal = mountPersonal(find('#damon-personal'), find('#damon-memory'), activeAssistant);
     find('#damon-clear').onclick = () => clearConversation(activeAssistant()).catch(report);
     form.addEventListener('submit', event => send(event).catch(report));
     form.addEventListener('keydown', event => {
