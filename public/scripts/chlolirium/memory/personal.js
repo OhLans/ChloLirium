@@ -1,7 +1,7 @@
 import { recallRequest } from '../recall/generation.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
 import { memoryContext, preferenceCandidate } from '../../../shared/damon-memory.js';
-import { checkAssistant, syncAssistant } from './assistant-state.js';
+import { conversation, checkAssistant, syncAssistant } from './assistant-state.js';
 
 export async function requestPersonal(session, changes = {}, signal = session.signal) {
     const scope = session.frontend ? 'frontend' : undefined;
@@ -31,12 +31,12 @@ export async function withPersonalMemory(session, question, options, signal, sen
     const { target, share, force, routine } = options;
     const direct = !target && !share && !force && !routine;
     const { settings, revision } = state;
-    const candidate = direct && preferenceCandidate(question, session.assistant.thread, settings);
+    const candidate = direct && preferenceCandidate(question, conversation(session), settings);
     if (direct && !settings.enabled && preferenceCandidate(question, [], { enabled: true, mode: 'explicit' })?.explicit) {
         throw new Error('Personal memory is off. Enable it under Memory to save a preference.');
     }
     const learn = async () => {
-        if (candidate.category === 'story' && session.frontend) return 'Switch to This chat to save a story-specific preference.';
+        if (candidate.category === 'story' && session.frontend) return 'Open a character chat to save a story-specific preference.';
         const readOnly = session.access === 'ask';
         const result = await requestPersonal(session, { action: 'learn', revision, readOnly, ...candidate }, signal);
         if (result.duplicate === 'saved') return 'This preference is already saved in Memory.';

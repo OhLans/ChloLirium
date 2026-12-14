@@ -12,7 +12,7 @@ function requestState(session, action, changes, signal) {
     const scope = session.frontend ? 'frontend' : undefined;
     const integrity = session.metadata.integrity;
     const revision = session.assistant?.revision;
-    return recallRequest(session, 'assistant', { scope, integrity, action, revision, ...changes }, signal);
+    return recallRequest(session, 'assistant', { unified: true, scope, group: session.group, integrity, action, revision, ...changes }, signal);
 }
 
 // Check a restored view without replacing a live conversation or its draft.
@@ -34,6 +34,7 @@ export async function syncAssistant(session, action, changes = {}, signal) {
     signal?.throwIfAborted();
     if (state.unchanged) return;
     if (!Array.isArray(state.thread) || !Object.hasOwn(state, 'plan')) throw new Error('Reopen the assistant widget to load the conversation.');
+    if (!state.archive && !state.clearedAt) state.archive = session.assistant?.archive;
     session.assistant = state;
     if (action === 'load' && state.revision && !session.frontend) {
         const key = JSON.stringify([session.avatar, session.file, integrity]);
@@ -46,4 +47,14 @@ export async function syncAssistant(session, action, changes = {}, signal) {
         error.name = 'AssistantConflict';
         throw error;
     }
+}
+
+// Keep the full conversation visible. Only use evidence and pending actions
+// from the matching story when preparing a request or enabling controls.
+export function sameOrigin(session, item) {
+    return (item.origin ?? 'frontend') === session.assistant.origin;
+}
+
+export function conversation(session) {
+    return session.assistant.thread.filter(item => sameOrigin(session, item) && !item.remote);
 }

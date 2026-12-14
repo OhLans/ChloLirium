@@ -5,7 +5,7 @@ import { qdrantIndex, qdrantStatus } from '../storage/memory-qdrant.js';
 import { createChapter, snapshotDigest } from '../storage/memory-chapters.js';
 import path from 'node:path';
 import express from 'express';
-import { isRecallFile, listRecallFiles, MAX_FULL_RECALL_LENGTH, readRecallBatch, readRecallChat, recallDirectory, recallSource, recallWordMatcher, resolveRecallSource } from '../storage/chat-recall.js';
+import { storyCatalog, isRecallFile, listRecallFiles, MAX_FULL_RECALL_LENGTH, readRecallBatch, readRecallChat, recallDirectory, recallSource, recallWordMatcher, resolveRecallSource } from '../storage/chat-recall.js';
 import { recallEmbeddingSearch, recallVectorIndex } from '../storage/recall-vectors.js';
 import { getConfigValue } from '../util.js';
 import { getTransformersBatchVector } from '../vectors/embedding.js';
@@ -144,6 +144,29 @@ router.post('/transcript', handle(async (body, { directory }) => {
     if (!scope || !integrity || scope.integrity !== integrity || !identity || scope.links.get(chapter) !== identity) return 404;
     const snapshot = await readRecallChat(directory, chapter);
     if (!snapshot?.ids.includes(identity)) return 404;
+    return storyTurns(snapshot, range);
+}));
+
+// Explicit read-only Damon lookups do not create or bypass links for
+// automatic recall, scene injection, embeddings, or any writing operation.
+router.post('/story-catalog', handle((body, { directories, signal }) =>
+    body.scope === 'frontend' ? storyCatalog(directories, signal) : 400, true));
+
+router.post('/story-read', handle(async ({ file, identity, range, settingsOnly }, { directory }) => {
+    const snapshot = await readRecallChat(directory, file, settingsOnly === true);
+    if (!identity || !snapshot?.ids.includes(identity)) return 404;
+    if (settingsOnly === true) {
+        const { auto, interval, remind, book } = snapshot.summaries ?? {};
+        const { budget, threshold, flashbacks, flashbook } = snapshot.memory ?? {};
+        const { automatic, qdrant } = snapshot.scope ?? {};
+        const values = { auto, interval, remind, book, budget, threshold, flashbacks, flashbook, automatic, qdrant };
+        return { settings: Object.fromEntries(Object.entries(values).filter(([, value]) =>
+            ['number', 'boolean'].includes(typeof value) || typeof value === 'string' && value.length < 512)) };
+    }
+    return storyTurns(snapshot, range);
+}));
+
+function storyTurns(snapshot, range) {
     const { start, end } = range ?? { start: 0, end: snapshot.messages.length - 1 };
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || end >= snapshot.messages.length) return 416;
     const turns = [];
@@ -153,7 +176,7 @@ router.post('/transcript', handle(async (body, { directory }) => {
         turns.push({ index, speaker: row.name, user: row.role === 'user', text: row.text });
     }
     return { turns };
-}));
+}
 
 function isCurrent(directory, file, snapshot) {
     return async () => (await readRecallChat(directory, file, true))?.revision === snapshot.revision;

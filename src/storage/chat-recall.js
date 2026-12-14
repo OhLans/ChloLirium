@@ -266,3 +266,19 @@ export function recallWordMatcher(query, automatic = false) {
         return { exact, matched: matched.size, score: automatic && !strong && !(exact && matched.size >= 2) ? 0 : score };
     };
 }
+
+// A private, titles-only index for explicit story lookups. Skip orphan folders
+// and symlinks. No transcript is opened to build the list.
+export async function storyCatalog(directories, signal) {
+    const stories = [];
+    for (const entry of await readdir(directories.chats, { withFileTypes: true })) {
+        signal.throwIfAborted();
+        if (!entry.isDirectory()) continue;
+        const avatar = entry.name + '.png';
+        const directory = await recallDirectory(directories, avatar);
+        if (!directory || path.basename(directory) !== entry.name) continue;
+        const files = await listRecallFiles(directory);
+        if (files.length) stories.push({ avatar, files });
+    }
+    return { stories };
+}

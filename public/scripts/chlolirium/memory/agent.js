@@ -20,6 +20,7 @@ import { selectedText, replaceSelection } from './targets.js';
 import { promptEvidence } from './evidence.js';
 import { appearance, reviewAppearance, applyAppearance, presetContext, presetReview, applyPreset } from './frontend.js';
 import { flashReview, saveFlash } from './replay.js';
+import { storyQuestion } from './story-selection.js';
 import { chapterRequest } from './chapter-request.js';
 
 const routineKey = 'damon-routines';
@@ -54,6 +55,7 @@ export function taskFor(question, target, previous) {
     if (/\b(?:delegate|delegation|one[- ]time (?:agent|specialist)|saved (?:agents?|specialists?))\b/i.test(request)
         || /\b(?:create|design|use|make|propose|run|need|list|edit|update|change|remove|delete|manage|save|add|ask|build|show|start)\b.*\b(?:agents?|specialists?)\b/i.test(request)) return 'specialist';
     if (/\b(?:guided generations?|extension settings|tracker (?:settings|prompts?|instructions)|(?:cast|thoughts?|timeline|bonds?|summary|consolidation) prompts?|story memory (?:settings|defaults|response limit|prompts?))\b/i.test(request)) return 'extension';
+    if (/\b(?:lavender milk|story tracker)\b/i.test(question) && /\b(?:investigat\w*|resurrect\w*|cast|duplicate\w*|relationship\w*|bonds?|thoughts?|gojo lee)\b/i.test(question)) return 'tracker';
     if (previous === 'tracker' && /\b(?:permanent(?:ly)?|future updates|from now on)\b/i.test(question)) return 'tracker';
     if (/\b(?:private|damon|assistant|behavio[u]?ral) rules?\b/i.test(question)) return 'rules';
     if (/\b(?:your (?:rules|preferences)|remember (?:that|to|my|this)|from now on)\b/i.test(question)
@@ -88,7 +90,7 @@ export function extendedRead(question, linked, current) {
         if (n < 1 || n > files.length) throw new Error('Review your chapter links before requesting that range.');
         return files.slice(-n);
     }
-    if (/\b(?:all (?:the |my )?chapters|first (?:find out|learn\w*|hear\w*|discover\w*)|actually know|promis\w*|unresolved commitments|consistent with (?:his|her|their) previous)\b/i.test(question)) return files;
+    if (/\b(?:all (?:[\p{L}\d_-]+ ){0,3}chapters|first (?:find out|learn\w*|hear\w*|discover\w*)|actually know|promis\w*|unresolved commitments|consistent with (?:his|her|their) previous)\b/iu.test(question)) return files;
 }
 
 export function messageTarget(target) {
@@ -159,6 +161,10 @@ export async function runTask(ctx) {
     const { task, session, question, target, book, settings, single, history, linked, signal, profiles, mode, read, previous } = ctx;
     const input = { question, stage: 'tool-' + task, current: session.file, history, target, mode, selectedMessage: messageTarget(target) };
     const result = { task, sources: [] };
+    if (task === 'frontend' && session.group && storyQuestion(question)) {
+        input.current = session.group;
+        input.recent = storyMessages(chat).slice(-8);
+    }
     if (task === 'frontend') input.tools = ['Lorebooks', 'Presets', 'Interface', 'Story Tracker defaults', 'Guided Generations', 'Story Memory prompts', 'Personal memory', 'Tools → Routines', 'Rules', 'Agents'];
     if (task === 'extension') {
         input.extension = result.extension = extensionFor(question) || previous?.extension;
@@ -210,8 +216,10 @@ export async function runTask(ctx) {
     if (task === 'tracker') {
         input.tracker = trackerStory() && structuredClone(storySnapshot(trackerStory()));
         input.trackerRules = trackerStory()?.reviewRules ?? '';
+        if (/\b(?:investigat\w*|resurrect\w*|why|diagnos\w*)\b/i.test(question)) input.extensionSettings = await extensionSnapshot('tracker', question);
     }
-    if (!session.frontend && ['tracker', 'flashback', 'writing'].includes(task)) {
+    const compareBook = task === 'books' && /\b(?:chapters?|story|messages?|earlier events|previous events)\b|глав[аеыу]|истори/iu.test(question);
+    if (!session.frontend && (compareBook || ['tracker', 'flashback', 'writing'].includes(task))) {
         const replay = task === 'flashback' && previous?.proposal?.tool === 'flashback' && /^Refine this flashback from the replay\./i.test(question)
             ? previous.proposal : undefined;
         const request = replay ? {} : chapterRequest(question, session.file, linked);

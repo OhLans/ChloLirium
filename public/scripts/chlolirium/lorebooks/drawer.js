@@ -744,3 +744,11 @@ async function saveEntry() {
         button.disabled = active.saving = false;
     }
 }
+
+// Expose only the active reference. Damon reads the saved revision on demand.
+export function activeLorebook() {
+    if (!drawer()?.classList.contains('openDrawer') || byId('chlo-lore-entries').hidden) return;
+    if (editor) return { book: editor.name, uid: editor.uid };
+    const selected = byId('world_editor_select').selectedOptions[0];
+    if (selected?.value) return { book: selected.text };
+}

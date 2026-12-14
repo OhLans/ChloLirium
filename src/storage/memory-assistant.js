@@ -42,13 +42,17 @@ async function readState(root, file, key, clearedAt) {
     return { plan, thread, revision: null };
 }
 
-// One private conversation per file. General settings saves may come from
-// old tabs and must never be able to change where a question goes.
-export async function assistantState(root, { scope, avatar, file, integrity, action, revision, plan, profile, includeDescriptions, contextTokens, reply, consent }) {
+// A unified client shares the existing Home log and revision across all views.
+// Connections, permissions for descriptions, rules and agents stay with their
+// original owner. Never copy a legacy transcript into the shared log.
+export async function assistantState(root, { unified, scope, group, avatar, file, integrity, action, revision, plan, profile, includeDescriptions, contextTokens, reply, consent }) {
     const frontend = scope === 'frontend';
     if (frontend ? [avatar, file, integrity].some(v => v !== undefined)
         : !isRecallFile(avatar, '.png') || !isRecallFile(file) || typeof integrity !== 'string' || !integrity || integrity.length > 512) return 400;
-    const key = frontend ? 'frontend' : JSON.stringify([avatar, file, integrity]);
+    const owner = frontend ? 'frontend' : JSON.stringify([avatar, file, integrity]);
+    const key = unified === true ? 'frontend' : owner;
+    if (group !== undefined && (!frontend || unified !== true || typeof group !== 'string' || group.length > 512)) return 400;
+    const origin = group ? 'group:' + digest(group) : frontend ? 'frontend' : digest(owner);
     const target = path.join(root, 'memory-assistant', digest(key) + '.json');
     const marker = target + '.cleared';
     return withChatFileWrite(target, async () => {
@@ -62,41 +66,68 @@ export async function assistantState(root, { scope, avatar, file, integrity, act
             state.revision = randomUUID();
             await writeFileAtomic(target, JSON.stringify(state), { mode: 0o600 });
         }
-        if (action !== 'load' && state.revision !== revision) return { ...state, conflict: true };
+        let options = state;
+        let archive;
+        if (key !== owner) {
+            options = state.byChat?.[origin];
+            if (!options || (action === 'load' && !state.clearedAt)) {
+                const prior = await assistantState(root, { avatar, file, integrity, action: 'load' });
+                if (!state.clearedAt) archive = prior.thread;
+                if (!options) {
+                    const fields = ['plan', 'profile', 'contextTokens', 'includeDescriptions', 'rules', 'agents'];
+                    options = Object.fromEntries(fields.filter(k => Object.hasOwn(prior, k)).map(k => [k, prior[k]]));
+                    (state.byChat ??= {})[origin] = options;
+                }
+            }
+        }
+        const view = () => {
+            const result = options === state ? { ...state } : {
+                ...options, revision: state.revision, thread: state.thread, clearedAt: state.clearedAt,
+            };
+            delete result.byChat;
+            if (frontend && unified !== true) result.thread = result.thread.filter(row => !row.origin || row.origin === 'frontend');
+            if (unified === true) Object.assign(result, { origin, archive });
+            return result;
+        };
+        if (action !== 'load' && state.revision !== revision) return { ...view(), conflict: true };
         switch (action) {
             case 'load':
-                if (state.revision || (!state.plan && !state.thread.length)) return state;
+                if (state.revision || (!state.plan && !state.thread.length)) return view();
                 break;
             case 'check':
                 return { unchanged: true };
             case 'choose':
                 if (!validPlan(plan)) return 400;
                 if (profile !== undefined && (plan || typeof profile !== 'string' || profile.length > 512 || profile.startsWith('chatgpt-plan:'))) return 400;
-                if (profile === undefined) delete state.profile;
-                else state.profile = profile;
-                state.plan = plan && { id: plan.id, model: plan.model, name: plan.name };
+                if (profile === undefined) delete options.profile;
+                else options.profile = profile;
+                options.plan = plan && { id: plan.id, model: plan.model, name: plan.name };
                 break;
             case 'context':
                 if (!validContext(contextTokens)) return 400;
-                state.contextTokens = contextTokens;
+                options.contextTokens = contextTokens;
                 break;
             case 'descriptions':
                 if (frontend || typeof includeDescriptions !== 'boolean') return 400;
-                state.includeDescriptions = includeDescriptions;
+                options.includeDescriptions = includeDescriptions;
                 break;
-            case 'append':
+            case 'append': {
                 if (typeof reply?.question !== 'string' || typeof reply.answer !== 'string' || !Array.isArray(reply.sources)) return 400;
-                state.thread = [...state.thread.slice(-29), reply];
+                const story = frontend ? undefined : { avatar, identity: 'id:' + digest(integrity) };
+                state.thread = [...state.thread.slice(-29), unified === true
+                    ? { ...reply, origin, story, location: group || (frontend ? 'Home' : file) } : reply];
                 break;
+            }
             case 'clear':
                 state.thread = [];
+                archive = [];
                 state.clearedAt = Math.max(Date.now(), (state.clearedAt ?? 0) + 1);
                 break;
             case 'dismiss':
             case 'approve':
             case 'applied': {
                 const last = state.thread.at(-1);
-                if (!last?.proposal) return 409;
+                if (!last?.proposal || (last.origin ?? (key === 'frontend' ? 'frontend' : origin)) !== origin) return 409;
                 if (action === 'dismiss') {
                     delete last.proposal;
                     last.dismissed = true;
@@ -107,12 +138,12 @@ export async function assistantState(root, { scope, avatar, file, integrity, act
                     if (action !== 'approve' || last.readOnly || !revision || !change || consent !== (change.action ?? tool)) return 400;
                     if (tool === 'specialist') {
                         try {
-                            state.agents = approvedAgents(change, state.agents, frontend);
+                            options.agents = approvedAgents(change, options.agents, frontend);
                         } catch { return 400; }
                         if (change.task) last.delegated = change.agent.name;
                     } else {
-                        if (typeof change.rules !== 'string' || change.rules.length > 6000 || (state.rules ?? '') !== change.before) return 400;
-                        state.rules = change.rules;
+                        if (typeof change.rules !== 'string' || change.rules.length > 6000 || (options.rules ?? '') !== change.before) return 400;
+                        options.rules = change.rules;
                     }
                     delete last.proposal;
                     last.applied = true;
@@ -121,8 +152,8 @@ export async function assistantState(root, { scope, avatar, file, integrity, act
                 if (action !== 'applied') return 400;
                 if (last.proposal.contextTokens !== undefined) {
                     if (!validContext(last.proposal.contextTokens)) return 400;
-                    if ((state.contextTokens || 0) !== last.proposal.previousLimit) return 409;
-                    state.contextTokens = last.proposal.contextTokens;
+                    if ((options.contextTokens || 0) !== last.proposal.previousLimit) return 409;
+                    options.contextTokens = last.proposal.contextTokens;
                 }
                 delete last.proposal;
                 last.applied = true;
@@ -143,6 +174,6 @@ export async function assistantState(root, { scope, avatar, file, integrity, act
                 throw new Error('Could not verify the cleared Assistant conversation');
             }
         }
-        return state;
+        return view();
     });
 }

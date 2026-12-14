@@ -54,11 +54,15 @@ export function mountDamon(host, drawer, onOpen, onSection) {
     }
 
     function place(x, y) {
+        // Follow a desktop drawer without rewriting the user's saved size or position.
+        const panel = document.querySelector('#chlo-workspace.open, #damon-settings.open, .drawer-content.fillLeft.openDrawer, #user-settings-block.openDrawer');
+        const edge = panel && panel.offsetLeft + panel.offsetWidth;
+        const room = window.innerWidth - edge - 16;
+        if (panel && window.innerWidth > 1000 && room >= 280) host.style.setProperty('--room', room + 'px');
+        else host.style.removeProperty('--room');
         const { width, height } = host.getBoundingClientRect();
         const top = document.getElementById('top-settings-holder')?.getBoundingClientRect().bottom || 0;
         // The slide transform changes the visible bounds, but the docked edge is stable.
-        const panel = document.querySelector('#chlo-workspace.open, #damon-settings.open');
-        const edge = panel && panel.offsetLeft + panel.offsetWidth;
         const inset = panel && edge + width + 16 <= window.innerWidth ? edge
             : document.querySelector('#rn-left-rail')?.getBoundingClientRect().right || 0;
         const max = window.innerWidth - width - 8;
@@ -90,7 +94,8 @@ export function mountDamon(host, drawer, onOpen, onSection) {
         place(point?.x, point?.y);
     }
     const observer = new ResizeObserver(fit);
-    for (const el of [host, drawer, document.getElementById('chlo-workspace')]) observer.observe(el);
+    for (const el of [host, drawer, document.getElementById('chlo-workspace'),
+        ...document.querySelectorAll('.drawer-content.fillLeft, #user-settings-block')]) observer.observe(el);
     // Keep the latest reply in view as the gallery slides back down, unless
     // the reader has scrolled up to an earlier passage.
     let previousHeight = 0;
@@ -322,7 +327,5 @@ export function mountDamon(host, drawer, onOpen, onSection) {
     });
     show('gallery');
     return { open, show, name, settings, closeSettings, appearance, review, apply, minimize: actions.min, restore: () => { if (state.visible) open('gallery', state.minimized); },
-        get preferFrontend() { return state.preferFrontend === true; },
-        set preferFrontend(value) { state.preferFrontend = value; save(); },
         toggle: () => drawer.hidden ? settings() : closeSettings() };
 }

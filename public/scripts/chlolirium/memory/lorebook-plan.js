@@ -60,7 +60,7 @@ export async function planRequest(session, question, selectedBook, destination, 
     checkAssistant(session);
     if (!response.proposal) return { answer: response.answer };
     const plan = validateChanges(response.proposal.changes, books, refs, target ? question + ' entry' : question);
-    if (session.frontend && plan.rows.some(row => row.reference)) throw new Error('Switch to This chat to update summary references.');
+    if (session.frontend && plan.rows.some(row => row.reference)) throw new Error('Open the character chat to update its summary references.');
     if (target && (plan.rows.length !== 1 || plan.rows[0].book !== target.book || plan.rows[0].uid !== String(target.uid))) {
         throw new Error('This change does not match the selected entry. Ask for just that entry.');
     }

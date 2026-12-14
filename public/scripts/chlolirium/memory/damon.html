@@ -46,9 +46,10 @@
             <button type="button" data-access="review" title="Review every change">Review</button>
             <button type="button" data-access="act" title="Apply routine widget and reminder changes directly">Act</button>
           </div>
-          <select aria-label="Conversation scope" data-scope><option value="frontend">Frontend</option><option value="chat">This chat</option></select>
+          <button type="button" id="damon-view" aria-label="Current context" aria-controls="damon-view-info" aria-expanded="false">Home</button>
           <button type="button" id="damon-memory">Memory</button>
         </div>
+        <small id="damon-view-info" hidden></small>
         <div id="damon-context" hidden></div>
         <small data-damon-status hidden></small>
         <form class="compose" id="mw-ask">

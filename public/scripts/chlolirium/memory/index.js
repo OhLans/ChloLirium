@@ -1,4 +1,5 @@
-import { chat, eventSource, event_types, getThumbnailUrl, openCharacterChat, saveChatConditional } from '../../../script.js';
+import { chat, eventSource, event_types, getCurrentChatId, getThumbnailUrl, openCharacterChat, saveChatConditional } from '../../../script.js';
+import { getContext } from '../../extensions.js';
 import { user_avatar } from '../../personas.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
 import { lastStoryTurn, sourceDigest } from '../../../shared/story-memory.js';
@@ -12,7 +13,9 @@ import { mountPersonal } from './personal-panel.js';
 import { mountDamon, widgetLabels } from './damon.js';
 import { renderAnswer } from './answer.js';
 import { approvalCard, showAgents, showRules } from './specialists.js';
-import { checkAssistant, historyWasCleared, syncAssistant } from './assistant-state.js';
+import { savedTurns } from './story-access.js';
+import { bindWorkspace, workspaceOptions } from './workspace.js';
+import { checkAssistant, sameOrigin, historyWasCleared, syncAssistant } from './assistant-state.js';
 import { sourceKey, sourceTitle } from './retrieval.js';
 import { showAssistantModel } from './chatgpt.js';
 import { showChapterIndex } from './chapter-index.js';
@@ -27,7 +30,7 @@ let root, body, side, details, actions, tool, form, notice, refreshNotice;
 import { bindAgent, diff, toolCard } from './agent-ui.js';
 import { findRoutine } from './agent.js';
 
-let host, damon, agent, drawer;
+let host, damon, agent, drawer, awareness;
 const activeAssistant = () => current?.damonSession;
 const selectedBook = session => session.selectedBook ?? (session.frontend ? '' : preferences(session).book);
 const assistantReady = session => !!session?.assistant && (session.frontend || !!current?.index);
@@ -365,13 +368,15 @@ function attach(session, ref, full) {
 }
 
 async function originalScene(session, item, reading = false) {
-    checkSession(session);
     const { range } = item;
+    if (range.ref) checkAssistant(session);
+    else checkSession(session);
     const request = panel;
     const local = range.file === session.file;
-    const turns = reading || local ? await chapterTurns(session, range.file, range, current.controller.signal)
-        : (await recallRequest(session, 'scene', { range }, current.controller.signal)).turns;
-    if (request !== panel || current?.session !== session) return;
+    const turns = range.ref ? await savedTurns(range.ref, session.signal, range.kind === 'chapter' ? undefined : { start: range.start, end: range.end })
+        : reading || local ? await chapterTurns(session, range.file, range, current.controller.signal)
+            : (await recallRequest(session, 'scene', { range }, current.controller.signal)).turns;
+    if (request !== panel || (range.ref ? activeAssistant() : current?.session) !== session) return;
     if ((reading || local) && sourceDigest(turns) !== range.digest) throw new Error('The original messages have changed.');
     if (!show(reading ? 'Original messages' : 'Original scene')) return;
     details.append(node('small', chatLabel(range.file)));
@@ -454,7 +459,7 @@ const toolLabels = {
 async function openSuggestion(session, toolName) {
     checkAssistant(session);
     if (session.frontend && !['appearance', 'model', 'lorebooks', 'interface'].includes(toolName)) {
-        throw new Error('Switch to This chat to open story tools.');
+        throw new Error('Open a character chat to use story tools.');
     }
     switch (toolName) {
         case 'appearance': return damon.show('style');
@@ -696,18 +701,21 @@ function showSection(section) {
     });
 }
 
+function hasHistory(session) {
+    return session?.assistant?.thread.length || session?.assistant?.archive?.length;
+}
+
 async function clearConversation(session) {
-    if (session !== activeAssistant() || busy() || !session?.assistant?.thread.length) return;
+    if (session !== activeAssistant() || busy() || !hasHistory(session)) return;
     checkAssistant(session);
-    const scope = session.frontend ? 'in Frontend' : 'for this chat';
-    if (!confirm(`Clear your private conversation with ${damon.name()} ${scope}? Your personal memories, roleplay, settings, rules and agents will stay intact.`)) return;
+    if (!confirm(`Clear your private conversation with ${damon.name()} everywhere and hide earlier chapter histories? Your personal memories, roleplay, settings, rules and agents will stay intact.`)) return;
     session.applying = true;
     find('#damon-clear').disabled = true;
     form.querySelector('button').disabled = true;
     try {
         // The confirmed write belongs to this revision even if the user leaves the chapter.
         await syncAssistant(session, 'clear');
-        if (activeAssistant() === session) toastr.success(session.frontend ? 'Frontend conversation cleared.' : 'Private conversation cleared for this chat.');
+        if (activeAssistant() === session) toastr.success('Private conversation cleared.');
     } finally {
         session.applying = false;
         if (activeAssistant() === session) render();
@@ -726,7 +734,7 @@ function assistantOptions(session) {
     general.replaceChildren();
     options.replaceChildren();
     contextControl(session, general);
-    if (session.assistant.thread.length && !asking) general.append(button('Clear conversation', () => clearConversation(session)));
+    if (hasHistory(session) && !asking) general.append(button('Clear conversation', () => clearConversation(session)));
     const books = settingsCard(options);
     const book = field(books, 'Assistant Lorebook', 'select', selectedBook(session), bookChoices());
     book.onchange = () => { session.selectedBook = book.value; };
@@ -734,7 +742,8 @@ function assistantOptions(session) {
     books.append(node('small', 'A full Lorebook review sends every entry in the selected book to your Assistant model. It only suggests changes.'));
     const sharing = settingsCard(options);
     if (session.frontend) {
-        sharing.append(node('small', 'Frontend uses its own private history. Story messages, tracker records and character descriptions stay in This chat. You can share named books, presets, supported extension settings or selected writing.'));
+        if (session.group) sharing.append(node('small', 'In a group, story questions can include the last eight messages. Chapter tools and tracker updates require a character chat.'));
+        sharing.append(node('small', 'One private conversation follows you throughout the app. Name a saved story to read its original messages. Long reads can use multiple requests. Open a character chat to change its settings.'));
         if (!drawer.hidden && !tools.parentElement.hidden) agent.options(tools, session);
         return;
     }
@@ -752,13 +761,21 @@ function assistant({ session, index }, body) {
     const history = session.assistant.thread;
     session.access = agent.mode();
     if (!history.length && session.frontend) {
-        body.append(node('h4', 'Frontend'), node('p', 'Ask about your settings, compare presets or work on a Lorebook. This conversation stays separate from your stories.'));
+        body.append(node('h4', 'How can I help?'), node('p', 'Ask about settings, compare presets or name a saved story to look up a scene.'));
     } else if (!history.length) {
         body.append(node('h4', 'Ask about your story'), node('p', 'Find an earlier scene, check continuity, draft a reply or organize your Lorebooks.'));
         if (!recallScope(session).file) body.append(row('Set up linked chapters', 'link', () => settings('links')));
     }
+    if (session.assistant.archive?.length) {
+        const archive = section(body, 'Earlier conversation · ' + chatLabel(session.file));
+        for (const item of session.assistant.archive) archive.append(node('div', item.question, 'mw-me'), renderAnswer(item));
+    }
+    let previous;
     for (const item of history) {
+        if (item.location && previous !== item.location) body.append(node('small', item.location.replace(/\.jsonl$/, '')));
+        previous = item.location;
         body.append(node('div', item.question, 'mw-me'), replyHeader(item.receipt), renderAnswer(item));
+        if (!sameOrigin(session, item) && !item.remote) continue;
         if (item.guide && item === history.at(-1)) body.append(button('Show me where', () => guideSetting(session, item.guide)));
         if (item.issues?.length) {
             const list = section(body, 'Suggested fixes · ' + item.issues.length);
@@ -839,11 +856,7 @@ function render() {
     if (session) session.access = agent.mode();
     agent?.sync();
     const index = current?.index;
-    for (const select of [host, drawer].map(el => el.querySelector('[data-scope]'))) {
-        select.value = session?.frontend ? 'frontend' : 'chat';
-        select.disabled = busy() || !current?.session;
-        select.title = session?.frontend ? 'Frontend · separate private history' : session?.file ?? '';
-    }
+    awareness?.update();
     for (const name of ['agents', 'rules']) {
         const panel = find('#damon-' + name);
         if (!drawer.hidden && !panel.hidden) renderManagement(session, name);
@@ -867,7 +880,7 @@ function render() {
     provider.textContent = form.hidden ? '' : plan ? 'ChatGPT · ' + plan.name : modelName(assistantProfile(session));
     provider.title = plan ? 'Using ChatGPT plan · ' + plan.name : 'Connections · ' + provider.textContent;
     const clear = find('#damon-clear');
-    clear.hidden = form.hidden || !session.assistant.thread.length;
+    clear.hidden = form.hidden || !hasHistory(session);
     clear.disabled = !!asking || !!session?.applying;
     find('.tasks').hidden = form.hidden;
     for (const element of host.querySelectorAll('[data-task=recall], [data-task=draft]')) element.hidden = !!session?.frontend;
@@ -926,16 +939,16 @@ async function load() {
     clearPages();
     view = 'library';
     const owner = current = { session: recallSession(), controller: new AbortController() };
-    owner.frontend = { frontend: true, metadata: {}, signal: owner.controller.signal };
+    const group = getContext().groupId ? getCurrentChatId() : undefined;
+    owner.frontend = { frontend: true, group, metadata: {}, signal: owner.controller.signal };
     if (owner.session) owner.session.signal = owner.controller.signal;
     asking = false;
-    form.reset();
-    await Promise.all([useScope(!owner.session || damon.preferFrontend), owner.session && refreshIndex(owner)]);
+    await Promise.all([loadAssistant(), owner.session && refreshIndex(owner)]);
 }
 
-async function useScope(frontend) {
+async function loadAssistant() {
     const owner = current;
-    const session = owner.damonSession = frontend ? owner.frontend : owner.session;
+    const session = owner.damonSession = owner.session ?? owner.frontend;
     if (session.loading) return;
     session.loading = true;
     session.onAssistantConflict = () => {
@@ -955,24 +968,11 @@ async function useScope(frontend) {
     }
 }
 
-function switchScope(event) {
-    const was = activeAssistant();
-    if (!was || busy()) return render();
-    damon.preferFrontend = event.target.value === 'frontend';
-    const input = form.querySelector('textarea');
-    was.draft = input.value;
-    agent.clear();
-    const loading = useScope(damon.preferFrontend);
-    input.value = activeAssistant().draft ?? '';
-    input.dispatchEvent(new Event('input'));
-    void loading.catch(report);
-}
-
 async function refreshHistory() {
     const session = activeAssistant();
-    if (busy() || !session?.assistant?.thread.length || host.hidden || document.hidden) return;
+    if (busy() || !hasHistory(session) || host.hidden || document.hidden) return;
     if (await historyWasCleared(session) && activeAssistant() === session && !busy()) {
-        await useScope(!!session.frontend);
+        await loadAssistant();
     }
 }
 
@@ -1025,6 +1025,7 @@ async function send(event) {
     }
     const owner = current;
     const { index, controller } = owner;
+    const options = workspaceOptions(awareness.snapshot(), question, agent.context());
     checkAssistant(session);
     const job = { controller: new AbortController(), status: node('span', session.frontend ? 'Asking ' + damon.name() + '…' : 'Checking story sources…') };
     job.status.setAttribute('role', 'status');
@@ -1035,7 +1036,7 @@ async function send(event) {
     render();
     try {
         const signal = AbortSignal.any([controller.signal, job.controller.signal]);
-        await ask(session, question, index, selectedBook(session), signal, text => { job.status.textContent = text; }, damon, agent.context());
+        await ask(session, question, index, options.book || selectedBook(session), signal, text => { job.status.textContent = text; }, damon, options);
         signal.throwIfAborted();
         agent.sent(question);
         const item = session.assistant.thread.at(-1);
@@ -1077,7 +1078,7 @@ function bind() {
     });
     damon = mountDamon(host, drawer, () => {
         if (!current || (current.session ? !sameRecallSession(current.session) : !!recallSession())) void load().catch(report);
-        else if (!asking && !activeAssistant()?.assistant) void useScope(!!activeAssistant()?.frontend).catch(report);
+        else if (!asking && !activeAssistant()?.assistant) void loadAssistant().catch(report);
         else {
             render();
             void refreshHistory().catch(report);
@@ -1090,7 +1091,7 @@ function bind() {
     find('[data-damon=history]').addEventListener('click', event => {
         if (event.currentTarget.getAttribute('aria-expanded') === 'false') void refreshHistory().catch(report);
     });
-    for (const container of [host, drawer]) container.querySelector('[data-scope]').onchange = switchScope;
+    awareness = bindWorkspace(host, activeAssistant);
     for (const control of host.querySelectorAll('[data-manage]')) control.onclick = () => damon.settings(control.dataset.manage);
     agent = bindAgent(host, damon, { refresh: render, active: activeAssistant,
         busy, closePanel: () => { if (visible()) close(); return !visible(); } });
@@ -1216,7 +1217,6 @@ export function initWorkspace() {
         current = null;
         if (mounted && side) { closeDetails(); clearPages(); connectionView?.abort(); }
         view = 'library';
-        if (mounted && form) form.reset();
         if (visible() || !host.hidden || !drawer.hidden) void load().catch(report);
         document.getElementById('mw-from')?.remove();
         const ref = chat[0]?.extra?.chloContinuation;

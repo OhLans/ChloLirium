@@ -1650,19 +1650,15 @@ async function agentFixture(page, respond) {
     return { ask, panel };
 }
 
-for (const [width, scope, other, label] of [[1440, 'chat', 'frontend', 'this chat'], [390, 'frontend', 'chat', 'Frontend']]) {
-    test('Damon clears only the selected private conversation at ' + width, async ({ page }) => {
+for (const width of [1440, 390]) {
+    test('Damon clears the shared private conversation at ' + width, async ({ page }) => {
         test.setTimeout(120_000);
         await page.setViewportSize({ width, height: 860 });
         const { ask, panel } = await agentFixture(page, () => ({}));
-        const picker = panel.getByLabel('Conversation scope');
+        const location = panel.getByLabel('Current context');
         const clear = panel.getByRole('button', { name: 'Clear conversation', exact: true });
         const input = panel.getByLabel('Ask Damon');
-        await picker.selectOption(other);
-        await expect(input).toBeVisible();
-        await ask('Keep this question');
-        await picker.selectOption(scope);
-        await expect(input).toBeVisible();
+        await expect(location).toHaveText('Chapter 03');
         await expect(clear).toBeHidden();
         await ask('What are we cooking?');
         await expect(clear).toBeVisible();
@@ -1677,7 +1673,7 @@ for (const [width, scope, other, label] of [[1440, 'chat', 'frontend', 'this cha
         });
         await clear.press('Enter');
         await expect(clear).toBeHidden();
-        expect(confirmation).toContain(label);
+        expect(confirmation).toContain('everywhere');
         await expect(input).toHaveValue('My unsent draft');
         await page.goto('about:blank');
         await stopServer();
@@ -1685,14 +1681,9 @@ for (const [width, scope, other, label] of [[1440, 'chat', 'frontend', 'this cha
         await page.goto(url);
         await openChat(page);
         await openDamon(page);
-        await expect(picker).toHaveValue(scope);
+        await expect(location).toHaveText('Chapter 03');
         await expect(input).toBeVisible();
         await expect(clear).toBeHidden();
-        await expect(panel.locator('.mw-me')).toHaveCount(0);
-        await picker.selectOption(other);
-        await expect(panel.getByText('Keep this question')).toBeVisible();
-        await picker.selectOption(scope);
-        await expect(input).toBeVisible();
         await expect(panel.locator('.mw-me')).toHaveCount(0);
         expect((await ask('Starting over')).history).toEqual([]);
         expect(await page.evaluate(() => SillyTavern.getContext().chat.map(row => row.mes))).toEqual(['A new morning. What should we cook?']);
@@ -1960,15 +1951,94 @@ test('Damon guides to injection depth and only reads the right-clicked Lorebook 
     expect(input.books[0].entries.map(e => e.uid)).toEqual(['1']);
 });
 
-test('Frontend Damon works without a chat, keeps private rules and isolates history and book writes', async ({ page }) => {
+test('Damon combines the open saved entry with explicitly requested story messages', async ({ page }) => {
+    const { ask, panel } = await agentFixture(page, () => ({}));
+    await page.evaluate(async () => (await import('/scripts/world-info.js')).openWorldInfoEditor('Orchard'));
+    await page.locator('#chlo-lore-entries .chlo-lore-entry-row[uid="1"] .chlo-lore-entry-button').evaluate(el => el.click());
+    await expect(page.locator('#chlo-lore-editor')).toBeVisible();
+    await expect(panel.getByLabel('Current context')).toHaveText('Lorebooks');
+    const data = await ask('Does this entry contradict anything in the last one chapter?');
+    expect(data.stage).toBe('tool-books');
+    expect(data.books[0].entries.map(row => row.uid)).toEqual(['1']);
+    expect(data.passages[0].text).toContain('What should we cook?');
+    await panel.getByLabel('Current context').click();
+    await expect(panel.locator('#damon-view-info')).toContainText('Orchard');
+    await expect(panel.locator('#damon-view-info')).toContainText('Chapter 03');
+});
+
+test('Frontend Damon reads a named story from Home with evidence and keeps the open chapter separate', async ({ page }) => {
+    const { ask, panel } = await agentFixture(page, input => ({
+        citations: input.passages?.map(({ file, index }) => ({ file, index })),
+        proposal: { interval: 3 },
+    }));
+    const first = await ask('Read the Alternate Timeline chat. What happened?');
+    expect(first.stage).toBe('originals');
+    expect(first.passages.map(p => p.text)).toEqual(['The lingonberry cookies were part of a formal ceremony.']);
+    expect(first.mode).toBe('ask');
+    await panel.getByRole('button', { name: 'Alternate Timeline · #0', exact: true }).click();
+    await expect(page.locator('#mw-side')).toContainText('formal ceremony');
+    await expect(page.locator('#mw-title')).toHaveText('Original messages');
+    await expect(panel.getByText('Apply changes')).toHaveCount(0);
+    await panel.getByLabel('Ask Damon').fill('Question in progress');
+    await openChat(page);
+    await expect(panel.getByLabel('Ask Damon')).toHaveValue('Question in progress');
+    await expect(panel.getByText('Read the Alternate Timeline chat. What happened?')).toBeVisible();
+    const local = await ask('What are we cooking?');
+    expect(local.workspace.story).toBe('Chapter 03');
+    expect(JSON.stringify(local)).not.toContain('ceremony');
+    const remote = await ask('Read Another Character chat. What happened?');
+    expect(remote.passages[0].text).toContain('secret shop');
+    expect(JSON.stringify(remote)).not.toMatch(/ceremony|should we cook|unused alternate/);
+    const settings = await ask('Read the summary settings in Another Character chat.');
+    expect(settings.savedSettings[0].file).toBe('Another Character.jsonl');
+    expect(JSON.stringify(settings)).not.toMatch(/secret shop|ceremony|cook/);
+    expect(await page.evaluate(() => SillyTavern.getContext().chat[0].mes)).toBe('A new morning. What should we cook?');
+});
+
+test('Frontend Damon asks for a title before opening ambiguous stories', async ({ page }) => {
+    const { ask, panel } = await agentFixture(page, () => ({}));
+    let calls = 0;
+    page.on('request', request => {
+        if (/\/(?:story-read|chat-completions\/generate)$/.test(request.url())) calls++;
+    });
+    await panel.getByLabel('Ask Damon').fill('Read all archivist chapters.');
+    await panel.getByLabel('Send to assistant').click();
+    await expect(panel.locator('#damon-log')).toContainText('Which story do you mean?');
+    expect(calls).toBe(0);
+    const chosen = await ask('Alternate Timeline');
+    expect(chosen.passages).toHaveLength(1);
+    expect(chosen.passages[0].file).toBe('Alternate Timeline.jsonl');
+    expect(chosen.question).toContain('Read all archivist chapters.');
+});
+
+test('Frontend Damon carries general discussion to the current chat and reads settings without story messages', async ({ page }) => {
+    const { ask, panel } = await agentFixture(page, () => ({}));
+    await ask('Help me get started.');
+    await openChat(page);
+    await expect(panel.getByLabel('Current context')).toHaveText('Chapter 03');
+    const config = await ask('What are my summary settings?');
+    expect(config.history).toEqual([{ question: 'Help me get started.', answer: 'Agent result 1' }]);
+    expect(config.recent).toEqual([]);
+    expect(config.passages).toEqual([]);
+    expect(config.settings.creation).toBe('remind');
+    await ask('What are we cooking?');
+    await openChat(page, 'Alternate Timeline');
+    await expect(panel.getByLabel('Current context')).toHaveText('Alternate Timeline');
+    const next = await ask('What did we celebrate?');
+    expect(next.recent[0].text).toContain('formal ceremony');
+    expect(JSON.stringify(next)).not.toContain('cooking');
+    await expect(panel.getByText('What are we cooking?')).toBeVisible();
+});
+
+test('Frontend Damon works without a chat, shares the log and scopes rules and book writes', async ({ page }) => {
     const { ask, panel } = await agentFixture(page, input => {
         if (input.stage === 'tool-rules') return { proposal: { rules: 'Concise and in English.' } };
         if (input.stage === 'tool-books') return { proposal: { books: { changes: [{ book: 'Orchard', uid: 0, patch: { comment: 'Changed gift' } }] } } };
         return {};
     });
-    const picker = panel.getByLabel('Conversation scope');
-    await expect(picker).toHaveValue('frontend');
-    await expect(picker).toBeDisabled();
+    const location = panel.getByLabel('Current context');
+    await expect(location).toHaveText('Home');
+    await expect(panel.locator('[data-scope]')).toHaveCount(0);
     await panel.locator('[data-mw=assistant-model]').click();
     const drawer = page.locator('#damon-settings');
     await drawer.getByLabel('Assistant connection').selectOption('memory');
@@ -1987,20 +2057,16 @@ test('Frontend Damon works without a chat, keeps private rules and isolates hist
     await expect(panel.getByText('Changes applied')).toHaveCount(2);
     expect(await readFile(path.join(dataRoot, 'default-user', 'worlds', 'Orchard.json'), 'utf8')).toContain('Changed gift');
     await openChat(page);
-    await expect(picker).toHaveValue('chat');
+    await expect(location).toHaveText('Chapter 03');
     await expect(panel.locator('[data-mw=assistant-model]')).toHaveText('Current chat connection');
     const chapter = await ask('What are we cooking?');
     expect(chapter.history).toEqual([]);
     expect(chapter.privateRules).toBeUndefined();
     expect(chapter.recent.length).toBeGreaterThan(0);
-    await picker.selectOption('frontend');
     await expect(panel.getByText('Help me get started.')).toBeVisible();
-    await expect(panel.locator('[data-mw=assistant-model]')).toContainText('Memory QA');
-    await expect(panel.getByText('What are we cooking?')).toHaveCount(0);
-    const global = await ask('Are you still there?');
-    expect(global.privateRules).toBe('Concise and in English.');
-    expect(JSON.stringify(global)).not.toContain('What should we cook?');
-    expect(global.profiles).toBeUndefined();
+    await expect(panel.getByText('What are we cooking?')).toBeVisible();
+    await location.click();
+    await expect(panel.locator('#damon-view-info')).toContainText('Chapter 03');
 });
 
 test('Frontend Damon edits native extension prompts after review and refuses a stale change', async ({ page }) => {
@@ -2172,7 +2238,7 @@ test('Damon reviews persistent tracker instructions and account defaults separat
     expect(second.extensionSettings.stories).toBeUndefined();
     await panel.getByText('Apply changes', { exact: true }).click();
     await expect(panel.getByText('Changes applied')).toHaveCount(2);
-    await expect(panel.getByLabel('Conversation scope')).toBeEnabled();
+    await expect(panel.getByLabel('Current context')).toBeEnabled();
     expect(await state()).toEqual([rules, ['Reader', 'Mae'], 'Use only evidenced changes.']);
     let instruction;
     await page.route('**/api/backends/chat-completions/generate', async route => {
@@ -2237,7 +2303,7 @@ for (const width of [1440, 390]) {
         const after = await ask('Starting fresh');
         expect(after.history).toEqual([]);
         expect(after.personalMemory).toEqual([{ text, category: 'writing' }]);
-        await panel.getByLabel('Conversation scope').selectOption('frontend');
+        await expect(panel.getByLabel('Current context')).toBeEnabled();
         await expect(panel.getByLabel('Ask Damon')).toBeVisible();
         expect((await ask('Review my prose.')).personalMemory).toEqual(after.personalMemory);
         await shortcut.click();

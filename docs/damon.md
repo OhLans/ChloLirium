@@ -6,25 +6,30 @@ For long conversations, use the **up arrow** beside Minimize. It opens the conve
 
 Drag the minimized button by the portrait or name to park it anywhere on screen. Click or tap it to reopen Damon. With the button focused, use the arrow keys to move it or press Enter to reopen it. This browser remembers the minimized and open positions separately. Changing **Appearance → Placement** resets both positions.
 
-The conversation picker in the widget and **General** switches between two workspaces.
+## One conversation
 
-- **Frontend** works even on the home screen. Ask about the app, compare presets, edit a named Lorebook, review extension prompts or change your theme. It has one private conversation for your account. It excludes chapter messages, character descriptions and tracker records. You can explicitly attach a composer selection.
-- **This chat** adds the current character chat, linked chapters, Memory and tracker tools. Choose this when a book change should update the current chat’s summary references.
+Damon follows you between Home, character chats and drawers. The button between **Act** and **Memory** shows where you are. Click it to see the available context and the sources used for the last reply. **Sources** under an answer opens the original evidence.
 
-Each conversation saves its own last 30 exchanges, model choice, context limit, rules and agents. Damon remembers your choice of **Frontend** or **This chat** in this browser. The home screen always uses Frontend and leaves that choice alone. Switching clears attachments and the routine queue. Frontend starts with the current connection. Pick a saved profile or ChatGPT model under **Connections → Use for Frontend** to set an independent route.
+- From Home or another character chat, try “Read the Ryuken chapters and check when Sukuna first learned about Lee’s plans.” Name the character or saved title. Damon asks for clarification when several stories match. Use “Compare” to put two distinctly named stories side by side.
+- Open a Lorebook entry and ask “Does this entry contradict the last three chapters?” Damon reads the saved entry and the requested chapters of your active story. Save draft edits first. Right-clicking an object and choosing **Ask Damon** takes priority.
+- Ask about summary settings for a named chat to inspect saved values. Open that chat to change its settings, review its live tracker or use linked Memory tools. In an open group, story questions can include up to eight recent messages.
 
-To start fresh, expand **Conversation** and click the trash icon beside the model name. Confirm to clear only the selected private history. Wait for the confirmation that the server verified the empty history before stopping the server. Your unsent draft, other conversations, roleplay, settings, rules and agents stay intact.
+The private log keeps the last 30 exchanges. Old chapter conversations appear in a separate expandable section in their original chats. Changing chats keeps your unsent text and clears attachments and pending routines. A proposal can only be applied where it was made. Connections, context limits, rules and specialists keep their Home or character chat settings. The model name in the widget shows which connection will answer.
+
+The visible log is broader than the history sent to the model. Damon can carry general Home discussion and verified linked chapter context across views on the same connection. A named lookup uses the requested original messages or settings and excludes the open story’s unrelated messages and tracker. Full chapters can take multiple model requests. Looking up a story leaves the active roleplay, saved links and automatic recall alone.
+
+To start fresh, expand **Conversation** and click the trash icon beside the model name. Confirm to clear the shared log everywhere and hide earlier chapter histories. Wait for confirmation before stopping the server. Your unsent draft, personal memories, roleplay, settings, rules and agents stay intact.
 
 The moon and the sliders in the widget open Damon’s settings.
 
 - **General** holds the name, permissions, private conversation history controls and context limit.
 - **Connections** lists supported saved profiles and eligible ChatGPT models. You can also click the model in the widget to get here. **Use for this chat** changes only Damon’s connection for this chat.
 - **Appearance** controls the quote, photos, glass, layout and position. Click a thumbnail to change one photo or GIF. On desktop, the widget previews changes alongside the drawer.
-- **Agents** lists the specialists saved in this conversation. Design one with Damon or enter the instructions yourself.
+- **Agents** lists the specialists saved for Home or the current chat. Design one with Damon or enter the instructions yourself.
 - **Context** holds the Assistant Lorebook and the character and persona switch.
 - **Tools** lets you choose a tool, inspect a prompt or start a question from a shortcut. Shortcuts fill your private composer and wait for you to send.
 - **Memory** holds Damon’s personal memory. You can also open it from the widget. Find saved routines under **Tools → Routines**.
-- **Rules** holds private preferences for this conversation and, when available, rules for the linked tracker timeline.
+- **Rules** holds private preferences for Home or the current chat and, when available, rules for the linked tracker timeline.
 
 **Tools → Tool for next question** lets you choose a tool explicitly when a short follow-up could mean several things. Automatic tool selection works best with English requests.
 
@@ -58,7 +63,7 @@ In **Review**, try “Propose an agent called Ada that checks a single Lorebook 
 
 A saved agent stays idle. Open **Agents → Ada**, enter a task and review it. For a temporary specialist use **New agent or one-time task → Review one-time delegation**. Every run requires separate confirmation. A one-time run leaves no saved agent.
 
-A run makes two model requests. The specialist receives the reviewed instructions and task, plus the single source shown if you chose one. That can be the active preset, one whole book from **Context**, or in This chat, the tracker snapshot or eight recent story messages. Damon receives the task and findings to write the answer. Both steps are read-only and cannot launch another agent. You can expand **Specialist findings** in the saved exchange.
+A run makes two model requests. The specialist receives the reviewed instructions and task, plus the single source shown if you chose one. That can be the active preset, one whole book from **Context**, or in a character chat, the tracker snapshot or eight recent story messages. Damon receives the task and findings to write the answer. Both steps are read-only and cannot launch another agent. You can expand **Specialist findings** in the saved exchange.
 
 ## Choosing where a correction belongs
 

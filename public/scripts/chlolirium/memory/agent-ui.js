@@ -112,7 +112,7 @@ export function bindAgent(host, damon, { refresh, closePanel, busy, active }) {
             sync();
         };
         if (session.frontend) {
-            inspection.replaceChildren(node('h4', 'Extension settings'), node('small', 'Name Story Tracker, Story Memory or Guided Generations to inspect its settings and prompts. Switch to This chat for chapter tools.'));
+            inspection.replaceChildren(node('h4', 'Extension settings'), node('small', 'Name Story Tracker, Story Memory or Guided Generations to inspect its settings and prompts. Name a saved story to read it. Open a character chat to edit it.'));
             return;
         }
         const recent = promptEvidence(session.metadata, true);

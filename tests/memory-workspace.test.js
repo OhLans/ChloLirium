@@ -382,3 +382,37 @@ test('a saved preference cannot authorize a specialist, even after clearing hist
     expect(results.filter(result => result.conflict)).toHaveLength(1);
     expect((await state('load')).agents).toEqual([]);
 });
+
+test('Damon shares a revision and log, scopes approvals and retains older settings without restoring cleared history', async () => {
+    const chat = { avatar, file, integrity: 'current' };
+    const plan = { id: 'one', name: 'Example', model: 'example' };
+    const key = JSON.stringify([avatar, file, chat.integrity]);
+    const old = { question: 'Where?', answer: 'At the orchard.', sources: [] };
+    await writeFile(path.join(dir, 'settings.json'), JSON.stringify({ accountStorage: {
+        ['assistant-plan:' + key]: JSON.stringify(plan), ['memory-assistant:' + key]: JSON.stringify([old]),
+    } }));
+    const load = { ...chat, action: 'load', unified: true };
+    const home = { scope: 'frontend', action: 'load', unified: true };
+    const initial = await assistantState(dir, load);
+    expect(initial).toMatchObject({ thread: [], archive: [old], plan });
+    const reply = { question: 'Update rules', answer: 'Review', sources: [], origin: 'frontend',
+        proposal: { tool: 'rules', change: { before: '', rules: 'Check the timeline' } } };
+    const saved = await assistantState(dir, { ...load, action: 'append', revision: initial.revision, reply });
+    const shared = await assistantState(dir, home);
+    expect(shared.thread).toEqual(saved.thread);
+    expect(shared.thread[0].origin).toBe(initial.origin);
+    expect(shared).not.toHaveProperty('byChat');
+    expect(shared.plan).toBeNull();
+    const approve = { action: 'approve', revision: shared.revision, consent: 'rules' };
+    expect(await assistantState(dir, { ...home, ...approve })).toBe(409);
+    expect(await assistantState(dir, { ...load, file: prior.file, ...approve })).toBe(409);
+    const approved = await assistantState(dir, { ...load, ...approve });
+    expect(approved.rules).toEqual('Check the timeline');
+    expect(await assistantState(dir, { ...home, action: 'clear', revision: shared.revision })).toMatchObject({ conflict: true });
+    const cleared = await assistantState(dir, { ...home, action: 'clear', revision: approved.revision });
+    expect(cleared.thread).toEqual([]);
+    const reopened = await assistantState(dir, load);
+    expect(reopened).toMatchObject({ thread: [], plan, rules: approved.rules, revision: cleared.revision });
+    expect(reopened.archive).toBeUndefined();
+    expect(await assistantState(dir, { ...load, action: 'append', reply, revision: approved.revision })).toMatchObject({ conflict: true, thread: [] });
+});
