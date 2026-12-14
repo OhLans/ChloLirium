@@ -105,7 +105,9 @@
 #chlo-damon.open .chatting .widget-head { margin-bottom:10px; }
 #chlo-damon.open .convo-tools { color:var(--ink); font-size:.875em; gap:10px; justify-content:space-between; border-block:1px solid var(--mw-line); margin-top:7px; padding:2px 0; }
 #chlo-damon.open .convo-tools svg { width:16px; }
-#chlo-damon.open .widget-head, #chlo-damon.open [data-action=move] { cursor: grab; touch-action: none; user-select: none; }
+#chlo-damon.open .widget-head, #chlo-damon.open [data-action=move], #chlo-damon.open .mini { cursor: grab; touch-action: none; user-select: none; }
+#chlo-damon.open .mini:active { cursor: grabbing; }
+#chlo-damon.open .mini > * { pointer-events: none; }
 #chlo-damon.open .widget-head { flex: none; }
 #chlo-damon.open .privacy { justify-self: center; padding: 3px 8px; }
 #chlo-damon.open .privacy svg:last-child { width: 15px; }

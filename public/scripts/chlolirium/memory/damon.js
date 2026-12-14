@@ -13,7 +13,7 @@ const defaults = {
     name: 'Damon', quote: 'I kept a place for you\nbetween the lines.',
     layout: 'grid', side: 'left', width: 380, opacity: 65, blur: 26, wear: 65,
     glass: tints.Opal[0], ink: tints.Opal[1], pearl: tints.Opal[2],
-    glow: true, ribbon: true, point: null,
+    glow: true, ribbon: true, point: null, miniPoint: null,
 };
 // These are the only browser preferences exposed to the assistant.
 // The photos, quote, display name and exact coordinates stay local.
@@ -75,13 +75,18 @@ export function mountDamon(host, drawer, onOpen, onSection) {
         move: place,
         commit(point) { state.point = point; save(); },
     });
+    const miniDrag = bindFloatingPanelDrag(mini, {
+        move: place,
+        commit(point) { state.miniPoint = point; save(); },
+        activate: () => open(),
+    });
     function fit() {
         const toggle = find('[data-damon=toggle]');
         const label = !host.hidden && !state.minimized && window.innerWidth > 1000 ? 'Hide widget' : 'Open widget';
         if (toggle.textContent !== label) toggle.textContent = label;
         find('[data-damon=hide]').hidden = host.hidden || window.innerWidth > 1000 && !state.minimized;
         if (host.hidden) return;
-        const point = drag.point || state.point;
+        const point = state.minimized ? miniDrag.point ?? state.miniPoint ?? state.point : drag.point ?? state.point;
         place(point?.x, point?.y);
     }
     const observer = new ResizeObserver(fit);
@@ -225,13 +230,13 @@ export function mountDamon(host, drawer, onOpen, onSection) {
         const changes = {};
         for (const [key, value] of Object.entries(patch)) {
             if (!validField(key, value)) throw new Error('Check the widget controls for the available options.');
-            if (value !== before[key] || key === 'side' && state.point) changes[key] = value;
+            if (value !== before[key] || key === 'side' && (state.point || state.miniPoint)) changes[key] = value;
         }
         if (Object.keys(changes).length) return { widget: changes, before };
     }
     function customize(changes) {
         Object.assign(state, changes);
-        if (changes.side) state.point = null;
+        if (changes.side) state.point = state.miniPoint = null;
         paint();
         fit();
         save();
@@ -288,7 +293,6 @@ export function mountDamon(host, drawer, onOpen, onSection) {
         };
         picker.click();
     }
-    mini.onclick = () => open();
     for (const el of [host, drawer]) el.addEventListener('click', event => {
         const target = event.target.closest('button');
         if (!target) return;

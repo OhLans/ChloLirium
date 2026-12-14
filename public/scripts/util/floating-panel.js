@@ -1,19 +1,29 @@
-/** Connect a floating panel's header and keyboard handle to its placement logic. */
-export function bindFloatingPanelDrag(panel, { move, commit }) {
-    const header = panel.querySelector('header');
-    const handle = header.querySelector('[data-action="move"]');
-    let drag;
+/** Pass activate when the whole panel is a draggable button that also accepts taps. */
+export function bindFloatingPanelDrag(panel, { move, commit, activate }) {
+    const header = activate ? panel : panel.querySelector('header');
+    const handle = activate ? panel : header.querySelector('[data-action="move"]');
+    let drag, dragged = false;
 
     header.addEventListener('pointerdown', event => {
         if (drag || !event.isPrimary || event.button !== 0) return;
         const control = event.target.closest('button');
         if (control && control !== handle) return;
-        const rect = panel.getBoundingClientRect();
-        drag = { id: event.pointerId, x: event.clientX - rect.x, y: event.clientY - rect.y };
+        const { x, y } = panel.getBoundingClientRect();
+        drag = { id: event.pointerId, x, y, startX: event.clientX, startY: event.clientY };
+        dragged = false;
         header.setPointerCapture(event.pointerId);
     });
     header.addEventListener('pointermove', event => {
-        if (event.pointerId === drag?.id) drag.point = move(event.clientX - drag.x, event.clientY - drag.y);
+        if (event.pointerId !== drag?.id) return;
+        const dx = event.clientX - drag.startX;
+        const dy = event.clientY - drag.startY;
+        if (activate && !dragged && Math.hypot(dx, dy) < 6) return;
+        dragged = true;
+        drag.point = move(drag.x + dx, drag.y + dy);
+    });
+    if (activate) handle.addEventListener('click', event => {
+        // Pointer capture can deliver a click after a drag. Keyboard activation has no click count.
+        if (!dragged || event.detail === 0) activate();
     });
 
     function finish(event) {

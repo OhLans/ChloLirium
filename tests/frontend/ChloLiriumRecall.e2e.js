@@ -345,9 +345,60 @@ test('assistant edits and summarization require approval, and stale summaries st
     expect(writers.at(-1)).not.toContain(content);
 });
 
+async function dragButton(page, device, start, end) {
+    if (device === 'phone') {
+        const session = await page.context().newCDPSession(page);
+        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+        await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] });
+        await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await session.detach();
+    } else {
+        await page.mouse.move(start.x, start.y);
+        await page.mouse.down();
+        await page.mouse.move(end.x, end.y, { steps: 6 });
+        await page.mouse.up();
+    }
+}
+
 for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
     test.describe(`Memory on ${device}`, () => {
         test.use({ viewport, hasTouch: device === 'phone', isMobile: device === 'phone' });
+        const activate = device === 'phone' ? button => button.tap() : button => button.click();
+
+        test('minimized Damon moves without reopening and remembers its own position', async ({ page }) => {
+            const host = await openDamon(page, false);
+            const minimize = host.getByLabel('Minimize assistant');
+            const mini = host.getByLabel('Restore assistant');
+            await host.getByLabel('Ask Damon').fill('Unsent question');
+            const full = await host.boundingBox();
+            await minimize.click();
+            const before = await mini.boundingBox();
+            const start = { x: before.x + 30, y: before.y + before.height / 2 };
+            const end = { x: start.x + 74, y: start.y + 110 };
+            await dragButton(page, device, start, end);
+            await expect(mini).toBeVisible();
+            const moved = await mini.boundingBox();
+            expect(moved.x - before.x).toBeCloseTo(74, 0);
+            expect(moved.y - before.y).toBeCloseTo(110, 0);
+            await mini.press('Shift+ArrowUp');
+            const saved = await mini.boundingBox();
+            expect(saved.y).toBeCloseTo(moved.y - 30, 0);
+            await activate(mini);
+            await expect(host.getByLabel('Ask Damon')).toHaveValue('Unsent question');
+            await expect(minimize).toBeVisible();
+            const restored = await host.boundingBox();
+            expect(restored.x).toBeCloseTo(full.x, 0);
+            expect(restored.y).toBeCloseTo(full.y, 0);
+            await minimize.click();
+            await page.reload();
+            await openChat(page);
+            await expect(mini).toBeVisible();
+            const reloaded = await mini.boundingBox();
+            expect(reloaded.x).toBeCloseTo(saved.x, 0);
+            expect(reloaded.y).toBeCloseTo(saved.y, 0);
+            await mini.press('Enter');
+            await expect(minimize).toBeVisible();
+        });
 
         test('Ask Memory and Story Memory share the Additional references checkboxes', async ({ page }) => {
             const file = path.join(dataRoot, 'default-user', 'worlds', 'Orchard.json');

@@ -4,6 +4,8 @@ Select the moon and choose **Open widget**. Type a request below the photos. Sen
 
 For long conversations, use the **up arrow** beside Minimize. It opens the conversation and slides the photos and quote away. The **down arrow** brings them back. This updates **Appearance → Keep gallery above replies** in this browser. Collapsing **Conversation** always reveals the full gallery.
 
+Drag the minimized button by the portrait or name to park it anywhere on screen. Click or tap it to reopen Damon. With the button focused, use the arrow keys to move it or press Enter to reopen it. This browser remembers the minimized and open positions separately. Changing **Appearance → Placement** resets both positions.
+
 The conversation picker in the widget and **General** switches between two workspaces.
 
 - **Frontend** works even on the home screen. Ask about the app, compare presets, edit a named Lorebook, review extension prompts or change your theme. It has one private conversation for your account. It excludes chapter messages, character descriptions and tracker records. You can explicitly attach a composer selection.
