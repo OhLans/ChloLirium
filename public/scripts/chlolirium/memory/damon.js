@@ -55,8 +55,10 @@ export function mountDamon(host, drawer, onOpen, onSection) {
     function place(x, y) {
         const { width, height } = host.getBoundingClientRect();
         const top = document.getElementById('top-settings-holder')?.getBoundingClientRect().bottom || 0;
-        const panel = document.querySelector('#chlo-workspace.open, #damon-settings.open')?.getBoundingClientRect();
-        const inset = panel && panel.right + width + 16 <= window.innerWidth ? panel.right
+        // The slide transform changes the visible bounds, but the docked edge is stable.
+        const panel = document.querySelector('#chlo-workspace.open, #damon-settings.open');
+        const edge = panel && panel.offsetLeft + panel.offsetWidth;
+        const inset = panel && edge + width + 16 <= window.innerWidth ? edge
             : document.querySelector('#rn-left-rail')?.getBoundingClientRect().right || 0;
         const max = window.innerWidth - width - 8;
         const left = Math.min(max, inset + 8);

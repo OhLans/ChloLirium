@@ -1141,6 +1141,59 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
     });
 }
 
+test('Memory and Damon dock and slide like Lorebooks without moving chat', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 950 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.evaluate(() => {
+        document.documentElement.style.setProperty('--sheldWidth', '50dvw', 'important');
+        document.body.classList.remove('reduced-motion');
+        document.body.style.setProperty('--animation-duration', '160ms');
+        document.addEventListener('transitionrun', event => {
+            if (event.propertyName === 'transform' && event.target.matches('#chlo-workspace, #damon-settings')) {
+                event.target.dataset.slide = event.target.hidden ? 'out' : 'in';
+            }
+        });
+    });
+    const chat = page.locator('#sheld');
+    const before = await chat.boundingBox();
+    const lore = page.locator('#WorldInfo');
+    await page.locator('#rn-left-rail [data-rn-key="worldinfo"]').click();
+    await expect(lore).toBeVisible();
+    await lore.evaluate(el => Promise.all(el.getAnimations().map(anim => anim.finished)));
+    const bounds = await lore.boundingBox();
+    const font = await lore.locator('.chlo-lore-tabs button').first().evaluate(el => getComputedStyle(el).fontSize);
+    await page.locator('#chlo-close-lorebooks').click();
+    await expect(lore).toBeHidden();
+
+    for (const [key, selector, close] of [['memory', '#chlo-workspace', '[data-mw=close]'], ['damon', '#damon-settings', '[data-damon=close]']]) {
+        const drawer = page.locator(selector);
+        await page.locator('#rn-left-rail [data-rn-key="' + key + '"]').click();
+        await expect(drawer).toHaveAttribute('data-slide', 'in');
+        await expect.poll(() => drawer.boundingBox()).toEqual(bounds);
+        expect(await chat.boundingBox()).toEqual(before);
+        await expect(drawer.locator('.mw-pane > nav button').first()).toHaveCSS('font-size', font);
+        await drawer.locator(close).click();
+        await expect(drawer).toHaveAttribute('data-slide', 'out');
+        await expect(drawer).toBeHidden();
+        expect(await chat.boundingBox()).toEqual(before);
+    }
+    const memory = page.locator('#chlo-workspace');
+    await openMemoryIcon(page);
+    await memory.locator('[data-mw=links]').click();
+    await expect(memory.getByLabel('Back to Memory')).toBeVisible();
+    // Reopen before the old details have finished sliding away.
+    await memory.evaluate(el => {
+        el.addEventListener('transitionrun', event => {
+            if (event.target === el && el.hidden) document.querySelector('#chlo-memory-button > button').click();
+        }, { once: true });
+        document.querySelector('#chlo-memory-button > button').click();
+    });
+    await expect(memory.locator('#mw-body .mw-row').first()).toBeVisible();
+    await expect(memory.locator('#mw-side')).toBeHidden();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(memory).toHaveCSS('transition-duration', '0s');
+});
+
 async function openDamon(page, history = true) {
     const host = page.locator('#chlo-damon');
     if (!await host.isVisible()) {

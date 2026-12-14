@@ -1,5 +1,5 @@
 <aside class="mw-pane" aria-label="Memory">
-    <header>
+    <header class="chlo-settings-header">
         <h3>Memory</h3>
         <button data-mw="pin" aria-label="Pin Memory" title="Pin Memory" aria-pressed="false"><i class="fa-solid fa-thumbtack"></i></button>
         <button data-mw="close" aria-label="Close Memory"><i class="fa-solid fa-xmark"></i></button>
@@ -17,18 +17,18 @@
         <button data-mw="storylines">Storylines</button>
         <button data-mw="inspector">Inspector</button>
     </nav>
-    <div id="mw-body" class="mw-scroll" data-page="library"></div>
-    <div class="mw-scroll" data-page="inspector" hidden></div>
+    <div id="mw-body" class="chlo-settings-scroll mw-scroll" data-page="library"></div>
+    <div class="chlo-settings-scroll mw-scroll" data-page="inspector" hidden></div>
     <div id="mw-tool" hidden>
         <div data-page="story" hidden></div>
         <div data-page="recall" hidden></div>
     </div>
     <section class="mw-page" data-page="flashbacks" hidden>
-        <div class="mw-scroll"></div>
+        <div class="chlo-settings-scroll mw-scroll"></div>
         <footer class="mw-actions"></footer>
     </section>
     <section class="mw-page" data-page="storylines" hidden>
-        <div class="mw-scroll"></div>
+        <div class="chlo-settings-scroll mw-scroll"></div>
         <footer class="mw-actions"></footer>
     </section>
     <footer>
@@ -36,12 +36,12 @@
     </footer>
 </aside>
 <aside class="mw-pane" id="mw-side" hidden aria-labelledby="mw-title">
-    <header>
+    <header class="chlo-settings-header">
         <button data-mw="back" aria-label="Back to Memory"><i class="fa-solid fa-arrow-left"></i></button>
         <h3 id="mw-title" tabindex="-1"></h3>
         <button data-mw="pin" aria-label="Pin details" title="Pin details" aria-pressed="false"><i class="fa-solid fa-thumbtack"></i></button>
         <button data-mw="back" aria-label="Close details"><i class="fa-solid fa-xmark"></i></button>
     </header>
-    <div class="mw-scroll" id="mw-details"></div>
+    <div class="chlo-settings-scroll mw-scroll" id="mw-details"></div>
     <footer id="mw-actions" class="mw-actions"></footer>
 </aside>

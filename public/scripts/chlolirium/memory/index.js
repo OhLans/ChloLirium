@@ -34,14 +34,26 @@ const extensions = () => document.querySelector('#rm_extensions_block.openDrawer
 const visible = () => root.classList.contains('open');
 const setExpanded = value => document.querySelectorAll('button[aria-controls="chlo-workspace"]').forEach(el => el.setAttribute('aria-expanded', String(value)));
 
+// Release subscriptions and dialogs immediately, but keep the content visible
+// during the slide. A quick reopen must never clear the newly mounted view.
+function afterSlideOut(container, clear) {
+    const slide = container.hidden && container.getAnimations().find(a => a.transitionProperty === 'transform');
+    if (!slide) return clear();
+    const finish = () => { if (container.hidden) clear(); };
+    slide.finished.then(finish, finish);
+}
+
+function resetDetails() {
+    side.hidden = true;
+    details.replaceChildren();
+    actions.replaceChildren();
+}
+
 function closeDetails() {
     for (const item of body.querySelectorAll('.mw-row[aria-pressed=true]')) {
         if (view === 'inspector') item.removeAttribute('aria-pressed');
     }
     panel?.controller?.abort();
-    side.hidden = true;
-    details.replaceChildren();
-    actions.replaceChildren();
     panel = null;
     find('#mw-side [data-mw=pin]').setAttribute('aria-pressed', 'false');
     if (root.classList.contains('mw-solo')) {
@@ -49,14 +61,14 @@ function closeDetails() {
         root.hidden = true;
         setExpanded(false);
     }
+    if (!side.hidden) afterSlideOut(root, resetDetails);
     if (visible()) resumeTool();
-    return true;
 }
 
 function close() {
-    if (!closeDetails()) return;
     root.hidden = true;
     root.classList.remove('open');
+    closeDetails();
     chapterView?.abort();
     view = 'library';
     if (current) current.library = null;
@@ -64,14 +76,20 @@ function close() {
     setExpanded(false);
 }
 
+function openWorkspace() {
+    if (root.hidden && !side.hidden) resetDetails();
+    root.hidden = false;
+    root.classList.add('open');
+    setExpanded(true);
+}
+
 function show(title) {
-    if (!closeDetails()) return false;
+    closeDetails();
     damon.closeSettings();
     if (extensions()) document.getElementById('chlo-extensions-close').click();
     if (!visible()) {
-        root.hidden = false;
-        root.classList.add('open', 'mw-solo');
-        setExpanded(true);
+        openWorkspace();
+        root.classList.add('mw-solo');
     }
     suspendTools();
     panel = {};
@@ -114,16 +132,16 @@ function clearPages() {
     for (const dialog of tool.querySelectorAll('dialog')) releaseTool(dialog);
     for (const page of pages.values()) page.controller.abort();
     pages.clear();
-    for (const el of root.querySelectorAll('[data-page].mw-scroll, .mw-page > *')) el.replaceChildren();
+    afterSlideOut(root, () => {
+        for (const el of root.querySelectorAll('[data-page].mw-scroll, .mw-page > *')) el.replaceChildren();
+    });
 }
 
 function selectPage(name) {
-    if (!closeDetails()) return;
+    closeDetails();
     damon.closeSettings();
     if (extensions()) document.getElementById('chlo-extensions-close').click();
-    root.hidden = false;
-    root.classList.add('open');
-    setExpanded(true);
+    openWorkspace();
     if (view !== name) suspendTools();
     view = name;
     renderMemory();
@@ -167,6 +185,8 @@ function showEditor(name) {
     pages.set(name, page);
     const details = container.querySelector('.mw-scroll');
     const actions = container.querySelector('footer');
+    details.replaceChildren();
+    actions.replaceChildren();
     function done(saved) {
         if (page.controller.signal.aborted) return;
         page.controller.abort();
@@ -638,8 +658,10 @@ function showSection(section) {
     connectionView = null;
     const connections = find('#damon-connections');
     const actions = connections.nextElementSibling;
-    connections.replaceChildren();
-    actions.replaceChildren();
+    afterSlideOut(drawer, () => {
+        connections.replaceChildren();
+        actions.replaceChildren();
+    });
     if (!section) return;
     if (extensions()) document.getElementById('chlo-extensions-close').click();
     if (visible()) close();
@@ -972,9 +994,7 @@ async function toggle(preview = false) {
     await mount();
     damon.closeSettings();
     if (visible() && !preview) return close();
-    root.hidden = false;
-    root.classList.add('open');
-    setExpanded(true);
+    openWorkspace();
     if (!current || current.session && !sameRecallSession(current.session) || !current.session && recallSession()) await load();
     else renderMemory();
     if (preview) chapter();

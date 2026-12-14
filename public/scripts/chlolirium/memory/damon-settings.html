@@ -1,5 +1,5 @@
 <aside class="mw-pane" aria-label="Assistant settings">
-    <header>
+    <header class="chlo-settings-header">
         <h3 data-name>Damon</h3>
         <button data-damon="toggle" aria-controls="chlo-damon">Show widget</button>
         <button data-damon="close" aria-label="Close assistant settings"><i class="fa-solid fa-xmark"></i></button>
@@ -11,11 +11,11 @@
         <button data-section="context">Context</button>
         <button data-section="routines">Routines</button>
     </nav>
-    <section data-settings="general" class="mw-scroll">
+    <section data-settings="general" class="chlo-settings-scroll mw-scroll">
         <div class="mw-card">
-            <label>Assistant name<input name="name" maxlength="32" type="text"></label>
+            <label>Assistant name<input class="text_pole" name="name" maxlength="32" type="text"></label>
             <label>Permissions
-                <select id="damon-mode">
+                <select class="text_pole" id="damon-mode">
                     <option value="ask">Ask</option>
                     <option value="review">Review</option>
                     <option value="act">Act</option>
@@ -27,12 +27,12 @@
         <button class="mw-btn" data-damon="hide" hidden>Hide widget</button>
     </section>
     <section data-settings="connections" class="mw-page" hidden>
-        <div class="mw-scroll" id="damon-connections"></div>
+        <div class="chlo-settings-scroll mw-scroll" id="damon-connections"></div>
         <footer class="mw-actions"></footer>
     </section>
-    <section data-settings="appearance" class="mw-scroll tailor" hidden>
+    <section data-settings="appearance" class="chlo-settings-scroll mw-scroll tailor" hidden>
         <div class="mw-card">
-            <label>Quote<textarea name="quote" rows="2" maxlength="280"></textarea></label>
+            <label>Quote<textarea class="text_pole" name="quote" rows="2" maxlength="280"></textarea></label>
             <div class="choices" aria-label="Glass tint"></div>
             <div class="colors">
                 <label>Glass<input name="glass" type="color"></label>
@@ -46,8 +46,8 @@
         </div>
         <div class="mw-card">
             <label>Width<input name="width" type="range" min="320" max="620" step="10"></label>
-            <label>Layout<select name="layout"><option value="grid">Grid</option><option value="strip">Filmstrip</option><option value="banner">Banner</option></select></label>
-            <label>Placement<select name="side"><option value="left">Left</option><option value="right">Right</option></select></label>
+            <label>Layout<select class="text_pole" name="layout"><option value="grid">Grid</option><option value="strip">Filmstrip</option><option value="banner">Banner</option></select></label>
+            <label>Placement<select class="text_pole" name="side"><option value="left">Left</option><option value="right">Right</option></select></label>
             <label class="mw-check"><input name="glow" type="checkbox">Candlelight and reflections</label>
             <label class="mw-check"><input name="ribbon" type="checkbox">Keep gallery above replies</label>
         </div>
@@ -65,6 +65,6 @@
 
         <input type="file" accept="image/gif,image/png,image/webp,image/jpeg,image/avif" hidden multiple>
     </section>
-    <section data-settings="context" class="mw-scroll" id="damon-options" hidden></section>
-    <section data-settings="routines" class="mw-scroll" id="damon-routine-list" hidden></section>
+    <section data-settings="context" class="chlo-settings-scroll mw-scroll" id="damon-options" hidden></section>
+    <section data-settings="routines" class="chlo-settings-scroll mw-scroll" id="damon-routine-list" hidden></section>
 </aside>

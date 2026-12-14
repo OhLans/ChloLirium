@@ -42,7 +42,9 @@ body {
     #Backgrounds.bg-drawer-layout,
     #rm_extensions_block.chlo-extensions,
     #chlo-quick-replies-drawer.fillLeft,
-    #select_chat_popup.chlo-chat-history
+    #select_chat_popup.chlo-chat-history,
+    #chlo-workspace,
+    #damon-settings
 ) {
     box-sizing: border-box;
     position: fixed;
@@ -64,7 +66,9 @@ body {
     transition-duration: var(--animation-duration, 180ms);
     transform: translateX(-100%);
 
-    &.openDrawer {
+    /* Memory and Damon use their own disclosure controls and the .open state. */
+    &.openDrawer,
+    &:is(#chlo-workspace, #damon-settings).open {
         display: flex;
         transform: translateX(0);
         animation: none;
@@ -154,7 +158,7 @@ html:has(body:not(.movingUI) #right-nav-panel.fillRight) {
         #rm_extensions_block.chlo-extensions,
         #chlo-quick-replies-drawer.fillLeft,
         #select_chat_popup.chlo-chat-history
-    ).openDrawer) {
+    ).openDrawer, #chlo-workspace.open, #damon-settings.open) {
         overflow-x: clip;
     }
 }
