@@ -1536,6 +1536,44 @@ async function agentFixture(page, respond) {
     return { ask, panel };
 }
 
+for (const [width, scope, other, label] of [[1440, 'chat', 'frontend', 'this chat'], [390, 'frontend', 'chat', 'Frontend']]) {
+    test('Damon clears only the selected private conversation at ' + width, async ({ page }) => {
+        await page.setViewportSize({ width, height: 860 });
+        const { ask, panel } = await agentFixture(page, () => ({}));
+        const picker = panel.getByLabel('Conversation scope');
+        const clear = panel.getByRole('button', { name: 'Clear conversation', exact: true });
+        const input = panel.getByLabel('Ask Damon');
+        await picker.selectOption(other);
+        await expect(input).toBeVisible();
+        await ask('Keep this question');
+        await picker.selectOption(scope);
+        await expect(input).toBeVisible();
+        await expect(clear).toBeHidden();
+        await ask('What are we cooking?');
+        await expect(clear).toBeVisible();
+        await input.fill('My unsent draft');
+        page.once('dialog', dialog => dialog.dismiss());
+        await clear.click();
+        await expect(panel.getByText('What are we cooking?')).toBeVisible();
+        let confirmation;
+        page.once('dialog', dialog => {
+            confirmation = dialog.message();
+            return dialog.accept();
+        });
+        await clear.press('Enter');
+        await expect(clear).toBeHidden();
+        expect(confirmation).toContain(label);
+        await expect(input).toHaveValue('My unsent draft');
+        await picker.selectOption(other);
+        await expect(panel.getByText('Keep this question')).toBeVisible();
+        await picker.selectOption(scope);
+        await expect(input).toBeVisible();
+        await expect(panel.locator('.mw-me')).toHaveCount(0);
+        expect((await ask('Starting over')).history).toEqual([]);
+        expect(await page.evaluate(() => SillyTavern.getContext().chat.map(row => row.mes))).toEqual(['A new morning. What should we cook?']);
+    });
+}
+
 test('Damon offers eligible Memory plan routes for review, then rechecks them before saving', async ({ page }) => {
     let available = true;
     const label = 'private@example.test';

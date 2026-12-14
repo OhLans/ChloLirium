@@ -7,7 +7,9 @@ The conversation picker in the widget and **General** switches between two works
 - **Frontend** works even on the home screen. Ask about the app, compare presets, edit a named Lorebook, review extension prompts or change your theme. It has one private conversation for your account. It excludes chapter messages, character descriptions and tracker records. You can explicitly attach a composer selection.
 - **This chat** adds the current character chat, linked chapters, Memory and tracker tools. Choose this when a book change should update the current chat’s summary references.
 
-Each conversation saves its own last 30 exchanges, model choice, context limit, rules and agents. Switching clears attachments and the routine queue. Clearing history keeps the configuration. Frontend starts with the current connection. Pick a saved profile or ChatGPT model under **Connections → Use for Frontend** to set an independent route.
+Each conversation saves its own last 30 exchanges, model choice, context limit, rules and agents. Switching clears attachments and the routine queue. Frontend starts with the current connection. Pick a saved profile or ChatGPT model under **Connections → Use for Frontend** to set an independent route.
+
+To start fresh, expand **Conversation** and click the trash icon beside the model name. Confirm to clear only the selected private history. Your unsent draft, other conversations, roleplay, settings, rules and agents stay intact.
 
 The moon and the sliders in the widget open Damon’s settings.
 

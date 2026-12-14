@@ -693,6 +693,22 @@ function showSection(section) {
     });
 }
 
+async function clearConversation(session) {
+    if (session !== activeAssistant() || busy() || !session?.assistant?.thread.length) return;
+    checkAssistant(session);
+    const scope = session.frontend ? 'in Frontend' : 'for this chat';
+    if (!confirm(`Clear your private conversation with ${damon.name()} ${scope}? Your roleplay, settings, rules and agents will stay intact.`)) return;
+    session.applying = true;
+    find('#damon-clear').disabled = true;
+    form.querySelector('button').disabled = true;
+    try {
+        await syncAssistant(session, 'clear', {}, session.signal);
+    } finally {
+        session.applying = false;
+        if (activeAssistant() === session) render();
+    }
+}
+
 function assistantOptions(session) {
     const general = find('#damon-general');
     const options = find('#damon-options');
@@ -705,12 +721,7 @@ function assistantOptions(session) {
     general.replaceChildren();
     options.replaceChildren();
     contextControl(session, general);
-    if (session.assistant.thread.length && !asking) general.append(button('Clear conversation', async () => {
-        if (confirm('Clear this private conversation?')) {
-            await syncAssistant(session, 'clear');
-            render();
-        }
-    }));
+    if (session.assistant.thread.length && !asking) general.append(button('Clear conversation', () => clearConversation(session)));
     const books = settingsCard(options);
     const book = field(books, 'Assistant Lorebook', 'select', selectedBook(session), bookChoices());
     book.onchange = () => { session.selectedBook = book.value; };
@@ -849,6 +860,9 @@ function render() {
     const plan = !form.hidden && assistantPlan(session);
     provider.textContent = form.hidden ? '' : plan ? 'ChatGPT · ' + plan.name : modelName(assistantProfile(session));
     provider.title = plan ? 'Using ChatGPT plan · ' + plan.name : 'Connections · ' + provider.textContent;
+    const clear = find('#damon-clear');
+    clear.hidden = form.hidden || !session.assistant.thread.length;
+    clear.disabled = !!asking || !!session?.applying;
     find('.tasks').hidden = form.hidden;
     for (const element of host.querySelectorAll('[data-task=recall], [data-task=draft]')) element.hidden = !!session?.frontend;
     for (const element of host.querySelectorAll('[data-manage]')) element.hidden = !session?.frontend;
@@ -1037,6 +1051,7 @@ function bind() {
     tool = find('#mw-tool');
     actions = find('#mw-actions');
     form = find('#mw-ask');
+    find('#damon-clear').onclick = () => clearConversation(activeAssistant()).catch(report);
     form.addEventListener('submit', event => send(event).catch(report));
     form.addEventListener('keydown', event => {
         if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.target.matches('textarea')) {

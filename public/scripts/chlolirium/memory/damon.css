@@ -145,6 +145,9 @@ body:not(.no-blur) #damon-blur-note { display: none; }
 #chlo-damon .cover { flex: none; }
 #chlo-damon .chatting .conversation { min-height: 150px; }
 #chlo-damon .convo-tools [data-damon=history] { flex: none; }
+#chlo-damon .widget:not(.chatting) #damon-clear { display: none; }
+#chlo-damon #damon-clear { flex: none; width: 32px; height: 32px; color: var(--ink); }
+#chlo-damon #damon-clear:disabled { opacity: .45; cursor: default; }
 #chlo-damon .convo-tools [aria-expanded=true] i { transform: rotate(90deg); }
 #chlo-damon.open .convo-tools [data-mw] { display: block; min-width: 0; }
 #chlo-damon.open .chatting .gallery .frame { max-height: 10dvh; width: 100%; }
