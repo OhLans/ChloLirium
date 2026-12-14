@@ -3,7 +3,7 @@ import { showChapterIndex } from './chapter-index.js';
 import { memoryModelField } from './connection.js';
 import { recallRequest } from '../recall/generation.js';
 import { preferences, saveStory, scheduleSummaries, chatLabel } from './story.js';
-import { node, field, section, button } from './controls.js';
+import { node, field, section, button, settingsCard } from './controls.js';
 
 export function bookChoices() {
     return [['', 'None'], ...world_names.map(name => [name, name])];
@@ -11,7 +11,7 @@ export function bookChoices() {
 
 export function showSettings({ session, index, details, actions, done, signal }, start) {
     const options = preferences(session);
-    const readProfile = memoryModelField(details, options, false, signal);
+    const readProfile = memoryModelField(settingsCard(details), options, false, signal);
     const fields = {};
     const add = (parent, title, key, type, choices) => fields[key] = field(parent, title, type, options[key], choices);
     const links = section(details, 'Linked chapters', start === 'links');

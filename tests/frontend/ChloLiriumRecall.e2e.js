@@ -112,6 +112,13 @@ async function reply(page, text, dryRun = false) {
     }, { text, dryRun });
 }
 
+async function expectDrawerCard(item) {
+    await expect(item).toBeVisible();
+    await expect(item).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(item).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+    await expect(item).not.toHaveCSS('border-top-left-radius', '0px');
+}
+
 async function openMemoryIcon(page) {
     const rail = page.locator('#rn-left-rail [data-rn-key="memory"]');
     await (await rail.isVisible() ? rail : page.locator('#chlo-memory-button > button')).click();
@@ -936,6 +943,8 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await openMemoryIcon(page);
             await expect(panel.locator('[data-mw=assistant]')).toHaveCount(0);
             await panel.getByText('Library', { exact: true }).click();
+            await expectDrawerCard(panel.locator('nav[aria-label="Memory views"]'));
+            await expectDrawerCard(panel.locator('#mw-body .mw-row:not([aria-pressed=true])').first());
             for (const [title, control] of [['Story Memory', '[name=book]'], ['Recall', '[name=query]']]) {
                 await panel.getByText(title, { exact: true }).click();
                 const tool = panel.locator('#mw-tool dialog[open]:visible');
@@ -1167,6 +1176,8 @@ for (const width of [1440, 390]) {
         const drawer = page.locator('#damon-settings');
         await drawer.getByLabel('Assistant name').fill('Raven');
         await drawer.locator('[data-section=routines]').click();
+        await expectDrawerCard(drawer.locator('nav[aria-label="Assistant sections"]'));
+        await expectDrawerCard(drawer.locator('#damon-routine-list > details').first());
         await drawer.getByText('New routine', { exact: true }).click();
         await drawer.getByLabel('Routine name').fill('Nightly');
         await drawer.getByLabel('Steps · one per line').fill('Check continuity.\nWhich scenes need summaries?');

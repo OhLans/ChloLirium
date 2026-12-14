@@ -136,11 +136,6 @@ body:not(.chlo-memory-markers) #chat .chlo-memory-marker {
     display: block;
 }
 
-#chlo-workspace .chlo-memory-scroll :is([role=tabpanel] > details, details[data-role="usage"]) {
-    margin: 0;
-    border-top: 1px solid var(--mw-line);
-}
-
 #chlo-workspace .chlo-memory-scroll :is([role=tabpanel] > details, details[data-role="usage"])[open] {
     padding-bottom: 12px;
 }
@@ -246,7 +241,8 @@ body:not(.chlo-memory-markers) #chat .chlo-memory-marker {
 }
 
 #chlo-workspace .chlo-memory-scroll nav.sm-tabs {
-    gap: 2px;
+    padding: 4px;
+    gap: 4px;
     margin: 0 0 12px;
 }
 #chlo-workspace nav.sm-tabs [role=tab] {

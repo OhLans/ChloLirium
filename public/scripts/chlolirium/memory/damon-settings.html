@@ -12,16 +12,18 @@
         <button data-section="routines">Routines</button>
     </nav>
     <section data-settings="general" class="mw-scroll">
-        <label>Assistant name<input name="name" maxlength="32" type="text"></label>
-        <label>Permissions
-            <select id="damon-mode">
-                <option value="ask">Ask</option>
-                <option value="review">Review</option>
-                <option value="act">Act</option>
-            </select>
-        </label>
-        <small>Ask only reads. Review waits for approval. Act can apply explicit widget and reminder changes directly until reload. Overwrites and bulk changes always need review.</small>
-        <div id="damon-general"></div>
+        <div class="mw-card">
+            <label>Assistant name<input name="name" maxlength="32" type="text"></label>
+            <label>Permissions
+                <select id="damon-mode">
+                    <option value="ask">Ask</option>
+                    <option value="review">Review</option>
+                    <option value="act">Act</option>
+                </select>
+            </label>
+            <small>Ask only reads. Review waits for approval. Act can apply explicit widget and reminder changes directly until reload. Overwrites and bulk changes always need review.</small>
+        </div>
+        <div id="damon-general" class="mw-card"></div>
         <button class="mw-btn" data-damon="hide" hidden>Hide widget</button>
     </section>
     <section data-settings="connections" class="mw-page" hidden>
@@ -29,30 +31,36 @@
         <footer class="mw-actions"></footer>
     </section>
     <section data-settings="appearance" class="mw-scroll tailor" hidden>
-        <label>Quote<textarea name="quote" rows="2" maxlength="280"></textarea></label>
-        <div class="choices" aria-label="Glass tint"></div>
-        <div class="colors">
-          <label>Glass<input name="glass" type="color"></label>
-          <label>Text<input name="ink" type="color"></label>
-          <label>Accent<input name="pearl" type="color"></label>
+        <div class="mw-card">
+            <label>Quote<textarea name="quote" rows="2" maxlength="280"></textarea></label>
+            <div class="choices" aria-label="Glass tint"></div>
+            <div class="colors">
+                <label>Glass<input name="glass" type="color"></label>
+                <label>Text<input name="ink" type="color"></label>
+                <label>Accent<input name="pearl" type="color"></label>
+            </div>
+            <label>Opacity<input name="opacity" type="range" min="10" max="100"></label>
+            <label>Frost<input name="blur" type="range" min="0" max="48" aria-describedby="damon-blur-note"></label>
+            <small id="damon-blur-note">Turn off “No Blur Effect” in your interface settings to see the frost.</small>
+            <label>Dust and scratches<input name="wear" type="range" min="0" max="100"></label>
         </div>
-        <label>Opacity<input name="opacity" type="range" min="10" max="100"></label>
-        <label>Frost<input name="blur" type="range" min="0" max="48" aria-describedby="damon-blur-note"></label>
-        <small id="damon-blur-note">Turn off “No Blur Effect” in your interface settings to see the frost.</small>
-        <label>Dust and scratches<input name="wear" type="range" min="0" max="100"></label>
-        <label>Width<input name="width" type="range" min="320" max="620" step="10"></label>
-        <label>Layout<select name="layout"><option value="grid">Grid</option><option value="strip">Filmstrip</option><option value="banner">Banner</option></select></label>
-        <label>Placement<select name="side"><option value="left">Left</option><option value="right">Right</option></select></label>
-        <label class="mw-check"><input name="glow" type="checkbox">Candlelight and reflections</label>
-        <label class="mw-check"><input name="ribbon" type="checkbox">Keep gallery above replies</label>
-        <div class="damon-photos">
-            <button type="button" class="frame f0" data-slot="0" aria-label="Replace first image" title="Choose image or GIF"><span class="photo"></span><span class="wear"></span><span class="glow"></span></button>
-            <button type="button" class="frame f1" data-slot="1" aria-label="Replace second image" title="Choose image or GIF"><span class="photo"></span><span class="wear"></span><span class="glow"></span></button>
-            <button type="button" class="frame f2" data-slot="2" aria-label="Replace third image" title="Choose image or GIF"><span class="photo"></span><span class="wear"></span><span class="glow"></span></button>
-            <button type="button" class="frame f3" data-slot="3" aria-label="Replace fourth image" title="Choose image or GIF"><span class="photo"></span><span class="wear"></span><span class="glow"></span></button>
+        <div class="mw-card">
+            <label>Width<input name="width" type="range" min="320" max="620" step="10"></label>
+            <label>Layout<select name="layout"><option value="grid">Grid</option><option value="strip">Filmstrip</option><option value="banner">Banner</option></select></label>
+            <label>Placement<select name="side"><option value="left">Left</option><option value="right">Right</option></select></label>
+            <label class="mw-check"><input name="glow" type="checkbox">Candlelight and reflections</label>
+            <label class="mw-check"><input name="ribbon" type="checkbox">Keep gallery above replies</label>
         </div>
-        <div class="mw-flex"><button class="mw-btn" data-damon="photos">Change photos</button><button class="mw-btn" data-damon="defaults">Restore photos</button></div>
-        <small>Choose up to four images or GIFs. Use a thumbnail here to replace one image. Photos stay in this browser.</small>
+        <div class="mw-card">
+            <div class="damon-photos">
+                <button type="button" class="frame f0" data-slot="0" aria-label="Replace first image" title="Choose image or GIF"><span class="photo"></span><span class="wear"></span><span class="glow"></span></button>
+                <button type="button" class="frame f1" data-slot="1" aria-label="Replace second image" title="Choose image or GIF"><span class="photo"></span><span class="wear"></span><span class="glow"></span></button>
+                <button type="button" class="frame f2" data-slot="2" aria-label="Replace third image" title="Choose image or GIF"><span class="photo"></span><span class="wear"></span><span class="glow"></span></button>
+                <button type="button" class="frame f3" data-slot="3" aria-label="Replace fourth image" title="Choose image or GIF"><span class="photo"></span><span class="wear"></span><span class="glow"></span></button>
+            </div>
+            <div class="mw-flex"><button class="mw-btn" data-damon="photos">Change photos</button><button class="mw-btn" data-damon="defaults">Restore photos</button></div>
+            <small>Choose up to four images or GIFs. Use a thumbnail here to replace one image. Photos stay in this browser.</small>
+        </div>
         <button class="mw-btn" data-damon="reset">Reset appearance and position</button>
 
         <input type="file" accept="image/gif,image/png,image/webp,image/jpeg,image/avif" hidden multiple>

@@ -162,7 +162,6 @@ body:not(.no-blur) #damon-blur-note { display: none; }
 #damon-settings .mw-scroll select option { background: var(--SmartThemeBlurTintColor); }
 #damon-settings .mw-scroll small { line-height: 1.45; }
 #damon-settings .mw-scroll .mw-btn { margin-block: 5px; }
-#damon-settings .mw-scroll details { border-top: 1px solid var(--mw-line); }
 #damon-settings .tailor .colors input[type=color] { width: 26px; }
 #chlo-damon .still .glow { display: none; }
 @media (max-width: 460px), (max-height: 770px) {

@@ -67,6 +67,12 @@ export function field(parent, title, type, value, options = []) {
     return el;
 }
 
+export function settingsCard(parent) {
+    const group = node('div', '', 'mw-card');
+    parent.append(group);
+    return group;
+}
+
 export function section(parent, title, open = false) {
     const details = node('details');
     details.open = open;

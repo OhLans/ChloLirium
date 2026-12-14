@@ -1,6 +1,6 @@
 import { accountStorage } from '../../util/AccountStorage.js';
 import { bindTargets } from './targets.js';
-import { node, button, field, section } from './controls.js';
+import { node, button, field, section, settingsCard } from './controls.js';
 import { routines, findRoutine, editRoutine } from './agent.js';
 import { restorePanelWidth } from './frontend.js';
 import { promptEvidence } from './evidence.js';
@@ -129,7 +129,8 @@ export function bindAgent(host, damon, { refresh, closePanel, busy, active }) {
             sync();
             listRoutines(panel);
         }
-        panel.replaceChildren(node('small', 'Start loads the first step into your private composer. Run remaining pauses for review. Each step may use model requests.'),
+        panel.replaceChildren();
+        settingsCard(panel).append(node('small', 'Start loads the first step into your private composer. Run remaining pauses for review. Each step may use model requests.'),
             button('Teach a routine', () => fill('Remember a routine named ')));
         function editor(part, row) {
             const name = field(part, 'Routine name', 'text', row?.name ?? '');

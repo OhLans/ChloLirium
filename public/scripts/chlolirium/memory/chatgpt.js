@@ -11,7 +11,8 @@ export async function askWithPlan({ id, model }, input, signal) {
 
 export function showAssistantModel(session, details, actions, signal, done) {
     const current = assistantPlan(session);
-    const panel = node('div', '', 'mw-plan');
+    const panel = node('div', '', 'mw-plan mw-card');
+    const planCard = node('div', '', 'mw-plan mw-card');
     const status = node('small', 'Checking local accounts…');
     status.setAttribute('role', 'status');
     const options = node('div');
@@ -39,8 +40,9 @@ export function showAssistantModel(session, details, actions, signal, done) {
     }), true);
     actions.append(apply);
     const usage = node('small', 'ChatGPT requests use your allowance or credits. OpenAI receives your question, recent history and the context listed under Context.');
-    panel.append(usage, test, node('small', 'The test sends a short sample without story text.'), status, node('hr'), heading, options);
-    details.append(panel);
+    panel.append(usage, test, node('small', 'The test sends a short sample without story text.'), status);
+    planCard.append(heading, options);
+    details.append(panel, planCard);
     function updateChoice() {
         const selected = choice.selectedOptions[0];
         test.disabled = !selected || selected.disabled;

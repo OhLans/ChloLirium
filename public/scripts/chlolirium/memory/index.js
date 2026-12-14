@@ -19,7 +19,7 @@ import { bookChoices, showSettings } from './settings.js';
 import { openWorldInfoEditor } from '../../world-info.js';
 import { assistantPlan, assistantProfile, planFromProfile } from './plan.js';
 import { modelName, summaryModelName } from './connection.js';
-import { button, field, icon, node, report, row, section } from './controls.js';
+import { button, field, icon, node, report, row, section, settingsCard } from './controls.js';
 
 let root, body, side, details, actions, tool, form, notice, refreshNotice;
 import { bindAgent, diff, toolCard } from './agent-ui.js';
@@ -290,26 +290,29 @@ function library({ session, index }) {
 function storylines(session, details, actions, done) {
     const options = preferences(session);
     options.threads = options.threads.map(item => ({ ...item }));
-    const input = field(details, 'Promise, plan or open question', 'text', '');
+    const add = settingsCard(details);
+    const input = field(add, 'Promise, plan or open question', 'text', '');
     input.maxLength = 500;
     const list = node('div');
     function draw() {
         list.replaceChildren();
         for (const item of options.threads) {
-            const check = field(list, item.text, 'checkbox', item.done);
+            const entry = settingsCard(list);
+            const check = field(entry, item.text, 'checkbox', item.done);
             check.onchange = () => { item.done = check.checked; };
-            list.append(button('Remove', () => {
+            entry.append(button('Remove', () => {
                 options.threads = options.threads.filter(other => other !== item);
                 draw();
             }));
         }
     }
-    details.append(button('Add storyline', () => {
+    add.append(button('Add storyline', () => {
         if (!input.value.trim()) return;
         options.threads = [...options.threads, { text: input.value.trim(), id: crypto.randomUUID(), done: false }];
         input.value = '';
         draw();
-    }), node('small', 'Check completed storylines to stop recalling them.'), list);
+    }), node('small', 'Check completed storylines to stop recalling them.'));
+    details.append(list);
     draw();
     actions.append(button('Save storylines', async () => {
         checkSession(session);
@@ -387,16 +390,18 @@ function inspector(owner) {
     if (body.childElementCount && prior && prior.receipt === receipt && prior.selected === selected && prior.budget === budget) return;
     owner.inspected = { receipt, selected, budget };
     body.replaceChildren();
-    body.append(node('h4', 'Last reply'), node('small', [chatLabel(session.file), selected].filter(Boolean).join(' · ')), node('hr'), node('h4', 'Memory budget'));
+    settingsCard(body).append(node('h4', 'Last reply'), node('small', [chatLabel(session.file), selected].filter(Boolean).join(' · ')));
+    const usage = settingsCard(body);
+    usage.append(node('h4', 'Memory budget'));
     const bar = node('progress');
     bar.max = budget || 1;
     bar.value = receipt?.tokens || 0;
-    body.append(node('div', (receipt?.tokens || 0) + ' / ' + budget + ' tokens'), bar);
+    usage.append(node('div', (receipt?.tokens || 0) + ' / ' + budget + ' tokens'), bar);
     if (receipt) {
         const saved = receipt.sources.reduce((sum, item) => sum + (item.saved || 0), 0);
-        if (saved) body.append(node('small', 'Excerpts saved about ' + saved + ' tokens.'));
-        for (const line of receipt.notes) body.append(node('small', line));
-        body.append(node('hr'), node('h4', 'Sent to chat'));
+        if (saved) usage.append(node('small', 'Excerpts saved about ' + saved + ' tokens.'));
+        for (const line of receipt.notes) usage.append(node('small', line));
+        body.append(node('h4', 'Sent to chat'));
         for (const item of receipt.sources) {
             const entry = row(sourceTitle(item), item.hash ? 'quote-left' : 'book-open', () => {
                 inspect(session, item);
@@ -677,12 +682,14 @@ function assistantOptions(session) {
             render();
         }
     }));
-    const book = field(options, 'Assistant Lorebook', 'select', current.book ?? preferences(session).book, bookChoices());
+    const books = settingsCard(options);
+    const book = field(books, 'Assistant Lorebook', 'select', current.book ?? preferences(session).book, bookChoices());
     book.onchange = () => { current.book = book.value; };
-    options.append(node('small', 'For cleanup requests the Assistant sees titles and IDs from this book, the summary destination, chat and character books, and books you name.'));
-    options.append(node('small', 'A full Lorebook review sends every entry in the selected book to your Assistant model. It only suggests changes.'));
-    descriptionSwitch(session, options);
-    options.append(node('small', 'Recaps and comparisons send full chapters or the requested message range. Long reads may use several requests. Lookups can include recent messages, relevant passages and Lorebook excerpts.'),
+    books.append(node('small', 'For cleanup requests the Assistant sees titles and IDs from this book, the summary destination, chat and character books, and books you name.'));
+    books.append(node('small', 'A full Lorebook review sends every entry in the selected book to your Assistant model. It only suggests changes.'));
+    const sharing = settingsCard(options);
+    descriptionSwitch(session, sharing);
+    sharing.append(node('small', 'Recaps and comparisons send full chapters or the requested message range. Long reads may use several requests. Lookups can include recent messages, relevant passages and Lorebook excerpts.'),
         node('small', 'Sharing a captured prompt requires opting in for that inspection. Shift + right-click opens the browser menu.'));
     agent.options(options, session);
 }

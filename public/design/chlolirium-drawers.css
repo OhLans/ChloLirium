@@ -22,7 +22,9 @@ body {
     #rm_extensions_block.chlo-extensions,
     #chlo-quick-replies-drawer.fillLeft,
     #select_chat_popup.chlo-chat-history,
-    #right-nav-panel
+    #right-nav-panel,
+    #chlo-workspace,
+    #damon-settings
 ) {
     --settings-accent: var(--customThemeColor, var(--SmartThemeQuoteColor, #bb9b9b));
     --settings-line: color-mix(in srgb, var(--SmartThemeBodyColor) 19%, transparent);
