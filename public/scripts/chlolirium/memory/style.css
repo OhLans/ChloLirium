@@ -110,9 +110,12 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-#damon-settings .mw-pane > nav { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-#damon-settings [data-section] { grid-column: span 2; }
-#damon-settings [data-section]:nth-child(n+4) { grid-column: span 3; }
+/* The scrollbar lives in the same 16px inset as the tab bar. Measure the
+   cards against the pane so overlay and classic scrollbars line up alike. */
+:is(#chlo-workspace, #damon-settings) .chlo-settings-scroll { padding-inline-end: 0; }
+:is(#chlo-workspace, #damon-settings) :is(.chlo-settings-scroll, .chlo-memory-scroll, .chlo-recall-scroll) > * {
+    max-inline-size: min(100%, 100cqi - 32px);
+}
 #chlo-damon .mw-scroll {
     padding: 14px 16px;
     flex: 1 1 0;
@@ -131,6 +134,7 @@
 :is(#chlo-workspace, #damon-settings) .mw-scroll .mw-card > :last-child { margin-bottom: 0; }
 :is(#chlo-workspace, #damon-settings) .mw-card > small { line-height: 1.45; font-size: .9em; }
 :is(#chlo-workspace, #damon-settings) .mw-card > small + small { margin-top: 6px; }
+#damon-general .mw-btn + .mw-btn { margin-inline-start: 7px; }
 #chlo-workspace .mw-card > .mw-btn + small { margin-top: 8px; }
 #chlo-workspace .mw-flashbacks > small { line-height: 1.45; margin-block: 8px; }
 #chlo-workspace .mw-flashbacks .mw-flex { justify-content: space-between; margin-block: 8px; }
@@ -225,6 +229,9 @@
 :is(#chlo-workspace, #damon-settings, #chlo-damon) .mw-answer :last-child { margin-block-end: 0; }
 :is(#chlo-workspace, #damon-settings, #chlo-damon) .mw-me { margin-left: 9%; background: var(--mw-soft); }
 :is(#chlo-workspace, #damon-settings) .mw-pane > footer, :is(#chlo-workspace, #damon-settings) .mw-page > footer { padding: 10px 16px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--mw-line); }
+/* Follow a short list and keep Save reachable when only the list scrolls. */
+#chlo-workspace [data-page=storylines] > .mw-scroll { flex: 0 1 auto; padding-bottom: 0; }
+#chlo-workspace [data-page=storylines] > footer { flex: none; padding-top: 0; border-top: 0; }
 :is(#chlo-workspace, #damon-settings, #chlo-damon) [data-mw=assistant-model] {
     min-width: 0;
     font-size: .9em;
@@ -280,7 +287,7 @@
 }
 :is(#chlo-workspace, #damon-settings, #chlo-damon) .mw-row > i:first-child { width: 1.1em; text-align: center; flex: none; }
 :is(#chlo-workspace, #damon-settings, #chlo-damon) .mw-row span, .chlo-story-notice > span { flex: 1; }
-#chlo-workspace button.mw-row {
+:is(#chlo-workspace, #damon-tool-list) button.mw-row {
     min-height: 58px;
     margin-bottom: 7px;
     padding: 9px 11px;
@@ -288,7 +295,7 @@
     border-radius: 11px;
     background: var(--settings-surface);
 }
-#chlo-workspace .mw-row > i:first-child {
+:is(#chlo-workspace, #damon-tool-list) .mw-row > i:first-child {
     display: grid;
     place-items: center;
     width: 35px;
@@ -296,7 +303,7 @@
     border-radius: 8px;
     background: color-mix(in srgb, var(--settings-accent) 16%, transparent);
 }
-#chlo-workspace .mw-row > span { min-width: 0; font-weight: 600; font-size: 1.04em; }
+:is(#chlo-workspace, #damon-tool-list) .mw-row > span { min-width: 0; font-weight: 600; font-size: 1.04em; }
 #chlo-workspace .mw-row small { font-weight: 400; }
 #chlo-workspace .mw-row > small:not(.mw-index-state) { max-width: 45%; }
 :is(#chlo-workspace, #damon-settings, #chlo-damon) button i, :is(#chlo-workspace, #damon-settings, #chlo-damon) .mw-accent { color: var(--mw-accent); }
@@ -320,7 +327,7 @@
 @container (max-width: 23em) {
     :is(#chlo-workspace, #damon-settings) .mw-pane > nav { gap: 2px; }
     #chlo-workspace .mw-pane > nav { grid-template-columns: .92fr 1.16fr .92fr; }
-    #damon-settings .mw-pane > nav { grid-template-columns: .8fr .8fr 1.4fr .8fr 1.1fr 1.1fr; }
+    #damon-settings .mw-pane > nav { grid-template-columns: .8fr 1.1fr 1.1fr; }
     :is(#chlo-workspace, #damon-settings) .mw-pane > nav button {
         padding-inline: 1px;
         font-size: clamp(.94em, 4.7cqi, 1em);
@@ -344,11 +351,12 @@
 #chlo-workspace .mw-continuity i, .chlo-story-notice > i { color: var(--mw-accent); }
 .chlo-story-notice small { display: block; opacity: .8; }
 #mw-tool > [data-page] { height: 100%; }
-#mw-tool { flex: 1; min-height: 0; padding: 4px 16px 0; }
+#mw-tool { flex: 1; min-height: 0; padding-top: 4px; }
 #mw-tool > [data-page] > dialog { position: static; width: 100%; height: 100%; max-height: 100%; border: 0; padding: 0; margin: 0; background: transparent; backdrop-filter: none; }
 #mw-tool > [data-page] > dialog > header:not(:has([data-action=discard]:not([hidden]))), #mw-tool > [data-page] > dialog > header :is(h2,[data-action=close]) { display:none; }
 #mw-tool > [data-page] > dialog > header { flex-shrink: 0; padding-inline: 0; }
-#mw-tool :is(.chlo-recall-scroll, .chlo-memory-scroll) { min-block-size: 0; padding: 0 0 16px; scrollbar-gutter: stable; }
+#mw-tool > [data-page] > dialog > :is(header, footer) { margin-inline: 16px; }
+#mw-tool :is(.chlo-recall-scroll, .chlo-memory-scroll) { min-block-size: 0; padding: 0 0 16px; padding-inline-start: 16px; scrollbar-gutter: stable; }
 .chlo-story-notice {
     display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
     white-space: normal;

@@ -1,6 +1,6 @@
 import { accountStorage } from '../../util/AccountStorage.js';
 import { bindTargets } from './targets.js';
-import { node, button, field, section, settingsCard } from './controls.js';
+import { node, button, field, row, section, settingsCard } from './controls.js';
 import { routines, findRoutine, editRoutine } from './agent.js';
 import { restorePanelWidth } from './frontend.js';
 import { promptEvidence } from './evidence.js';
@@ -85,36 +85,37 @@ export function bindAgent(host, damon, { refresh, closePanel, busy, active }) {
         sync();
     }
     function options(panel, session) {
-        const tools = section(panel, 'Agent tools and prompt inspection');
-        tools.id = 'damon-tool-list';
-        tools.append(node('small', 'Requests can share selected objects, named books, preset blocks, tracker state or chapter text with your Assistant provider. Your roleplay composer is only shared when attached.'));
+        panel.replaceChildren();
+        const tools = settingsCard(panel);
         const override = field(tools, 'Tool for next question', 'select', force || '', [['', 'Choose automatically'],
             ['diagnostic', 'Investigate Memory'], ['prompt', 'Inspect prompt'], ['books', 'Review and edit Lorebooks'], ['tracker', 'Story Tracker'],
             ['flashback', 'Flashback replay'], ['preset', 'Presets'], ['routing', 'Model assignments'], ['appearance', 'Interface'], ['routine', 'Teach routine']]);
+        tools.append(node('small', 'A tool can send selected objects, named books, preset blocks, tracker state or chapter text to your Assistant provider. Composer text is shared only when attached.'));
+        const inspection = settingsCard(panel);
+        inspection.append(node('h4', 'Prompt inspection'));
         override.onchange = () => {
             force = override.value;
             if (force !== 'prompt') {
                 share = false;
-                const checkbox = tools.querySelector('input[type="checkbox"]');
+                const checkbox = inspection.querySelector('input[type="checkbox"]');
                 if (checkbox) checkbox.checked = false;
             }
             sync();
         };
         const recent = promptEvidence(session.metadata, true);
         if (recent.length) {
-            const local = section(tools, 'Last accepted prompt · local preview');
+            const local = section(inspection, 'Last accepted prompt · local preview');
             local.append(node('small', 'Held in this tab. Only text messages are captured.'));
             local.addEventListener('toggle', () => {
                 if (!local.open) return;
                 for (const message of recent[0].messages) local.append(node('strong', message.role), node('p', message.text));
             }, { once: true });
-            const shareBox = field(tools, 'Share latest prompt, matching entries and preset with next inspection', 'checkbox', !!share);
+            const shareBox = field(inspection, 'Share latest prompt, matching entries and preset with next inspection', 'checkbox', !!share);
             shareBox.onchange = () => { share = shareBox.checked && recent[0].messages; force = share ? 'prompt' : null; override.value = force || ''; sync(); };
-        } else tools.append(node('small', 'Generate a roleplay reply to inspect the accepted prompt in this tab.'));
-        tools.append(button('Inspect last prompt', () => fill('Inspect the last prompt. What was injected, and why?')),
-            button('Investigate memory', () => fill('Check everything in my memory system. Give me numbered findings.')),
-            button('Prepare next chapter', () => fill('Prepare next chapter.')));
-        panel.append(tools);
+        } else inspection.append(node('small', 'Generate a roleplay reply to inspect the accepted prompt in this tab.'));
+        panel.append(row('Inspect last prompt', 'magnifying-glass', () => fill('Inspect the last prompt. What was injected, and why?')),
+            row('Investigate memory', 'brain', () => fill('Check everything in my memory system. Give me numbered findings.')),
+            row('Prepare next chapter', 'book-open', () => fill('Prepare next chapter.')));
     }
     let displayedRoutines;
     function listRoutines(panel) {

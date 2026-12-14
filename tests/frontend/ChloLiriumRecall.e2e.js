@@ -1141,6 +1141,64 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
     });
 }
 
+test('Memory and Damon align cards with tabs on short and scrolling pages', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 950 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.evaluate(() => document.documentElement.style.setProperty('--sheldWidth', '50dvw', 'important'));
+    const memory = page.locator('#chlo-workspace');
+    const damon = page.locator('#damon-settings');
+    async function checkEdges(panel, selector) {
+        const card = panel.locator(selector).first();
+        await expect(card).toBeVisible();
+        const tabs = await panel.locator('.mw-pane > nav').boundingBox();
+        const box = await card.boundingBox();
+        expect(Math.abs(box.x - tabs.x)).toBeLessThan(1);
+        expect(Math.abs(box.x + box.width - tabs.x - tabs.width)).toBeLessThan(1);
+    }
+    await openMemoryIcon(page);
+    await memory.locator('[data-mw=storylines]').click();
+    const card = '[data-page=storylines] .mw-card';
+    await checkEdges(memory, card);
+    const save = memory.getByRole('button', { name: 'Save storylines' });
+    const first = await memory.locator(card).boundingBox();
+    expect((await save.boundingBox()).y - first.y - first.height).toBeLessThan(24);
+    await page.setViewportSize({ width: 390, height: 700 });
+    for (let i = 1; i <= 4; i++) {
+        await memory.getByLabel('Promise, plan or open question').fill('Storyline ' + i);
+        await memory.getByRole('button', { name: 'Add storyline' }).click();
+    }
+    await expect(save).toBeInViewport({ ratio: 1 });
+    await checkEdges(memory, card);
+    await memory.locator('[data-mw=story]').click();
+    await checkEdges(memory, '.chlo-memory-scroll [data-role=destination]');
+    await memory.locator('[data-mw=recall]').click();
+    await checkEdges(memory, '.chlo-recall-scroll [data-role=search]');
+    await memory.locator('[data-mw=close]').click();
+
+    await page.setViewportSize({ width: 1920, height: 950 });
+    await page.locator('#rn-left-rail [data-rn-key="damon"]').click();
+    await checkEdges(damon, '[data-settings=general] .mw-card');
+    const tabs = damon.locator('[data-section]');
+    await expect(tabs).toHaveCount(6);
+    const top = await damon.locator('[data-section=connections]').boundingBox();
+    const tools = damon.locator('[data-section=tools]');
+    const bottom = await tools.boundingBox();
+    expect(bottom.x).toBe(top.x);
+    expect(bottom.width).toBe(top.width);
+    await tools.click();
+    await checkEdges(damon, '[data-settings=tools] .mw-card');
+    await damon.getByLabel('Tool for next question').selectOption('books');
+    await damon.locator('[data-section=appearance]').click();
+    await page.setViewportSize({ width: 390, height: 700 });
+    await checkEdges(damon, '[data-settings=appearance] .mw-card');
+    await tools.click();
+    await expect(damon.getByLabel('Tool for next question')).toHaveValue('books');
+    await damon.getByLabel('Tool for next question').selectOption('');
+    await damon.getByRole('button', { name: 'Investigate memory', exact: true }).click();
+    await expect(page.getByLabel('Ask Damon')).toHaveValue(/Check everything in my memory system/);
+    expect(requests).toHaveLength(0);
+});
+
 test('Memory and Damon dock and slide like Lorebooks without moving chat', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 950 });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -1588,8 +1646,7 @@ test('Damon tools check real prompt capture, explicit sharing, citations and app
     const first = await ask('Inspect the last prompt.');
     expect(first.prompts[0].messages).toBeUndefined();
     await panel.getByLabel('Assistant settings').click();
-    await page.locator('[data-section=context]').click();
-    await page.locator('#damon-tool-list > summary').click();
+    await page.locator('[data-section=tools]').click();
     await page.getByLabel(/Share latest prompt/).check();
     await page.locator('[data-damon=close]').click();
     const second = await ask('Inspect the actual prompt.');

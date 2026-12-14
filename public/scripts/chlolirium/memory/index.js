@@ -669,11 +669,7 @@ function showSection(section) {
         void load().catch(report);
         return;
     }
-    if (section === 'context' && current.session?.assistant) {
-        const options = find('#damon-options');
-        options.querySelector('#damon-tool-list')?.remove();
-        agent.options(options, current.session);
-    }
+    if (section === 'tools' && current.session?.assistant) agent.options(find('#damon-tool-list'), current.session);
     if (section === 'routines') agent.listRoutines(find('#damon-routine-list'));
     if (section !== 'connections') return;
     if (!current.session?.assistant || asking || current.session.applying || current.session.savingDescriptions) {
@@ -690,13 +686,14 @@ function showSection(section) {
 function assistantOptions(session) {
     const general = find('#damon-general');
     const options = find('#damon-options');
-    general.replaceChildren();
-    options.replaceChildren();
+    const tools = find('#damon-tool-list');
     if (!session?.assistant) {
         const message = session ? 'Loading the assistant…' : 'Open a character chat for conversation settings.';
-        for (const parent of [general, options]) parent.append(node('small', message));
+        for (const parent of [general, options, tools]) parent.replaceChildren(node('small', message));
         return;
     }
+    general.replaceChildren();
+    options.replaceChildren();
     contextControl(session, general);
     if (session.assistant.thread.length && !asking) general.append(button('Clear conversation', async () => {
         if (confirm('Clear this private conversation?')) {
@@ -713,7 +710,8 @@ function assistantOptions(session) {
     descriptionSwitch(session, sharing);
     sharing.append(node('small', 'Recaps and comparisons send full chapters or the requested message range. Long reads may use several requests. Lookups can include recent messages, relevant passages and Lorebook excerpts.'),
         node('small', 'Sharing a captured prompt requires opting in for that inspection. Shift + right-click opens the browser menu.'));
-    agent.options(options, session);
+    if (!drawer.hidden && !tools.hidden) agent.options(tools, session);
+    else tools.replaceChildren();
 }
 
 function assistant({ session, index }, body) {
