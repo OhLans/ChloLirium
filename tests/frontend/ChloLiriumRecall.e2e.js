@@ -1279,6 +1279,54 @@ async function openDamon(page, history = true) {
 }
 
 for (const width of [1440, 390]) {
+    test('Damon slides the gallery away for long conversations at ' + width, async ({ page }) => {
+        await page.setViewportSize({ width, height: 860 });
+        const { ask, panel } = await agentFixture(page, () => ({}));
+        await ask('Compare the following chapter notes. ' + 'An afternoon at the orchard. '.repeat(60));
+        const log = panel.locator('#damon-log');
+        const input = panel.getByLabel('Ask Damon');
+        const gallery = panel.locator('#damon-gallery');
+        const toggle = panel.locator('[data-damon=gallery]');
+        const ribbon = page.locator('#damon-settings [name=ribbon]');
+        const waitForSlide = () => panel.evaluate(el => Promise.all(el.getAnimations({ subtree: true })
+            .filter(animation => animation instanceof window.CSSTransition).map(animation => animation.finished)));
+        await waitForSlide();
+        const fullHeight = await log.evaluate(el => el.clientHeight);
+        await input.fill('My unfinished question');
+        await log.evaluate(el => { el.scrollTop = 90; });
+        await toggle.click();
+        await waitForSlide();
+        await expect(gallery).toBeHidden();
+        await expect(toggle).toHaveAccessibleName('Show gallery');
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await expect(ribbon).not.toBeChecked();
+        expect(await log.evaluate(el => el.clientHeight)).toBeGreaterThan(fullHeight + 100);
+        expect(await log.evaluate(el => el.scrollTop)).toBe(90);
+        await expect(panel.getByLabel('Send to assistant')).toBeInViewport({ ratio: 1 });
+        await expect(panel.getByLabel('Minimize assistant')).toBeInViewport({ ratio: 1 });
+
+        await log.evaluate(el => { el.scrollTop = el.scrollHeight; });
+        await toggle.press('Enter');
+        await waitForSlide();
+        await expect(panel.locator('.poem')).toBeVisible();
+        await expect(toggle).toHaveAccessibleName('Hide gallery');
+        await expect(ribbon).toBeChecked();
+        expect(await log.evaluate(el => el.clientHeight)).toBe(fullHeight);
+        expect(await log.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(1);
+
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await panel.locator('[data-damon=history]').click();
+        await toggle.click();
+        await expect(log).toBeVisible();
+        await expect(gallery).toBeHidden();
+        await expect(input).toHaveValue('My unfinished question');
+        await expect(log.locator('.mw-me')).toHaveCount(1);
+        await panel.locator('[data-damon=history]').click();
+        await expect(gallery).toBeVisible();
+        await panel.locator('[data-damon=history]').click();
+        await expect(gallery).toBeHidden();
+    });
+
     test('Damon gallery stays independent, customizable and on screen at ' + width, async ({ page }) => {
         await page.setViewportSize({ width, height: 860 });
 

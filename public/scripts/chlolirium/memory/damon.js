@@ -35,6 +35,7 @@ export function mountDamon(host, drawer, onOpen, onSection) {
     const tailor = find('.tailor');
     const input = find('#mw-ask textarea');
     const log = find('#damon-log');
+    const galleryToggle = find('[data-damon=gallery]');
     const picker = find('[type=file]');
     const account = getCurrentUserHandle();
     const store = localforage.createInstance({ name: 'ChloLirium_Damon', storeName: 'photos' });
@@ -85,6 +86,16 @@ export function mountDamon(host, drawer, onOpen, onSection) {
     }
     const observer = new ResizeObserver(fit);
     for (const el of [host, drawer, document.getElementById('chlo-workspace')]) observer.observe(el);
+    // Keep the latest reply in view as the gallery slides back down, unless
+    // the reader has scrolled up to an earlier passage.
+    let previousHeight = 0;
+    new ResizeObserver(() => {
+        const height = log.clientHeight;
+        if (height && height < previousHeight && log.scrollHeight - previousHeight - log.scrollTop <= 1) {
+            log.scrollTop = log.scrollHeight;
+        }
+        previousHeight = height;
+    }).observe(log);
     window.addEventListener('resize', fit);
     function paint() {
         for (const prop of ['glass', 'ink', 'pearl']) host.style.setProperty('--' + prop, state[prop]);
@@ -99,7 +110,11 @@ export function mountDamon(host, drawer, onOpen, onSection) {
         input.placeholder = 'Ask ' + name() + '…';
         widget.classList.toggle('still', !state.glow);
         for (const mode of ['banner', 'strip']) widget.classList.toggle(mode, state.layout === mode);
-        find('.cover').hidden = expanded && !state.ribbon;
+        const compact = expanded && !state.ribbon;
+        widget.classList.toggle('compact', compact);
+        galleryToggle.title = compact ? 'Show gallery' : 'Hide gallery';
+        galleryToggle.setAttribute('aria-label', galleryToggle.title);
+        galleryToggle.setAttribute('aria-expanded', String(!compact));
         for (const field of drawer.querySelectorAll('.tailor [name], input[name="name"]')) {
             if (field.type === 'checkbox') field.checked = state[field.name];
             else if (field.value !== String(state[field.name])) field.value = state[field.name];
@@ -162,6 +177,11 @@ export function mountDamon(host, drawer, onOpen, onSection) {
     }
     const actions = {
         history: () => show(expanded ? 'gallery' : 'history'),
+        gallery: () => {
+            const ribbon = expanded && !state.ribbon;
+            if (!expanded) show('history');
+            customize({ ribbon });
+        },
         options: () => settings('general'),
         close: closeSettings,
         toggle: () => {

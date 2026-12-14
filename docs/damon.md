@@ -2,6 +2,8 @@
 
 Select the moon and choose **Open widget**. Type a request below the photos. Sending opens **Conversation**. Collapse it to keep the gallery on screen. Expand **Sources** under an answer to see the material used.
 
+For long conversations, use the **up arrow** beside Minimize. It opens the conversation and slides the photos and quote away. The **down arrow** brings them back. This updates **Appearance → Keep gallery above replies** in this browser. Collapsing **Conversation** always reveals the full gallery.
+
 The conversation picker in the widget and **General** switches between two workspaces.
 
 - **Frontend** works even on the home screen. Ask about the app, compare presets, edit a named Lorebook, review extension prompts or change your theme. It has one private conversation for your account. It excludes chapter messages, character descriptions and tracker records. You can explicitly attach a composer selection.

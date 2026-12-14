@@ -35,15 +35,17 @@
 #chlo-damon.open .widget::after, #chlo-damon.open .mini::after { inset:-1px; border-radius:inherit; border:none; padding:1.5px; background:linear-gradient(136deg,#fffcfac4 5%,#f8e2ff30 24%,#ffb4bc72 34%,transparent 54%,#b2d8ff7a 71%,#fffcfa99 86%,#edd5ff42); mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); mask-composite:exclude; }
 #chlo-damon.open .scroll, #chlo-damon.open .mw-scroll { scrollbar-width:thin; scrollbar-color:#f8d7e036 transparent; overflow:auto; overscroll-behavior:contain; }
 #chlo-damon.open .scroll { margin-inline:-10px; padding-inline:10px; }
-#chlo-damon.open .widget-head { position:relative; display:grid; grid-template-columns:34px 1fr 34px; align-items:center; margin-bottom:20px; gap:3px; }
+#chlo-damon.open .widget-head { position:relative; display:grid; grid-template-columns:64px minmax(0,1fr) 64px; align-items:center; margin-bottom:20px; gap:3px; }
 #chlo-damon.open .widget-head button { color:var(--ink); opacity:.85; }
+#chlo-damon.open .widget-actions { display:flex; }
+#chlo-damon.open .widget-actions .icon { width:32px; }
 #chlo-damon.open .widget-head .icon svg { width:19px; }
 #chlo-damon.open .sign, #chlo-damon.open .ornament, #chlo-damon.open .privacy { display:flex; align-items:center; justify-content:center; }
-#chlo-damon.open .sign { min-width:0; gap:12px; }
-#chlo-damon.open [data-action=move] { font:italic 3.55em/1.06 DamonGaramond,Georgia,serif; letter-spacing:-.03em; overflow-wrap:anywhere; max-width:100%; padding:0 .06em .03em; }
+#chlo-damon.open .sign { min-width:0; gap:12px; container-type:inline-size; }
+#chlo-damon.open [data-action=move] { font:italic min(3.55em, 27cqi)/1.06 DamonGaramond,Georgia,serif; letter-spacing:-.03em; overflow-wrap:anywhere; max-width:100%; padding:0 .06em .03em; }
 #chlo-damon.open .flourish, #chlo-damon.open .ornament span { background:linear-gradient(90deg,transparent,currentColor); height:1px; flex:1; max-width:56px; position:relative; color:var(--pearl); }
 #chlo-damon.open .flourish:after, #chlo-damon.open .flourish:before { content:""; position:absolute; top:50%; right:0; width:10px; height:15px; background:currentColor; transform:translate(50%,-50%); clip-path:polygon(50% 0,61% 38%,100% 50%,61% 60%,50% 100%,39% 60%,0 50%,39% 38%); }
-#chlo-damon.open .flourish:before { right:13px; width:5px; height:8px; }
+#chlo-damon.open .flourish:before { right:min(13px, 85%); width:5px; height:8px; }
 #chlo-damon.open .flourish:last-child, #chlo-damon.open .ornament span:last-child { transform:scaleX(-1); }
 #chlo-damon.open .privacy { grid-column:1/-1; color:var(--ink); gap:7px; letter-spacing:.18em; text-transform:uppercase; font-size:.75em; line-height:1.5; }
 #chlo-damon.open .privacy svg { width:12px; height:13px; }
@@ -142,7 +144,27 @@ body:not(.no-blur) #damon-blur-note { display: none; }
 #chlo-damon #mw-ask textarea { color: var(--ink); font-family: inherit; margin: 0; min-height: 0; box-shadow: none; }
 #chlo-damon #mw-ask textarea::placeholder { color: var(--ink); opacity: .8; }
 #chlo-damon.open .photo.user { background: none; }
-#chlo-damon .cover { flex: none; }
+#chlo-damon #damon-gallery {
+    flex: none; display: grid; grid-template-rows: 1fr;
+    overflow: clip; overflow-clip-margin: 8px;
+    transition: grid-template-rows .26s ease, opacity .22s ease, visibility .26s;
+}
+#chlo-damon .cover { min-height: 0; display: grid; align-content: end; }
+#chlo-damon .compact #damon-gallery { grid-template-rows: 0fr; opacity: 0; visibility: hidden; }
+#chlo-damon.open .compact .gallery .glow { animation-play-state: paused; }
+#chlo-damon [data-damon=gallery] svg { transition: transform .26s ease; }
+#chlo-damon .compact [data-damon=gallery] svg { transform: rotate(180deg); }
+#chlo-damon .widget-head { transition: margin-bottom .26s ease; }
+#chlo-damon .sign [data-action=move] { transition: font-size .26s ease; }
+#chlo-damon .widget-head .privacy {
+    max-height: 30px; overflow: hidden;
+    transition: max-height .26s ease, padding .26s ease, opacity .2s ease, visibility .26s;
+}
+#chlo-damon.open .compact .widget-head { margin-bottom: 0; }
+#chlo-damon.open .compact .privacy { max-height: 0; padding-block: 0; opacity: 0; visibility: hidden; }
+#chlo-damon.open .compact .sign [data-action=move] {
+    font-size: 2em; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 #chlo-damon .chatting .conversation { min-height: 150px; }
 #chlo-damon .convo-tools [data-damon=history] { flex: none; }
 #chlo-damon .widget:not(.chatting) #damon-clear { display: none; }
@@ -173,17 +195,18 @@ body:not(.no-blur) #damon-blur-note { display: none; }
     #chlo-damon.open .tasks { gap: 3px; margin: 3px -4px 7px; }
     #chlo-damon.open .tasks button { min-height: 38px; gap: 4px; font-size: .87em; }
     #chlo-damon.open .widget-head { margin-bottom: 12px; }
-    #chlo-damon.open [data-action=move] { font-size: 3em; }
+    #chlo-damon.open [data-action=move] { font-size: min(3em, 27cqi); }
     #chlo-damon.open .poem { margin: 14px auto 8px; }
 }
 @media (max-height: 580px) {
     #chlo-damon .chatting .privacy { display: none; }
-    #chlo-damon.open .chatting [data-action=move] { font-size: 1.6em; }
+    #chlo-damon.open .chatting .sign [data-action=move] { font-size: 1.6em; }
     #chlo-damon.open .chatting .widget-head { margin-bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
     #chlo-damon * { animation: none !important; transition: none !important; }
 }
+body.reduced-motion #chlo-damon * { animation: none !important; transition: none !important; }
 
 #chlo-damon .chatting [data-damon-status] { display: none; }
 
