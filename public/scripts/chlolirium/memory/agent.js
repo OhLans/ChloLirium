@@ -12,7 +12,9 @@ import { recallRequest } from '../recall/generation.js';
 import { assistantSettings, settingProposal } from './assistant-settings.js';
 import { namedBook } from './lorebook-plan.js';
 import { bookChanges, bookNames, inspectBooks } from './book-editor.js';
-import { checkSession } from './story.js';
+import { checkAssistant } from './assistant-state.js';
+import { extensionFor, extensionProposal, extensionSnapshot, applyExtension } from './extension-tools.js';
+import { specialistChange } from '../../../shared/damon-specialists.js';
 import { routingChoices } from './connection.js';
 import { selectedText, replaceSelection } from './targets.js';
 import { promptEvidence } from './evidence.js';
@@ -48,6 +50,14 @@ const normalize = text => text.trim().toLowerCase().replace(/^(?:run|start|execu
 export const findRoutine = text => routines().find(row => normalize(row.name) === normalize(text));
 const follow = /^(?:please |then )?(?:yes|do (?:that|it)|fix|apply|correct|change|refine|shorten|edit|remove|merge|try again|test again|rerun|what about|and )\b/i;
 export function taskFor(question, target, previous) {
+    const request = question.replace(/\btracker agent prompts?\b/ig, 'tracker prompt');
+    if (/\b(?:delegate|delegation|one[- ]time (?:agent|specialist)|saved (?:agents?|specialists?))\b/i.test(request)
+        || /\b(?:create|design|use|make|propose|run|need|list|edit|update|change|remove|delete|manage|save|add|ask|build|show|start)\b.*\b(?:agents?|specialists?)\b/i.test(request)) return 'specialist';
+    if (/\b(?:guided generations?|extension settings|tracker (?:settings|prompts?|instructions)|(?:cast|thoughts?|timeline|bonds?|summary|consolidation) prompts?|story memory (?:settings|defaults|response limit|prompts?))\b/i.test(request)) return 'extension';
+    if (previous === 'tracker' && /\b(?:permanent(?:ly)?|future updates|from now on)\b/i.test(question)) return 'tracker';
+    if (/\b(?:private|damon|assistant|behavio[u]?ral) rules?\b/i.test(question)) return 'rules';
+    if (/\b(?:your (?:rules|preferences)|remember (?:that|to|my|this)|from now on)\b/i.test(question)
+        && !/\b(?:tracker|routine|cast|lorebook|memor(?:y|ies)|summar\w*)\b/i.test(question)) return 'rules';
     if (target?.kind === 'writing') return 'writing';
     if (target?.kind === 'setting') return 'appearance';
     if (previous === 'diagnostic' && /^(?:please )?(?:fix|apply|correct|resolve)\b/i.test(question)) return 'diagnostic';
@@ -149,6 +159,17 @@ export async function runTask(ctx) {
     const { task, session, question, target, book, settings, single, history, linked, signal, profiles, mode, read, previous } = ctx;
     const input = { question, stage: 'tool-' + task, current: session.file, history, target, mode, selectedMessage: messageTarget(target) };
     const result = { task, sources: [] };
+    if (task === 'frontend') input.tools = ['Lorebooks', 'Presets', 'Interface', 'Story Tracker defaults', 'Guided Generations', 'Story Memory prompts', 'Routines', 'Rules', 'Agents'];
+    if (task === 'extension') {
+        input.extension = result.extension = extensionFor(question) || previous?.extension;
+        input.extensionSettings = await extensionSnapshot(input.extension, question);
+    }
+    if (task === 'specialist') {
+        input.agents = session.assistant.agents ?? [];
+        input.connections = [['', 'Damon'], ...(await routingChoices(signal)).filter(([id]) => id)];
+        const named = world_names.filter(name => namedBook(question, name));
+        input.selectedBook = named.length ? (named.length === 1 ? named[0] : '') : book;
+    }
     let books, flash, windows;
     if (['prepare', 'diagnostic', 'tracker', 'flashback', 'books', 'writing'].includes(task)) input.profiles = profiles;
     if (['diagnostic', 'prepare', 'routing', 'flashback', 'prompt'].includes(task)) input.settings = assistantSettings(session);
@@ -156,7 +177,7 @@ export async function runTask(ctx) {
     if (task === 'routing') Object.assign(input, { connections: await routingChoices(signal), shared: settings.profile, plan: session.assistant.plan?.name, assistantProfile: session.assistant.profile });
     if (task === 'appearance') {
         input.appearance = appearance();
-        input.settings = assistantSettings(session);
+        if (!session.frontend) input.settings = assistantSettings(session);
     }
     if (task === 'preset' || task === 'prompt' && ctx.share) input.configuration = presetContext(question);
     if (task === 'prompt') {
@@ -186,8 +207,11 @@ export async function runTask(ctx) {
     }
     if (['diagnostic', 'prepare'].includes(task)) result.checklist = await diagnose(ctx, input, task === 'prepare');
     if (task === 'writing') input.selection = selectedText(target);
-    if (task === 'tracker') input.tracker = trackerStory() && structuredClone(storySnapshot(trackerStory()));
-    if (['tracker', 'flashback', 'writing'].includes(task)) {
+    if (task === 'tracker') {
+        input.tracker = trackerStory() && structuredClone(storySnapshot(trackerStory()));
+        input.trackerRules = trackerStory()?.reviewRules ?? '';
+    }
+    if (!session.frontend && ['tracker', 'flashback', 'writing'].includes(task)) {
         const replay = task === 'flashback' && previous?.proposal?.tool === 'flashback' && /^Refine this flashback from the replay\./i.test(question)
             ? previous.proposal : undefined;
         const request = replay ? {} : chapterRequest(question, session.file, linked);
@@ -246,16 +270,25 @@ export async function runTask(ctx) {
     const change = response.proposal;
     if (!change || mode === 'ask' || task === 'prepare') return result;
     if (task === 'diagnostic' && !/\b(fix|apply|correct|resolve|change|set)\b/i.test(question)) return result;
-    checkSession(session);
+    checkAssistant(session);
     let proposal;
-    if (task === 'writing' && Array.isArray(change.variants)) {
+    if (task === 'specialist' && change.specialist) {
+        const changeSet = specialistChange({ ...change.specialist, book: input.selectedBook }, input.agents, session.frontend);
+        if (changeSet.agent && !input.connections.some(([id]) => id === changeSet.agent.connection)) throw new Error('Choose an available agent connection.');
+        proposal = { tool: 'specialist', change: changeSet };
+    } else if (task === 'rules' && typeof change.rules === 'string' && change.rules.length <= 6000) {
+        proposal = { tool: 'rules', change: { before: session.assistant.rules ?? '', rules: change.rules } };
+    } else if (task === 'extension' && change.extension) {
+        proposal = extensionProposal(input.extension, input.extensionSettings, change.extension);
+    } else if (task === 'writing' && Array.isArray(change.variants)) {
         const variants = change.variants.filter(s => typeof s === 'string' && s.trim() && s.length <= 24000).slice(0, 4);
         if (variants.length) proposal = { tool: 'writing', title: 'Replace in composer', target, variants };
     } else if (books && change.books) proposal = await bookChanges(change.books, books, question);
-    else if (task === 'tracker' && change.tracker) {
-        const review = reviewedTracker(change.tracker);
-        if (!input.tracker || review.digest !== getStringHash(JSON.stringify(input.tracker))) throw new Error('The tracker changed while reading. Request a fresh review.');
-        proposal = { tool: task, title: 'Tracker · establish a corrected baseline', patch: change.tracker, review };
+    else if (task === 'tracker' && (change.tracker || change.trackerRules !== undefined)) {
+        const patch = change.tracker ?? {};
+        const review = reviewedTracker(patch, false, change.trackerRules);
+        if (!input.tracker || review.digest !== getStringHash(JSON.stringify(input.tracker)) || input.trackerRules !== (trackerStory()?.reviewRules ?? '')) throw new Error('The tracker changed while reading. Request a fresh review.');
+        proposal = { tool: task, title: 'Story Tracker · this timeline', patch, review, rules: change.trackerRules };
     } else if (task === 'appearance' && change.appearance) proposal = reviewAppearance(change.appearance);
     else if (task === 'appearance' && ['scan', 'budget', 'injection', 'appearance'].includes(change.guide)) proposal = { tool: 'guide', guide: change.guide };
     else if (input.configuration && change.preset) proposal = presetReview(change.preset, input.configuration).review;
@@ -276,7 +309,8 @@ export async function applyTask(item, choice = 0, session) {
     const { proposal: p } = item;
     switch (p.tool) {
         case 'appearance': return applyAppearance(p);
-        case 'tracker': return reviewedTracker(p.patch, p.review);
+        case 'tracker': return reviewedTracker(p.patch, p.review, p.rules);
+        case 'extension': return applyExtension(session, p);
         case 'preset': return applyPreset(p, item.question);
         case 'writing': return replaceSelection(p.target, p.variants[choice]);
         case 'flashback': return saveFlash(session, p);

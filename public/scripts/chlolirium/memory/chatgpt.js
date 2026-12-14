@@ -23,7 +23,8 @@ export function showAssistantModel(session, details, actions, signal, done) {
     const profiles = choices();
     const choice = field(panel, 'Assistant connection', 'select', active, profiles);
     const applied = current ? 'ChatGPT · ' + current.name : modelName(active);
-    panel.prepend(node('small', 'Active in this chat · ' + applied));
+    const scope = session.frontend ? 'Frontend' : 'this chat';
+    panel.prepend(node('small', 'Active in ' + scope + ' · ' + applied));
     panel.append(node('small', 'Only private assistant requests use this choice. Roleplay and Memory keep their own connections.'));
     let working = false;
     const test = button('Test connection', () => run(async () => {
@@ -33,7 +34,7 @@ export function showAssistantModel(session, details, actions, signal, done) {
         else await requestMemoryCompletion(choice.value, [{ role: 'user', content: 'Reply with OK.' }], 32, signal, true);
         status.textContent = 'Connected. The model answered the test message.';
     }));
-    const apply = button('Use for this chat', () => run(async () => {
+    const apply = button('Use for ' + scope, () => run(async () => {
         const plan = planFromProfile(choice.value);
         await syncAssistant(session, 'choose', plan ? { plan } : { plan: null, profile: choice.value }, signal);
         if (!signal.aborted) done();
@@ -47,7 +48,7 @@ export function showAssistantModel(session, details, actions, signal, done) {
         const selected = choice.selectedOptions[0];
         test.disabled = !selected || selected.disabled;
         apply.disabled = test.disabled || choice.value === active;
-        apply.textContent = choice.value === active ? 'In use for this chat' : 'Use for this chat';
+        apply.textContent = (choice.value === active ? 'In use for ' : 'Use for ') + scope;
         usage.hidden = !planFromProfile(choice.value);
     }
     choice.onchange = updateChoice;
@@ -114,7 +115,7 @@ export function showAssistantModel(session, details, actions, signal, done) {
                 ticket = null;
                 tab.close();
                 if (result.welcome) {
-                    await Popup.show.text('Your ChatGPT plan is connected', 'Eligible requests use your plan allowance or credits. You can manage usage in ChatGPT settings. Choose a model before using it in this chat.', { okButton: 'Got it' });
+                    await Popup.show.text('Your ChatGPT plan is connected', 'Eligible requests use your plan allowance or credits. You can manage usage in ChatGPT settings. Choose a model before using it in ' + scope + '.', { okButton: 'Got it' });
                 }
                 if (!signal.aborted) await render(result.accounts, result.id);
                 return;

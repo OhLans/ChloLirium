@@ -2,7 +2,9 @@ import { characters, chat, extractMessageFromData, name1, name2, this_chid } fro
 import { power_user } from '../../power-user.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
 import { applyTask, extendedRead, messageTarget, runTask, taskFor } from './agent.js';
-import { syncAssistant } from './assistant-state.js';
+import { syncAssistant, checkAssistant } from './assistant-state.js';
+import { storySnapshot, trackerStory } from '../story-tracker/chronicle.js';
+import { presetContext } from './frontend.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { getChatCompletionModel, model_list, oai_settings } from '../../openai.js';
 import { readWorldInfoRevision, commitWorldInfoRevision, world_names } from '../../world-info.js';
@@ -15,7 +17,7 @@ import { applySettings, assistantSettings, settingProposal } from './assistant-s
 import { saveReferenceSelection, selectedReferences, summaryProgress } from '../memory-books/index.js';
 import { referenceOptions, referenceTitle, setReferenceChecks } from '../memory-books/references.js';
 import { checkSession, preferences } from './story.js';
-import { assistantPlan, assistantProfile } from './plan.js';
+import { assistantPlan, assistantProfile, planFromProfile } from './plan.js';
 import { askWithPlan } from './chatgpt.js';
 import { chapterRequest } from './chapter-request.js';
 import { readChapters } from './chapter-reading.js';
@@ -40,6 +42,7 @@ function connection(profile, plan) {
     if (plan) return { provider: 'ChatGPT', requested: plan.name };
     if (profile) {
         const selected = ConnectionManagerRequestService.getProfile(profile);
+        if (!ConnectionManagerRequestService.isProfileSupported(selected)) throw new Error('Choose a supported Chat Completion profile.');
         return { provider: selected.api, requested: selected.model };
     }
     return { provider: oai_settings.chat_completion_source, requested: getChatCompletionModel() };
@@ -203,7 +206,7 @@ function readingLimits(plan, profile, receipt, requested, stage) {
     const advertised = Number(model?.context_length);
     const context = requested ? Math.min(requested, advertised || requested)
         : advertised || (plan ? 96000 : profile ? 32768 : oai_settings.openai_max_context || 32768);
-    const responseTokens = Math.min(['tool-books', 'tool-preset', 'tool-tracker', 'tool-writing'].includes(stage) ? 8192 : 2048, Math.floor(context / 7));
+    const responseTokens = Math.min(['tool-books', 'tool-preset', 'tool-tracker', 'tool-writing', 'tool-extension', 'tool-specialist', 'tool-rules'].includes(stage) ? 8192 : 2048, Math.floor(context / 7));
     const overhead = Math.ceil(assistantInstructions(stage).length / 3) + 80;
     return { responseTokens, budget: Math.floor((context - responseTokens - overhead) * 0.95) };
 }
@@ -236,8 +239,9 @@ export async function applyProposal(session, item, widget, choice = 0) {
     await syncAssistant(session, 'check');
     if (session.assistant.thread.at(-1) !== item || item.applied) throw new Error('Review the most recent request.');
     const { proposal } = item;
-    checkSession(session);
+    checkAssistant(session);
     if (session.access === 'ask') throw new Error('Ask mode is read-only.');
+    if (['rules', 'specialist'].includes(proposal.tool)) throw new Error('Use the dedicated approval control.');
     if (proposal.tool) await applyTask(item, choice, session);
     else if (proposal.contextTokens !== undefined) {
         if ((session.assistant.contextTokens || 0) !== proposal.previousLimit) throw new Error('The Assistant context has changed. Request a fresh review.');
@@ -251,18 +255,31 @@ export async function applyProposal(session, item, widget, choice = 0) {
 
 export async function ask(session, question, index, book, signal, progress, widget, { target, share = false, force } = {}) {
     await syncAssistant(session, 'check', {}, signal);
-    checkSession(session);
-    const settings = preferences(session);
-    const { thread, includeDescriptions = true, contextTokens } = session.assistant;
-    const linked = recallScope(session).file ? index.links : [];
+    checkAssistant(session);
+    const frontend = session.frontend;
+    if (frontend && (share || ['tracker', 'message'].includes(target?.kind))) throw new Error('Switch to This chat to use story data.');
+    const settings = frontend ? {} : preferences(session);
+    const { thread, includeDescriptions = true, contextTokens, rules } = session.assistant;
+    const linked = !frontend && recallScope(session).file ? index.links : [];
     const customize = /\b(?:(?:your|assistant|damon[’']s?|the|my|this) widget|(?:your|assistant|damon[’']s) context(?: limit| window| size| budget)?|move yourself|widget (?:color|layout|opacity|width))\b/iu.test(question);
     const previous = thread.at(-1);
     const bookTarget = target?.kind === 'book' ? { ...target, book: target.book || settings.book } : null;
     const directMove = bookTarget && isOrganization(question + ' entry') && /\b(move|delete|transfer|relocate)\b/i.test(question);
-    const task = force || (!customize && !directMove && taskFor(question, target, previous?.task));
+    let task = force || (!customize && !directMove && taskFor(question, target, previous?.task));
+    if (!task && !customize && !directMove && /^(?:please )?(?:run|ask|use) /i.test(question)
+        && session.assistant.agents?.some(agent => namedBook(question, agent.name))) task = 'specialist';
     const organize = !customize && !task && (directMove || isOrganization(question));
-    const request = organize || customize || task ? {} : chapterRequest(question, session.file, linked);
-    if (!organize && !customize && !task && !request.files && !request.references) {
+    if (frontend) {
+        if (!task && !organize && !customize && /\blorebooks?\b/i.test(question)
+            && (world_names.some(name => namedBook(question, name)) || book && !reviewBook.test(question) && /\b(?:check|inspect|read|review|audit|find)\b/i.test(question))) task = 'books';
+        if (!task && !organize && !customize && !reviewBook.test(question)) task = 'frontend';
+        if (task === 'tracker') task = 'extension';
+        if (task && !['frontend', 'books', 'writing', 'appearance', 'preset', 'routine', 'extension', 'rules', 'specialist'].includes(task)) {
+            throw new Error('Switch to This chat in Damon to work with a character’s story.');
+        }
+    }
+    const request = frontend || organize || customize || task ? {} : chapterRequest(question, session.file, linked);
+    if (!frontend && !organize && !customize && !task && !request.files && !request.references) {
         const files = extendedRead(question, linked, session.file);
         if (files) request.files = request.chapter ? [request.chapter] : files;
     }
@@ -273,22 +290,25 @@ export async function ask(session, question, index, book, signal, progress, widg
     const stage = task ? 'tool-' + task : customize ? 'widget' : organize ? 'organize' : request.references ? 'references' : request.files ? 'originals'
         : !request.chapter && reviewBook.test(question) ? 'review' : 'search';
     const limits = readingLimits(plan, profile, receipt, contextTokens, stage);
+    const context = rules ? { privateRules: rules } : {};
+    if (frontend) context.scope = 'Frontend';
     const single = async data => {
+        Object.assign(data, context);
         if (session.access === 'ask') data.mode = 'ask';
         await fitQuestion(data, limits.budget);
-        checkSession(session);
+        checkAssistant(session);
         signal.throwIfAborted();
         return complete(plan, profile, data, receipt, signal, limits.responseTokens);
     };
     if (task) {
         const result = await runTask({ session, task, question, target, previous, linked, single, history, signal, book, settings, share,
-            longRead: input => readChapters(input, { budget: limits.budget, count: getTokenCountAsync, progress, signal, send: async data => {
+            longRead: input => readChapters({ ...input, ...context }, { budget: limits.budget, count: getTokenCountAsync, progress, signal, send: async data => {
                 await syncAssistant(session, 'check', {}, signal);
                 checkSession(session);
                 return complete(plan, profile, data, receipt, signal, data.stage === 'section' ? Math.min(768, limits.responseTokens) : limits.responseTokens);
             } }),
-            mode: session.access, profiles: includeDescriptions ? activeDescriptions() : [], read: chapterTurns });
-        checkSession(session);
+            mode: session.access, profiles: !frontend && includeDescriptions ? activeDescriptions() : [], read: chapterTurns });
+        checkAssistant(session);
         return syncAssistant(session, 'append', { reply: { question, ...result, receipt } }, signal);
     }
     if (stage === 'widget') {
@@ -328,6 +348,7 @@ export async function ask(session, question, index, book, signal, progress, widg
         const reply = { question, answer: response.answer, receipt, sources: [], proposal };
         return syncAssistant(session, 'append', { reply }, signal);
     }
+    if (frontend) throw new Error('Switch to This chat to work with a chapter.');
     const wantsSummary = writeSummary.test(question) && !/\b(?:when|should|how|why|if|every|automatic(?:ally)?|schedule|interval|remind(?:er)?|don’t|do not|don't)\b/iu.test(question);
     const status = wantsSummary || (!request.files && /summar|remind|саммари|резюме|сводк/iu.test(question))
         ? await summaryProgress(session, signal) : undefined;
@@ -384,7 +405,7 @@ export async function ask(session, question, index, book, signal, progress, widg
         return complete(plan, profile, data, receipt, signal, tokens);
     };
     const response = request.files
-        ? await readChapters(input, { budget: limits.budget, count: getTokenCountAsync, send, progress, signal })
+        ? await readChapters({ ...input, ...context }, { budget: limits.budget, count: getTokenCountAsync, send, progress, signal })
         : await single(input);
     checkSession(session);
     const citations = [];
@@ -400,4 +421,45 @@ export async function ask(session, question, index, book, signal, progress, widg
         profiles: profiles.map(({ source, name }) => ({ source, name })),
         sources: sources.slice(0, input.passages.length), proposal: request.files ? undefined : validateProposal(response.proposal, settings, input.entries, book, input) };
     await syncAssistant(session, 'append', { reply }, signal);
+}
+
+// Explicit approval consumes the pending request before either model runs.
+// Never feed a worker's output into the tool dispatcher or send it history.
+export async function delegate(session, change, signal, progress) {
+    const { agent, task, book } = change;
+    const { connection: route, instructions, source } = agent;
+    const { contextTokens, rules } = session.assistant;
+    const data = { question: task, instructions, stage: 'tool-worker', mode: 'ask' };
+    if (source === 'preset') data.evidence = presetContext('');
+    if (source === 'book') {
+        if (!world_names.includes(book)) throw new Error('The requested Lorebook is unavailable.');
+        const { data: contents } = await readWorldInfoRevision(book, signal);
+        data.evidence = { book, entries: Object.values(contents.entries).map(({ uid, comment, content }) => ({ uid, comment, content })) };
+    }
+    if (source === 'recent' || source === 'tracker') {
+        if (session.frontend) throw new Error('A chapter is required for this source.');
+        if (source === 'recent') data.evidence = storyMessages(chat).slice(-8);
+        else {
+            const story = trackerStory();
+            if (!story) throw new Error('Link a timeline before running this task.');
+            data.evidence = storySnapshot(story);
+        }
+    }
+    async function read(input, selected) {
+        const profile = selected || assistantProfile(session);
+        const plan = selected ? planFromProfile(selected) : assistantPlan(session);
+        const receipt = connection(profile, plan);
+        const { budget, responseTokens } = readingLimits(plan, profile, receipt, contextTokens, input.stage);
+        await fitQuestion(input, budget);
+        await syncAssistant(session, 'check', {}, signal);
+        checkAssistant(session);
+        const { answer } = await complete(plan, profile, input, receipt, signal, responseTokens);
+        return { receipt, answer };
+    }
+    progress('Running ' + agent.name + '…');
+    const findings = await read(data, route);
+    progress('Combining findings…');
+    const result = await read({ question: task, findings: findings.answer, privateRules: rules, stage: 'tool-combine', mode: 'ask' });
+    checkAssistant(session);
+    await syncAssistant(session, 'append', { reply: { ...result, question: agent.name + ' · ' + task, findings, sources: [], readOnly: true } }, signal);
 }

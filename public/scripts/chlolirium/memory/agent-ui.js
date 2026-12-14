@@ -24,8 +24,17 @@ export function toolCard(card, p, { apply, session, read, signal, controls, guid
         return;
     }
     if (p.tool === 'tracker') {
-        card.append(node('small', 'Starts tracking from this point. Earlier automatic updates and alternative swipe reviews become one corrected state.'));
+        if (Object.keys(p.patch).length) card.append(node('small', 'Starts tracking from this point. Earlier automatic updates and alternative swipe reviews become one corrected state.'));
+        if (p.rules !== undefined) card.append(node('small', 'These rules go to the tracker on future reviews of this timeline, including continued chapters.'));
         diff(card, p.review.before, p.review.after);
+    } else if (p.tool === 'extension') {
+        const notes = {
+            tracker: 'Enabling automatic tracking can start model requests.',
+            memory: 'Prompt edits select a new preset and keep level overrides.',
+            guided: 'Edited prompts take precedence over prompts.json. Automatic guides may use model requests.',
+        };
+        card.append(node('small', 'Applies across chats. ' + notes[p.extension]));
+        diff(card, p.before, p.patch);
     } else if (p.diff) {
         for (const [name, before, after] of p.diff) diff(card, { [name]: before }, { [name]: after });
     } else if (p.tool === 'routine') diff(card, { steps: p.before }, p.patch);
@@ -87,9 +96,11 @@ export function bindAgent(host, damon, { refresh, closePanel, busy, active }) {
     function options(panel, session) {
         panel.replaceChildren();
         const tools = settingsCard(panel);
-        const override = field(tools, 'Tool for next question', 'select', force || '', [['', 'Choose automatically'],
-            ['diagnostic', 'Investigate Memory'], ['prompt', 'Inspect prompt'], ['books', 'Review and edit Lorebooks'], ['tracker', 'Story Tracker'],
-            ['flashback', 'Flashback replay'], ['preset', 'Presets'], ['routing', 'Model assignments'], ['appearance', 'Interface'], ['routine', 'Teach routine']]);
+        const story = session.frontend ? [] : [['diagnostic', 'Investigate Memory'], ['prompt', 'Inspect prompt'], ['tracker', 'Story Tracker'],
+            ['flashback', 'Flashback replay'], ['routing', 'Model assignments']];
+        const override = field(tools, 'Tool for next question', 'select', force || '', [['', 'Choose automatically'], ...story,
+            ['books', 'Review and edit Lorebooks'], ['preset', 'Presets'], ['appearance', 'Interface'], ['routine', 'Teach routine'],
+            ['extension', 'Extension settings and prompts'], ['rules', 'Rules'], ['specialist', 'Agents']]);
         tools.append(node('small', 'A tool can send selected objects, named books, preset blocks, tracker state or chapter text to your Assistant provider. Composer text is shared only when attached.'));
         const inspection = settingsCard(panel);
         inspection.append(node('h4', 'Prompt inspection'));
@@ -102,6 +113,10 @@ export function bindAgent(host, damon, { refresh, closePanel, busy, active }) {
             }
             sync();
         };
+        if (session.frontend) {
+            inspection.replaceChildren(node('h4', 'Extension settings'), node('small', 'Name Story Tracker, Story Memory or Guided Generations to inspect its settings and prompts. Switch to This chat for chapter tools.'));
+            return;
+        }
         const recent = promptEvidence(session.metadata, true);
         if (recent.length) {
             const local = section(inspection, 'Last accepted prompt · local preview');

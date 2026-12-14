@@ -154,6 +154,7 @@ export function createPromptEditor(host, stock, getPrefs, savePrefs) {
     });
 
     return {
+        refresh: render,
         reset() {
             if (scope) scope.value = '0';
             close(false);

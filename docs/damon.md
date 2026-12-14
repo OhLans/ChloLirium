@@ -1,15 +1,24 @@
 # Using Damon
 
-Open a character chat, select the moon and choose **Open widget**. Type a request below the photos. Sending opens **Conversation**. Collapse it to keep the gallery on screen. Expand **Sources** under an answer to see the material used.
+Select the moon and choose **Open widget**. Type a request below the photos. Sending opens **Conversation**. Collapse it to keep the gallery on screen. Expand **Sources** under an answer to see the material used.
+
+The conversation picker in the widget and **General** switches between two workspaces.
+
+- **Frontend** works even on the home screen. Ask about the app, compare presets, edit a named Lorebook, review extension prompts or change your theme. It has one private conversation for your account. It excludes chapter messages, character descriptions and tracker records. You can explicitly attach a composer selection.
+- **This chat** adds the current character chat, linked chapters, Memory and tracker tools. Choose this when a book change should update the current chat’s summary references.
+
+Each conversation saves its own last 30 exchanges, model choice, context limit, rules and agents. Switching clears attachments and the routine queue. Clearing history keeps the configuration. Frontend starts with the current connection. Pick a saved profile or ChatGPT model under **Connections → Use for Frontend** to set an independent route.
 
 The moon and the sliders in the widget open Damon’s settings.
 
 - **General** holds the name, permissions, private conversation history controls and context limit.
 - **Connections** lists supported saved profiles and eligible ChatGPT models. You can also click the model in the widget to get here. **Use for this chat** changes only Damon’s connection for this chat.
 - **Appearance** controls the quote, photos, glass, layout and position. Click a thumbnail to change one photo or GIF. On desktop, the widget previews changes alongside the drawer.
+- **Agents** lists the specialists saved in this conversation. Design one with Damon or enter the instructions yourself.
 - **Context** holds the Assistant Lorebook and the character and persona switch.
 - **Tools** lets you choose a tool, inspect a prompt or start a question from a shortcut. Shortcuts fill your private composer and wait for you to send.
 - **Routines** lets you create, reorder, edit, start and delete named routines. You can also teach one through conversation.
+- **Rules** holds private preferences for this conversation and, when available, rules for the linked tracker timeline.
 
 **Tools → Tool for next question** lets you choose a tool explicitly when a short follow-up could mean several things. Automatic tool selection works best with English requests.
 
@@ -20,6 +29,20 @@ The moon and the sliders in the widget open Damon’s settings.
 | Act | Damon may apply an explicit widget or reminder change directly. Other edits still require review. Reloading returns Act to Review. |
 
 Only the most recent proposal can be applied. Review the changes before sending another question. A bulk deletion needs a check in that review. Damon creates no extra backups. If the source changed, ask again.
+
+## Approving agents
+
+In **Review**, try “Propose an agent called Ada that checks a single Lorebook for contradictory dates.” Read the instructions, data source and connection. Click **Create agent** and confirm to save it. **Dismiss** discards the proposal. Edits and deletions also need confirmation. Act, routines and saved rules cannot grant consent.
+
+A saved agent stays idle. Open **Agents → Ada**, enter a task and review it. For a temporary specialist use **New agent or one-time task → Review one-time delegation**. Every run requires separate confirmation. A one-time run leaves no saved agent.
+
+A run makes two model requests. The specialist receives the reviewed instructions and task, plus the single source shown if you chose one. That can be the active preset, one whole book from **Context**, or in This chat, the tracker snapshot or eight recent story messages. Damon receives the task and findings to write the answer. Both steps are read-only and cannot launch another agent. You can expand **Specialist findings** in the saved exchange.
+
+## Choosing where a correction belongs
+
+- “Remember that I prefer brief answers” proposes a private rule. This affects Damon’s replies in the selected conversation.
+- “Fix the tracker cast and make this permanent. Add new arrivals and move anyone who leaves to known characters.” Review the current correction and the future instructions together. The tracker uses those instructions on later reviews of this timeline. You can edit the rules alone without replacing the current tracker state.
+- “Show me my Story Tracker cast prompt” inspects account defaults. **Tools → Extension settings and prompts** supports Story Tracker prompts and tracking switches, Story Memory summary and default consolidation prompts and the response limit, and Guided Generations prompts and selected switches. A request can send the supported fields of the named extension to your Assistant provider. Review the before and after text before applying. Story Memory keeps the previous presets and any level overrides. Guided Generations uses your edited text in place of its file default.
 
 ## Try it
 

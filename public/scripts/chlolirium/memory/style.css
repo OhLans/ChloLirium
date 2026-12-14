@@ -110,6 +110,7 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+#damon-settings .mw-pane > nav { grid-template-columns: .9fr 1.18fr 1.18fr .84fr; }
 /* The scrollbar lives in the same 16px inset as the tab bar. Measure the
    cards against the pane so overlay and classic scrollbars line up alike. */
 :is(#chlo-workspace, #damon-settings) .chlo-settings-scroll { padding-inline-end: 0; }
@@ -327,7 +328,7 @@
 @container (max-width: 23em) {
     :is(#chlo-workspace, #damon-settings) .mw-pane > nav { gap: 2px; }
     #chlo-workspace .mw-pane > nav { grid-template-columns: .92fr 1.16fr .92fr; }
-    #damon-settings .mw-pane > nav { grid-template-columns: .8fr 1.1fr 1.1fr; }
+    #damon-settings .mw-pane > nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     :is(#chlo-workspace, #damon-settings) .mw-pane > nav button {
         padding-inline: 1px;
         font-size: clamp(.94em, 4.7cqi, 1em);

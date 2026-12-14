@@ -479,6 +479,10 @@ async function reviewEarlierBonds(job, options, refresh) {
 
 async function runUpdates(session, story, manual) {
     const options = trackerOptions();
+    if (story.reviewRules) {
+        const review = trackerAgentPromptText('review', options.agentPrompts);
+        options.agentPrompts = { ...options.agentPrompts, review: review + '\nAuthor rules for this timeline:\n' + story.reviewRules };
+    }
     const { features } = options;
     const controller = new AbortController();
     const job = active = { session, story, controller };
@@ -718,14 +722,15 @@ export function initTrackerHistory() {
 }
 
 // Manual corrections follow the same review boundary as a corrected clock.
-export function reviewedTracker(patch, apply = false) {
+export function reviewedTracker(patch, apply = false, rules) {
     const session = trackerSession();
     const story = trackerStory(session);
     if (!story || !owns(session, story) || trackerFeedback(story).busy) throw new Error('Wait for a linked, idle Story Tracker.');
     if (apply) reconcile(story);
     const before = storySnapshot(story);
     const fields = Object.keys(patch);
-    if (!fields.length || fields.some(key => !['clock', 'events', 'cast', 'thoughts', 'bonds'].includes(key))) throw new Error('Unknown tracker field.');
+    if (rules !== undefined && (typeof rules !== 'string' || rules.length > 6000)) throw new Error('Use up to 6,000 characters for tracker rules.');
+    if ((!fields.length && rules === undefined) || fields.some(key => !['clock', 'events', 'cast', 'thoughts', 'bonds'].includes(key))) throw new Error('Unknown tracker field.');
     const { state } = parseTimeline({ ...before, ...patch, name: story.name, format: trackerFormat });
     if (patch.thoughts) state.thoughts = privateThoughts(patch.thoughts.map(({ who, thought }) => ({ who, thought, inferred: true })));
     for (const key of ['events', 'thoughts', 'bonds']) {
@@ -735,9 +740,14 @@ export function reviewedTracker(patch, apply = false) {
     if (fields.includes('bonds')) fields.push('bondActors');
     const select = data => Object.fromEntries(fields.map(key => [key, data[key]]));
     const review = { id: story.id, digest: getStringHash(JSON.stringify(before)), before: select(before), after: select(state) };
+    if (rules !== undefined) {
+        review.before.reviewRules = story.reviewRules ?? '';
+        review.after.reviewRules = rules;
+    }
     if (apply) {
         if (JSON.stringify(review) !== JSON.stringify(apply)) throw new Error('The tracker changed. Ask again.');
-        Object.assign(story, { base: { ...before, ...review.after }, records: [], alternateReviews: [], ...reviewBoundary() });
+        if (fields.length) Object.assign(story, { base: { ...before, ...select(state) }, records: [], alternateReviews: [], ...reviewBoundary() });
+        if (rules !== undefined) story.reviewRules = rules;
         resetRuntime();
         save();
     }

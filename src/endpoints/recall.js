@@ -43,7 +43,7 @@ function resolveProvider(directories, config) {
     };
 }
 
-function handle(action) {
+function handle(action, allowFrontend = false) {
     return async (request, response) => {
         response.set('Cache-Control', 'no-store');
         if (!request.body || typeof request.body !== 'object') return response.sendStatus(400);
@@ -53,8 +53,9 @@ function handle(action) {
         const signal = controller.signal;
         response.once('close', () => controller.abort());
         try {
-            const directory = await recallDirectory(directories, body.avatar);
-            if (!directory) return response.sendStatus(404);
+            const frontend = allowFrontend && body.scope === 'frontend';
+            const directory = frontend ? null : await recallDirectory(directories, body.avatar);
+            if (!frontend && !directory) return response.sendStatus(404);
             const outcome = await action(body, { directories, directory, signal });
             if (signal.aborted) return;
             if (typeof outcome === 'number') return response.sendStatus(outcome);
@@ -67,9 +68,9 @@ function handle(action) {
     };
 }
 
-router.post('/lorebooks', handle((body, { directories, directory }) => saveLorebookPlan(directory, directories.worlds, body)));
+router.post('/lorebooks', handle((body, { directories, directory }) => saveLorebookPlan(directory, directories.worlds, body), true));
 
-router.post('/assistant', handle((body, { directories }) => assistantState(directories.root, body)));
+router.post('/assistant', handle((body, { directories }) => assistantState(directories.root, body), true));
 
 router.post('/qdrant', handle(() => qdrantStatus()));
 

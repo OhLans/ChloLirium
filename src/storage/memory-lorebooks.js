@@ -13,12 +13,14 @@ export function bookRevision(data) {
 // Serialize with normal chat saves. Once the lock is held, check every
 // revision and perform all replacements without yielding to another request.
 // Originals only live in memory during the operation.
-export async function saveLorebookPlan(directory, worlds, { file, integrity, books, previous, references }, write = writeFileAtomicSync) {
-    if (!isRecallFile(file) || sanitize(file) !== file || typeof integrity !== 'string' || !integrity
-        || !Array.isArray(books) || !books.length || books.length > 8) return 400;
+export async function saveLorebookPlan(directory, worlds, { scope, file, integrity, books, previous, references }, write = writeFileAtomicSync) {
+    const frontend = scope === 'frontend';
+    if (frontend ? directory !== null || [file, integrity, previous, references].some(v => v !== undefined)
+        : !isRecallFile(file) || sanitize(file) !== file || typeof integrity !== 'string' || !integrity) return 400;
+    if (!Array.isArray(books) || !books.length || books.length > 8) return 400;
     if (references && (!Array.isArray(references) || references.some(ref => typeof ref?.lorebookName !== 'string' || typeof ref.uid !== 'string'))) return 400;
-    const chat = path.join(directory, file);
-    return withChatFileWrite(chat, () => {
+    const chat = frontend ? null : path.join(directory, file);
+    return withChatFileWrite(chat ?? worlds, () => {
         const changes = [];
         const seen = new Set();
         for (const book of books) {
@@ -32,16 +34,18 @@ export async function saveLorebookPlan(directory, worlds, { file, integrity, boo
             if (bookRevision(JSON.parse(before)) !== book.revision) return 409;
             changes.push({ target, before, after: JSON.stringify(book.data, null, 4) });
         }
-        if (!lstatSync(chat, { throwIfNoEntry: false })?.isFile()) return 409;
-        const before = readFileSync(chat, 'utf8');
-        const line = before.match(/^[^\n\r]+/u)?.[0];
-        if (!line) return 409;
-        const header = JSON.parse(line.trim());
-        const metadata = header.chat_metadata;
-        if (metadata?.integrity !== integrity || JSON.stringify(metadata.chloMemoryBooks?.referenceEntries) !== JSON.stringify(previous)) return 409;
-        if (references) {
-            (metadata.chloMemoryBooks ??= {}).referenceEntries = references;
-            changes.push({ target: chat, before, after: JSON.stringify(header) + before.slice(line.length) });
+        if (chat) {
+            if (!lstatSync(chat, { throwIfNoEntry: false })?.isFile()) return 409;
+            const before = readFileSync(chat, 'utf8');
+            const line = before.match(/^[^\n\r]+/u)?.[0];
+            if (!line) return 409;
+            const header = JSON.parse(line.trim());
+            const metadata = header.chat_metadata;
+            if (metadata?.integrity !== integrity || JSON.stringify(metadata.chloMemoryBooks?.referenceEntries) !== JSON.stringify(previous)) return 409;
+            if (references) {
+                (metadata.chloMemoryBooks ??= {}).referenceEntries = references;
+                changes.push({ target: chat, before, after: JSON.stringify(header) + before.slice(line.length) });
+            }
         }
         const written = [];
         try {

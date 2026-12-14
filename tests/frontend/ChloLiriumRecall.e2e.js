@@ -17,7 +17,7 @@ const turn = opening + '\n\n' + 'A winter morning conversation. '.repeat(60)
     + '\n\n' + line + '\n\n' + 'The kettle whistled at the window. '.repeat(65);
 let dataRoot, server, url, requests;
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, testInfo) => {
     test.setTimeout(75_000);
     page.setDefaultTimeout(10_000);
     dataRoot = await mkdtemp(path.join(tmpdir(), 'chlo-recall-'));
@@ -74,7 +74,13 @@ test.beforeEach(async ({ page }) => {
 
 
     await page.goto(url);
-    await openChat(page);
+    if (testInfo.title.startsWith('Frontend Damon')) {
+        await page.evaluate(async () => {
+            const { eventSource, event_types } = await import('/scripts/events.js');
+            if (!eventSource.autoFireLastArgs.has(event_types.APP_READY)) await new Promise(resolve => eventSource.once(event_types.APP_READY, resolve));
+        });
+        await expect(page.locator('.splash-screen')).toBeHidden();
+    } else await openChat(page);
 });
 
 test.afterEach(async () => {
@@ -1179,7 +1185,7 @@ test('Memory and Damon align cards with tabs on short and scrolling pages', asyn
     await page.locator('#rn-left-rail [data-rn-key="damon"]').click();
     await checkEdges(damon, '[data-settings=general] .mw-card');
     const tabs = damon.locator('[data-section]');
-    await expect(tabs).toHaveCount(6);
+    await expect(tabs).toHaveCount(8);
     const top = await damon.locator('[data-section=connections]').boundingBox();
     const tools = damon.locator('[data-section=tools]');
     const bottom = await tools.boundingBox();
@@ -1770,4 +1776,234 @@ test('Damon guides to injection depth and only reads the right-clicked Lorebook 
     const input = await ask('Why is this here?');
     expect(input.target).toMatchObject({ book: 'Orchard', uid: '1' });
     expect(input.books[0].entries.map(e => e.uid)).toEqual(['1']);
+});
+
+test('Frontend Damon works without a chat, keeps private rules and isolates history and book writes', async ({ page }) => {
+    const { ask, panel } = await agentFixture(page, input => {
+        if (input.stage === 'tool-rules') return { proposal: { rules: 'Concise and in English.' } };
+        if (input.stage === 'tool-books') return { proposal: { books: { changes: [{ book: 'Orchard', uid: 0, patch: { comment: 'Changed gift' } }] } } };
+        return {};
+    });
+    const picker = panel.getByLabel('Conversation scope');
+    await expect(picker).toHaveValue('frontend');
+    await expect(picker).toBeDisabled();
+    await panel.locator('[data-mw=assistant-model]').click();
+    const drawer = page.locator('#damon-settings');
+    await drawer.getByLabel('Assistant connection').selectOption('memory');
+    await drawer.getByText('Use for Frontend').click();
+    await expect(panel.locator('[data-mw=assistant-model]')).toContainText('Memory QA');
+    const question = await ask('Help me get started.');
+    expect(question).toMatchObject({ scope: 'Frontend', stage: 'tool-frontend', history: [] });
+    expect(question.recent).toBeUndefined();
+    await ask('Remember that I like short answers.');
+    await panel.getByRole('button', { name: 'Save rules' }).click();
+    await expect(panel.getByText('Changes applied')).toBeVisible();
+    const book = await ask('Edit the Gift entry in Orchard.');
+    expect(book.privateRules).toBe('Concise and in English.');
+    expect(book.books[0].entries).toHaveLength(2);
+    await panel.getByRole('button', { name: 'Apply 1 change' }).click();
+    await expect(panel.getByText('Changes applied')).toHaveCount(2);
+    expect(await readFile(path.join(dataRoot, 'default-user', 'worlds', 'Orchard.json'), 'utf8')).toContain('Changed gift');
+    await openChat(page);
+    await expect(picker).toHaveValue('chat');
+    await expect(panel.locator('[data-mw=assistant-model]')).toHaveText('Current chat connection');
+    const chapter = await ask('What are we cooking?');
+    expect(chapter.history).toEqual([]);
+    expect(chapter.privateRules).toBeUndefined();
+    expect(chapter.recent.length).toBeGreaterThan(0);
+    await picker.selectOption('frontend');
+    await expect(panel.getByText('Help me get started.')).toBeVisible();
+    await expect(panel.locator('[data-mw=assistant-model]')).toContainText('Memory QA');
+    await expect(panel.getByText('What are we cooking?')).toHaveCount(0);
+    const global = await ask('Are you still there?');
+    expect(global.privateRules).toBe('Concise and in English.');
+    expect(JSON.stringify(global)).not.toContain('What should we cook?');
+    expect(global.profiles).toBeUndefined();
+});
+
+test('Frontend Damon edits native extension prompts after review and refuses a stale change', async ({ page }) => {
+    const { ask, panel } = await agentFixture(page, input => {
+        const extension = input.extension === 'guided' ? { promptClothes: 'Describe the outfit.' }
+            : { scene: 'Write a concise recap.', maxTokens: 1100 };
+        return { proposal: { extension } };
+    });
+    const snapshot = id => page.evaluate(async id => {
+        const { extensionSnapshot } = await import('/scripts/chlolirium/memory/extension-tools.js');
+        return extensionSnapshot(id);
+    }, id);
+    const apply = panel.getByText('Apply changes', { exact: true });
+    const memory = await ask('Change the Story Memory summary prompt and response limit.');
+    const original = await snapshot('memory');
+    expect(memory.extensionSettings).toEqual({ scene: original.scene, maxTokens: original.maxTokens });
+    await apply.click();
+    await expect(panel.getByText('Changes applied')).toBeVisible();
+    expect(await snapshot('memory')).toEqual({ scene: 'Write a concise recap.', maxTokens: 1100, arc: original.arc });
+    const guided = await ask('Edit the clothes prompt for Guided Generations.');
+    expect(guided.extensionSettings.promptClothes).toEqual((await snapshot('guided')).promptClothes);
+    expect(guided.extensionSettings.promptState).toBeUndefined();
+    await page.evaluate(async () => {
+        const { getGuidedSettings } = await import('/scripts/chlolirium/guided-generations/settings-state.js');
+        Object.assign(getGuidedSettings(), { promptClothes: 'New author edit.', usePromptClothesSettingOverride: false });
+    });
+    await apply.click();
+    await expect(page.getByText(/Extension settings changed/)).toBeVisible();
+    expect((await snapshot('guided')).promptClothes).toBe('New author edit.');
+    await ask('Edit the clothes prompt for Guided Generations again.');
+    await apply.click();
+    await expect(panel.getByText('Changes applied')).toHaveCount(2);
+    expect((await snapshot('guided')).promptClothes).toBe('Describe the outfit.');
+    await panel.getByLabel('Ask Damon').fill('Show me where to change scan depth.');
+    await panel.getByLabel('Send to assistant').click();
+    await panel.getByText('Show me where', { exact: true }).click();
+    await expect(page.locator('#world_info_depth')).toBeVisible();
+});
+
+test('Frontend Damon manages an idle agent locally on a phone without any model calls', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const panel = await openDamon(page);
+    const drawer = page.locator('#damon-settings');
+    const agents = panel.getByRole('button', { name: 'Agents', exact: true });
+    await agents.click();
+    const manager = drawer.locator('#damon-agents');
+    await manager.getByText('New agent or one-time task').click();
+    await manager.getByLabel('Agent name').fill('Clock');
+    await manager.getByLabel('Instructions').fill('Read the timeline.');
+    expect(await drawer.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await manager.getByText('Review new agent').click();
+    const create = panel.getByRole('button', { name: 'Create agent' });
+    await expect(create).toBeVisible();
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    page.once('dialog', d => d.accept());
+    await create.click();
+    await expect(panel.getByText('Changes applied')).toBeVisible();
+    await agents.click();
+    await manager.getByText('Clock', { exact: true }).click();
+    await manager.getByText('Edit agent').click();
+    await manager.locator('details[open] [aria-label=Instructions]').fill('Check dates only.');
+    await manager.getByText('Review changes').click();
+    page.once('dialog', d => d.accept());
+    await panel.getByRole('button', { name: 'Save agent changes' }).click();
+    await expect(panel.getByText('Changes applied')).toHaveCount(2);
+    await agents.click();
+    await manager.getByText('Clock', { exact: true }).click();
+    await expect(manager.getByText('Check dates only.', { exact: true })).toBeVisible();
+    await manager.getByText('Review deletion').click();
+    page.once('dialog', d => d.accept());
+    await panel.getByRole('button', { name: 'Delete agent' }).click();
+    await expect(panel.getByText('Changes applied')).toHaveCount(3);
+    await agents.click();
+    await expect(manager.getByText('Clock', { exact: true })).toHaveCount(0);
+    expect(requests).toEqual([]);
+});
+
+test('Damon approvals gate saved and one-time agents even in Act mode and refuse recursive results', async ({ page }) => {
+    const calls = [];
+    const create = { action: 'create', name: 'Mira', instructions: 'Check the given sentence.', source: 'task', connection: 'memory' };
+    const { ask, panel } = await agentFixture(page, input => {
+        calls.push(input);
+        if (input.question === 'First safe step') return {};
+        if (input.question === 'Make an agent called Echo') return { proposal: { specialist: { ...create, name: 'Echo' } } };
+        if (input.stage === 'tool-specialist' && input.question.startsWith('Delegate')) {
+            return { proposal: { specialist: { ...create, action: 'once', name: 'Temp', task: 'Review just this sentence.' } } };
+        }
+        return { proposal: { specialist: create } };
+    });
+    const approve = panel.getByRole('button', { name: 'Create agent' });
+    await panel.locator('[data-access=ask]').click();
+    await ask('Create an agent named Mira');
+    await panel.locator('[data-access=act]').click();
+    await expect(approve).toHaveCount(0);
+    expect((await ask('Make an agent called Mira')).agents).toEqual([]);
+    page.once('dialog', d => d.dismiss());
+    await approve.click();
+    await panel.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(panel.getByText('Dismissed')).toBeVisible();
+    expect((await ask('Create agent Mira')).agents).toEqual([]);
+    expect(calls).toHaveLength(3);
+    page.once('dialog', d => d.accept());
+    await approve.click();
+    await expect(panel.getByText('Changes applied')).toBeVisible();
+    expect(calls).toHaveLength(3);
+    const once = await ask('Delegate once to an agent.');
+    expect(once.agents.map(r => r.name)).toEqual(['Mira']);
+    expect(calls).toHaveLength(4);
+    page.once('dialog', d => d.accept());
+    await panel.getByRole('button', { name: 'Run once' }).click();
+    await expect(panel.getByText('Agent result 6')).toBeVisible();
+    expect(calls.slice(4).map(x => x.stage)).toEqual(['tool-worker', 'tool-combine']);
+    expect(calls[4]).toEqual({ stage: 'tool-worker', mode: 'ask', instructions: create.instructions, question: 'Review just this sentence.' });
+    await expect(approve).toHaveCount(0);
+    await panel.locator('[data-damon=options]').click();
+    const drawer = page.locator('#damon-settings');
+    await drawer.locator('[data-section=agents]').click();
+    await expect(drawer.getByText('Temp', { exact: true })).toHaveCount(0);
+    await drawer.getByText('Mira', { exact: true }).click();
+    await drawer.getByLabel('Task', { exact: true }).last().fill('Test another sentence.');
+    await drawer.getByText('Review task', { exact: true }).click();
+    expect(calls).toHaveLength(6);
+    page.once('dialog', d => d.accept());
+    await panel.getByRole('button', { name: 'Run saved agent' }).click();
+    await expect(panel.getByText('Agent result 8')).toBeVisible();
+    expect(calls).toHaveLength(8);
+    await page.evaluate(async () => {
+        const { editRoutine } = await import('/scripts/chlolirium/memory/agent.js');
+        editRoutine(null, { name: 'Consent check', steps: ['First safe step', 'Make an agent called Echo', 'Final step'] });
+    });
+    await panel.getByLabel('Ask Damon').fill('Consent check');
+    await panel.getByLabel('Send to assistant').click();
+    await panel.getByRole('button', { name: 'Run remaining' }).click();
+    await expect(approve).toBeVisible();
+    await panel.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(panel.getByText('Dismissed')).toHaveCount(2);
+    expect(calls).toHaveLength(10);
+    expect(calls.at(-1).agents.map(a => a.name)).toEqual(['Mira']);
+    await expect(panel.getByRole('button', { name: 'Next · Final step' })).toBeVisible();
+});
+
+test('Damon reviews persistent tracker instructions and account defaults separately on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(async () => {
+        const tracker = await import('/scripts/chlolirium/story-tracker/chronicle.js');
+        const { trackerFormat } = await import('/scripts/chlolirium/story-tracker/model.js');
+        tracker.changeTrackerOptions({ enabled: false });
+        tracker.addTimeline(tracker.trackerSession(), { name: 'Orchard', format: trackerFormat, events: [],
+            clock: { date: '2026-02-01' }, cast: { present: ['Reader'], known: ['Reader'] } });
+    });
+    const rules = 'Add new arrivals. Keep departed people in known only.';
+    const { ask, panel } = await agentFixture(page, input => {
+        if (input.stage === 'tool-extension') return { proposal: { extension: { castPrompt: 'Use only evidenced changes.' } } };
+        return { proposal: { tracker: { cast: { present: ['Reader', 'Mae'], known: ['Reader', 'Mae'] } }, trackerRules: rules } };
+    });
+    const state = () => page.evaluate(async () => {
+        const tracker = await import('/scripts/chlolirium/story-tracker/chronicle.js');
+        const story = tracker.trackerStory();
+        return [story.reviewRules ?? '', tracker.projectStory(story).cast.present, tracker.trackerOptions().agentPrompts.cast ?? ''];
+    });
+    const first = await ask('Fix this tracker cast and make it permanent.');
+    expect(first.trackerRules).toBe('');
+    expect(await state()).toEqual(['', ['Reader'], '']);
+    await panel.getByText('Apply changes', { exact: true }).click();
+    await expect(panel.getByText('Changes applied')).toBeVisible();
+    expect(await state()).toEqual([rules, ['Reader', 'Mae'], '']);
+    const second = await ask('Edit my cast prompt in Story Tracker settings.');
+    expect(second.extensionSettings.castPrompt).toContain('castEvidence');
+    expect(second.extensionSettings.stories).toBeUndefined();
+    await panel.getByText('Apply changes', { exact: true }).click();
+    await expect(panel.getByText('Changes applied')).toHaveCount(2);
+    await expect(panel.getByLabel('Conversation scope')).toBeEnabled();
+    expect(await state()).toEqual([rules, ['Reader', 'Mae'], 'Use only evidenced changes.']);
+    let instruction;
+    await page.route('**/api/backends/chat-completions/generate', async route => {
+        instruction = route.request().postDataJSON().messages[0].content;
+        await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: '{"present":null,"castEvidence":null}' } }] } });
+    });
+    await page.evaluate(async () => {
+        const tracker = await import('/scripts/chlolirium/story-tracker/chronicle.js');
+        const { chat } = await import('/script.js');
+        chat.push({ name: 'Reader', is_user: true, mes: 'I sat down.' }, { name: 'Mae', mes: 'Mae opened the door.' });
+        tracker.changeTrackerOptions({ enabled: true, includePreset: false, features: { timeline: false, cast: true, thoughts: false, bonds: false } });
+        tracker.updateStoryNow();
+    });
+    await expect.poll(() => instruction).toContain(rules);
+    expect(instruction).toContain('Use only evidenced changes.');
 });

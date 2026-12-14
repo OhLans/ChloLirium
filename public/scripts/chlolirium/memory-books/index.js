@@ -2,6 +2,7 @@ import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, isGene
 import { extensionNames, extension_settings, getContext } from '../../extensions.js';
 import { memoryModelField, summaryModelName } from '../memory/connection.js';
 import { countTokensOpenAIAsync } from '../../tokenizers.js';
+import { uuidv4 } from '../../utils.js';
 import { Popup, POPUP_RESULT } from '../../popup.js';
 import { METADATA_KEY, readWorldInfoRevision, world_names } from '../../world-info.js';
 import { runMemoryJob, sourceEntries } from './agents.js';
@@ -30,6 +31,24 @@ const field = name => drawer?.querySelector(`[name="${name}"]`);
 const role = name => drawer?.querySelector(`[data-role="${name}"]`);
 const button = name => drawer?.querySelector(`[data-action="${name}"]`);
 const preferences = () => ({ ...defaults, ...extension_settings[KEY] });
+
+// Keep the author's presets intact. An approved revision is a new selection
+// in the native editor. Level-specific selections remain more specific.
+export function applyMemoryDefaults(patch) {
+    const prefs = preferences();
+    for (const kind of ['scene', 'arc']) {
+        if (!Object.hasOwn(patch, kind)) continue;
+        const id = uuidv4();
+        const name = 'Damon · ' + (kind === 'scene' ? 'Summary' : 'Consolidation') + ' ' + ((prefs.customPrompts?.length ?? 0) + 1);
+        prefs.customPrompts = [...(prefs.customPrompts ?? []), { id, kind, name, text: patch[kind] }];
+        prefs.promptSelection = { ...prefs.promptSelection, [kind]: id };
+    }
+    if (patch.maxTokens) prefs.maxTokens = patch.maxTokens;
+    extension_settings[KEY] = prefs;
+    for (const editor of promptEditor ?? []) editor.refresh();
+    if (drawer && patch.maxTokens) field('maxTokens').value = prefs.maxTokens;
+    saveSettingsDebounced();
+}
 const customTitleFormat = prefs => (typeof prefs.customTitleFormat === 'string' && prefs.customTitleFormat.trim()) || DEFAULT_SCENE_TITLE_FORMAT;
 const sceneTitleFormat = prefs => prefs.titleFormat === 'custom' ? customTitleFormat(prefs) : DEFAULT_SCENE_TITLE_FORMAT;
 

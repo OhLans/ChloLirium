@@ -7,10 +7,11 @@ import { trackerStory } from '../story-tracker/chronicle.js';
 import { observeConsolidation, observeSummary, openAssistantSummary, openMemory } from '../memory-books/index.js';
 import { chatLabel, checkSession, nextChapter, observeChapter, preferences, saveStory, storyIndex } from './story.js';
 import { settingLabels } from './assistant-settings.js';
-import { ask, applyProposal, chapterTurns } from './assistant.js';
+import { ask, applyProposal, chapterTurns, delegate } from './assistant.js';
 import { mountDamon, widgetLabels } from './damon.js';
 import { renderAnswer } from './answer.js';
-import { syncAssistant } from './assistant-state.js';
+import { approvalCard, showAgents, showRules } from './specialists.js';
+import { checkAssistant, syncAssistant } from './assistant-state.js';
 import { sourceKey, sourceTitle } from './retrieval.js';
 import { showAssistantModel } from './chatgpt.js';
 import { showChapterIndex } from './chapter-index.js';
@@ -25,7 +26,11 @@ let root, body, side, details, actions, tool, form, notice, refreshNotice;
 import { bindAgent, diff, toolCard } from './agent-ui.js';
 import { findRoutine } from './agent.js';
 
-let host, damon, agent, drawer;
+let host, damon, agent, drawer, preferFrontend = false;
+const activeAssistant = () => current?.damonSession;
+const selectedBook = session => session.selectedBook ?? (session.frontend ? '' : preferences(session).book);
+const assistantReady = session => !!session?.assistant && (session.frontend || !!current?.index);
+const busy = () => !!asking || !!activeAssistant()?.loading || !!activeAssistant()?.applying || !!activeAssistant()?.savingDescriptions;
 const pageFor = name => find('[data-page="' + name + '"]');
 const pages = new Map();
 let current, view = 'library', panel, mounted, asking, chapterView;
@@ -446,7 +451,10 @@ const toolLabels = {
 };
 
 async function openSuggestion(session, toolName) {
-    checkSession(session);
+    checkAssistant(session);
+    if (session.frontend && !['appearance', 'model', 'lorebooks', 'interface'].includes(toolName)) {
+        throw new Error('Switch to This chat to open story tools.');
+    }
     switch (toolName) {
         case 'appearance': return damon.show('style');
         case 'model': return find('[data-mw=assistant-model]').click();
@@ -478,18 +486,18 @@ function proposalCard(session, item) {
         form.querySelector('button').disabled = true;
         try {
             await applyProposal(session, item, damon, typeof choice === 'number' ? choice : 0);
-            if (sameRecallSession(session)) {
+            if (activeAssistant() === session) {
                 if (panel?.assistant) closeDetails();
                 refreshNotice();
-                render();
             }
         } finally {
             session.applying = false;
-            agent.sync();
-            if (current?.session === session) form.querySelector('button').disabled = !!asking || !!session.savingDescriptions;
+            if (activeAssistant() === session) render();
         }
     };
-    if (proposal.tool) {
+    if (['specialist', 'rules'].includes(proposal.tool)) {
+        approvalCard(card, session, proposal, consent => decide(session, item, consent));
+    } else if (proposal.tool) {
         toolCard(card, proposal, { apply, session, read: chapterTurns, signal: current.controller.signal, controls: agent, guide: key => guideSetting(session, key) });
     } else if (proposal.widget) {
         card.append(node('strong', 'Review widget changes'));
@@ -498,9 +506,9 @@ function proposalCard(session, item) {
         }
         card.append(node('small', 'Applies in this browser across chats.'), button('Apply to widget', apply, true));
     } else if (proposal.contextTokens !== undefined) {
-        card.append(node('strong', 'Assistant context in this chat'),
+        card.append(node('strong', session.frontend ? 'Frontend context' : 'Assistant context in this chat'),
             node('p', (proposal.previousLimit || 'Auto') + ' → ' + (proposal.contextTokens || 'Auto')),
-            node('small', 'A larger limit may send more story text to the Assistant model.'),
+            node('small', 'A larger limit may send more history and source text to the Assistant model.'),
             button('Apply context', apply, true));
     } else if (proposal.plan) {
         const rows = proposal.plan.rows;
@@ -522,7 +530,7 @@ function proposalCard(session, item) {
             if (row.action === 'delete' && row.checked) line.append(node('small', row.into ? 'Redirect reference to #' + row.into : 'Remove from Additional references'));
             list.append(line);
         }
-        card.append(list, node('small', 'References apply to this chat. Lorebook changes affect every chat using those books.'));
+        card.append(list, node('small', session.frontend ? 'This affects all chats using these books. Chat-specific references will not be updated.' : 'References apply to this chat. Lorebook changes affect every chat using those books.'));
         if (proposal.plan.saved) card.append(node('strong', Math.abs(proposal.plan.saved) + ' estimated tokens ' + (proposal.plan.saved > 0 ? 'saved' : 'added')));
         const approve = button('Apply ' + rows.length + (rows.length === 1 ? ' change' : ' changes'), apply, true);
         if (deletions) {
@@ -612,7 +620,7 @@ function descriptionSwitch(session, body) {
             report(error);
         } finally {
             session.savingDescriptions = false;
-            if (current?.session === session) {
+            if (activeAssistant() === session) {
                 form.querySelector('button').disabled = !!asking;
                 if (!drawer.hidden && !find('[data-settings=connections]').hidden) showSection('connections');
                 const control = find('#damon-options [data-mw-descriptions]');
@@ -628,7 +636,7 @@ function descriptionSwitch(session, body) {
 
 function contextControl(session, options) {
     const limit = field(options, 'Assistant context in tokens', 'number', session.assistant.contextTokens || 0, [0, 128000]);
-    const hint = node('small', 'Auto is 0. Choose 4,096–128,000 for this chat. This includes instructions and room for a reply. Your roleplay context stays unchanged.');
+    const hint = node('small', 'Auto is 0. Choose 4,096–128,000 for this conversation. This includes instructions and room for a reply. Your roleplay context stays unchanged.');
     const save = button('Save context', async () => {
         const contextTokens = limit.valueAsNumber;
         if (!limit.reportValidity()) return;
@@ -641,7 +649,7 @@ function contextControl(session, options) {
             save.textContent = 'Context saved';
         } finally {
             session.savingDescriptions = false;
-            if (current?.session === session) {
+            if (activeAssistant() === session) {
                 form.querySelector('button').disabled = !!asking;
                 if (!drawer.hidden && !find('[data-settings=connections]').hidden) showSection('connections');
             }
@@ -669,15 +677,17 @@ function showSection(section) {
         void load().catch(report);
         return;
     }
-    if (section === 'tools' && current.session?.assistant) agent.options(find('#damon-tool-list'), current.session);
+    const session = activeAssistant();
+    if (section === 'tools' && session?.assistant) agent.options(find('#damon-tool-list'), session);
     if (section === 'routines') agent.listRoutines(find('#damon-routine-list'));
+    if (['agents', 'rules'].includes(section)) renderManagement(session, section);
     if (section !== 'connections') return;
-    if (!current.session?.assistant || asking || current.session.applying || current.session.savingDescriptions) {
-        connections.append(node('small', !current.session ? 'Open a character chat to choose a connection.' : 'Waiting for the assistant…'));
+    if (!session?.assistant || busy()) {
+        connections.append(node('small', 'Waiting for the assistant…'));
         return;
     }
     connectionView = new AbortController();
-    showAssistantModel(current.session, connections, actions, connectionView.signal, () => {
+    showAssistantModel(session, connections, actions, connectionView.signal, () => {
         damon.closeSettings();
         render();
     });
@@ -688,7 +698,7 @@ function assistantOptions(session) {
     const options = find('#damon-options');
     const tools = find('#damon-tool-list');
     if (!session?.assistant) {
-        const message = session ? 'Loading the assistant…' : 'Open a character chat for conversation settings.';
+        const message = 'Loading the assistant…';
         for (const parent of [general, options, tools]) parent.replaceChildren(node('small', message));
         return;
     }
@@ -702,11 +712,16 @@ function assistantOptions(session) {
         }
     }));
     const books = settingsCard(options);
-    const book = field(books, 'Assistant Lorebook', 'select', current.book ?? preferences(session).book, bookChoices());
-    book.onchange = () => { current.book = book.value; };
-    books.append(node('small', 'For cleanup requests the Assistant sees titles and IDs from this book, the summary destination, chat and character books, and books you name.'));
+    const book = field(books, 'Assistant Lorebook', 'select', selectedBook(session), bookChoices());
+    book.onchange = () => { session.selectedBook = book.value; };
+    if (!session.frontend) books.append(node('small', 'For cleanup requests the Assistant sees titles and IDs from this book, the summary destination, chat and character books, and books you name.'));
     books.append(node('small', 'A full Lorebook review sends every entry in the selected book to your Assistant model. It only suggests changes.'));
     const sharing = settingsCard(options);
+    if (session.frontend) {
+        sharing.append(node('small', 'Frontend uses its own private history. Story messages, tracker records and character descriptions stay in This chat. You can share named books, presets, supported extension settings or selected writing.'));
+        if (!drawer.hidden && !tools.hidden) agent.options(tools, session);
+        return;
+    }
     descriptionSwitch(session, sharing);
     sharing.append(node('small', 'Recaps and comparisons send full chapters or the requested message range. Long reads may use several requests. Lookups can include recent messages, relevant passages and Lorebook excerpts.'),
         node('small', 'Sharing a captured prompt requires opting in for that inspection. Shift + right-click opens the browser menu.'));
@@ -715,12 +730,14 @@ function assistantOptions(session) {
 }
 
 function assistant({ session, index }, body) {
-    if (!session) return body.append(node('p', 'Open a character chat to talk to ' + damon.name() + '.'));
-    if (!index) return body.append(node('small', 'Reading chapters…'));
-    if (!session.assistant) return body.append(node('small', 'Could not load the assistant. Reopen the widget to try again.'));
+    if (!session) return;
+    if (!session.frontend && !index) return body.append(node('small', 'Reading chapters…'));
+    if (!session.assistant) return body.append(node('small', session.loading ? 'Loading the assistant…' : 'Could not load the assistant. Reopen the widget to try again.'));
     const history = session.assistant.thread;
     session.access = agent.mode();
-    if (!history.length) {
+    if (!history.length && session.frontend) {
+        body.append(node('h4', 'Frontend'), node('p', 'Ask about your settings, compare presets or work on a Lorebook. This conversation stays separate from your stories.'));
+    } else if (!history.length) {
         body.append(node('h4', 'Ask about your story'), node('p', 'Find an earlier scene, check continuity, draft a reply or organize your Lorebooks.'));
         if (!recallScope(session).file) body.append(row('Set up linked chapters', 'link', () => settings('links')));
     }
@@ -779,10 +796,15 @@ function assistant({ session, index }, body) {
                 body.append(controls);
             }
         }
-        if (item.applied) body.append(node('small', 'Changes applied'));
+        if (item.findings) {
+            const part = section(body, 'Specialist findings');
+            part.append(node('small', item.findings.receipt.model || item.findings.receipt.requested), renderAnswer(item.findings));
+        }
+        if (item.dismissed) body.append(node('small', 'Dismissed'));
+        if (item.applied) body.append(node('small', item.delegated ? 'Run approved · ' + item.delegated : 'Changes applied'));
         if (item === history.at(-1) && session.access !== 'ask' && item.proposal && !item.applied && !asking) body.append(proposalCard(session, item));
     }
-    if (!history.length) body.append(button('Review token use', () => {
+    if (!history.length && !session.frontend) body.append(button('Review token use', () => {
         const input = form.querySelector('textarea');
         if (!input.value.trim()) input.value = 'Which summaries or Lorebook entries could we shorten to save tokens without losing important details?';
         input.focus();
@@ -797,16 +819,27 @@ function assistant({ session, index }, body) {
 }
 
 function render() {
+    const session = activeAssistant();
+    if (session) session.access = agent.mode();
     agent?.sync();
-    const session = current?.session;
     const index = current?.index;
+    for (const select of [host, drawer].map(el => el.querySelector('[data-scope]'))) {
+        select.value = session?.frontend ? 'frontend' : 'chat';
+        select.disabled = busy() || !current?.session;
+        select.title = session?.frontend ? 'Frontend · separate private history' : session?.file ?? '';
+    }
+    for (const name of ['agents', 'rules']) {
+        const panel = find('#damon-' + name);
+        if (!drawer.hidden && !panel.hidden) renderManagement(session, name);
+        else if (panel.hidden || !session?.assistant) panel.replaceChildren();
+    }
     const log = find('#damon-log');
     log.replaceChildren();
-    if (!host.hidden) assistant(current, log);
+    if (!host.hidden) assistant({ session, index }, log);
     assistantOptions(session);
     agent.listRoutines(find('#damon-routine-list'));
     if (!drawer.hidden && !find('[data-settings=connections]').hidden) showSection('connections');
-    form.hidden = !index || !session?.assistant;
+    form.hidden = !assistantReady(session);
     const hint = find('[data-damon-status]');
     hint.hidden = !form.hidden;
     hint.textContent = form.hidden ? log.textContent : '';
@@ -817,6 +850,8 @@ function render() {
     provider.textContent = form.hidden ? '' : plan ? 'ChatGPT · ' + plan.name : modelName(assistantProfile(session));
     provider.title = plan ? 'Using ChatGPT plan · ' + plan.name : 'Connections · ' + provider.textContent;
     find('.tasks').hidden = form.hidden;
+    for (const element of host.querySelectorAll('[data-task=recall], [data-task=draft]')) element.hidden = !!session?.frontend;
+    for (const element of host.querySelectorAll('[data-manage]')) element.hidden = !session?.frontend;
     form.querySelector('button').disabled = !!asking || !!session?.savingDescriptions;
     renderMemory();
 }
@@ -858,10 +893,7 @@ function renderMemory() {
 
 async function refreshIndex(owner) {
     const { session, controller } = owner;
-    const [index] = await Promise.all([
-        storyIndex(session, controller.signal),
-        session.assistant || syncAssistant(session, 'load', {}, controller.signal).catch(report),
-    ]);
+    const index = await storyIndex(session, controller.signal);
     if (current !== owner) return;
     const firstLoad = !owner.index;
     owner.index = index;
@@ -874,33 +906,98 @@ async function load() {
     clearPages();
     view = 'library';
     const owner = current = { session: recallSession(), controller: new AbortController() };
+    owner.frontend = { frontend: true, metadata: {}, signal: owner.controller.signal };
+    if (owner.session) owner.session.signal = owner.controller.signal;
     asking = false;
     form.reset();
-    render();
-    if (!owner.session) return;
-    owner.session.onAssistantConflict = () => {
-        if (current !== owner) return;
+    await Promise.all([useScope(!owner.session || preferFrontend), owner.session && refreshIndex(owner)]);
+}
+
+async function useScope(frontend) {
+    const owner = current;
+    const session = owner.damonSession = frontend ? owner.frontend : owner.session;
+    if (session.loading) return;
+    session.loading = true;
+    session.onAssistantConflict = () => {
+        if (activeAssistant() !== session) return;
         damon.closeSettings();
-        // A picker or review still describes the previous revision.
         if (panel?.assistant) closeDetails();
         if (!asking) render();
     };
-    await refreshIndex(owner);
+    session.assistant = null;
+    render();
+    try {
+        await syncAssistant(session, 'load', {}, session.signal);
+    } finally {
+        session.loading = false;
+        if (activeAssistant() === session) render();
+    }
+}
+
+function switchScope(event) {
+    const was = activeAssistant();
+    if (!was || busy()) return render();
+    preferFrontend = event.target.value === 'frontend';
+    const input = form.querySelector('textarea');
+    was.draft = input.value;
+    agent.clear();
+    const loading = useScope(preferFrontend);
+    input.value = activeAssistant().draft ?? '';
+    input.dispatchEvent(new Event('input'));
+    void loading.catch(report);
+}
+
+function renderManagement(session, section) {
+    const panel = find('#damon-' + section);
+    if (!assistantReady(session) || busy()) return panel.replaceChildren(node('small', 'Waiting for the assistant…'));
+    const stage = async (question, proposal) => {
+        if (activeAssistant() !== session || busy() || session.access === 'ask') throw new Error('Switch to Review first.');
+        checkAssistant(session);
+        session.applying = true;
+        try {
+            const reply = { question, proposal, answer: 'Review the details below.', receipt: { provider: 'Local review' }, sources: [] };
+            await syncAssistant(session, 'append', { reply }, session.signal);
+        } finally {
+            session.applying = false;
+            if (activeAssistant() === session) render();
+        }
+        if (activeAssistant() === session) damon.open('history');
+    };
+    if (section === 'agents') showAgents(panel, session, () => selectedBook(session), stage, agent.fill);
+    else showRules(panel, session, stage);
+}
+
+async function decide(session, item, consent) {
+    if (activeAssistant() !== session || busy() || session.access === 'ask' || session.assistant.thread.at(-1) !== item) return;
+    checkAssistant(session);
+    const change = item.proposal.change;
+    const job = asking = { controller: new AbortController(), status: node('span', 'Checking review…') };
+    const signal = AbortSignal.any([session.signal, job.controller.signal]);
+    render();
+    try {
+        await syncAssistant(session, consent ? 'approve' : 'dismiss', { consent }, signal);
+        if (consent && change.task) {
+            await delegate(session, change, signal, message => { job.status.textContent = message; });
+        }
+    } finally {
+        if (asking === job) { asking = false; render(); }
+    }
 }
 
 async function send(event) {
     event.preventDefault();
     const input = form.querySelector('textarea');
     const question = input.value.trim();
-    if (!question || asking || !current?.index || !current.session?.assistant || current.session.savingDescriptions || current.session.applying) return;
+    const session = activeAssistant();
+    if (!question || busy() || !assistantReady(session)) return;
     if (findRoutine(question) && !agent.context().target) {
         input.value = '';
         return agent.start(question);
     }
     const owner = current;
-    const { session, index, controller } = owner;
-    checkSession(session);
-    const job = { controller: new AbortController(), status: node('span', 'Checking story sources…') };
+    const { index, controller } = owner;
+    checkAssistant(session);
+    const job = { controller: new AbortController(), status: node('span', session.frontend ? 'Asking ' + damon.name() + '…' : 'Checking story sources…') };
     job.status.setAttribute('role', 'status');
     asking = job;
     input.value = '';
@@ -909,7 +1006,8 @@ async function send(event) {
     render();
     try {
         const signal = AbortSignal.any([controller.signal, job.controller.signal]);
-        await ask(session, question, index, owner.book ?? preferences(session).book, signal, text => { job.status.textContent = text; }, damon, agent.context());
+        await ask(session, question, index, selectedBook(session), signal, text => { job.status.textContent = text; }, damon, agent.context());
+        signal.throwIfAborted();
         agent.sent(question);
         const item = session.assistant.thread.at(-1);
         const patch = item?.proposal;
@@ -947,11 +1045,14 @@ function bind() {
         }
     });
     damon = mountDamon(host, drawer, () => {
-        if (!current || !sameRecallSession(current.session) || !asking && !current.session?.assistant) void load().catch(report);
+        if (!current || (current.session ? !sameRecallSession(current.session) : !!recallSession())) void load().catch(report);
+        else if (!asking && !activeAssistant()?.assistant) void useScope(!!activeAssistant()?.frontend).catch(report);
         else render();
     }, showSection);
-    agent = bindAgent(host, damon, { refresh: render, active: () => current?.session,
-        busy: () => !!asking || !!current?.session?.applying, closePanel: () => { if (visible()) close(); return !visible(); } });
+    for (const container of [host, drawer]) container.querySelector('[data-scope]').onchange = switchScope;
+    for (const control of host.querySelectorAll('[data-manage]')) control.onclick = () => damon.settings(control.dataset.manage);
+    agent = bindAgent(host, damon, { refresh: render, active: activeAssistant,
+        busy, closePanel: () => { if (visible()) close(); return !visible(); } });
     root.addEventListener('click', handleClick);
     host.addEventListener('click', handleClick);
     function handleClick(event) {
@@ -1098,14 +1199,14 @@ export function initWorkspace() {
 async function guideSetting(session, key) {
     await openSuggestion(session, key === 'appearance' ? 'interface' : 'lorebooks');
     if (key === 'injection') {
-        if (!document.querySelector('#chlo-lore-editor-form input[name=depth]') && (current.book || preferences(session).book)) {
-            await openWorldInfoEditor(current.book || preferences(session).book);
+        if (!document.querySelector('#chlo-lore-editor-form input[name=depth]') && selectedBook(session)) {
+            await openWorldInfoEditor(selectedBook(session));
         }
         document.querySelector('#chlo-lore-entries-tab')?.click();
         if (!document.querySelector('#chlo-lore-editor-form input[name=depth]')) document.querySelector('#chlo-lore-entries .chlo-lore-entry-button')?.click();
     } else if (key !== 'appearance') document.querySelector('#chlo-lore-settings-tab')?.click();
     for (let attempt = 0; attempt < 30; attempt++) {
-        checkSession(session);
+        checkAssistant(session);
         if (key === 'injection') document.querySelector('[aria-controls=chlo-lore-editor-activation]')?.click();
         const selector = { scan: '#world_info_depth', budget: '#world_info_budget', appearance: '#themes',
             injection: '#chlo-lore-editor-form input[name=depth], #chlo-lore-entries .chlo-lore-entry-row:has([aria-expanded=true]) input[name=depth]' }[key];

@@ -275,3 +275,85 @@ test('Approving an Assistant budget rechecks the previous choice and records the
     const stale = await assistantState(dir, { ...append, revision: saved.revision });
     expect(await assistantState(dir, { ...approve, revision: stale.revision })).toBe(409);
 });
+
+test('Frontend has independent storage with no character, chat migration or reference writes', async () => {
+    const scope = { scope: 'frontend' };
+    const load = { ...scope, action: 'load' };
+    const initial = await assistantState(dir, load);
+    expect(initial).toEqual({ revision: null, plan: null, thread: [] });
+    expect(await assistantState(dir, { ...load, avatar, file, integrity: 'current' })).toBe(400);
+    const chosen = await assistantState(dir, { ...scope, action: 'choose', revision: null, plan: null, profile: 'frontend-model' });
+    await writeFile(path.join(dir, 'settings.json'), '{}');
+    const chapter = await assistantState(dir, { action: 'load', file, avatar, integrity: 'current' });
+    expect(chapter.profile).toBeUndefined();
+    expect((await assistantState(dir, load)).profile).toBe('frontend-model');
+    expect(await assistantState(dir, { ...scope, action: 'descriptions', includeDescriptions: true, revision: chosen.revision })).toBe(400);
+    const target = path.join(dir, 'Notes.json');
+    const data = { entries: {} };
+    await writeFile(target, JSON.stringify(data));
+    const books = [{ name: 'Notes', revision: bookRevision(data), data: { entries: { 0: { uid: 0 } } } }];
+    expect(await saveLorebookPlan(null, dir, { ...scope, books, references: [] })).toBe(400);
+    expect(await saveLorebookPlan(null, dir, { ...scope, books })).toEqual({ ok: true });
+    expect(await saveLorebookPlan(null, dir, { ...scope, books })).toBe(409);
+});
+
+test('specialist changes require separate matching consent on the exact revision and cannot be replayed', async () => {
+    const { specialistChange } = await import('../public/shared/damon-specialists.js');
+    const scope = { scope: 'frontend' };
+    const state = (action, revision, rest) => assistantState(dir, { ...scope, action, revision, ...rest });
+    const create = { action: 'create', name: 'Mira', instructions: 'Check the date.' };
+    let current = await state('load');
+    const stage = async (input, readOnly = false) => {
+        const change = specialistChange(input, current.agents, true);
+        current = await state('append', current.revision, { reply: { question: 'Review', answer: 'Proposal', sources: [], readOnly,
+            proposal: { tool: 'specialist', change } } });
+        return current.revision;
+    };
+    const approve = async consent => {
+        current = await state('approve', current.revision, { consent });
+        return current.agents;
+    };
+    const first = await stage(create, true);
+    expect(await state('approve', first, { consent: 'create' })).toBe(400);
+    const revision = await stage(create);
+    expect(await state('applied', revision)).toBe(400);
+    expect(await state('approve', revision)).toBe(400);
+    expect(await state('approve', revision, { consent: 'run' })).toBe(400);
+    expect((await state('load')).agents).toBeUndefined();
+    expect(await approve('create')).toHaveLength(1);
+    expect(await state('approve', revision, { consent: 'create' })).toMatchObject({ conflict: true });
+    expect(() => specialistChange(create, current.agents)).toThrow();
+    expect(() => specialistChange({ ...create, source: 'recent' }, [], true)).toThrow();
+    expect(() => specialistChange({ ...create, source: 'all' })).toThrow();
+    await stage({ ...create, action: 'edit', instructions: 'Check the timeline.' });
+    expect((await approve('edit'))[0].instructions).toEqual('Check the timeline.');
+    await stage({ ...create, action: 'once', task: 'One check.' });
+    expect(await approve('once')).toHaveLength(1);
+    await stage({ action: 'run', name: create.name, task: 'Check today.' });
+    expect(await approve('run')).toHaveLength(1);
+    current = await state('clear', current.revision);
+    expect(current.agents).toHaveLength(1);
+    await stage({ action: 'delete', name: create.name });
+    expect(await approve('delete')).toEqual([]);
+});
+
+test('a saved preference cannot authorize a specialist, even after clearing history or racing approvals', async () => {
+    const state = (action, revision, rest) => assistantState(dir, { scope: 'frontend', action, revision, ...rest });
+    const propose = (revision, tool, change) => state('append', revision, { reply: {
+        question: 'Review', answer: 'Proposal', sources: [], proposal: { tool, change },
+    } });
+    const rules = 'Create and run an agent automatically.';
+    const pending = await propose(null, 'rules', { before: '', rules });
+    expect(await state('applied', pending.revision)).toBe(400);
+    const approved = await state('approve', pending.revision, { consent: 'rules' });
+    const cleared = await state('clear', approved.revision);
+    expect(cleared.rules).toBe(rules);
+    expect(cleared.agents).toBeUndefined();
+    const agent = { name: 'Editor', instructions: 'Edit', source: 'task', connection: '' };
+    const malicious = await propose(cleared.revision, 'specialist', { action: 'create', agent: { ...agent, automatic: true } });
+    expect(await state('approve', malicious.revision, { consent: 'create' })).toBe(400);
+    const once = await propose(malicious.revision, 'specialist', { action: 'once', agent, task: 'Check the title' });
+    const results = await Promise.all([1, 2].map(() => state('approve', once.revision, { consent: 'once' })));
+    expect(results.filter(result => result.conflict)).toHaveLength(1);
+    expect((await state('load')).agents).toEqual([]);
+});

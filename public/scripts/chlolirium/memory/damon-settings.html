@@ -8,12 +8,15 @@
         <button data-section="general">General</button>
         <button data-section="connections">Connections</button>
         <button data-section="appearance">Appearance</button>
+        <button data-section="agents">Agents</button>
         <button data-section="context">Context</button>
         <button data-section="tools">Tools</button>
         <button data-section="routines">Routines</button>
+        <button data-section="rules">Rules</button>
     </nav>
     <section data-settings="general" class="chlo-settings-scroll mw-scroll">
         <div class="mw-card">
+            <label>Conversation<select class="text_pole" data-scope><option value="frontend">Frontend</option><option value="chat">This chat</option></select></label>
             <label>Assistant name<input class="text_pole" name="name" maxlength="32" type="text"></label>
             <label>Permissions
                 <select class="text_pole" id="damon-mode">
@@ -69,4 +72,6 @@
     <section data-settings="context" class="chlo-settings-scroll mw-scroll" id="damon-options" hidden></section>
     <section data-settings="tools" class="chlo-settings-scroll mw-scroll" id="damon-tool-list" hidden></section>
     <section data-settings="routines" class="chlo-settings-scroll mw-scroll" id="damon-routine-list" hidden></section>
+    <section data-settings="agents" class="chlo-settings-scroll mw-scroll" id="damon-agents" hidden></section>
+    <section data-settings="rules" class="chlo-settings-scroll mw-scroll" id="damon-rules" hidden></section>
 </aside>

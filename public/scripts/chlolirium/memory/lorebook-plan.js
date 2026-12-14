@@ -6,7 +6,8 @@ import { entryTier, LEVELS } from '../memory-books/model.js';
 import { referenceTitle, setReferenceChecks } from '../memory-books/references.js';
 import { selectedReferences } from '../memory-books/index.js';
 import { recallRequest } from '../recall/generation.js';
-import { checkSession, scheduleSummaries } from './story.js';
+import { scheduleSummaries } from './story.js';
+import { checkAssistant } from './assistant-state.js';
 
 const key = (book, uid) => JSON.stringify([book, String(uid)]);
 const remove = /\b(delete|remove|clear|erase|purge|empty|wipe|clean (?:up|out))\b|удал|очист/iu;
@@ -30,18 +31,18 @@ export function namedBook(question, name) {
 
 export async function snapshots(session, names, signal) {
     const [selection, ...books] = await Promise.all([
-        selectedReferences(session, signal),
+        session.frontend ? { refs: [] } : selectedReferences(session, signal),
         ...names.map(async name => ({ name, ...await readWorldInfoRevision(name, signal) })),
     ]);
     if (selection.notice) throw new Error(selection.notice);
-    checkSession(session);
+    checkAssistant(session);
     return { refs: selection.refs, books: new Map(books.map(row => [row.name, row])) };
 }
 
 // Only titles and flags from the selected, active or explicitly named books.
 // Entry contents never go to the model to plan a move or deletion.
 export async function planRequest(session, question, selectedBook, destination, history, signal, send, target = null) {
-    const characterBook = characters[this_chid]?.data?.extensions?.world;
+    const characterBook = session.frontend ? undefined : characters[this_chid]?.data?.extensions?.world;
     const chatBook = session.metadata.world_info;
     const names = world_names.filter(name => [selectedBook, destination, characterBook, chatBook, target?.book].includes(name)
         || namedBook(question, name));
@@ -56,9 +57,10 @@ export async function planRequest(session, question, selectedBook, destination, 
     }));
     if (target && !books.get(target.book)?.data.entries[target.uid]) throw new Error('Select the entry again.');
     const response = await send({ question, stage: 'organize', history, selectedBook, destination, characterBook, chatBook, catalog, target: target || undefined });
-    checkSession(session);
+    checkAssistant(session);
     if (!response.proposal) return { answer: response.answer };
     const plan = validateChanges(response.proposal.changes, books, refs, target ? question + ' entry' : question);
+    if (session.frontend && plan.rows.some(row => row.reference)) throw new Error('Switch to This chat to update summary references.');
     if (target && (plan.rows.length !== 1 || plan.rows[0].book !== target.book || plan.rows[0].uid !== String(target.uid))) {
         throw new Error('This change does not match the selected entry. Ask for just that entry.');
     }
@@ -187,7 +189,7 @@ function transform({ rows }, books, refs) {
 }
 
 export async function applyPlan(session, { plan }) {
-    checkSession(session);
+    checkAssistant(session);
     const { books, refs } = await snapshots(session, plan.revisions.map(r => r.name));
     if (plan.revisions.some(r => r.revision !== books.get(r.name).revision) || JSON.stringify(refs) !== JSON.stringify(plan.refs)) {
         throw new Error('A Lorebook or reference changed. Ask for a fresh plan.');
@@ -196,12 +198,12 @@ export async function applyPlan(session, { plan }) {
     const previous = session.metadata.chloMemoryBooks?.referenceEntries;
     const references = JSON.stringify(next.refs) === JSON.stringify(refs) ? undefined : next.refs;
     try {
-        await recallRequest(session, 'lorebooks', { integrity: session.metadata.integrity, books: next.books, previous, references });
+        await recallRequest(session, 'lorebooks', { scope: session.frontend ? 'frontend' : undefined, integrity: session.metadata.integrity, books: next.books, previous, references });
     } catch (error) {
         if (error.status === 409) throw new Error('A book or reference changed. Reload this chat before trying again.');
         throw new Error('Could not verify the save. Check the books before trying again.');
     }
     if (references) (session.metadata.chloMemoryBooks ??= {}).referenceEntries = references;
     for (const { name, data } of next.books) await refreshCommittedWorldInfo(name, data);
-    scheduleSummaries();
+    if (!session.frontend) scheduleSummaries();
 }

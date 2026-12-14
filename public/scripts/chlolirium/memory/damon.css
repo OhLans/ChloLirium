@@ -116,6 +116,9 @@
 #chlo-damon .mw-scroll > * { margin: 0 0 12px; }
 #chlo-damon .mw-scroll .mw-answer { margin-bottom: 20px; }
 #chlo-damon .mw-scroll .mw-btn { margin-block: 4px; }
+#chlo-damon .mw-scroll .mw-box { background: rgb(var(--tonal) / 82%); }
+#chlo-damon .mw-box .mw-flex { gap: 7px; margin-top: 6px; }
+#damon-settings #damon-agents .damon-diff { overflow-wrap: anywhere; }
 #chlo-damon .mw-scroll .mw-me { margin-top: 16px; }
 #chlo-damon .mw-scroll .mw-me:first-child { margin-top: 4px; }
 #chlo-damon .convo-tools { display: flex; align-items: center; border-block: 1px solid var(--mw-line); min-height: 40px; }
@@ -190,8 +193,19 @@ body:not(.no-blur) #damon-blur-note { display: none; }
 }
 #damon-target[hidden] { display: none; }
 #chlo-damon .damon-tools, #chlo-damon .damon-tools > div { display: flex; align-items: center; gap: .35em; }
-#chlo-damon .damon-tools { justify-content: space-between; font-size: .86em; margin: 5px 0 9px; }
-#chlo-damon .damon-tools button { padding: .35em .68em; border-radius: 14px; }
+#chlo-damon .damon-tools { justify-content: space-between; font-size: .86em; margin: 5px 0 9px; flex-wrap: wrap; }
+#chlo-damon .damon-tools button { padding: .35em .42em; border-radius: 14px; }
+#chlo-damon .damon-tools select {
+    font: inherit;
+    color: inherit;
+    border: 1px solid var(--mw-line);
+    background-color: var(--mw-soft);
+    width: auto;
+    margin: 0;
+    padding: .28em 1.3em .28em .55em;
+    border-radius: 1em;
+}
+#chlo-damon .damon-tools select option { background: var(--SmartThemeBlurTintColor); }
 #chlo-damon .damon-tools button[aria-pressed=true] { background: var(--mw-strong); box-shadow: inset 0 0 0 1px var(--mw-line); }
 #chlo-damon #damon-context:not([hidden]) { display:flex; flex-wrap:wrap; gap:.45em; margin-bottom:6px; font-size:.86em; }
 #chlo-damon #damon-context button { background:var(--mw-soft); border-radius:10px; padding:.3em .65em; text-align:left; overflow-wrap:anywhere; }

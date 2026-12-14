@@ -26,9 +26,11 @@
       </div>
       <div class="widget-foot">
         <nav class="tasks" aria-label="Assistant shortcuts">
+          <button data-manage="agents" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v2m1-17a4 4 0 0 1 0 8m1 2q4 1 4 7"/></svg>Agents</button>
           <button data-task="recall"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>Recall</button><span class="bar"></span>
           <button data-task="books"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15"/></svg>Lorebooks</button><span class="bar"></span>
           <button data-task="draft"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21 15 9M6.5 17.5 8 9l5.2-5.2a5 5 0 0 1 7 7L19 12h-4l1.5 2-2 2z"/></svg>Draft</button>
+          <button data-manage="rules" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 6 2 2 4-4M11 6h11M2 13l2 2 4-4m3 2h11M2 20l2 2 4-4m3 2h11"/></svg>Rules</button>
         </nav>
         <div class="damon-tools">
           <div role="group" aria-label="Assistant permissions">
@@ -36,6 +38,7 @@
             <button type="button" data-access="review" title="Review every change">Review</button>
             <button type="button" data-access="act" title="Apply routine widget and reminder changes directly">Act</button>
           </div>
+          <select aria-label="Conversation scope" data-scope><option value="frontend">Frontend</option><option value="chat">This chat</option></select>
           <button type="button" id="damon-routines">Routines</button>
         </div>
         <div id="damon-context" hidden></div>
