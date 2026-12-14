@@ -63,8 +63,9 @@ export function bindWorkspace(host, active) {
             view.uid != null && 'Entry #' + view.uid, view.preset, view.tracker && 'Story Tracker'].filter(Boolean);
         const last = session?.assistant?.thread.at(-1);
         const used = last?.receipt?.consulted;
+        const sources = used?.length ? used.join(' · ') : used ? 'Question only' : last?.receipt?.provider;
         info.textContent = 'Available here · ' + (available.join(' · ') || label)
-            + (used?.length ? '\nLast reply · ' + used.join(' · ') : last?.receipt?.provider ? '\nLast reply · ' + last.receipt.provider : '');
+            + (sources ? '\nLast reply · ' + sources : '');
     }
     button.onclick = () => {
         info.hidden = !info.hidden;

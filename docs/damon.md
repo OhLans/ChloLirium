@@ -10,13 +10,19 @@ Drag the minimized button by the portrait or name to park it anywhere on screen.
 
 Damon follows you between Home, character chats and drawers. The button between **Act** and **Memory** shows where you are. Click it to see the available context and the sources used for the last reply. **Sources** under an answer opens the original evidence.
 
+You can leave a chapter open while asking about something else. Damon chooses sources locally before each request, with no extra model call. **Available here** lists what you can ask about. **Last reply** lists the sources included in that request. **Question only** means no additional sources were included.
+
+- A greeting can use recent general conversation, saved preferences and private rules. A theme change uses interface settings. Neither needs the open scene.
+- Ask “Why isn’t my tracker updating?” to check update status. Ask “Check the active cast for missing NPCs” to compare tracker data with the story.
+- A standalone Lorebook review can read the entire requested book. To compare it with the story, say which chapters to check. A focused story question looks for matching Lorebook excerpts and can return none.
+
 - From Home or another character chat, try “Read the Ryuken chapters and check when Sukuna first learned about Lee’s plans.” Name the character or saved title. Damon asks for clarification when several stories match. Use “Compare” to put two distinctly named stories side by side.
 - Open a Lorebook entry and ask “Does this entry contradict the last three chapters?” Damon reads the saved entry and the requested chapters of your active story. Save draft edits first. Right-clicking an object and choosing **Ask Damon** takes priority.
 - Ask about summary settings for a named chat to inspect saved values. Open that chat to change its settings, review its live tracker or use linked Memory tools. In an open group, story questions can include up to eight recent messages.
 
 The private log keeps the last 30 exchanges. Old chapter conversations appear in a separate expandable section in their original chats. Changing chats keeps your unsent text and clears attachments and pending routines. A proposal can only be applied where it was made. Connections, context limits, rules and specialists keep their Home or character chat settings. The model name in the widget shows which connection will answer.
 
-The visible log is broader than the history sent to the model. Damon can carry general Home discussion and verified linked chapter context across views on the same connection. A named lookup uses the requested original messages or settings and excludes the open story’s unrelated messages and tracker. Full chapters can take multiple model requests. Looking up a story leaves the active roleplay, saved links and automatic recall alone.
+The visible log is broader than the history sent to the model. Damon can carry general Home discussion and verified linked chapter context across views on the same connection. Story answers and story-specific preferences stay out of unrelated questions. Short follow-ups can reuse a previous topic. Older exchanges without topic information remain visible but are skipped unless marked as general conversation. A named lookup uses the requested original messages or settings and excludes the open story’s unrelated messages and tracker. Full chapters can take multiple model requests. Looking up a story leaves the active roleplay, saved links and automatic recall alone.
 
 To start fresh, expand **Conversation** and click the trash icon beside the model name. Confirm to clear the shared log everywhere and hide earlier chapter histories. Wait for confirmation before stopping the server. Your unsent draft, personal memories, roleplay, settings, rules and agents stay intact.
 

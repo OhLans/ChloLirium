@@ -1750,6 +1750,9 @@ test('Damon tools respect permissions, target a selection, and discard edits to 
     await panel.locator('[data-access=ask]').click();
     const first = await ask('Translate the selection.');
     expect(first.selection).toBe('green');
+    expect(first.recent).toBeUndefined();
+    expect(first.profiles).toBeUndefined();
+    expect(first.workspace).toBeUndefined();
     expect(first.mode).toBe('ask');
     await panel.locator('[data-access=act]').click();
     await expect(panel.getByText('Replace selection')).toHaveCount(0);
@@ -1949,7 +1952,58 @@ test('Damon guides to injection depth and only reads the right-clicked Lorebook 
     const input = await ask('Why is this here?');
     expect(input.target).toMatchObject({ book: 'Orchard', uid: '1' });
     expect(input.books[0].entries.map(e => e.uid)).toEqual(['1']);
+    const follow = await ask('Tell me more.');
+    expect(follow.books[0].entries.map(e => e.uid)).toEqual(['1']);
+    expect(follow.recent).toBeUndefined();
 });
+
+for (const width of [1440, 390]) {
+    test('Damon chooses sources before retrieval in an open chapter at ' + width, async ({ page }) => {
+        test.setTimeout(120_000);
+        await page.setViewportSize({ width, height: 860 });
+        await page.evaluate(async () => {
+            const { characters, this_chid } = await import('/script.js');
+            characters[this_chid].description = 'Private gardener biography';
+        });
+        const { ask, panel } = await agentFixture(page, () => ({}));
+        await panel.getByLabel('Assistant settings').click();
+        await page.locator('#damon-settings [data-section=context]').click();
+        await page.getByLabel('Assistant Lorebook').selectOption('Orchard');
+        await page.locator('[data-damon=close]').click();
+        const story = await ask('Does the Archivist know about the blue tin?');
+        expect(story.recent[0].text).toContain('should we cook');
+        expect(story.entries.map(e => e.title)).toEqual(['Gift']);
+        expect(JSON.stringify(story)).toContain('Private gardener biography');
+        const reads = [];
+        page.on('request', request => {
+            if (/\/(?:worldinfo\/get|recall\/(?:search|story-catalog|story-read|transcript))$/.test(request.url())) reads.push(request.url());
+        });
+        const hello = await ask('Good morning, Damon! :D');
+        expect(hello.history).toEqual([]);
+        expect(Object.keys(hello).sort()).toEqual(['history', 'mode', 'question', 'stage']);
+        await expect(panel.getByLabel('Current context')).toHaveText('Chapter 03');
+        await panel.getByLabel('Current context').click();
+        await expect(panel.locator('#damon-view-info')).toContainText('Last reply · Question only');
+        await panel.getByLabel('Current context').click();
+        const color = await ask('Could you change my accent color?');
+        expect(color.appearance).toBeDefined();
+        expect(color.settings).toBeUndefined();
+        expect(reads).toEqual([]);
+        const review = await ask('Check the Orchard lorebook for duplicates.');
+        expect(review.books[0].entries).toHaveLength(2);
+        const settings = await ask('What are my summary settings?');
+        expect(settings.settings.creation).toBe('remind');
+        expect(settings.settings.flashPrompt).toBeUndefined();
+        const generic = await ask('How does a lorebook work?');
+        for (const data of [hello, color, review, settings, generic]) {
+            expect(JSON.stringify(data)).not.toMatch(/Archivist|should we cook|Private gardener|Agent result 1|Chapter 03/);
+            if (data !== review) expect(JSON.stringify(data)).not.toMatch(/blue tin|piano|Agent result 4/);
+        }
+        const next = await ask('What are we cooking?');
+        expect(next.recent[0].text).toContain('should we cook');
+        expect(next.entries).toEqual([]);
+    });
+}
 
 test('Damon combines the open saved entry with explicitly requested story messages', async ({ page }) => {
     const { ask, panel } = await agentFixture(page, () => ({}));
@@ -2240,6 +2294,11 @@ test('Damon reviews persistent tracker instructions and account defaults separat
     await expect(panel.getByText('Changes applied')).toHaveCount(2);
     await expect(panel.getByLabel('Current context')).toBeEnabled();
     expect(await state()).toEqual([rules, ['Reader', 'Mae'], 'Use only evidenced changes.']);
+    const status = await ask("Why isn't my tracker updating?");
+    expect(status.trackerStatus).toMatchObject({ linked: true, latestMessage: 0 });
+    expect(status.extensionSettings.enabled).toBe(false);
+    expect(status.mode).toBe('ask');
+    expect(JSON.stringify(status)).not.toMatch(/castPrompt|Mae|should we cook|Agent result [12]|Chapter 03/);
     let instruction;
     await page.route('**/api/backends/chat-completions/generate', async route => {
         instruction = route.request().postDataJSON().messages[0].content;

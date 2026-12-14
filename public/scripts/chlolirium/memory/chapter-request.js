@@ -16,10 +16,12 @@ function chapterNumber(file) {
     return Number((title.match(/\bchapter\s*#?\s*(\d+)/i) ?? title.match(/(\d+)\D*$/))?.[1]);
 }
 
+export function referenceRequest(question) {
+    return referenceAction.test(question) && (referenceField.test(question) || futureSummaries.test(question));
+}
+
 export function chapterRequest(question, current, linked) {
-    if (referenceAction.test(question) && (referenceField.test(question) || futureSummaries.test(question))) {
-        return { references: true };
-    }
+    if (referenceRequest(question)) return { references: true };
     const files = new Set();
     const rest = question.replace(chapterList, (_, list) => {
         let numbers = list.match(/\d+/g).map(Number);

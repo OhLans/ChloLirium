@@ -8,12 +8,15 @@ import { extendedRead } from './agent.js';
 import { resolveStories, storyQuestion } from './story-selection.js';
 
 // Resolve titles locally. A model never sees the catalog or chooses filenames.
-export async function storyRequest(session, question, signal) {
+export async function storyRequest(session, question, signal, topic) {
     const last = session.assistant.thread.at(-1);
     const follow = last?.remote && sameOrigin(session, last)
-        && /^(?:and |what about |then |how about |why |when |а |и )/iu.test(question)
+        && (topic === 'story' || /^(?:(?:and|then) )?(?:why|when|what else|tell me more|продолжай|почему)[?!. ]*$/iu.test(question))
+        && /^(?:and |what about |then |how about |why|when|what else|tell me more|продолжай|почему|а |и )/iu.test(question)
         && !/\b(?:this|current|active) (?:chat|chapter|story)\b/i.test(question);
     const clarification = last?.clarification && sameOrigin(session, last);
+    if (!follow && !clarification && topic === 'general' && !/\b(?:read|search|compare|look up)\b|прочита|сравни/iu.test(question)) return;
+    if (!clarification && topic === 'settings' && !/\b(?:for|in|of|from)\b|для|в чат/iu.test(question)) return;
     if (!follow && !clarification && !storyQuestion(question)) return;
     const { stories } = await recallRequest({}, 'story-catalog', { scope: 'frontend' }, signal);
     const cards = new Map(characters.map(card => [card.avatar, card.name]));

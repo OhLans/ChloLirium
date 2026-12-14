@@ -48,8 +48,14 @@ export async function withPersonalMemory(session, question, options, signal, sen
         checkAssistant(session);
         return syncAssistant(session, 'append', { reply: { question, answer, localMemory: true, receipt: { provider: 'Personal memory' }, sources: [] } }, signal);
     }
-    const context = await memoryContext(state, question, getTokenCountAsync);
-    await send(context, direct && settings.enabled && settings.corrections && settings.mode !== 'explicit');
+    // Apply scope before ranking. A pinned story preference must not crowd
+    // unrelated personal preferences out of a small context.
+    const preferences = ({ story, remote }) => {
+        const entries = state.entries.filter(row => (!remote || (settings.share && row.shared))
+            && (row.category !== 'story' || (story && !remote)));
+        return memoryContext({ settings, entries }, question, getTokenCountAsync);
+    };
+    await send(preferences, direct && settings.enabled && settings.corrections && settings.mode !== 'explicit');
     if (candidate) {
         try {
             const message = await learn();

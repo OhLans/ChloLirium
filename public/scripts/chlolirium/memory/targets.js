@@ -36,7 +36,7 @@ function targetFor(el) {
     const field = setting.matches('input,select') ? setting : setting.querySelector('input,select,textarea');
     if (field && /password|secret|key|token_key|proxy|url|endpoint/i.test([field.type, field.id, field.name].join(' '))) return;
     const label = field?.getAttribute('aria-label') || field?.title || excerpt(field?.labels?.[0] ?? setting).slice(0, 90) || field?.id;
-    if (label) return { kind: 'setting', label, id: field?.id || field?.name };
+    if (label) return { kind: 'setting', label, id: field?.id || field?.name, memory: !!setting.closest('#chlo-workspace') };
 }
 
 export function selectedText(target) {

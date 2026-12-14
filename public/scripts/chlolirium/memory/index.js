@@ -610,7 +610,7 @@ function replyHeader(receipt) {
 
 function descriptionSwitch(session, body) {
     const descriptions = field(body, 'Include character and persona descriptions', 'checkbox', session.assistant.includeDescriptions !== false);
-    descriptions.title = 'Share the two active descriptions with the Assistant model for questions in this chat.';
+    descriptions.title = 'Share the active descriptions for story questions and continuity checks.';
     descriptions.disabled = !!asking || !!session.savingDescriptions;
     descriptions.onchange = async () => {
         if (session.savingDescriptions || session.applying) {
@@ -748,7 +748,7 @@ function assistantOptions(session) {
         return;
     }
     descriptionSwitch(session, sharing);
-    sharing.append(node('small', 'Recaps and comparisons send full chapters or the requested message range. Long reads may use several requests. Lookups can include recent messages, relevant passages and Lorebook excerpts.'),
+    sharing.append(node('small', 'The chapter label shows where you are. Click it to see which sources Damon used for the last reply. Story questions can include recent messages, matching passages and Lorebook excerpts. Recaps and comparisons can send full chapters in several requests.'),
         node('small', 'Sharing a captured prompt requires opting in for that inspection. Shift + right-click opens the browser menu.'));
     if (!drawer.hidden && !tools.parentElement.hidden) agent.options(tools, session);
     else tools.replaceChildren();

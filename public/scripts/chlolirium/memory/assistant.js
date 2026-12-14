@@ -21,7 +21,8 @@ import { checkSession, preferences } from './story.js';
 import { assistantPlan, assistantProfile, planFromProfile } from './plan.js';
 import { askWithPlan } from './chatgpt.js';
 import { readStories, storyRequest } from './story-access.js';
-import { chapterRequest } from './chapter-request.js';
+import { continuesTopic, keywords, questionTopic, relatedTurn, sourcePlan } from './context-plan.js';
+import { chapterRequest, referenceRequest } from './chapter-request.js';
 import { readChapters } from './chapter-reading.js';
 import { assistantInputLimit, assistantInstructions, sourceDigest, storyMessages } from '../../../shared/story-memory.js';
 
@@ -53,22 +54,24 @@ function connection(profile, plan) {
 async function relevantEntries(session, book, question, signal, chapter) {
     if (!book || !world_names.includes(book)) return [];
     const { data } = await readWorldInfoRevision(book, signal);
-    const review = /\b(trim|shorten|optimi[sz]e|compress|tokens?|summaries|condense|duplicates?)\b/i.test(question);
+    const review = /\b(?:summaries|memories)\b/i.test(question)
+        && /\b(?:review|trim|shorten|optimi[sz]e|compress|tokens?|condense|duplicates?)\b/i.test(question);
     const verified = await summaries(session, book, question, signal, { chapter, data, review });
-    const words = new Set(question.toLowerCase().match(/[\p{L}\d]{3,}/gu));
+    const words = keywords(question);
     const notes = Object.values(data.entries).filter(row => row?.content && !isMemoryEntry(row)).map(row => {
-        const terms = (row.comment + ' ' + row.content).toLowerCase().match(/[\p{L}\d]{3,}/gu) ?? [];
-        const hits = [...new Set(terms)].filter(word => words.has(word)).length;
+        const terms = keywords([row.comment, row.content, row.key].join(' '));
+        const hits = [...terms].filter(word => words.has(word)).length;
+        if (!hits) return null;
         return { uid: row.uid, title: row.comment, content: row.content, constant: !!row.constant, rank: hits * 5 + Number(row.constant) + Math.min(row.content.length / 3000, 1) };
-    }).sort((a, b) => b.rank - a.rank);
+    }).filter(Boolean).sort((a, b) => b.rank - a.rank);
     const memories = verified.map(row => ({ uid: row.uid, file: row.file, title: row.title, content: row.text }));
     return chapter && memories.length ? memories : [...memories, ...notes].slice(0, 6);
 }
 
 function validateProposal(change, settings, entries, book, input) {
     if (!change || typeof change !== 'object') return;
-    if (change.settings) return settingProposal(change.settings, input.settings, input.availableBooks);
-    if (Number.isSafeInteger(change.interval)) {
+    if (change.settings && input.settings) return settingProposal(change.settings, input.settings, input.availableBooks);
+    if (input.settings && Number.isSafeInteger(change.interval)) {
         const patch = { interval: change.interval, creation: change.auto === true ? 'auto' : 'remind' };
         if (change.book && change.book !== settings.book) patch.book = change.book;
         return settingProposal(patch, input.settings, input.availableBooks);
@@ -179,6 +182,7 @@ async function lookup(session, linked, chapter, question, settings, signal) {
 async function complete(plan, profile, input, receipt, signal, responseTokens) {
     const used = new Set(receipt.consulted);
     if (input.history?.length) used.add('Conversation');
+    if (input.tools?.length) used.add('Available tools');
     if (input.personalMemory?.length) used.add('Personal memory');
     if (input.privateRules) used.add('Rules');
     if (input.profiles?.length) used.add('Descriptions');
@@ -186,9 +190,10 @@ async function complete(plan, profile, input, receipt, signal, responseTokens) {
     for (const row of input.reading ?? []) used.add(row.file.replace(/\.jsonl$/, ''));
     for (const row of input.passages ?? []) if (row.file) used.add(row.file.replace(/\.jsonl$/, ''));
     for (const row of input.books ?? []) used.add(row.book);
-    if (input.entries?.length) used.add(input.selectedBook);
+    if (input.entries?.length || input.contents?.length || input.referenceOptions?.length) used.add(input.selectedBook);
+    for (const row of input.catalog ?? []) used.add(row.book || row.name);
     if (input.configuration) used.add('Preset · ' + input.configuration.active);
-    if (input.tracker) used.add('Story Tracker');
+    if (input.tracker || input.trackerStatus) used.add('Story Tracker');
     if (input.extensionSettings) used.add('Extension settings');
     if (input.settings || input.savedSettings?.length) used.add('Memory settings');
     if (input.appearance) used.add('Appearance');
@@ -298,11 +303,11 @@ function verifiedCitations(response, passages, readings) {
 export async function ask(session, question, index, book, signal, progress, widget, options = {}) {
     await syncAssistant(session, 'check', {}, signal);
     checkAssistant(session);
-    return withPersonalMemory(session, question, options, signal, (context, direct) =>
-        answerQuestion(session, question, index, book, signal, progress, widget, options, context, direct));
+    return withPersonalMemory(session, question, options, signal, (personal, direct) =>
+        answerQuestion(session, question, index, book, signal, progress, widget, options, personal, direct));
 }
 
-async function answerQuestion(session, question, index, book, signal, progress, widget, { target, share = false, force, view }, context, direct) {
+async function answerQuestion(session, question, index, book, signal, progress, widget, { target, share = false, force, view }, personal, direct) {
     const frontend = session.frontend;
     if (frontend && (share || ['tracker', 'message'].includes(target?.kind))) throw new Error('Open a character chat to use story data.');
     const settings = frontend ? {} : preferences(session);
@@ -318,33 +323,55 @@ async function answerQuestion(session, question, index, book, signal, progress, 
     if (!task && !customize && !directMove && /^(?:please )?(?:run|ask|use) /i.test(question)
         && session.assistant.agents?.some(agent => namedBook(question, agent.name))) task = 'specialist';
     const organize = !customize && !task && (directMove || isOrganization(question));
-    const remote = !target && !share && !force && !customize && !organize && (!task || task === 'frontend')
-        ? await storyRequest(session, question, signal) : undefined;
+    const automatic = !task && !customize && !organize && !target;
+    const references = automatic && !frontend && referenceRequest(question);
+    if (automatic && !references && !writeSummary.test(question) && /\b(?:lorebooks?|entries|entry)\b/i.test(question)) {
+        const named = world_names.some(name => namedBook(question, name));
+        const selected = book && /\b(?:check|inspect|read|review|audit|search)\s+(?:my |the |this |selected |assistant )*lorebook\b/i.test(question);
+        if (named || (selected && !reviewBook.test(question))) task = 'books';
+    }
+    const review = automatic && !references && !task && reviewBook.test(question);
+    const topic = target?.kind === 'message' ? 'story' : questionTopic(question, {
+        previous: previous?.receipt?.topic, hasBook: !!book,
+        mentionsCharacter: !frontend && [name1, name2].some(name => name && !/^(?:you|user|me|I|Damon)$/i.test(name) && namedBook(question, name)),
+    });
+    const lookupAllowed = automatic && !task && !share && !review && !references;
+    const remote = lookupAllowed ? await storyRequest(session, question, signal, topic) : undefined;
     if (remote?.clarify) {
         return syncAssistant(session, 'append', { reply: { question, answer: remote.clarify, sources: [],
             clarification: true, localMemory: true, receipt: { provider: 'Story selection' } } }, signal);
     }
-    if (!task && !customize && !organize && !target && /\b(?:frontend|chlolirium|how (?:can|do) I (?:open|find|enable|disable)|help me (?:get started|with the app))\b/i.test(question)) task = 'frontend';
+    if (lookupAllowed && !remote && topic === 'general') task = 'frontend';
     if (frontend && !remote) {
-        if (!task && !organize && !customize && /\blorebooks?\b/i.test(question)
-            && (world_names.some(name => namedBook(question, name)) || book && !reviewBook.test(question) && /\b(?:check|inspect|read|review|audit|find)\b/i.test(question))) task = 'books';
-        if (!task && !organize && !customize && !reviewBook.test(question)) task = 'frontend';
+        if (!task && !organize && !customize && !review) task = 'frontend';
         if (task === 'tracker') task = 'extension';
         if (task && !['frontend', 'books', 'writing', 'appearance', 'preset', 'routine', 'extension', 'rules', 'specialist'].includes(task)) {
             throw new Error('Open a character chat to work with a character’s story.');
         }
     }
-    const request = remote ? { files: remote.selected.map(row => row.title) } : frontend || organize || customize || task ? {} : chapterRequest(question, session.file, linked);
-    if (!frontend && !organize && !customize && !task && !request.files && !request.references) {
-        const files = extendedRead(question, linked, session.file);
-        if (files) request.files = request.chapter ? [request.chapter] : files;
+    const settingsOnly = topic === 'settings';
+    const request = remote ? { files: remote.selected.map(row => row.title) } : {};
+    if (!remote && !frontend && !task && !customize && !organize && !review && !references && topic === 'story') {
+        Object.assign(request, chapterRequest(question, session.file, linked));
+        if (!request.files) {
+            const files = extendedRead(question, linked, session.file);
+            if (files) request.files = request.chapter ? [request.chapter] : files;
+        }
     }
     const profile = assistantProfile(session);
     const plan = assistantPlan(session);
     const receipt = connection(profile, plan);
     receipt.route = plan?.id || profile || '';
+    const stage = task ? 'tool-' + task : customize ? 'widget' : organize ? 'organize' : references ? 'references'
+        : request.files ? 'originals' : review ? 'review' : 'search';
+    const { story, trackerStatus, appHelp, historyTopic } = sourcePlan(stage, question, topic, session.group, previous?.receipt?.topic);
+    const context = await personal({ story, remote });
+    signal.throwIfAborted();
+    checkAssistant(session);
+    receipt.topic = historyTopic;
+    const follow = continuesTopic(question);
     const history = session.assistant.thread.filter(row => {
-        if (row.localMemory || row.remote) return false;
+        if (!relatedTurn(row, receipt.topic, follow)) return false;
         if (sameOrigin(session, row)) return true;
         // Only ordinary app conversation and verified linked chapters can
         // travel between views. Keep them on the same connection.
@@ -353,8 +380,6 @@ async function answerQuestion(session, question, index, book, signal, progress, 
         return row.general || (row.story?.avatar === session.avatar && linked.some(link =>
             link.file === row.location && link.identity === row.story?.identity));
     }).slice(contextTokens ? -30 : -4).map(({ question, answer }) => ({ question, answer }));
-    const stage = task ? 'tool-' + task : customize ? 'widget' : organize ? 'organize' : request.references ? 'references' : request.files ? 'originals'
-        : !request.chapter && reviewBook.test(question) ? 'review' : 'search';
     const limits = readingLimits(plan, profile, receipt, contextTokens, stage);
     if (remote) {
         const { readings, passages, settings: savedSettings } = await readStories(remote, signal);
@@ -366,9 +391,7 @@ async function answerQuestion(session, question, index, book, signal, progress, 
             data.savedSettings = savedSettings;
             receipt.consulted = request.files.map(file => file.replace(/\.jsonl$/, ''));
         }
-        const globalMemory = context.personalMemory?.filter(row => session.personal?.settings.share && row.category !== 'story'
-            && session.personal.entries.some(entry => entry.text === row.text && entry.shared && !entry.pending));
-        if (globalMemory?.length) data.personalMemory = globalMemory;
+        if (context.personalMemory) data.personalMemory = context.personalMemory;
         if (frontend && rules) data.privateRules = rules;
         const response = await readChapters(data, { budget: limits.budget, count: getTokenCountAsync, progress, signal, send: async part => {
             await syncAssistant(session, 'check', {}, signal);
@@ -380,10 +403,10 @@ async function answerQuestion(session, question, index, book, signal, progress, 
         return syncAssistant(session, 'append', { reply: { question, answer: response.answer, receipt, sources: [],
             remote: selection, readings, citations, parts: response.parts, readOnly: true } }, signal);
     }
-    if (!customize && !organize && !['specialist', 'rules', 'routine'].includes(task)) {
-        if (!task || ['writing', 'tracker', 'diagnostic', 'prepare', 'flashback'].includes(task)) context.workspace = { ...view, linkedChapters: linked.map(row => row.file) };
-        else if (view?.panel) context.workspace = { panel: view.panel };
-    }
+    if (story && task !== 'prompt') {
+        const { character, persona, story: title, group } = view ?? {};
+        context.workspace = { character, persona, story: title, group, linkedChapters: linked.map(row => row.file) };
+    } else if (appHelp && view?.panel) context.workspace = { panel: view.panel };
     if (rules) context.privateRules = rules;
     if (direct) receipt.direct = true;
     if (frontend) context.scope = 'Frontend';
@@ -396,13 +419,13 @@ async function answerQuestion(session, question, index, book, signal, progress, 
         return complete(plan, profile, data, receipt, signal, limits.responseTokens);
     };
     if (task) {
-        const result = await runTask({ session, task, question, target, previous, linked, single, history, signal, book, settings, share,
+        const result = await runTask({ session, task, question, target, previous, linked, single, history, signal, book, settings, share, story, trackerStatus, appHelp,
             longRead: input => readChapters({ ...input, ...context }, { budget: limits.budget, count: getTokenCountAsync, progress, signal, send: async data => {
                 await syncAssistant(session, 'check', {}, signal);
                 checkSession(session);
                 return complete(plan, profile, data, receipt, signal, data.stage === 'section' ? Math.min(768, limits.responseTokens) : limits.responseTokens);
             } }),
-            mode: session.access, profiles: !frontend && includeDescriptions ? activeDescriptions() : [], read: chapterTurns });
+            mode: session.access, profiles: story && !frontend && task !== 'prompt' && includeDescriptions ? activeDescriptions() : undefined, read: chapterTurns });
         checkAssistant(session);
         const general = task === 'frontend' && frontend && !session.group && !target && !rules && !context.personalMemory
             && thread.every(row => row.general || row.localMemory);
@@ -435,7 +458,7 @@ async function answerQuestion(session, question, index, book, signal, progress, 
         const result = await planRequest(session, question, book, settings.book, history, signal, single, bookTarget);
         return syncAssistant(session, 'append', { reply: { question, ...result, receipt, sources: [] } }, signal);
     }
-    if (request.references) {
+    if (references) {
         const catalog = await referenceCatalog(session, book, signal);
         checkSession(session);
         const input = { question, history, stage: 'references', selectedBook: book, referenceOptions: catalog.options };
@@ -447,7 +470,7 @@ async function answerQuestion(session, question, index, book, signal, progress, 
     }
     if (frontend) throw new Error('Open a character chat to work with a chapter.');
     const wantsSummary = writeSummary.test(question) && !/\b(?:when|should|how|why|if|every|automatic(?:ally)?|schedule|interval|remind(?:er)?|don’t|do not|don't)\b/iu.test(question);
-    const status = wantsSummary || (!request.files && /summar|remind|саммари|резюме|сводк/iu.test(question))
+    const status = wantsSummary || (!request.files && /unsummari[zs]ed|(?:due|missing|next|last|pending) summar|summary (?:progress|coverage)|осталось|пропущен/iu.test(question))
         ? await summaryProgress(session, signal) : undefined;
     if (session.access !== 'ask' && wantsSummary && !request.chapter && (!request.files || request.files.length === 1 && request.files[0] === session.file)) {
         const range = request.range ?? status.next;
@@ -461,12 +484,10 @@ async function answerQuestion(session, question, index, book, signal, progress, 
             : 'Choose a destination in Story Memory, then ask again.';
         return syncAssistant(session, 'append', { reply: { question, answer, proposal, receipt: { provider: 'Story Memory' }, sources: [] } }, signal);
     }
-    const settingsOnly = !request.files && !request.chapter && !target
-        && /\b(?:summary settings|memory settings|automatic summaries|summary reminders|summarization settings)\b/i.test(question);
-    const profiles = !settingsOnly && includeDescriptions ? activeDescriptions() : [];
-    const [archive, entries] = settingsOnly ? [{ readings: [], passages: [], sources: [] }, []] : await Promise.all([
-        request.files ? originals(session, request, signal) : lookup(session, linked, request.chapter, question, settings, signal),
-        request.files ? [] : relevantEntries(session, book, question, signal, request.chapter),
+    const profiles = story && includeDescriptions ? activeDescriptions() : [];
+    const [archive, entries] = await Promise.all([
+        request.files ? originals(session, request, signal) : story ? lookup(session, linked, request.chapter, question, settings, signal) : { readings: [], passages: [], sources: [] },
+        request.files || settingsOnly ? [] : relevantEntries(session, book, question, signal, request.chapter),
     ]);
     const { passages, readings, sources } = archive;
     const entryLimit = contextTokens ? Math.min(24000, Math.max(1000, Math.floor(limits.budget * 1.5 / entries.length)))
@@ -477,17 +498,25 @@ async function answerQuestion(session, question, index, book, signal, progress, 
     }));
     signal.throwIfAborted();
     checkSession(session);
-    const recent = request.files || settingsOnly ? [] : storyMessages(chat, Math.max(0, chat.length - (contextTokens ? 30 : 4)));
+    const recent = request.files || !story ? [] : storyMessages(chat, Math.max(0, chat.length - (contextTokens ? 30 : 4)));
     const input = {
-        selectedMessage: messageTarget(target), settings: assistantSettings(session), summaryProgress: status, assistantContext: contextTokens || 'auto',
-        question, chapters: linked.map(link => link.file), current: session.file, profiles,
+        selectedMessage: messageTarget(target), summaryProgress: status,
+        question, chapters: story ? linked.map(link => link.file) : undefined, current: story ? session.file : undefined, profiles,
         recent: recent.map(row => ({ ...row, text: row.text.slice(contextTokens ? -Math.max(1800, limits.budget) : -1800) })),
         history,
         passages, stage: request.files ? 'originals' : 'search',
         reading: readings.map(({ file, kind, start, end, count }) => ({ file, kind, start, end, count })),
-        selectedBook: book, availableBooks: world_names.filter(name => name === book || name === settings.book || namedBook(question, name)), entries: selected,
-        schedule: { book: settings.book, interval: settings.interval, auto: settings.auto, remind: settings.remind },
+        selectedBook: selected.length ? book : undefined, entries: selected,
     };
+    const before = settingsOnly && assistantSettings(session);
+    if (settingsOnly) {
+        input.settings = { ...before };
+        if (!/flashback|memory settings|фл[еэ]шб[еэ]к|настройк\p{L}* памят/iu.test(question)) {
+            for (const key of Object.keys(input.settings)) if (key.startsWith('flash')) delete input.settings[key];
+        }
+        input.availableBooks = world_names.filter(name => name === settings.book || namedBook(question, name));
+        input.schedule = { book: settings.book, interval: settings.interval, auto: settings.auto, remind: settings.remind };
+    }
 
     const send = async data => {
         signal.throwIfAborted();
@@ -510,7 +539,8 @@ async function answerQuestion(session, question, index, book, signal, progress, 
     const citations = request.files ? verifiedCitations(response, passages, readings) : [];
     const reply = { question, answer: response.answer, receipt, readings, citations, parts: response.parts,
         profiles: profiles.map(({ source, name }) => ({ source, name })),
-        sources: sources.slice(0, input.passages.length), proposal: request.files ? undefined : validateProposal(response.proposal, settings, input.entries, book, input) };
+        sources: sources.slice(0, input.passages.length), proposal: request.files ? undefined
+            : validateProposal(response.proposal, settings, input.entries, book, { settings: before, availableBooks: input.availableBooks }) };
     await syncAssistant(session, 'append', { reply }, signal);
 }
 
