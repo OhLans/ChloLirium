@@ -687,15 +687,68 @@
     border-top: 1px solid var(--settings-line);
 }
 
+.chlo-lore-resize { display: none; }
+
 @media (min-width: 1001px) {
     body:has(#WorldInfo.openDrawer :is(#chlo-lore-entries, #chlo-lore-editor):not([hidden])) {
         --lore-available-width: calc(100dvw - var(--chlo-settings-inset) - var(--chlo-chat-end-offset, 0px) - 320px);
-        --lore-books-width: min(var(--chlo-lore-width, clamp(470px, calc(var(--chlo-settings-width) + 144px), 620px)),
-            calc(var(--lore-available-width) - var(--lore-editor-reserve, 0px)));
+        --lore-list-limit: calc(var(--lore-available-width) - var(--lore-editor-reserve, 0px));
+        --lore-books-width: min(var(--chlo-lore-width, 720px), var(--lore-list-limit));
         --chlo-open-drawer-width: calc(var(--lore-books-width) + var(--lore-editor-width, 0px));
     }
 
     #WorldInfo.chlo-lorebooks.openDrawer { width: var(--chlo-open-drawer-width, var(--chlo-settings-width)); }
+
+    #WorldInfo .chlo-lore-main:has(> #chlo-lore-entries:not([hidden])) {
+        position: relative;
+        max-width: var(--lore-list-limit, none);
+    }
+
+    /* Keep the grip outside the scrollbar without taking space from the title. */
+    #WorldInfo #chlo-lore-entries {
+        margin-inline-end: 8px;
+        padding-inline-end: 8px;
+    }
+
+    #chlo-lore-entries:not([hidden]) + .chlo-lore-resize {
+        display: grid;
+        place-items: center;
+        position: absolute;
+        inset: 0 0 0 auto;
+        width: 8px;
+        cursor: ew-resize;
+        touch-action: none;
+        user-select: none;
+    }
+
+    .chlo-lore-resize::after {
+        content: "";
+        width: 3px;
+        height: 44px;
+        border-radius: 2px;
+        background: var(--settings-line);
+    }
+
+    .chlo-lore-resize:is(:hover, :focus-visible, :active)::after { background: var(--settings-accent); }
+    .chlo-lore-resize:focus-visible { outline: 1px solid var(--settings-accent); outline-offset: -1px; }
+
+    /* Center one or two lines in the same row. Longer titles can still grow. */
+    .chlo-lore-entry-row {
+        min-height: max(52px, 2lh + 8px);
+        padding-block: 2px;
+    }
+
+    .chlo-lore-entry-button {
+        align-self: stretch;
+        padding-block: 0;
+    }
+
+    @container (min-width: 620px) {
+        .chlo-lore-entry-grid {
+            --lore-entry-position-width: 64px;
+            --lore-entry-number-width: 40px;
+        }
+    }
 }
 
 @media (min-width: 1180px) {

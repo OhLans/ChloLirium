@@ -2,6 +2,7 @@ import { t } from '../../i18n.js';
 import { Popup } from '../../popup.js';
 import { uuidv4 } from '../../utils.js';
 import { getEntryDividers } from './entry-dividers.js';
+import { initEntryWidth } from './entry-width.js';
 import { readLorebookDividers, writeLorebookDividers } from './library-dividers.js';
 
 const byId = id => document.getElementById(id);
@@ -89,6 +90,7 @@ export function showLorebookEntriesTab() {
 }
 
 export function initLorebookDrawer({ getChatBook, setChatBook }) {
+    initEntryWidth(byId('chlo-lore-entries'));
     const libraryTabs = drawer().querySelector('.chlo-lore-main > .chlo-lore-tabs');
     const bookSelect = byId('world_editor_select');
     const globalSelect = byId('world_info');

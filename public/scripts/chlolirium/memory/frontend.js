@@ -1,26 +1,21 @@
 import { saveSettingsDebounced } from '../../../script.js';
 import { getStringHash } from '../../../shared/string-hash.js';
-import { accountStorage } from '../../util/AccountStorage.js';
 import { getAppliedThemeName, power_user, saveTheme } from '../../power-user.js';
 import { getChatCompletionPreset, oai_settings, openai_setting_names, openai_settings, saveChatCompletionPromptPreset } from '../../openai.js';
 import { getSpeakerStyle, setSpeakerStyle } from '../speaker-styles/index.js';
+import { getEntryWidth, isEntryWidth, setEntryWidth } from '../lorebooks/entry-width.js';
 import { applyChatAppearance } from '../moonlit-echoes/src/services/chat-controls.js';
 import { getSettings } from '../moonlit-echoes/src/services/settings-service.js';
 import { namedBook } from './lorebook-plan.js';
 
 const digest = value => getStringHash(JSON.stringify(value));
-const widthKey = 'damon-lore-width';
-export function restorePanelWidth() {
-    const width = Number(accountStorage.getItem(widthKey));
-    if (width >= 380 && width <= 900) document.documentElement.style.setProperty('--chlo-lore-width', width + 'px');
-}
 
 export function appearance() {
     const { nameSize = 100, glow = false } = getSpeakerStyle('character');
     return { position: power_user.chat_appearance.position, nameSize, glow,
         scanDepth: Number(document.getElementById('world_info_depth')?.value || 0),
         loreBudget: Number(document.getElementById('world_info_budget')?.value || 0),
-        accent: getSettings()?.customThemeColor ?? '', theme: getAppliedThemeName(), loreWidth: Number(accountStorage.getItem(widthKey)) || null };
+        accent: getSettings()?.customThemeColor ?? '', theme: getAppliedThemeName(), loreWidth: getEntryWidth() };
 }
 
 export function reviewAppearance(patch) {
@@ -31,7 +26,7 @@ export function reviewAppearance(patch) {
         accent: v => typeof v === 'string' && /^#[\da-f]{6}$/i.test(v) && !!getSettings(),
         nameSize: v => Number.isInteger(v) && v >= 70 && v <= 200,
         glow: v => typeof v === 'boolean', position: v => ['right', 'center'].includes(v),
-        loreWidth: v => Number.isInteger(v) && v >= 380 && v <= 900,
+        loreWidth: isEntryWidth,
         saveTheme: v => v === true && !!before.theme,
     };
     if (!Object.keys(patch).length || Object.entries(patch).some(([k, v]) => !Object.hasOwn(allowed, k) || !allowed[k](v))) throw new Error('Unsupported appearance value.');
@@ -60,10 +55,7 @@ export async function applyAppearance({ before, patch }) {
         applyChatAppearance(power_user);
     }
     if (nameSize || glow !== undefined) setSpeakerStyle('character', '', { ...(nameSize && { nameSize }), ...(glow !== undefined && { glow }) });
-    if (loreWidth) {
-        accountStorage.setItem(widthKey, String(loreWidth));
-        restorePanelWidth();
-    }
+    if (loreWidth) setEntryWidth(loreWidth);
     saveSettingsDebounced();
     if (patch.saveTheme) await saveTheme(before.theme, undefined, { select: false });
 }

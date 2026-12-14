@@ -2,7 +2,6 @@ import { accountStorage } from '../../util/AccountStorage.js';
 import { bindTargets } from './targets.js';
 import { node, button, field, row, section, settingsCard } from './controls.js';
 import { routines, findRoutine, editRoutine } from './agent.js';
-import { restorePanelWidth } from './frontend.js';
 import { promptEvidence } from './evidence.js';
 import { replayPanel } from './replay.js';
 
@@ -52,7 +51,6 @@ export function bindAgent(host, damon, { refresh, closePanel, busy, active }) {
     const modes = host.querySelectorAll('[data-access]');
     const access = document.getElementById('damon-mode');
     let target, queue, force, share = false, running = false;
-    restorePanelWidth();
     function fill(value) {
         if (input.value.trim() && input.value.trim() !== value) throw new Error('Finish your current question first.');
         if (host.hidden || host.querySelector('.widget').hidden) damon.open('history');

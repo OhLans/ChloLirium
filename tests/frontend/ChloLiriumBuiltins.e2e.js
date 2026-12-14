@@ -2010,6 +2010,7 @@ test('Lorebook Entries widen beside centered and right-aligned chat', async ({ p
     await expect(open).toBeVisible();
     const list = await drawer.boundingBox();
     expect(list.width).toBeGreaterThan(libraryWidth + 100);
+    expect(list.width).toBe(720);
     const moved = await chat.boundingBox();
     expect(moved.x).toBeGreaterThan(centered.x);
     expect(moved.x).toBeCloseTo(list.x + list.width, 0);
@@ -2049,6 +2050,75 @@ test('Lorebook Entries widen beside centered and right-aligned chat', async ({ p
     const restored = await chat.boundingBox();
     expect(restored.x).toBeCloseTo(right.x, 0);
     expect(restored.width).toBeCloseTo(right.width, 0);
+});
+
+test('Lorebook Entries keep rows even and remember a resized desktop list', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 1920, height: 900 });
+    const drawer = page.locator('#WorldInfo');
+    const grip = drawer.getByRole('separator', { name: 'Resize Entries' });
+    const rows = drawer.locator('.chlo-lore-entry-row');
+    const openBook = async () => {
+        if (!await drawer.isVisible()) await page.locator('#rn-left-rail [data-rn-key="worldinfo"]').click();
+        await drawer.getByRole('tab', { name: 'Library' }).click();
+        await drawer.getByRole('button', { name: 'City notes', exact: true }).click();
+    };
+    await openBook();
+    await expect(rows).toHaveCount(2);
+    await expect(grip).toHaveAttribute('aria-valuenow', '720');
+
+    const title = rows.first().locator('.chlo-lore-row-title');
+    const setTitle = text => title.evaluate((element, value) => {
+        element.textContent = value;
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getClientRects().length;
+    }, text);
+    expect(await setTitle('[CHAPTER 001] - The Lanterns of the Old Harbor')).toBe(1);
+    expect(await setTitle('The harbor district and the mystery of the missing ship from the northern islands')).toBe(2);
+    expect(await rows.evaluateAll(items => items.map(row => row.offsetHeight))).toEqual([52, 52]);
+    await expectLorebookControlsOnOneLine(rows.first());
+    expect(await setTitle('A very long title with details about the watchtower and the harbor. '.repeat(3))).toBeGreaterThan(2);
+    expect((await rows.first().boundingBox()).height).toBeGreaterThan(52);
+    expect(await title.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+
+    const drag = async (delta, cancel = false) => {
+        const { x, y, width, height } = await grip.boundingBox();
+        await page.mouse.move(x + width / 2, y + height / 2);
+        await page.mouse.down();
+        await page.mouse.move(x + width / 2 + delta, y + height / 2, { steps: 4 });
+        if (cancel) await page.keyboard.press('Escape');
+        await page.mouse.up();
+    };
+    const saved = page.waitForResponse(response => response.url().endsWith('/api/settings/save') && response.ok()
+        && response.request().postDataJSON().accountStorage?.['damon-lore-width'] === '800');
+    await drag(80);
+    await expect(drawer).toHaveCSS('width', '800px');
+    await saved;
+    await page.reload();
+    await page.waitForFunction(() => !document.getElementById('preloader'));
+    await page.waitForFunction(async () => (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
+    await openBook();
+    await expect(grip).toHaveAttribute('aria-valuenow', '800');
+    await page.setViewportSize({ width: 390, height: 840 });
+    await expect(grip).toBeHidden();
+    await expectLorebookControlsOnOneLine(rows.first());
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await expect(drawer).toHaveCSS('width', '800px');
+    await grip.press('ArrowLeft');
+    await expect(drawer).toHaveCSS('width', '790px');
+    await drag(-100, true);
+    await expect(drawer).toHaveCSS('width', '790px');
+    await drag(150);
+    await expect(drawer).toHaveCSS('width', '900px');
+    await grip.dblclick();
+    await expect(drawer).toHaveCSS('width', '720px');
+    for (const name of ['Settings', 'Library']) {
+        await drawer.getByRole('tab', { name, exact: true }).click();
+        await expect(grip).toBeHidden();
+        expect((await drawer.boundingBox()).width).toBeLessThan(720);
+    }
+    await page.evaluate(async () => (await import('/script.js')).saveSettings());
 });
 
 test('Lorebooks Library saves movable dividers between book cards', async ({ page }) => {
@@ -2456,7 +2526,8 @@ test('Lorebooks opens a linked book and uses a single-pane editor on narrow scre
             range.selectNodeContents(element);
             return { lines: range.getClientRects().length, overflow: element.scrollWidth - element.clientWidth };
         });
-        expect(titleLayout.lines).toBeGreaterThan(1);
+        if (width === 390) expect(titleLayout.lines).toBeGreaterThan(1);
+        else expect(titleLayout.lines).toBe(1);
         expect(titleLayout.overflow).toBeLessThanOrEqual(1);
     }
     await page.setViewportSize({ width: 390, height: 840 });
