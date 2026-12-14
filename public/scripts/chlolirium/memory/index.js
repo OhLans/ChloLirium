@@ -17,7 +17,7 @@ import { showChapterIndex } from './chapter-index.js';
 import { showFlashbacks } from './flashback-panel.js';
 import { bookChoices, showSettings } from './settings.js';
 import { openWorldInfoEditor } from '../../world-info.js';
-import { assistantPlan, planFromProfile } from './plan.js';
+import { assistantPlan, assistantProfile, planFromProfile } from './plan.js';
 import { modelName, summaryModelName } from './connection.js';
 import { button, field, icon, node, report, row, section } from './controls.js';
 
@@ -25,23 +25,23 @@ let root, body, side, details, actions, tool, form, notice, refreshNotice;
 import { bindAgent, diff, toolCard } from './agent-ui.js';
 import { findRoutine } from './agent.js';
 
-let host, damon, agent;
+let host, damon, agent, drawer;
+const pageFor = name => find('[data-page="' + name + '"]');
+const pages = new Map();
 let current, view = 'library', panel, mounted, asking, chapterView;
-const find = selector => root.querySelector(selector) ?? host.querySelector(selector);
+const find = selector => root.querySelector(selector) ?? host.querySelector(selector) ?? drawer.querySelector(selector);
 const extensions = () => document.querySelector('#rm_extensions_block.openDrawer');
 const visible = () => root.classList.contains('open');
 const setExpanded = value => document.querySelectorAll('button[aria-controls="chlo-workspace"]').forEach(el => el.setAttribute('aria-expanded', String(value)));
 
 function closeDetails() {
-    const dialog = tool.querySelector('dialog[open]');
-    if (dialog && !dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) return false;
-    dialog?.close();
-    if (dialog && current?.session && !asking) void refreshIndex(current).catch(report);
     for (const item of body.querySelectorAll('.mw-row[aria-pressed=true]')) {
         if (view === 'inspector') item.removeAttribute('aria-pressed');
     }
     panel?.controller?.abort();
     side.hidden = true;
+    details.replaceChildren();
+    actions.replaceChildren();
     panel = null;
     find('#mw-side [data-mw=pin]').setAttribute('aria-pressed', 'false');
     if (root.classList.contains('mw-solo')) {
@@ -49,67 +49,151 @@ function closeDetails() {
         root.hidden = true;
         setExpanded(false);
     }
+    if (visible()) resumeTool();
     return true;
 }
 
 function close() {
     if (!closeDetails()) return;
-    chapterView?.abort();
     root.hidden = true;
     root.classList.remove('open');
+    chapterView?.abort();
+    view = 'library';
+    if (current) current.library = null;
+    clearPages();
     setExpanded(false);
 }
 
 function show(title) {
     if (!closeDetails()) return false;
+    damon.closeSettings();
     if (extensions()) document.getElementById('chlo-extensions-close').click();
     if (!visible()) {
         root.hidden = false;
         root.classList.add('open', 'mw-solo');
         setExpanded(true);
     }
+    suspendTools();
     panel = {};
     side.hidden = false;
-    tool.hidden = true;
     details.hidden = false;
-    details.replaceChildren();
-    actions.replaceChildren();
     find('#mw-title').textContent = title;
     find('#mw-title').focus({ preventScroll: true });
     details.scrollTop = 0;
     return true;
 }
 
+// Park inactive nonmodal editors without leaving an open dialog behind.
+// Other frontend features use the last open dialog as their popup parent.
+function suspendTools() {
+    for (const dialog of tool.querySelectorAll('dialog[open]')) {
+        dialog.dataset.parked = '';
+        dialog.close();
+    }
+}
+
+function resumeTool() {
+    const dialog = pageFor(view)?.querySelector('dialog[data-parked]');
+    if (!dialog || !side.hidden) return;
+    delete dialog.dataset.parked;
+    dialog.show();
+}
+
+function releaseTool(dialog) {
+    const key = dialog.parentElement.dataset.page;
+    pages.get(key)?.controller.abort();
+    pages.delete(key);
+    if (dialog.hasAttribute('data-parked')) {
+        // close() is a no-op on a parked dialog. Finish its cleanup now.
+        delete dialog.dataset.parked;
+        dialog.dispatchEvent(new Event('close'));
+    } else dialog.close();
+}
+
+function clearPages() {
+    for (const dialog of tool.querySelectorAll('dialog')) releaseTool(dialog);
+    for (const page of pages.values()) page.controller.abort();
+    pages.clear();
+    for (const el of root.querySelectorAll('[data-page].mw-scroll, .mw-page > *')) el.replaceChildren();
+}
+
+function selectPage(name) {
+    if (!closeDetails()) return;
+    damon.closeSettings();
+    if (extensions()) document.getElementById('chlo-extensions-close').click();
+    root.hidden = false;
+    root.classList.add('open');
+    setExpanded(true);
+    if (view !== name) suspendTools();
+    view = name;
+    renderMemory();
+    resumeTool();
+}
+
 async function openTool(name, mount) {
-    if (!show(name)) return;
-    const request = panel;
+    const key = name === 'Recall' ? 'recall' : 'story';
+    const owner = current;
+    selectPage(key);
+    const container = pageFor(key);
     await mount(dialog => {
-        if (panel !== request || dialog.open || !visible()) return false;
-        details.hidden = true;
-        tool.hidden = false;
-        tool.replaceChildren(dialog);
+        if (owner !== current || !visible() || view !== key || dialog.open) return false;
+        if (dialog.parentNode !== container) container.append(dialog);
+        const controller = new AbortController();
+        pages.set(key, { controller });
+        if (key === 'recall') dialog.addEventListener('chlo-recall-links-saved', () => {
+            if (owner?.session && owner === current) void refreshIndex(owner).catch(report);
+        }, { signal: controller.signal });
         dialog.addEventListener('close', () => {
-            if (panel === request && !dialog.open) {
-                closeDetails();
-                if (current?.session && !asking) void refreshIndex(current).catch(report);
-                else render();
-            }
-        }, { once: true });
+            if (owner !== current || dialog.open || dialog.hasAttribute('data-parked')) return;
+            releaseTool(dialog);
+            if (view === key && visible()) selectPage('library');
+            if (current?.session && !asking) void refreshIndex(current).catch(report);
+        }, { signal: controller.signal });
         dialog.show();
         return true;
     });
 }
 
+async function navigate(name) {
+    if (name !== 'story' && name !== 'recall' || pages.has(name)) return selectPage(name);
+    if (name === 'story') return openTool('Story Memory', openMemory);
+    return openTool('Recall', async mount => (await import('../recall/index.js')).openRecall(mount));
+}
+
+function showEditor(name) {
+    if (pages.has(name)) return;
+    const container = pageFor(name);
+    const page = { controller: new AbortController() };
+    pages.set(name, page);
+    const details = container.querySelector('.mw-scroll');
+    const actions = container.querySelector('footer');
+    function done(saved) {
+        if (page.controller.signal.aborted) return;
+        page.controller.abort();
+        pages.delete(name);
+        details.replaceChildren();
+        actions.replaceChildren();
+        // A save may finish after the user opened another tab or settings.
+        if (view === name) {
+            view = 'library';
+            renderMemory();
+        }
+        if (saved) refreshNotice();
+    }
+    if (name === 'storylines') storylines(current.session, details, actions, done);
+    else page.refresh = showFlashbacks({ ...current, details, actions, signal: page.controller.signal, done });
+}
+
 function settings(start) {
-    const flash = start === 'flashbacks';
-    if (!current?.index || !show(flash ? 'Flashbacks' : 'Memory settings')) return;
+    if (start === 'flashbacks') return selectPage(start);
+    if (!current?.index || !show('Memory settings')) return;
     const owner = current;
     const request = panel;
-    const mount = flash ? showFlashbacks : showSettings;
     request.controller = new AbortController();
-    request.refresh = mount({ ...owner, details, actions, signal: request.controller.signal, done: saved => {
+    request.refresh = showSettings({ ...owner, details, actions, signal: request.controller.signal, done: saved => {
         if (owner !== current || panel !== request) return;
         closeDetails();
+        if (saved) current.library = null;
         render();
         if (saved) {
             refreshNotice();
@@ -195,22 +279,15 @@ function chapterList(session, index) {
     const start = button('Start next chapter', chapter, true);
     start.prepend(icon('plus'), '  ');
     start.classList.add('mw-start');
-    body.append(start, node('hr'));
+    body.append(start);
 }
 
 function library({ session, index }) {
     if (index) chapterList(session, index);
-    // Story Memory also supports group chats, which have no solo chapter index.
-    body.append(
-        row('Story Memory', 'book', () => openTool('Story Memory', openMemory)),
-        row('Recall', 'magnifying-glass', async () => openTool('Recall', (await import('../recall/index.js')).openRecall)));
-    if (index) body.append(
-        row('Flashbacks', 'clock-rotate-left', () => settings('flashbacks')),
-        row('Storylines', 'list', () => storylines(session)));
+    else body.append(node('p', session ? 'Reading chapters…' : 'Open a character chat to manage chapters. Story Memory is also available for groups.'));
 }
 
-function storylines(session) {
-    if (!show('Storylines')) return;
+function storylines(session, details, actions, done) {
     const options = preferences(session);
     options.threads = options.threads.map(item => ({ ...item }));
     const input = field(details, 'Promise, plan or open question', 'text', '');
@@ -237,7 +314,7 @@ function storylines(session) {
     actions.append(button('Save storylines', async () => {
         checkSession(session);
         await saveStory(session, current.index, { ...preferences(session), threads: options.threads });
-        if (sameRecallSession(session)) closeDetails();
+        if (sameRecallSession(session)) done(true);
     }, true));
 }
 
@@ -301,11 +378,16 @@ function inspect(session, item) {
     if (item.hash) actions.append(button('Open original', () => source(session, item), true));
 }
 
-function inspector({ session }) {
+function inspector(owner) {
+    const { session } = owner;
     const receipt = memoryReceipt(session);
     const selected = swipeLabel(chat[lastStoryTurn(chat)]);
-    body.append(node('h4', 'Last reply'), node('small', [chatLabel(session.file), selected].filter(Boolean).join(' · ')), node('hr'), node('h4', 'Memory budget'));
     const budget = receipt?.budget ?? preferences(session).budget;
+    const prior = owner.inspected;
+    if (body.childElementCount && prior && prior.receipt === receipt && prior.selected === selected && prior.budget === budget) return;
+    owner.inspected = { receipt, selected, budget };
+    body.replaceChildren();
+    body.append(node('h4', 'Last reply'), node('small', [chatLabel(session.file), selected].filter(Boolean).join(' · ')), node('hr'), node('h4', 'Memory budget'));
     const bar = node('progress');
     bar.max = budget || 1;
     bar.value = receipt?.tokens || 0;
@@ -335,7 +417,7 @@ function inspector({ session }) {
 const toolLabels = {
     summary: 'Story Memory', arc: 'Create arc', chapter: 'Create chapter summary', flashbacks: 'Flashbacks',
     links: 'Linked chapters', memory: 'Memory settings', recall: 'Recall', storylines: 'Storylines', inspector: 'Inspector',
-    lorebooks: 'Lorebooks', interface: 'Interface settings', tracker: 'Story Tracker', appearance: 'Customize widget', model: 'Assistant model',
+    lorebooks: 'Lorebooks', interface: 'Interface settings', tracker: 'Story Tracker', appearance: 'Widget appearance', model: 'Assistant connections',
 };
 
 async function openSuggestion(session, toolName) {
@@ -349,11 +431,9 @@ async function openSuggestion(session, toolName) {
         case 'flashbacks':
         case 'links':
         case 'memory': return settings(toolName);
-        case 'recall': return openTool('Recall', (await import('../recall/index.js')).openRecall);
-        case 'storylines': return storylines(session);
-        case 'inspector':
-            view = 'inspector';
-            return toggle();
+        case 'recall': return navigate('recall');
+        case 'storylines':
+        case 'inspector': return selectPage(toolName);
         case 'tracker': return (await import('../story-tracker/index.js')).openTracker();
         case 'lorebooks':
         case 'interface': {
@@ -450,7 +530,7 @@ function proposalCard(session, item) {
         for (const [key, value] of Object.entries(proposal.changes)) {
             const show = v => key.endsWith('Route') ? v == null ? 'Inherit' : modelName(v) : String(v ?? '') || 'None';
             card.append(node('p', settingLabels[key] + ' · ' + show(proposal.before[key]) + ' → ' + show(value)));
-            if (key === 'assistantRoute' && session.assistant.plan) card.append(node('small', 'The active ChatGPT plan still takes priority.'));
+            if (key === 'assistantRoute' && (session.assistant.plan || session.assistant.profile != null)) card.append(node('small', 'Your choice in Connections still takes priority for this chat.'));
         }
         if (Object.entries(proposal.changes).some(([key, value]) => key.endsWith('Route') && planFromProfile(value))) {
             card.append(node('small', 'Selected tasks, including automatic ones, will send their story text and references to OpenAI and use your ChatGPT allowance or credits.'));
@@ -509,6 +589,7 @@ function descriptionSwitch(session, body) {
             session.savingDescriptions = false;
             if (current?.session === session) {
                 form.querySelector('button').disabled = !!asking;
+                if (!drawer.hidden && !find('[data-settings=connections]').hidden) showSection('connections');
                 const control = find('#damon-options [data-mw-descriptions]');
                 if (control) {
                     control.checked = session.assistant.includeDescriptions !== false;
@@ -535,7 +616,10 @@ function contextControl(session, options) {
             save.textContent = 'Context saved';
         } finally {
             session.savingDescriptions = false;
-            if (current?.session === session) form.querySelector('button').disabled = !!asking;
+            if (current?.session === session) {
+                form.querySelector('button').disabled = !!asking;
+                if (!drawer.hidden && !find('[data-settings=connections]').hidden) showSection('connections');
+            }
         }
     });
     save.disabled = limit.disabled = !!asking;
@@ -543,27 +627,76 @@ function contextControl(session, options) {
     options.append(hint, save);
 }
 
-function assistant({ session, index }, body, options) {
-    if (!session) return body.append(node('p', 'Open a character chat to talk to ' + damon.name() + '.'));
-    if (!index) return body.append(node('small', 'Reading chapters…'));
-    if (!session.assistant) return body.append(node('small', 'Could not load the Assistant. Reopen Memory to try again.'));
-    const history = session.assistant.thread;
-    session.access = agent.mode();
-    agent.options(options, session);
-    if (!history.length) {
-        body.append(node('h4', 'Ask about your story'), node('p', 'Find an earlier scene, check continuity, draft a reply or organize your Lorebooks.'));
-        if (!recallScope(session).file) body.append(row('Set up linked chapters', 'link', () => settings('links')));
+let connectionView;
+function showSection(section) {
+    connectionView?.abort();
+    connectionView = null;
+    const connections = find('#damon-connections');
+    const actions = connections.nextElementSibling;
+    connections.replaceChildren();
+    actions.replaceChildren();
+    if (!section) return;
+    if (extensions()) document.getElementById('chlo-extensions-close').click();
+    if (visible()) close();
+    if (!current || current.session && !sameRecallSession(current.session) || !current.session && recallSession()) {
+        void load().catch(report);
+        return;
     }
+    if (section === 'context' && current.session?.assistant) {
+        const options = find('#damon-options');
+        options.querySelector('#damon-tool-list')?.remove();
+        agent.options(options, current.session);
+    }
+    if (section === 'routines') agent.listRoutines(find('#damon-routine-list'));
+    if (section !== 'connections') return;
+    if (!current.session?.assistant || asking || current.session.applying || current.session.savingDescriptions) {
+        connections.append(node('small', !current.session ? 'Open a character chat to choose a connection.' : 'Waiting for the assistant…'));
+        return;
+    }
+    connectionView = new AbortController();
+    showAssistantModel(current.session, connections, actions, connectionView.signal, () => {
+        damon.closeSettings();
+        render();
+    });
+}
+
+function assistantOptions(session) {
+    const general = find('#damon-general');
+    const options = find('#damon-options');
+    general.replaceChildren();
+    options.replaceChildren();
+    if (!session?.assistant) {
+        const message = session ? 'Loading the assistant…' : 'Open a character chat for conversation settings.';
+        for (const parent of [general, options]) parent.append(node('small', message));
+        return;
+    }
+    contextControl(session, general);
+    if (session.assistant.thread.length && !asking) general.append(button('Clear conversation', async () => {
+        if (confirm('Clear this private conversation?')) {
+            await syncAssistant(session, 'clear');
+            render();
+        }
+    }));
     const book = field(options, 'Assistant Lorebook', 'select', current.book ?? preferences(session).book, bookChoices());
     book.onchange = () => { current.book = book.value; };
     options.append(node('small', 'For cleanup requests the Assistant sees titles and IDs from this book, the summary destination, chat and character books, and books you name.'));
     options.append(node('small', 'A full Lorebook review sends every entry in the selected book to your Assistant model. It only suggests changes.'));
-    contextControl(session, options);
     descriptionSwitch(session, options);
-    options.append(node('small', 'Recaps and comparisons send full chapters or the requested message range to the Assistant model. Long reads may use several requests.'),
-        row('Story Memory', 'book', () => openTool('Story Memory', openMemory)),
-        row('Flashbacks', 'clock-rotate-left', () => settings('flashbacks')),
-        row('Memory settings', 'gear', () => settings()));
+    options.append(node('small', 'Recaps and comparisons send full chapters or the requested message range. Long reads may use several requests. Lookups can include recent messages, relevant passages and Lorebook excerpts.'),
+        node('small', 'Sharing a captured prompt requires opting in for that inspection. Shift + right-click opens the browser menu.'));
+    agent.options(options, session);
+}
+
+function assistant({ session, index }, body) {
+    if (!session) return body.append(node('p', 'Open a character chat to talk to ' + damon.name() + '.'));
+    if (!index) return body.append(node('small', 'Reading chapters…'));
+    if (!session.assistant) return body.append(node('small', 'Could not load the assistant. Reopen the widget to try again.'));
+    const history = session.assistant.thread;
+    session.access = agent.mode();
+    if (!history.length) {
+        body.append(node('h4', 'Ask about your story'), node('p', 'Find an earlier scene, check continuity, draft a reply or organize your Lorebooks.'));
+        if (!recallScope(session).file) body.append(row('Set up linked chapters', 'link', () => settings('links')));
+    }
     for (const item of history) {
         body.append(node('div', item.question, 'mw-me'), replyHeader(item.receipt), renderAnswer(item));
         if (item.guide && item === history.at(-1)) body.append(button('Show me where', () => guideSetting(session, item.guide)));
@@ -622,12 +755,6 @@ function assistant({ session, index }, body, options) {
         if (item.applied) body.append(node('small', 'Changes applied'));
         if (item === history.at(-1) && session.access !== 'ask' && item.proposal && !item.applied && !asking) body.append(proposalCard(session, item));
     }
-    if (history.length && !asking) options.append(button('Clear conversation', async () => {
-        if (confirm('Clear this private conversation?')) {
-            await syncAssistant(session, 'clear');
-            render();
-        }
-    }));
     if (!history.length) body.append(button('Review token use', () => {
         const input = form.querySelector('textarea');
         if (!input.value.trim()) input.value = 'Which summaries or Lorebook entries could we shorten to save tokens without losing important details?';
@@ -643,17 +770,15 @@ function assistant({ session, index }, body, options) {
 }
 
 function render() {
-    chapterView?.abort();
     agent?.sync();
     const session = current?.session;
     const index = current?.index;
-    body.replaceChildren();
-    for (const tab of root.querySelectorAll('.mw-pane > nav button')) tab.setAttribute('aria-pressed', String(tab.dataset.mw === view));
     const log = find('#damon-log');
-    const options = find('#damon-options');
     log.replaceChildren();
-    options.replaceChildren();
-    if (!host.hidden) assistant(current, log, options);
+    if (!host.hidden) assistant(current, log);
+    assistantOptions(session);
+    agent.listRoutines(find('#damon-routine-list'));
+    if (!drawer.hidden && !find('[data-settings=connections]').hidden) showSection('connections');
     form.hidden = !index || !session?.assistant;
     const hint = find('[data-damon-status]');
     hint.hidden = !form.hidden;
@@ -662,18 +787,44 @@ function render() {
     provider.hidden = form.hidden;
     provider.disabled = !!asking;
     const plan = !form.hidden && assistantPlan(session);
-    provider.textContent = plan ? 'ChatGPT · ' + plan.name : 'Assistant model';
-    provider.title = plan ? 'Using ChatGPT plan · ' + plan.name : 'Choose the model for Ask Memory';
+    provider.textContent = form.hidden ? '' : plan ? 'ChatGPT · ' + plan.name : modelName(assistantProfile(session));
+    provider.title = plan ? 'Using ChatGPT plan · ' + plan.name : 'Connections · ' + provider.textContent;
     find('.tasks').hidden = form.hidden;
     form.querySelector('button').disabled = !!asking || !!session?.savingDescriptions;
+    renderMemory();
+}
+
+function renderMemory() {
+    const session = current?.session;
+    const index = current?.index;
+    for (const tab of root.querySelectorAll('.mw-pane > nav button')) {
+        tab.setAttribute('aria-pressed', String(tab.dataset.mw === view));
+        tab.disabled = !index && ['flashbacks', 'storylines'].includes(tab.dataset.mw);
+    }
+    for (const el of root.querySelectorAll('[data-page]')) el.hidden = el.dataset.page !== view;
+    tool.hidden = view !== 'story' && view !== 'recall';
     find('#mw-story-name').textContent = index?.label || 'Chapters';
     find('[data-mw=links]').hidden = !session;
     find('[data-mw=links]').disabled = !index;
     find('[data-mw=settings]').disabled = !index;
     find('#mw-status').textContent = index ? (recallScope(session).file ? index.links.length + ' linked' : 'Review links') : '';
     if (!visible() || root.classList.contains('mw-solo')) return;
-    if (view === 'library') return library(current);
-    if (!session) return body.append(node('p', 'Open a character chat for chapter recall, or go to Library for Story Memory.'));
+    if (view === 'story' || view === 'recall') return;
+    if (view === 'flashbacks' || view === 'storylines') {
+        if (index) showEditor(view);
+        return;
+    }
+    body = pageFor(view);
+    if (view === 'library') {
+        if (current?.library === index && body.childElementCount) return;
+        chapterView?.abort();
+        if (!current) return;
+        current.library = index;
+        body.replaceChildren();
+        return library(current);
+    }
+    if (!session || !index) body.replaceChildren();
+    if (!session) return body.append(node('p', 'Open a character chat for chapter recall, or use the Story Memory tab.'));
     if (!index) return body.append(node('small', 'Reading chapters…'));
     inspector(current);
 }
@@ -685,12 +836,16 @@ async function refreshIndex(owner) {
         session.assistant || syncAssistant(session, 'load', {}, controller.signal).catch(report),
     ]);
     if (current !== owner) return;
+    const firstLoad = !owner.index;
     owner.index = index;
-    render();
+    if (firstLoad) render();
+    else renderMemory();
 }
 
 async function load() {
     current?.controller.abort();
+    clearPages();
+    view = 'library';
     const owner = current = { session: recallSession(), controller: new AbortController() };
     asking = false;
     form.reset();
@@ -698,6 +853,7 @@ async function load() {
     if (!owner.session) return;
     owner.session.onAssistantConflict = () => {
         if (current !== owner) return;
+        damon.closeSettings();
         // A picker or review still describes the previous revision.
         if (panel?.assistant) closeDetails();
         if (!asking) render();
@@ -763,10 +919,10 @@ function bind() {
             form.requestSubmit();
         }
     });
-    damon = mountDamon(host, () => {
+    damon = mountDamon(host, drawer, () => {
         if (!current || !sameRecallSession(current.session) || !asking && !current.session?.assistant) void load().catch(report);
         else render();
-    });
+    }, showSection);
     agent = bindAgent(host, damon, { refresh: render, active: () => current?.session,
         busy: () => !!asking || !!current?.session?.applying, closePanel: () => { if (visible()) close(); return !visible(); } });
     root.addEventListener('click', handleClick);
@@ -775,26 +931,12 @@ function bind() {
         const target = event.target.closest('[data-mw]');
         if (!target) return;
         const action = target.dataset.mw;
-        if (action === 'assistant') {
-            close();
-            if (!visible()) damon.open('history');
-        } else if (action === 'pin') target.setAttribute('aria-pressed', String(target.getAttribute('aria-pressed') !== 'true'));
+        if (action === 'pin') target.setAttribute('aria-pressed', String(target.getAttribute('aria-pressed') !== 'true'));
         else if (action === 'close') close();
         else if (action === 'back') closeDetails();
         else if (action === 'settings' || action === 'links') settings(action);
-        else if (action === 'assistant-model') {
-            if (!current?.session?.assistant || asking || !show('Assistant model')) return;
-            panel.assistant = true;
-            panel.controller = new AbortController();
-            showAssistantModel(current.session, details, actions, panel.controller.signal, () => {
-                closeDetails();
-                render();
-            });
-        } else {
-            if (!find('#mw-side [data-mw=pin][aria-pressed=true]') && !closeDetails()) return;
-            view = action;
-            render();
-        }
+        else if (action === 'assistant-model') damon.settings('connections');
+        else void navigate(action).catch(report);
     }
     root.addEventListener('keydown', event => {
         if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
@@ -806,11 +948,12 @@ function bind() {
 }
 
 async function mount() {
-    if (!mounted) mounted = Promise.all(['workspace.html', 'damon.html'].map(async file => {
+    if (!mounted) mounted = Promise.all(['workspace.html', 'damon.html', 'damon-settings.html'].map(async file => {
         const response = await fetch(new URL('./' + file, import.meta.url));
         if (!response.ok) throw new Error('Could not open Memory.');
         return response.text();
-    })).then(([workspace, widget]) => {
+    })).then(([workspace, widget, settings]) => {
+        drawer.innerHTML = settings;
         root.innerHTML = workspace;
         host.innerHTML = widget;
         bind();
@@ -820,12 +963,13 @@ async function mount() {
 
 async function toggle(preview = false) {
     await mount();
+    damon.closeSettings();
     if (visible() && !preview) return close();
     root.hidden = false;
     root.classList.add('open');
     setExpanded(true);
-    if ((!asking && host.hidden) || !sameRecallSession(current?.session)) await load();
-    else render();
+    if (!current || current.session && !sameRecallSession(current.session) || !current.session && recallSession()) await load();
+    else renderMemory();
     if (preview) chapter();
 }
 
@@ -851,6 +995,7 @@ function reminder(session, options, total) {
 export function initWorkspace() {
     root = document.getElementById('chlo-workspace');
     host = document.getElementById('chlo-damon');
+    drawer = document.getElementById('damon-settings');
     eventSource.once(event_types.APP_READY, () => {
         void mount().then(() => damon.restore()).catch(report);
     });
@@ -880,12 +1025,7 @@ export function initWorkspace() {
     document.addEventListener('click', event => {
         if (event.target.closest('#chlo-damon-button > button')) {
             if (extensions()) document.getElementById('chlo-extensions-close').click();
-            void mount().then(() => {
-                if (visible()) {
-                    close();
-                    if (!visible()) damon.open();
-                } else damon.toggle();
-            }).catch(report);
+            void mount().then(() => damon.toggle()).catch(report);
         } else if (event.target.closest('#chlo-memory-button > button')) {
             if (extensions()) document.getElementById('chlo-extensions-close').click();
             void toggle().catch(report);
@@ -894,7 +1034,9 @@ export function initWorkspace() {
         }
     });
     document.addEventListener('pointerdown', event => {
-        if (!visible() || event.target.closest('#chlo-workspace,#chlo-damon,#chlo-damon-button,.chlo-story-notice,#rm_extensions_block,#rn-shell,#chlo-memory-button,.popup,.drawer-toggle')) return;
+        if (event.target.closest('#chlo-workspace,#chlo-damon,#damon-settings,#chlo-damon-button,.chlo-story-notice,#rn-shell,#chlo-memory-button,.popup')) return;
+        damon?.closeSettings();
+        if (!visible() || event.target.closest('#rm_extensions_block,.drawer-toggle')) return;
         if (find('#mw-side [data-mw=pin][aria-pressed=true]')) return;
         if (!side.hidden) closeDetails();
         if (!find('[data-mw=pin][aria-pressed=true]')) close();
@@ -905,10 +1047,10 @@ export function initWorkspace() {
         agent?.clear();
         chapterView?.abort();
         current = null;
-        if (mounted && side) closeDetails();
+        if (mounted && side) { closeDetails(); clearPages(); connectionView?.abort(); }
         view = 'library';
         if (mounted && form) form.reset();
-        if (visible() || !host.hidden) void load().catch(report);
+        if (visible() || !host.hidden || !drawer.hidden) void load().catch(report);
         document.getElementById('mw-from')?.remove();
         const ref = chat[0]?.extra?.chloContinuation;
         if (ref) {
@@ -923,7 +1065,8 @@ export function initWorkspace() {
     });
     eventSource.on(event_types.GENERATION_ENDED, () => {
         panel?.refresh?.();
-        if (visible() && view === 'inspector') render();
+        pages.get('flashbacks')?.refresh?.();
+        if (visible() && view === 'inspector') renderMemory();
     });
 }
 

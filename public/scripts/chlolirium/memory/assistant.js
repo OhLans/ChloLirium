@@ -15,7 +15,7 @@ import { applySettings, assistantSettings, settingProposal } from './assistant-s
 import { saveReferenceSelection, selectedReferences, summaryProgress } from '../memory-books/index.js';
 import { referenceOptions, referenceTitle, setReferenceChecks } from '../memory-books/references.js';
 import { checkSession, preferences } from './story.js';
-import { assistantPlan } from './plan.js';
+import { assistantPlan, assistantProfile } from './plan.js';
 import { askWithPlan } from './chatgpt.js';
 import { chapterRequest } from './chapter-request.js';
 import { readChapters } from './chapter-reading.js';
@@ -267,7 +267,7 @@ export async function ask(session, question, index, book, signal, progress, widg
         if (files) request.files = request.chapter ? [request.chapter] : files;
     }
     const history = thread.slice(contextTokens ? -30 : -4).map(({ question, answer }) => ({ question, answer }));
-    const profile = settings.assistantRoute ?? settings.profile ?? settings.assistant;
+    const profile = assistantProfile(session);
     const plan = assistantPlan(session);
     const receipt = connection(profile, plan);
     const stage = task ? 'tool-' + task : customize ? 'widget' : organize ? 'organize' : request.references ? 'references' : request.files ? 'originals'

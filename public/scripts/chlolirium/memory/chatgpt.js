@@ -1,7 +1,9 @@
 import { Popup } from '../../popup.js';
 import { syncAssistant } from './assistant-state.js';
 import { button, field, node } from './controls.js';
-import { assistantPlan, request, usageLink } from './plan.js';
+import { choices, modelName } from './connection.js';
+import { requestMemoryCompletion } from '../memory-books/agents.js';
+import { assistantPlan, assistantProfile, planChoices, planFromProfile, request, usageLink } from './plan.js';
 
 export async function askWithPlan({ id, model }, input, signal) {
     return request('ask', { id, model, input }, signal);
@@ -16,22 +18,64 @@ export function showAssistantModel(session, details, actions, signal, done) {
     const heading = node('div', '', 'mw-flex');
     const title = node('h4', 'ChatGPT plan');
     heading.append(title, usageLink());
-    panel.append(heading, node('p', 'Use your ChatGPT allowance or credits for Ask Memory in this chat. Other Memory tasks keep their current model.'), options, status);
-    details.append(panel);
-    if (session.assistant.plan) actions.append(button('Use Memory model', () => select(null)));
-    else if (current) panel.insertBefore(node('small', 'Using ' + current.name + ' from Memory settings. Choose a model here to override it for this chat.'), options);
+    const active = current ? 'chatgpt-plan:' + current.id + ':' + current.model : assistantProfile(session);
+    const profiles = choices();
+    const choice = field(panel, 'Assistant connection', 'select', active, profiles);
+    const applied = current ? 'ChatGPT · ' + current.name : modelName(active);
+    panel.prepend(node('small', 'Active in this chat · ' + applied));
+    panel.append(node('small', 'Only private assistant requests use this choice. Roleplay and Memory keep their own connections.'));
     let working = false;
-    function select(plan) {
-        return run(async () => {
-            await syncAssistant(session, 'choose', { plan }, signal);
-            if (!signal.aborted) done();
-        });
+    const test = button('Test connection', () => run(async () => {
+        status.textContent = 'Testing…';
+        const plan = planFromProfile(choice.value);
+        if (plan) await request('test', { id: plan.id, model: plan.model }, signal);
+        else await requestMemoryCompletion(choice.value, [{ role: 'user', content: 'Reply with OK.' }], 32, signal, true);
+        status.textContent = 'Connected. The model answered the test message.';
+    }));
+    const apply = button('Use for this chat', () => run(async () => {
+        const plan = planFromProfile(choice.value);
+        await syncAssistant(session, 'choose', plan ? { plan } : { plan: null, profile: choice.value }, signal);
+        if (!signal.aborted) done();
+    }), true);
+    actions.append(apply);
+    const usage = node('small', 'ChatGPT requests use your allowance or credits. OpenAI receives your question, recent history and the context listed under Context.');
+    panel.append(usage, test, node('small', 'The test sends a short sample without story text.'), status, node('hr'), heading, options);
+    details.append(panel);
+    function updateChoice() {
+        const selected = choice.selectedOptions[0];
+        test.disabled = !selected || selected.disabled;
+        apply.disabled = test.disabled || choice.value === active;
+        apply.textContent = choice.value === active ? 'In use for this chat' : 'Use for this chat';
+        usage.hidden = !planFromProfile(choice.value);
     }
+    choice.onchange = updateChoice;
+    function populate(items) {
+        const value = choice.value;
+        choice.replaceChildren(...profiles.map(([id, name]) => new Option(name, id)));
+        const groups = new Map();
+        for (const item of items) {
+            if (!groups.has(item.group)) {
+                const group = node('optgroup');
+                group.label = item.group;
+                groups.set(item.group, group);
+                choice.append(group);
+            }
+            groups.get(item.group).append(new Option(item.label, item.value));
+        }
+        if (![...choice.options].some(option => option.value === active)) {
+            const missing = new Option('Unavailable · ' + applied, active);
+            missing.disabled = true;
+            choice.append(missing);
+        }
+        choice.value = [...choice.options].some(option => option.value === value) ? value : active;
+        updateChoice();
+    }
+    populate([]);
 
     async function run(task) {
         if (working || signal.aborted) return;
         working = true;
-        options.inert = true;
+        options.inert = choice.inert = test.inert = true;
         actions.inert = true;
         try {
             await task();
@@ -40,7 +84,7 @@ export function showAssistantModel(session, details, actions, signal, done) {
             if (!signal.aborted) status.textContent = error.message;
         } finally {
             working = false;
-            options.inert = false;
+            options.inert = choice.inert = test.inert = false;
             if (!signal.aborted) actions.inert = false;
         }
     }
@@ -91,8 +135,15 @@ export function showAssistantModel(session, details, actions, signal, done) {
 
     async function render(accounts, selected) {
         options.replaceChildren();
-        actions.querySelector('.mw-primary')?.remove();
         status.textContent = '';
+        populate([]);
+        try {
+            populate(await planChoices(signal, accounts));
+        } catch (error) {
+            if (signal.aborted) return;
+            status.textContent = error.message;
+        }
+        if (signal.aborted) return;
         if (!accounts.length) {
             signIn();
             options.append(node('small', 'Sign in on this PC. Your ChatGPT conversations and memories stay separate.'));
@@ -118,34 +169,12 @@ export function showAssistantModel(session, details, actions, signal, done) {
             const result = await request('logout', { id }, signal);
             if (signal.aborted) return;
             await render(result.accounts, id);
-            status.textContent = result.confirmed ? 'Signed out. Sign in again or use the Memory model.'
+            status.textContent = result.confirmed ? 'Signed out. Sign in again or choose a saved connection.'
                 : 'Signed out locally. Remote sign-out was not confirmed. Disconnect the app in ChatGPT settings.';
         })));
         options.append(row);
         if (!account.enabled) return;
         row.prepend(button('Reconnect', () => run(() => login(id))));
-        status.textContent = 'Loading available models…';
-        const { models } = await request('models', { id }, signal);
-        if (signal.aborted) return;
-        status.textContent = '';
-        const model = models.find(item => id === current?.id && item.id === current.model) ?? models[0];
-        const choice = field(options, 'ChatGPT model', 'select', model.id, models.map(item => [item.id, item.name]));
-        const test = button('Test connection', () => run(async () => {
-            status.textContent = 'Testing…';
-            await request('test', { id, model: choice.value }, signal);
-            status.textContent = 'Connected. ChatGPT answered the test message.';
-        }));
-        const apply = button('Use for this chat', () => select({ id, model: choice.value, name: choice.selectedOptions[0].textContent }), true);
-        function updateChoice() {
-            status.textContent = '';
-            apply.disabled = !!session.assistant.plan && id === current?.id && choice.value === current.model;
-            apply.textContent = apply.disabled ? 'In use for this chat' : 'Use for this chat';
-        }
-        choice.onchange = updateChoice;
-        updateChoice();
-        options.append(test, node('small', 'The test uses your plan and sends a short sample without story text.'),
-            node('p', 'OpenAI receives your question and recent Assistant history. Recaps and comparisons send the requested chapters or message range in full. Long reads can use multiple requests. Lookups can include recent messages, relevant passages and Lorebook excerpts. The two active descriptions are included when enabled. Organization requests can share titles and IDs from selected, linked and named Lorebooks. Reviews and edits may send full named books, the targeted object, tracker state, preset instructions or selected composer text. Sharing a captured prompt requires opting in for that inspection.'));
-        actions.append(apply);
     }
 
     signal.addEventListener('abort', () => { actions.inert = false; }, { once: true });

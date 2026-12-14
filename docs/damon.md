@@ -1,6 +1,16 @@
 # Using Damon
 
-Open a character chat, select the moon and open **Conversation**. Type an ordinary request. **Routines → Tool for next question** lets you choose a tool explicitly when a short follow-up could mean several things. Automatic tool selection works best with English requests.
+Open a character chat, select the moon and choose **Open widget**. Type a request below the photos. Sending opens **Conversation**. Collapse it to keep the gallery on screen. Expand **Sources** under an answer to see the material used.
+
+The moon and the sliders in the widget open Damon’s settings.
+
+- **General** holds the name, permissions, private conversation history controls and context limit.
+- **Connections** lists supported saved profiles and eligible ChatGPT models. You can also click the model in the widget to get here. **Use for this chat** changes only Damon’s connection for this chat.
+- **Appearance** controls the quote, photos, glass, layout and position. Click a thumbnail to change one photo or GIF. On desktop, the widget previews changes alongside the drawer.
+- **Context** holds the Assistant Lorebook, character and persona switch and **Agent tools and prompt inspection**.
+- **Routines** lets you create, reorder, edit, start and delete named routines. You can also teach one through conversation.
+
+**Context → Agent tools and prompt inspection → Tool for next question** lets you choose a tool explicitly when a short follow-up could mean several things. Automatic tool selection works best with English requests.
 
 | Mode | What happens |
 | --- | --- |
@@ -20,7 +30,7 @@ Only the most recent proposal can be applied. Review the changes before sending 
 | Flashbacks | “Create a flashback about losing the key. Test it against Chapter 2.” Expand **Test selection before saving**, check which scenes should match and run the test. |
 | Tracker | “Reconstruct the timeline from the last three chapters.” A correction becomes a new baseline, replacing previous automatic records and alternative swipe reviews for that tracker. |
 | Presets | “Compare the Night and Morning presets. Copy the dialogue block from Night into Morning.” Give exact preset names. Review the target and enabled state. Generation parameters are global. |
-| Model assignments | “Assign my Light profile to summaries and flashbacks.” Use saved connection names or eligible ChatGPT model names. Review assignments under **Memory settings → Task models**. A ChatGPT model explicitly chosen in Damon takes priority over his fallback. |
+| Model assignments | “Assign my Light profile to summaries and flashbacks.” Use saved connection names or eligible ChatGPT model names. Review assignments under **Memory settings → Task models**. Your choice in Damon’s Connections takes priority for the current chat. |
 | Writing | Select a passage in the composer, right-click, choose **Ask Damon** and ask “Translate this into natural English. Give me two versions.” Replace the selection with one option. You decide when to send. |
 | Interface | “Make the character names bigger, remove the glow and widen the lorebook panel.” Try “Show me where to change injection depth.” |
 | Routines | “Remember a routine named Evening check. Check my memory system, then inspect the last prompt.” Review and save the steps, then type the name. |
@@ -31,7 +41,7 @@ Right-click works on supported messages, entries, summaries, preset blocks, trac
 ## Scope and usage
 
 - A request goes to the selected Assistant provider and can include recent chat, Assistant history, descriptions if enabled, and material needed for the tool. A named book review may include all entry text. Specify up to eight books. Named preset comparisons can include the active preset and three others. If a review is too large, narrow the request or adjust the Assistant context. Full chapter reads can use multiple requests.
-- The accepted Chat Completion text is available for inspection in this tab after a new foreground generation. Review it locally under **Routines**. The **Share latest prompt** checkbox includes that text, matching entries and preset with one inspection. Without it, prompt inspection can still send recent messages, settings and diagnostic details. An answer or proposal may quote what you shared and stays in the private Assistant conversation. Token estimates and text matches are clues. Formatting changes can also explain missing text.
+- The accepted Chat Completion text is available for inspection in this tab after a new foreground generation. Review it locally under **Context → Agent tools and prompt inspection**. The **Share latest prompt** checkbox includes that text, matching entries and preset with one inspection. Without it, prompt inspection can still send recent messages, settings and diagnostic details. An answer or proposal may quote what you shared and stays in the private Assistant conversation. Token estimates and text matches are clues. Formatting changes can also explain missing text.
 - The flashback test samples up to eight scenes and may make a selection request per scene. It ignores cooldown and runs without saving the draft or sending a roleplay reply. Adjust the estimated labels before running. **Refine cues** prepares a follow-up using the same scenes.
 - Moving an entry preserves this chat’s checked summary references. Consolidation links can only connect entries in the same book. Check other chats separately. Merging deletes the source entries after review.
 - **Run remaining** advances through read-only routine steps and pauses for proposals. A routine holds up to 20 steps. Each may use model requests. **End routine** clears the remaining queue. Use **Cancel** for an active request.

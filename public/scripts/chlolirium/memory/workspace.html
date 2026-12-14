@@ -11,10 +11,26 @@
     </button>
     <nav aria-label="Memory views">
         <button data-mw="library">Library</button>
+        <button data-mw="story">Story Memory</button>
+        <button data-mw="recall">Recall</button>
+        <button data-mw="flashbacks">Flashbacks</button>
+        <button data-mw="storylines">Storylines</button>
         <button data-mw="inspector">Inspector</button>
-        <button data-mw="assistant">Damon ↗</button>
     </nav>
-    <div id="mw-body" class="mw-scroll"></div>
+    <div id="mw-body" class="mw-scroll" data-page="library"></div>
+    <div class="mw-scroll" data-page="inspector" hidden></div>
+    <div id="mw-tool" hidden>
+        <div data-page="story" hidden></div>
+        <div data-page="recall" hidden></div>
+    </div>
+    <section class="mw-page" data-page="flashbacks" hidden>
+        <div class="mw-scroll"></div>
+        <footer class="mw-actions"></footer>
+    </section>
+    <section class="mw-page" data-page="storylines" hidden>
+        <div class="mw-scroll"></div>
+        <footer class="mw-actions"></footer>
+    </section>
     <footer>
         <button data-mw="settings"><i class="fa-solid fa-gear"></i> Memory settings</button>
     </footer>
@@ -27,6 +43,5 @@
         <button data-mw="back" aria-label="Close details"><i class="fa-solid fa-xmark"></i></button>
     </header>
     <div class="mw-scroll" id="mw-details"></div>
-    <div id="mw-tool" hidden></div>
-    <footer id="mw-actions"></footer>
+    <footer id="mw-actions" class="mw-actions"></footer>
 </aside>

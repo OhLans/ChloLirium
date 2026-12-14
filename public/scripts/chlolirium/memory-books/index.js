@@ -20,6 +20,7 @@ let scheduleVersion = 0;
 const formatNumber = new Intl.NumberFormat();
 let drawer, mounting, active, draft, book, promptEditor, referencePicker, autoTimer, autoError;
 let readGroupProfile;
+const mounted = () => drawer?.open || drawer?.hasAttribute('data-parked');
 let collection, notifyReady;
 let reminderSequence = 0;
 const dismissed = new Map();
@@ -68,7 +69,7 @@ export async function saveReferenceSelection(session, refs, verify) {
         if (settings.referenceEntries === refs) settings.referenceEntries = previous;
         throw error;
     } finally {
-        if (verify && ownsSession(owner) && drawer?.open) await referencePicker.refresh();
+        if (verify && ownsSession(owner) && mounted()) await referencePicker.refresh();
     }
 }
 
@@ -111,7 +112,7 @@ function updateRange() {
     for (const [marker, index] of [['start', start], ['end', end]]) {
         if (Number.isInteger(index)) document.querySelector(`#chat .mes[mesid="${index}"] [data-memory-marker="${marker}"]`)?.setAttribute('aria-pressed', 'true');
     }
-    if (!drawer?.open) return;
+    if (!mounted()) return;
     field('rangeStart').value = start ?? '';
     field('rangeEnd').value = end ?? '';
     field('rangeStart').max = field('rangeEnd').max = Math.max(0, chat.length - 1);
@@ -189,7 +190,7 @@ function recordUsage(session, receipt) {
 }
 
 function renderBook() {
-    if (!drawer?.open) return;
+    if (!mounted()) return;
     const session = currentSession();
     const name = bookName(session);
     const linked = session?.metadata[METADATA_KEY] === name && Boolean(name);
@@ -920,7 +921,7 @@ export function initMemoryBooks() {
     eventSource.on(event_types.WORLDINFO_UPDATED, (name, data) => {
         if (name !== bookName(currentSession())) return;
         ++loadSequence;
-        if (drawer?.open && !draft) {
+        if (mounted() && !draft) {
             book = data;
             renderBook();
         }

@@ -1,7 +1,7 @@
 import { accountStorage } from '../../util/AccountStorage.js';
 import { bindTargets } from './targets.js';
 import { node, button, field, section } from './controls.js';
-import { routines, findRoutine, forgetRoutine } from './agent.js';
+import { routines, findRoutine, editRoutine } from './agent.js';
 import { restorePanelWidth } from './frontend.js';
 import { promptEvidence } from './evidence.js';
 import { replayPanel } from './replay.js';
@@ -41,16 +41,20 @@ export function bindAgent(host, damon, { refresh, closePanel, busy, active }) {
     const input = find('textarea#damon-input') || find('#mw-ask textarea');
     const strip = find('#damon-context');
     const modes = host.querySelectorAll('[data-access]');
+    const access = document.getElementById('damon-mode');
     let target, queue, force, share = false, running = false;
     restorePanelWidth();
     function fill(value) {
         if (input.value.trim() && input.value.trim() !== value) throw new Error('Finish your current question first.');
-        damon.show('history');
+        if (host.hidden || host.querySelector('.widget').hidden) damon.open('history');
+        else { damon.closeSettings(); damon.show('history'); }
         input.value = value;
         input.dispatchEvent(new Event('input'));
         input.focus();
     }
     function sync() {
+        access.value = mode;
+        access.disabled = busy();
         for (const b of modes) {
             b.setAttribute('aria-pressed', String(mode === b.dataset.access));
             b.disabled = busy();
@@ -75,15 +79,14 @@ export function bindAgent(host, damon, { refresh, closePanel, busy, active }) {
         const row = findRoutine(name);
         if (!row) throw new Error('That routine changed.');
         if (row.steps.some(s => findRoutine(s))) throw new Error('Nested routines cannot run. Save the individual steps instead.');
+        fill(row.steps[0]);
         running = false;
         queue = [...row.steps];
-        fill(queue[0]);
         sync();
     }
     function options(panel, session) {
-        const tools = section(panel, 'Agent tools and routines');
+        const tools = section(panel, 'Agent tools and prompt inspection');
         tools.id = 'damon-tool-list';
-        tools.append(node('small', 'Ask only reads. Review waits for approval. Act can apply an explicit widget or reminder change directly until reload. Overwrites and bulk changes always need review. Shift + right-click opens the browser menu.'));
         tools.append(node('small', 'Requests can share selected objects, named books, preset blocks, tracker state or chapter text with your Assistant provider. Your roleplay composer is only shared when attached.'));
         const override = field(tools, 'Tool for next question', 'select', force || '', [['', 'Choose automatically'],
             ['diagnostic', 'Investigate Memory'], ['prompt', 'Inspect prompt'], ['books', 'Review and edit Lorebooks'], ['tracker', 'Story Tracker'],
@@ -97,7 +100,6 @@ export function bindAgent(host, damon, { refresh, closePanel, busy, active }) {
             }
             sync();
         };
-        tools.append(node('small', 'Run remaining continues through read-only steps and pauses for review. Each step may use model requests.'));
         const recent = promptEvidence(session.metadata, true);
         if (recent.length) {
             const local = section(tools, 'Last accepted prompt · local preview');
@@ -111,30 +113,60 @@ export function bindAgent(host, damon, { refresh, closePanel, busy, active }) {
         } else tools.append(node('small', 'Generate a roleplay reply to inspect the accepted prompt in this tab.'));
         tools.append(button('Inspect last prompt', () => fill('Inspect the last prompt. What was injected, and why?')),
             button('Investigate memory', () => fill('Check everything in my memory system. Give me numbered findings.')),
-            button('Prepare next chapter', () => fill('Prepare next chapter.')),
+            button('Prepare next chapter', () => fill('Prepare next chapter.')));
+        panel.append(tools);
+    }
+    let displayedRoutines;
+    function listRoutines(panel) {
+        const rows = routines();
+        const signature = JSON.stringify(rows);
+        if (signature === displayedRoutines) return;
+        displayedRoutines = signature;
+        function change(original, replacement, move) {
+            editRoutine(original, replacement, move);
+            queue = null;
+            running = false;
+            sync();
+            listRoutines(panel);
+        }
+        panel.replaceChildren(node('small', 'Start loads the first step into your private composer. Run remaining pauses for review. Each step may use model requests.'),
             button('Teach a routine', () => fill('Remember a routine named ')));
-        for (const { name, steps } of routines()) {
-            const part = section(tools, name);
-            steps.forEach((s, i) => part.append(node('p', (i + 1) + '. ' + s)));
-            part.append(button('Start', () => start(name)));
-            if (mode !== 'ask') part.append(button('Delete routine', () => {
-                if (confirm('Delete routine “' + name + '”?')) { forgetRoutine(name); queue = null; refresh(); }
+        function editor(part, row) {
+            const name = field(part, 'Routine name', 'text', row?.name ?? '');
+            name.maxLength = 80;
+            const steps = field(part, 'Steps · one per line', 'textarea', row?.steps.join('\n') ?? '');
+            part.append(button('Save routine', () => {
+                const lines = row && steps.value === row.steps.join('\n') ? row.steps : steps.value.split('\n').map(s => s.trim()).filter(Boolean);
+                const replacement = { name: name.value.trim(), steps: lines };
+                if (!row || confirm('Save changes to “' + row.name + '”?')) change(row, replacement);
+            }, true));
+        }
+        editor(section(panel, 'New routine'));
+        for (const [index, row] of rows.entries()) {
+            const part = section(panel, row.name);
+            row.steps.forEach((s, i) => part.append(node('p', (i + 1) + '. ' + s)));
+            const controls = node('div', '', 'mw-flex');
+            controls.append(button('Start', () => start(row.name), true));
+            if (index) controls.append(button('Move up', () => change(row, row, -1)));
+            if (index < rows.length - 1) controls.append(button('Move down', () => change(row, row, 1)));
+            part.append(controls);
+            const edit = section(part, 'Edit routine');
+            editor(edit, row);
+            edit.append(button('Delete routine', () => {
+                if (confirm('Delete routine “' + row.name + '”?')) change(row);
             }));
         }
-        panel.prepend(tools);
     }
-    find('#damon-routines').onclick = () => {
-        damon.show('options');
-        const tools = find('#damon-tool-list');
-        if (tools) { tools.open = true; tools.scrollIntoView({ block: 'nearest' }); }
-    };
-    for (const b of modes) b.onclick = () => {
+    find('#damon-routines').onclick = () => damon.settings('routines');
+    function setMode(next) {
         if (busy()) return;
-        mode = b.dataset.access;
+        mode = next;
         accountStorage.setItem(key, mode);
         if (active()) active().access = mode;
         refresh();
-    };
+    }
+    access.onchange = () => setMode(access.value);
+    for (const b of modes) b.onclick = () => setMode(b.dataset.access);
     const dismiss = bindTargets(host, selected => {
         if (busy() || !closePanel()) return;
         force = null;
@@ -145,7 +177,7 @@ export function bindAgent(host, damon, { refresh, closePanel, busy, active }) {
         input.focus();
     });
     sync();
-    return { sync, fill, start, options, mode: () => mode, context: () => ({ target, share, force }),
+    return { sync, fill, start, options, listRoutines, mode: () => mode, context: () => ({ target, share, force }),
         advance(item) {
             if (!running || !queue?.length || item?.proposal || input.value.trim()) { running = false; sync(); return; }
             fill(queue[0]);

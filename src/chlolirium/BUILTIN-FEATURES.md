@@ -23,16 +23,16 @@ open ChloLirium on the same computer that runs the server, using
 `127.0.0.1` or `localhost`. This preview works with a local browser connection.
 Access through a LAN address or reverse proxy is unavailable.
 
-1. Open a character chat and go to **Damon → Assistant model**.
+1. Open a character chat and go to **Damon → Connections** using the moon.
 2. Select **Continue with ChatGPT**. Review the permissions in the OpenAI tab.
    Return to ChloLirium after signing in. No API key is required.
 3. Choose an eligible model. **Test connection** sends a short fixed sample
    without your conversation or story. It uses your ChatGPT allowance or credits.
-4. Choose **Use for this chat** to route Ask Memory questions to that model.
-   Click its name above the question box to change it. **Use Memory model**
-   returns this chat to the configured Memory connection.
+4. Choose **Use for this chat** to route Damon’s questions to that model.
+   Click its name in the gallery to change it. Select a saved profile or
+   **Current chat connection** to switch away from ChatGPT.
 
-**In use for this chat** confirms your selection. The footer shows the current
+**In use for this chat** confirms your selection. The gallery shows the current
 choice for your next question. Each new answer shows the connection and the
 model reported by the provider. **Requested** means the provider did not
 identify the responding model. Older replies show **Model not recorded**.
@@ -41,14 +41,14 @@ Refresh any older tabs once after updating. If a second tab changes this
 chat’s choice or conversation, the next send pauses and keeps your draft.
 Check the updated model and conversation before sending again.
 
-By default, Ask Memory includes the current character and persona descriptions
+By default, Damon includes the current character and persona descriptions
 with each question. Turn off **Include character and persona descriptions**
-under **Assistant Lorebook** to omit these fields in this chat. The setting
-applies to both the ChatGPT plan and Memory model. It leaves earlier answers
+under **Damon → Context** to omit these fields in this chat. The setting
+applies to both the ChatGPT plan and saved profiles. It leaves earlier answers
 intact. **Sources** lists which descriptions and chapter excerpts were supplied.
 
-For a numbered chapter, the Assistant samples up to six passages, including
-both speakers when available. It keeps current profile facts separate from
+For a chapter recap, the Assistant reads the chapter in full. Focused questions
+can use a sample of passages from both speakers when available. It keeps current profile facts separate from
 earlier events. Ask for a detailed review if you want more than a brief recap.
 
 **Use for this chat** applies only to Damon. To use a connected account for
@@ -57,9 +57,8 @@ select **Save settings**. Opening the list keeps your existing choice.
 Group chats use **Story Memory → Summary settings → Memory model**.
 
 In a character chat, **Task models** lets you override the shared choice for
-summaries (including consolidation and review), flashbacks or Damon’s fallback.
-These settings carry over to the next chapter. Damon’s own choice still wins
-in the current chat. Choose **Use default** to clear an individual task override.
+summaries (including consolidation and review) and flashbacks. These settings
+carry over to the next chapter. Changes leave Damon’s connection alone. Choose **Use default** to clear an individual task override.
 
 Tasks routed to ChatGPT, including automatic jobs, send the relevant story
 text, instructions and references to OpenAI using your allowance or credits.
@@ -82,7 +81,7 @@ Keep the server's data directory private. The local credential files under
 
 ## Story Memory
 
-Open **Memory → Library → Story Memory** and choose the **Destination Lorebook**.
+Open **Memory → Story Memory** and choose the **Destination Lorebook**.
 All three tabs use this book. Link it to the chat if you want World Info to
 use its active entries in replies. Choose a shared model under
 **Memory settings → Memory model** or, in group chats, **Summary settings**.
@@ -211,7 +210,7 @@ provider counts for memory calls separately from the chat reply.
 
 ## Flashbacks
 
-Open **Memory → Library → Flashbacks**, choose a dedicated **Flashback
+Open **Memory → Flashbacks**, choose a dedicated **Flashback
 Lorebook**, turn on **Recall relevant flashbacks** and choose **Save
 settings**. Keep the book out of the regular active Lorebooks so that
 existing keywords cannot trigger it separately. The entries themselves
@@ -251,7 +250,7 @@ bar colors. Your transcript and original Lorebooks are not edited.
 
 ## Recall
 
-Open **Memory → Library → Recall** in a chat with one character. Search all saved chats
+Open **Memory → Recall** in a chat with one character. Search all saved chats
 for that character, or just the chats linked to your current story. Results
 show the original passage, the chat, and the speaker. **View full message**
 opens the complete turn. **Use in next reply** or **Use full message** attaches

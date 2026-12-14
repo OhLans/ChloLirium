@@ -22,7 +22,7 @@ function control(text, callback) {
 }
 
 function openFor(expected) {
-    return drawer.open && sameRecallSession(expected) && sameRecallSession(expected, session);
+    return (drawer.open || drawer.hasAttribute('data-parked')) && sameRecallSession(expected) && sameRecallSession(expected, session);
 }
 
 function showQueued() {
@@ -218,7 +218,10 @@ async function saveLinks() {
         const { saved } = await recallRequest(expected, 'chats', { scopeOnly: true });
         if (JSON.stringify(saved) !== JSON.stringify(scope)) throw new Error('Links weren’t saved. Try again.');
         prepareRecallArchive(true);
-        if (openFor(expected)) state.textContent = 'Links saved for this chat.';
+        if (openFor(expected)) {
+            state.textContent = 'Links saved for this chat.';
+            drawer.dispatchEvent(new Event('chlo-recall-links-saved'));
+        }
     } catch (error) {
         restore();
         if (openFor(expected)) state.textContent = error.message;
@@ -256,7 +259,7 @@ async function mount() {
             role('search-status').textContent = 'Search canceled.';
             action('cancel').hidden = true;
         });
-        drawer.addEventListener('close', () => { if (!drawer.open) opened?.abort(); });
+        drawer.addEventListener('close', () => { if (!drawer.open && !drawer.hasAttribute('data-parked')) opened?.abort(); });
         eventSource.on(event_types.CHAT_CHANGED, () => {
             if (sameRecallSession(session)) return;
             clearQueuedRecall();

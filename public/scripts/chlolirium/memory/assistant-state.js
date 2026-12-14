@@ -13,7 +13,7 @@ export async function syncAssistant(session, action, changes = {}, signal) {
     const state = await recallRequest(session, 'assistant', { integrity, action, revision, ...changes }, signal);
     signal?.throwIfAborted();
     if (state.unchanged) return;
-    if (!Array.isArray(state.thread) || !Object.hasOwn(state, 'plan')) throw new Error('Reopen Memory to load the Assistant.');
+    if (!Array.isArray(state.thread) || !Object.hasOwn(state, 'plan')) throw new Error('Reopen the assistant widget to load the conversation.');
     session.assistant = state;
     if (action === 'load' && state.revision) {
         const key = JSON.stringify([session.avatar, session.file, integrity]);

@@ -400,7 +400,7 @@ for (const width of [1920, 390]) {
             await workspace.getByRole('button', { name, exact: true }).click();
             await expect(workspace.getByRole('dialog', { name, exact: true })).toBeVisible();
             await expect(page.locator('dialog:modal')).toHaveCount(0);
-            await workspace.getByLabel('Back to Memory').click();
+            await workspace.locator('[data-mw=library]').click();
         }
         await workspace.locator('[data-mw=close]').click();
         await expect(workspace).toBeHidden();

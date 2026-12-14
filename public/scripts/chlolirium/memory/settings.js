@@ -65,6 +65,8 @@ export function showSettings({ session, index, details, actions, done, signal },
             }
             options[key] = input.type === 'checkbox' ? input.checked : input.type === 'number' ? input.valueAsNumber : input.value;
         }
+        // Freeze the effective legacy route before changing the Memory default.
+        options.assistantRoute ??= options.profile ?? options.assistant ?? '';
         options.profile = readProfile();
         options.embedding = { source: provider.value, model: model.value.trim() };
         if (options.automatic === 'meaning' && !['transformers', 'openai', 'openrouter'].includes(provider.value)) throw new Error('Choose a supported embedding provider.');

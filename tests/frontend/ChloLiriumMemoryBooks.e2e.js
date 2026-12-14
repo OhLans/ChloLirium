@@ -818,8 +818,9 @@ test('imported entries stay manual and moving an inactive arc does not recycle i
     }
     delete saved.entries[arc.uid];
     await writeFile(bookFile, JSON.stringify(saved));
-    await workspace.getByLabel('Back to Memory').click();
-    await openMemory(page, workspace);
+    // Reopen after an external edit. Switching tabs keeps the existing draft.
+    await workspace.locator('[data-mw=close]').click();
+    await openMemory(page);
     await tab(panel, 'Consolidate');
     await expect(panel.locator('[data-role=progress]')).toHaveText('0 / 3 summaries');
     await tab(panel, 'Browse');
@@ -849,7 +850,7 @@ test('a summary reminder selects 25 messages and checks the full request before 
     await expect(notice).toBeHidden();
     await panel.getByText('Summary context', { exact: true }).click();
     await expect(panel.getByRole('combobox', { name: 'Previous summaries' })).toHaveValue('5');
-    await page.locator('#mw-side').getByLabel('Back to Memory').click();
+    await page.locator('[data-mw=library]').click();
     await page.getByLabel('Close Memory', { exact: true }).click();
     await page.evaluate(async () => {
         const { chat, eventSource, eventTypes } = SillyTavern.getContext();
@@ -904,7 +905,7 @@ test('automatic summaries wait for approval over the threshold and Manual stops 
     const notice = page.locator('#chlo-summary-notice');
     await expect(notice).toContainText('Automatic summary paused');
     expect(requests).toHaveLength(0);
-    await page.locator('#mw-side').getByLabel('Back to Memory').click();
+    await page.locator('[data-mw=library]').click();
     await page.getByLabel('Close Memory', { exact: true }).click();
     await notice.getByRole('button', { name: 'Review', exact: true }).click();
     await expect(panel.getByLabel('Last message')).toHaveValue('2');

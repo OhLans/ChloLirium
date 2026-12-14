@@ -39,7 +39,6 @@ export function memoryModelField(parent, settings, group = false, signal) {
     const { writer = '', consolidator, reviewer } = extension_settings.chloMemoryBooks ?? {};
     const routes = new Set([writer, consolidator || writer, reviewer || writer]);
     if (!group) {
-        routes.add(settings.assistant);
         routes.add(settings.flashProfile);
     }
     const mixed = settings.profile == null && routes.size > 1;
@@ -62,13 +61,12 @@ export function memoryModelField(parent, settings, group = false, signal) {
     status.setAttribute('role', 'status');
     parent.append(hint, notice, status);
     if (!group) {
-        const tasks = [['summaryRoute', 'Summaries, consolidation and reviews'], ['flashRoute', 'Flashbacks'], ['assistantRoute', 'Assistant fallback']];
+        const tasks = [['summaryRoute', 'Summaries, consolidation and reviews'], ['flashRoute', 'Flashbacks']];
         const overrides = section(parent, 'Task models', tasks.some(([key]) => settings[key] != null));
         for (const [key, task] of tasks) {
             const override = picker(overrides, task, settings[key] ?? 'inherit', [['inherit', 'Use default']]);
             override.onchange = () => { settings[key] = override.value === 'inherit' ? null : override.value; };
         }
-        overrides.append(node('small', 'A model selected in Damon for this chat takes priority over Assistant fallback.'));
     }
 
     let catalog, error;
@@ -76,11 +74,11 @@ export function memoryModelField(parent, settings, group = false, signal) {
         hint.textContent = mixed && select.value === 'legacy'
             ? 'Your tasks use different connections. Choose a model to set a shared default.'
             : group ? 'Used for summaries, consolidation and reviews in this group chat.'
-                : 'Default for summaries, consolidation, reviews, flashbacks and the Assistant in this chat and its next chapters.';
+                : 'Default for summaries, consolidation, reviews and flashbacks in this chat and its next chapters.';
         const plans = pickers.filter(input => planFromProfile(input.value));
         notice.hidden = !plans.length;
         const missing = catalog && plans.some(input => !catalog.some(item => item.value === input.value));
-        status.textContent = missing ? 'A selected ChatGPT model is unavailable. Reconnect in Damon or choose another model. Affected tasks will stop if the request fails.'
+        status.textContent = missing ? 'A selected ChatGPT model is unavailable. Reconnect the account or choose another model. Affected tasks will stop if the request fails.'
             : error || '';
         status.hidden = !status.textContent;
     }

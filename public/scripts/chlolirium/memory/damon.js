@@ -28,14 +28,13 @@ const prompts = {
     draft: 'Draft my next reply in my persona’s voice. ',
 };
 
-export function mountDamon(host, onOpen) {
-    const find = selector => host.querySelector(selector);
+export function mountDamon(host, drawer, onOpen, onSection) {
+    const find = selector => host.querySelector(selector) ?? drawer.querySelector(selector);
     const widget = find('.widget');
     const mini = find('.mini');
     const tailor = find('.tailor');
     const input = find('#mw-ask textarea');
     const log = find('#damon-log');
-    const options = find('#damon-options');
     const picker = find('[type=file]');
     const account = getCurrentUserHandle();
     const store = localforage.createInstance({ name: 'ChloLirium_Damon', storeName: 'photos' });
@@ -44,8 +43,8 @@ export function mountDamon(host, onOpen) {
     try {
         Object.assign(state, JSON.parse(localStorage.getItem(key)));
     } catch { /* Fall back to the original glass if storage is unavailable. */ }
-    let previous = 'gallery';
-    let page = 'gallery';
+    let expanded = false, reading;
+    let section = 'general';
     const name = () => state.name.trim() || defaults.name;
     function save() {
         try {
@@ -56,7 +55,9 @@ export function mountDamon(host, onOpen) {
     function place(x, y) {
         const { width, height } = host.getBoundingClientRect();
         const top = document.getElementById('top-settings-holder')?.getBoundingClientRect().bottom || 0;
-        const inset = document.querySelector('#rn-left-rail')?.getBoundingClientRect().right || 0;
+        const panel = document.querySelector('#chlo-workspace.open, #damon-settings.open')?.getBoundingClientRect();
+        const inset = panel && panel.right + width + 16 <= window.innerWidth ? panel.right
+            : document.querySelector('#rn-left-rail')?.getBoundingClientRect().right || 0;
         const max = window.innerWidth - width - 8;
         const left = Math.min(max, inset + 8);
         const point = {
@@ -72,11 +73,16 @@ export function mountDamon(host, onOpen) {
         commit(point) { state.point = point; save(); },
     });
     function fit() {
+        const toggle = find('[data-damon=toggle]');
+        const label = !host.hidden && !state.minimized && window.innerWidth > 1000 ? 'Hide widget' : 'Open widget';
+        if (toggle.textContent !== label) toggle.textContent = label;
+        find('[data-damon=hide]').hidden = host.hidden || window.innerWidth > 1000 && !state.minimized;
         if (host.hidden) return;
         const point = drag.point || state.point;
         place(point?.x, point?.y);
     }
-    new ResizeObserver(fit).observe(host);
+    const observer = new ResizeObserver(fit);
+    for (const el of [host, drawer, document.getElementById('chlo-workspace')]) observer.observe(el);
     window.addEventListener('resize', fit);
     function paint() {
         for (const prop of ['glass', 'ink', 'pearl']) host.style.setProperty('--' + prop, state[prop]);
@@ -86,33 +92,53 @@ export function mountDamon(host, onOpen) {
         host.style.setProperty('--blur', state.blur + 'px');
         host.style.setProperty('--width', state.width + 'px');
         for (const label of host.querySelectorAll('[data-name]')) label.textContent = name();
+        drawer.querySelector('[data-name]').textContent = name();
         find('.poem').textContent = state.quote;
         input.placeholder = 'Ask ' + name() + '…';
         widget.classList.toggle('still', !state.glow);
-        for (const mode of ['banner', 'strip']) widget.classList.toggle(mode, page === 'gallery' && state.layout === mode);
-        find('.cover').hidden = page === 'style' || (page !== 'gallery' && !state.ribbon);
-        for (const field of tailor.querySelectorAll('[name]')) {
+        for (const mode of ['banner', 'strip']) widget.classList.toggle(mode, state.layout === mode);
+        find('.cover').hidden = expanded && !state.ribbon;
+        for (const field of drawer.querySelectorAll('.tailor [name], input[name="name"]')) {
             if (field.type === 'checkbox') field.checked = state[field.name];
             else if (field.value !== String(state[field.name])) field.value = state[field.name];
         }
     }
 
+    function closeSettings() {
+        if (drawer.hidden) return;
+        drawer.hidden = true;
+        drawer.classList.remove('open');
+        onSection(null);
+        for (const b of document.querySelectorAll('button[aria-controls="damon-settings"]')) b.setAttribute('aria-expanded', 'false');
+        fit();
+    }
+    function settings(next = section) {
+        section = next;
+        drawer.hidden = false;
+        drawer.classList.add('open');
+        for (const b of document.querySelectorAll('button[aria-controls="damon-settings"]')) b.setAttribute('aria-expanded', 'true');
+        for (const b of drawer.querySelectorAll('[data-section]')) b.setAttribute('aria-pressed', String(b.dataset.section === section));
+        for (const el of drawer.querySelectorAll('[data-settings]')) el.hidden = el.dataset.settings !== section;
+        if (section === 'appearance' && window.innerWidth > 1000 && (host.hidden || state.minimized)) {
+            display(true);
+            onOpen();
+        }
+        onSection(section);
+        fit();
+    }
     function show(next) {
-        if (next === 'style' && page !== 'style') previous = page;
-        page = next;
-        const reading = page === 'history' || page === 'options';
-        widget.classList.toggle('chatting', page !== 'gallery');
-        tailor.hidden = page !== 'style';
-        find('.conversation').hidden = !reading;
-        find('.widget-foot').hidden = page === 'style';
-        log.hidden = page !== 'history';
-        options.hidden = page !== 'options';
-        const control = find('[data-damon=options]');
-        control.setAttribute('aria-pressed', String(page === 'options'));
-        control.title = page === 'options' ? 'Return to conversation' : 'Assistant settings';
-        find('[data-damon=history]').title = reading ? 'Gallery' : 'Conversation';
+        if (next === 'style') return settings('appearance');
+        if (next === 'options') return settings('context');
+        if (expanded && next !== 'history') reading = { first: log.firstChild, top: log.scrollTop };
+        expanded = next === 'history';
+        widget.classList.toggle('chatting', expanded);
+        log.hidden = !expanded;
+        find('[data-damon=history]').setAttribute('aria-expanded', String(expanded));
         paint();
-        if (page === 'history') log.scrollTop = log.scrollHeight;
+        if (expanded) {
+            log.scrollTop = reading && reading.first === log.firstChild ? reading.top : log.scrollHeight;
+            reading = null;
+        }
         find('.scroll').scrollTop = 0;
     }
     function display(visible, minimized = false) {
@@ -126,18 +152,21 @@ export function mountDamon(host, onOpen) {
         fit();
         save();
     }
-    function open(next = page, minimized = false) {
+    function open(next = expanded ? 'history' : 'gallery', minimized = false) {
+        closeSettings();
         display(true, minimized);
         show(next);
         onOpen();
     }
     const actions = {
-        gallery: () => show('gallery'),
-        history: () => show(['gallery', 'style'].includes(page) ? 'history' : 'gallery'),
-        options: () => show(page === 'options' ? 'history' : 'options'),
-        style: () => show('style'),
-        done: () => show(previous),
-        hide: () => { show('gallery'); display(false); },
+        history: () => show(expanded ? 'gallery' : 'history'),
+        options: () => settings('general'),
+        close: closeSettings,
+        toggle: () => {
+            if (host.hidden || state.minimized || window.innerWidth <= 1000) open();
+            else display(false);
+        },
+        hide: () => display(false),
         min: () => display(true, true),
         photos: () => choose(0, true),
         defaults: async () => {
@@ -192,8 +221,8 @@ export function mountDamon(host, onOpen) {
         }
         customize(verified.widget);
     }
-    tailor.addEventListener('input', ({ target }) => {
-        if (!target.name) return;
+    drawer.addEventListener('input', ({ target }) => {
+        if (!target.name || !target.closest('.tailor') && target.name !== 'name') return;
         const value = target.type === 'checkbox' ? target.checked : target.type === 'range' ? target.valueAsNumber : target.value;
         customize({ [target.name]: value });
     });
@@ -201,9 +230,10 @@ export function mountDamon(host, onOpen) {
     function photo(i, file) {
         if (urls[i]) URL.revokeObjectURL(urls[i]);
         urls[i] = file ? URL.createObjectURL(file) : '';
-        const slot = find('.f' + i + ' .photo');
-        slot.classList.toggle('user', !!file);
-        for (const frame of i === 0 ? [slot, find('.mini-image')] : [slot]) {
+        const slots = [host, drawer].map(el => el.querySelector('.f' + i + ' .photo'));
+        if (i === 0) slots.push(find('.mini-image'));
+        for (const frame of slots) {
+            frame.classList.toggle('user', !!file);
             frame.replaceChildren();
             if (file) {
                 const image = new Image();
@@ -232,37 +262,39 @@ export function mountDamon(host, onOpen) {
         picker.onchange = async () => {
             try {
                 for (const [offset, file] of [...picker.files].slice(0, 4).entries()) await replace(first + offset, file);
-                show('gallery');
             } catch (error) { report(error); }
         };
         picker.click();
     }
     mini.onclick = () => open();
-    host.addEventListener('click', event => {
+    for (const el of [host, drawer]) el.addEventListener('click', event => {
         const target = event.target.closest('button');
         if (!target) return;
         const { slot, task, damon } = target.dataset;
+        if (target.dataset.section) settings(target.dataset.section);
         if (slot !== undefined) choose(Number(slot), false);
         if (damon) Promise.resolve(actions[damon]()).catch(report);
         if (task) {
-            show(task === 'books' ? 'options' : 'history');
+            show('history');
             if (!input.value.trim()) input.value = prompts[task];
             input.dispatchEvent(new Event('input'));
-            input.focus();
+            if (task === 'books') settings('context');
+            else input.focus();
         }
     });
     input.oninput = () => {
         input.style.height = 'auto';
         input.style.height = input.scrollHeight + 'px';
     };
-    host.addEventListener('keydown', event => {
+    for (const el of [host, drawer]) el.addEventListener('keydown', event => {
         if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
         event.preventDefault();
         event.stopPropagation();
-        if (page !== 'gallery') show('gallery');
+        if (!drawer.hidden) closeSettings();
+        else if (expanded) show('gallery');
         else display(false);
     });
     show('gallery');
-    return { open, show, name, appearance, review, apply, minimize: actions.min, restore: () => { if (state.visible) open('gallery', state.minimized); },
-        toggle: () => host.hidden || state.minimized ? open() : display(false) };
+    return { open, show, name, settings, closeSettings, appearance, review, apply, minimize: actions.min, restore: () => { if (state.visible) open('gallery', state.minimized); },
+        toggle: () => drawer.hidden ? settings() : closeSettings() };
 }

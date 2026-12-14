@@ -32,7 +32,7 @@ async function readState(root, file, key) {
 
 // One profile and one chapter per file. General settings saves may come from
 // old tabs and must never be able to change where a question goes.
-export async function assistantState(root, { avatar, file, integrity, action, revision, plan, includeDescriptions, contextTokens, reply }) {
+export async function assistantState(root, { avatar, file, integrity, action, revision, plan, profile, includeDescriptions, contextTokens, reply }) {
     if (!isRecallFile(avatar, '.png') || !isRecallFile(file) || typeof integrity !== 'string' || !integrity || integrity.length > 512) return 400;
     const key = JSON.stringify([avatar, file, integrity]);
     const target = path.join(root, 'memory-assistant', digest(key) + '.json');
@@ -47,6 +47,9 @@ export async function assistantState(root, { avatar, file, integrity, action, re
                 return { unchanged: true };
             case 'choose':
                 if (!validPlan(plan)) return 400;
+                if (profile !== undefined && (plan || typeof profile !== 'string' || profile.length > 512 || profile.startsWith('chatgpt-plan:'))) return 400;
+                if (profile === undefined) delete state.profile;
+                else state.profile = profile;
                 state.plan = plan && { id: plan.id, model: plan.model, name: plan.name };
                 break;
             case 'context':

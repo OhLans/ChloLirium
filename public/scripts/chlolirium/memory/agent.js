@@ -24,8 +24,25 @@ const routineKey = 'damon-routines';
 export function routines() {
     return JSON.parse(accountStorage.getItem(routineKey) || '[]');
 }
-export function forgetRoutine(name) {
-    accountStorage.setItem(routineKey, JSON.stringify(routines().filter(r => r.name !== name)));
+function validateRoutine(name, steps) {
+    if (typeof name !== 'string' || !name.trim() || name.length > 80 || !Array.isArray(steps) || steps.length < 1 || steps.length > 20
+        || steps.some(step => typeof step !== 'string' || !step.trim() || step.length > 1500)) throw new Error('Give the routine a name and 1–20 short steps.');
+}
+
+// Edit a particular saved version, including its position in the list.
+export function editRoutine(original, replacement, move = 0) {
+    const rows = routines();
+    const index = original ? rows.findIndex(row => row.name === original.name) : rows.length;
+    if (original && (index < 0 || JSON.stringify(rows[index].steps) !== JSON.stringify(original.steps))) {
+        throw new Error('Routine changed. Reopen Routines to review it.');
+    }
+    if (original) rows.splice(index, 1);
+    if (replacement) {
+        validateRoutine(replacement.name, replacement.steps);
+        if (rows.some(row => normalize(row.name) === normalize(replacement.name))) throw new Error('That routine name is already in use.');
+        rows.splice(Math.max(0, index + move), 0, replacement);
+    }
+    accountStorage.setItem(routineKey, JSON.stringify(rows));
 }
 const normalize = text => text.trim().toLowerCase().replace(/^(?:run|start|execute)\s+(?:routine\s+)?|[.!]$/gu, '').trim();
 export const findRoutine = text => routines().find(row => normalize(row.name) === normalize(text));
@@ -136,7 +153,7 @@ export async function runTask(ctx) {
     if (['prepare', 'diagnostic', 'tracker', 'flashback', 'books', 'writing'].includes(task)) input.profiles = profiles;
     if (['diagnostic', 'prepare', 'routing', 'flashback', 'prompt'].includes(task)) input.settings = assistantSettings(session);
     if (task === 'routine') input.routines = routines().map(r => r.name);
-    if (task === 'routing') Object.assign(input, { connections: await routingChoices(signal), shared: settings.profile, plan: session.assistant.plan?.name });
+    if (task === 'routing') Object.assign(input, { connections: await routingChoices(signal), shared: settings.profile, plan: session.assistant.plan?.name, assistantProfile: session.assistant.profile });
     if (task === 'appearance') {
         input.appearance = appearance();
         input.settings = assistantSettings(session);
@@ -245,8 +262,7 @@ export async function runTask(ctx) {
     else if (task === 'flashback' && change.flashback) proposal = flashReview(change.flashback, settings.flashbook, flash, windows);
     else if (task === 'routine' && change.routine) {
         const { name, steps } = change.routine;
-        if (typeof name !== 'string' || !name.trim() || name.length > 80 || !Array.isArray(steps) || steps.length < 1 || steps.length > 20
-            || steps.some(step => typeof step !== 'string' || !step.trim() || step.length > 1500)) throw new Error('Give the routine a name and 1–20 short steps.');
+        validateRoutine(name, steps);
         proposal = { tool: task, title: 'Save routine · ' + name, before: findRoutine(name)?.steps ?? null, patch: { name, steps } };
     } else if (task === 'routine' && typeof change.run === 'string' && findRoutine(change.run)) proposal = { tool: 'run', name: change.run };
     else if (input.settings && change.settings) {
@@ -267,7 +283,7 @@ export async function applyTask(item, choice = 0, session) {
         case 'routine': {
             const original = findRoutine(p.patch.name);
             if (JSON.stringify(original?.steps ?? null) !== JSON.stringify(p.before)) throw new Error('Routine changed. Request a fresh review.');
-            accountStorage.setItem(routineKey, JSON.stringify([...routines().filter(r => r.name !== original?.name), p.patch]));
+            editRoutine(original, p.patch);
             return;
         }
         default: throw new Error('Unsupported action.');

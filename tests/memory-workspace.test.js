@@ -46,7 +46,15 @@ test('Assistant migrates exact chapter preferences and preserves unknown authors
     const switched = await assistantState(dir, { ...scope, action: 'choose', revision: next.revision, plan: null });
     expect(switched).toMatchObject({ plan: null, thread: [old, reply] });
     expect(await assistantState(dir, { ...scope, action: 'choose', revision: initial.revision, plan })).toMatchObject({ conflict: true, plan: null });
-    await assistantState(dir, { ...scope, action: 'clear', revision: switched.revision });
+    const profile = { ...scope, action: 'choose', revision: switched.revision, plan: null, profile: 'saved' };
+    expect(await assistantState(dir, { ...profile, plan })).toBe(400);
+    expect(await assistantState(dir, { ...profile, profile: 'chatgpt-plan:invalid' })).toBe(400);
+    const chosen = await assistantState(dir, profile);
+    expect(await assistantState(dir, load)).toMatchObject({ plan: null, profile: 'saved', thread: [old, reply] });
+    expect(await assistantState(dir, profile)).toMatchObject({ conflict: true, profile: 'saved' });
+    const direct = await assistantState(dir, { ...profile, revision: chosen.revision, profile: '' });
+    expect(direct).toMatchObject({ plan: null, profile: '' });
+    await assistantState(dir, { ...scope, action: 'clear', revision: direct.revision });
     await writeFile(pathToSettings, JSON.stringify(settings));
     expect(await assistantState(dir, load)).toMatchObject({ plan: null, thread: [] });
 });

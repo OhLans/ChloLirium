@@ -84,7 +84,7 @@ const LEFT_NAV = [
         disclosure: true,
         click: '#chlo-damon-button > button',
         icon: '#chlo-damon-button .drawer-icon',
-        panel: '#chlo-damon',
+        panel: '#damon-settings',
     },
     {
         key: 'quickreplies',

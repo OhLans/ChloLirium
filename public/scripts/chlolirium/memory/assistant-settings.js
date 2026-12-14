@@ -20,7 +20,7 @@ const allowed = {
 };
 
 export const settingLabels = {
-    summaryRoute: 'Summary connection', flashRoute: 'Flashback connection', assistantRoute: 'Assistant fallback connection', flashPrompt: 'Selection instructions',
+    summaryRoute: 'Summary connection', flashRoute: 'Flashback connection', assistantRoute: 'Assistant chapter default', flashPrompt: 'Selection instructions',
     interval: 'Messages per summary', creation: 'Summary creation', book: 'Destination Lorebook',
     tokenWarningThreshold: 'Summary input warning', previous: 'Previous summaries', relevant: 'Include relevant memories',
     budget: 'Chat recall budget', threshold: 'Chapter reminder', flashbacks: 'Recall flashbacks',

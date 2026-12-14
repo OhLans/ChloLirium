@@ -11,8 +11,8 @@ export async function request(action, payload, signal) {
     }
     if (!response.ok) {
         const error = data.code === 'subscription_sharing_usage_limit_exceeded' || response.status === 429
-            ? 'ChatGPT usage limit reached. Open Assistant model → Manage usage.'
-            : data.message || 'ChatGPT connection failed. Check Assistant model.';
+            ? 'ChatGPT usage limit reached. Open Connections → Manage usage.'
+            : data.message || 'ChatGPT connection failed. Check Connections.';
         throw new Error(error + (data.requestId ? ' (' + data.requestId + ')' : ''));
     }
     return data;
@@ -38,14 +38,20 @@ export function planFromProfile(profile) {
     return { id, model, name: names.get(profile) || model || 'Unknown model' };
 }
 
-export function assistantPlan(session) {
+export function assistantProfile(session) {
     const memory = session.metadata.chloMemory;
-    return session.assistant.plan ?? planFromProfile(memory?.assistantRoute ?? memory?.profile);
+    // Keep an explicit empty ID (current chat connection) distinct from a
+    // missing choice in older chats that inherited the shared Memory default.
+    return session.assistant.profile ?? memory?.assistantRoute ?? memory?.profile ?? memory?.assistant ?? '';
 }
 
-export async function planChoices(signal) {
+export function assistantPlan(session) {
+    return session.assistant.plan ?? planFromProfile(assistantProfile(session));
+}
+
+export async function planChoices(signal, registered) {
     if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return [];
-    const { accounts } = await request('accounts', {}, signal);
+    const accounts = registered ?? (await request('accounts', {}, signal)).accounts;
     const results = await Promise.allSettled(accounts.filter(a => a.signedIn && a.enabled).map(async account => {
         const { models } = await request('models', { id: account.id }, signal);
         const number = accounts.indexOf(account) + 1;
