@@ -306,25 +306,19 @@ export class SettingsUi {
         }
     }
     async doDeleteQrSet(qrs) {
-        await qrs.delete();
-        //TODO (HACK) should just bubble up from QuickReplySet.delete() but that would require proper or at least more comples onDelete listeners
-        for (let i = this.settings.config.setList.length - 1; i >= 0; i--) {
-            if (this.settings.config.setList[i].set == qrs) {
-                this.settings.config.setList.splice(i, 1);
-            }
+        if (!await qrs.delete()) throw new Error('Quick Reply set could not be deleted.');
+        this.removeDeletedSets();
+    }
+
+    // Refresh assignments and composer shortcuts once, including after a partial failure.
+    removeDeletedSets() {
+        const { config, chatConfig, charConfig, characterConfigs } = this.settings;
+        for (const scope of new Set([config, chatConfig, charConfig, ...Object.values(characterConfigs)])) {
+            if (scope) scope.setList = scope.setList.filter(link => !link.set.isDeleted);
         }
-        if (this.settings.chatConfig) {
-            for (let i = this.settings.chatConfig.setList.length - 1; i >= 0; i--) {
-                if (this.settings.chatConfig.setList[i].set == qrs) {
-                    this.settings.chatConfig.setList.splice(i, 1);
-                }
-            }
-        }
-        if (this.settings.charConfig) {
-            for (let i = this.settings.charConfig.setList.length - 1; i >= 0; i--) {
-                if (this.settings.charConfig.setList[i].set == qrs) {
-                    this.settings.charConfig.setList.splice(i, 1);
-                }
+        for (const set of QuickReplySet.list) {
+            for (const reply of set.qrList) {
+                reply.contextList = reply.contextList.filter(link => !link.set?.isDeleted);
             }
         }
         this.settings.save();

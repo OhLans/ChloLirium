@@ -207,16 +207,22 @@
     margin-inline: 0;
 }
 
+.chlo-qr-item {
+    display: flex;
+    align-items: center;
+    border-block-end: 1px solid var(--settings-line);
+}
+
 .chlo-qr-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     min-height: 46px;
     padding: 7px 10px;
     border: 1px solid transparent;
-    border-block-end-color: var(--settings-line);
     color: inherit;
     background: transparent;
     font: inherit;
@@ -226,6 +232,87 @@
 
 .chlo-qr-row:hover {
     background: var(--settings-surface);
+}
+
+.chlo-qr-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    font: inherit;
+    font-size: .88em;
+    background: transparent;
+    color: inherit;
+    opacity: .73;
+    cursor: pointer;
+}
+
+.chlo-qr-icon:is(:hover, :focus-visible) {
+    background: var(--settings-surface);
+    opacity: 1;
+}
+
+.chlo-qr-trash:is(:hover, :focus-visible),
+#chlo-qr-delete:enabled {
+    color: color-mix(in srgb, currentColor 50%, #ee7070);
+    background: color-mix(in srgb, #ee7070 10%, transparent);
+}
+
+.chlo-qr-icon[aria-expanded="true"] i {
+    transform: rotate(90deg);
+}
+
+.chlo-qr-group .chlo-qr-row {
+    justify-content: flex-start;
+    margin: 0;
+}
+
+.chlo-qr-group .chlo-qr-row:has(:checked) {
+    background: color-mix(in srgb, var(--settings-accent) 15%, transparent);
+}
+
+.chlo-qr-group .chlo-qr-row input {
+    flex: none;
+    margin: 0;
+}
+
+.chlo-qr-group input[type="checkbox"]:indeterminate::before {
+    transform: scale(1);
+    clip-path: inset(40% 0);
+}
+
+.chlo-qr-group .chlo-qr-item > .chlo-qr-row-text {
+    padding: 8px 10px;
+}
+
+.chlo-qr-children {
+    margin-inline-start: 18px;
+    border-inline-start: 1px solid var(--settings-line);
+}
+
+.chlo-qr-children strong {
+    font-weight: normal;
+}
+
+.chlo-qr-delete-list {
+    max-height: 45dvh;
+    margin: 12px 0;
+    padding-inline-start: 1.5em;
+    overflow: auto;
+    text-align: start;
+    overflow-wrap: anywhere;
+}
+
+.chlo-qr-delete-list li {
+    margin-block: 6px;
+}
+
+#chlo-qr-new-set {
+    margin-inline-end: auto;
 }
 
 .chlo-qr-row[aria-current="true"] {
@@ -261,6 +348,7 @@
 
 .chlo-qr-footer {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
@@ -415,6 +503,11 @@
 }
 
 @media (max-width: 1000px) {
+    .chlo-qr-icon {
+        width: 44px;
+        height: 44px;
+    }
+
     #chlo-quick-replies-drawer .chlo-settings-button {
         min-height: 44px;
     }

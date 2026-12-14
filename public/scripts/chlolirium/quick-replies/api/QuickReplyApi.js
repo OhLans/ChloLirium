@@ -443,7 +443,7 @@ export class QuickReplyApi {
         if (!set) {
             throw new Error(`No quick reply set with name "${name}" found.`);
         }
-        await set.delete();
+        await this.settingsUi.doDeleteQrSet(set);
         this.settingsUi.rerender();
     }
 

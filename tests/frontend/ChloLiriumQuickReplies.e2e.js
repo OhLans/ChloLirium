@@ -77,6 +77,163 @@ async function openDrawer(page) {
     await expect(page.locator('#chlo-quick-replies-drawer')).toBeVisible();
 }
 
+async function seedSet(name, labels) {
+    const file = path.join(dataRoot, 'default-user', 'QuickReplies', name + '.json');
+    await writeFile(file, JSON.stringify({
+        version: 2, name, disableSend: true,
+        qrList: labels.map((label, index) => ({ id: index + 1, label, message: label + ' text' })),
+    }));
+    return file;
+}
+
+for (const width of [1440, 390]) {
+    test('library deletes sets and individual replies together at ' + width, async ({ page }) => {
+        const prefix = 'Cleanup ' + width;
+        const group = await seedSet(prefix + ' group', ['One', 'Two']);
+        const single = await seedSet(prefix + ' single', ['Only']);
+        const mixed = await seedSet(prefix + ' mixed', ['Keep me', 'Remove me', 'Remove too']);
+        const drawer = await openApp(page, width, 844);
+        await openDrawer(page);
+        const library = drawer.locator('#chlo-qr-main-scroll');
+        const search = drawer.getByRole('searchbox');
+        await search.fill(prefix);
+        await expect(library.locator('.chlo-qr-trash')).toHaveCount(3);
+        const dialog = page.locator('dialog[open]');
+        await library.locator('.chlo-qr-trash').first().click();
+        await expect(dialog).toContainText(prefix + ' group');
+        await expect(dialog).toContainText('2 replies');
+        await dialog.locator('.popup-button-cancel').click();
+        await expect(drawer.locator('#chlo-qr-detail')).toBeHidden();
+        await drawer.getByRole('button', { name: 'Select', exact: true }).click();
+        const check = name => library.getByRole('checkbox', { name, exact: true });
+        await check('Select ' + prefix + ' group').check();
+        await check('Select ' + prefix + ' single').check();
+        await library.getByRole('button', { name: 'Show replies in ' + prefix + ' mixed' }).click();
+        await check('Select Remove me').check();
+        await library.getByRole('button', { name: 'Hide replies in ' + prefix + ' mixed' }).click();
+        await expect(check('Select ' + prefix + ' mixed')).toHaveJSProperty('indeterminate', true);
+        await search.fill('Remove too');
+        await check('Select Remove too').check();
+        const remove = drawer.getByRole('button', { name: 'Delete (4)' });
+        await remove.click();
+        for (const target of [prefix + ' group', prefix + ' single', 'Remove me', 'Remove too']) await expect(dialog).toContainText(target);
+        await expect(dialog).not.toContainText('Keep me');
+        await dialog.locator('.popup-button-cancel').click();
+        await expect(check('Select Remove too')).toBeChecked();
+        await remove.click();
+        await dialog.locator('.popup-button-ok').click();
+        await expect(drawer.getByRole('button', { name: 'Select', exact: true })).toBeVisible();
+        await expect(readFile(group)).rejects.toMatchObject({ code: 'ENOENT' });
+        await expect(readFile(single)).rejects.toMatchObject({ code: 'ENOENT' });
+        expect(JSON.parse(await readFile(mixed, 'utf8')).qrList.map(q => q.label)).toEqual(['Keep me']);
+        await openApp(page, width, 844);
+        await openDrawer(page);
+        await search.fill(prefix);
+        await expect(library.locator('[data-qr-set]')).toHaveCount(1);
+        await library.getByText(prefix + ' mixed').click();
+        await expect(drawer.locator('#chlo-qr-detail')).toContainText('Keep me');
+        await expect(drawer.locator('#chlo-qr-detail')).not.toContainText('Remove me');
+    });
+}
+
+test('trash removes the intended row and refreshes the active set and composer', async ({ page }) => {
+    const file = await seedSet('Tools for revision', ['Preserve', 'Discard']);
+    const drawer = await openApp(page, 1440, 900);
+    await page.evaluate(() => {
+        const api = window.quickReplyApi;
+        api.settings.config.addSet(api.getSetByName('Tools for revision'));
+    });
+    const bar = page.locator('#qr--bar');
+    await expect(bar).toContainText('Discard');
+    await openDrawer(page);
+    const library = drawer.locator('#chlo-qr-main-scroll');
+    await drawer.getByRole('searchbox').fill('Discard');
+    await expect(library).toContainText('1 of 2 replies');
+    await library.getByText('Tools for revision').click();
+    const detail = drawer.locator('#chlo-qr-detail');
+    const dialog = page.locator('dialog[open]');
+    await detail.locator('.chlo-qr-trash').click();
+    await expect(dialog).toContainText('Discard');
+    await expect(dialog).not.toContainText('Preserve');
+    await dialog.locator('.popup-button-ok').click();
+    await expect(bar).not.toContainText('Discard');
+    await expect(bar).toContainText('Preserve');
+    expect(JSON.parse(await readFile(file, 'utf8')).qrList.map(q => q.label)).toEqual(['Preserve']);
+    await drawer.getByRole('searchbox').fill('Tools for revision');
+    await library.locator('.chlo-qr-trash').click();
+    await expect(dialog).toContainText('1 reply');
+    await page.route('**/api/quick-replies/delete', async route => {
+        await page.evaluate(() => {
+            window.pendingEdit = window.quickReplyApi.getSetByName('Tools for revision').save();
+        });
+        await route.continue();
+    });
+    await dialog.locator('.popup-button-ok').click();
+    await expect(detail).toBeHidden();
+    await page.evaluate(() => window.pendingEdit);
+    await expect(bar).not.toContainText('Preserve');
+    await expect(bar).toContainText('Keep it brief');
+    await expect(readFile(file)).rejects.toMatchObject({ code: 'ENOENT' });
+    await drawer.getByRole('button', { name: 'Active sets' }).click();
+    await expect(library).not.toContainText('Tools for revision');
+    await expect(library).toContainText('Chat Styles');
+});
+
+test('changing a batch during confirmation requires reviewing it again', async ({ page }) => {
+    const file = await seedSet('In progress', ['Original']);
+    const drawer = await openApp(page, 1440, 900);
+    await openDrawer(page);
+    await drawer.getByRole('searchbox').fill('In progress');
+    const library = drawer.locator('#chlo-qr-main-scroll');
+    await library.getByText('In progress').click();
+    await drawer.getByRole('button', { name: 'Select', exact: true }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await library.getByLabel('Select In progress').check();
+    const remove = drawer.getByRole('button', { name: 'Delete (1)' });
+    await remove.click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toContainText('1 reply');
+    await page.evaluate(async () => {
+        const set = window.quickReplyApi.getSetByName('In progress');
+        set.addQuickReply({ label: 'New addition', message: 'Keep this' });
+        await set.save();
+    });
+    await dialog.locator('.popup-button-ok').click();
+    await expect(library).toContainText('2 replies');
+    expect(JSON.parse(await readFile(file, 'utf8')).qrList.map(q => q.label)).toEqual(['Original', 'New addition']);
+    await remove.click();
+    await expect(dialog).toContainText('2 replies');
+    await dialog.locator('.popup-button-cancel').click();
+    await drawer.getByRole('button', { name: 'Cancel' }).click();
+    await expect(drawer.locator('#chlo-qr-detail')).toContainText('New addition');
+});
+
+test('select all is filtered and a failed deletion stays selected for retry', async ({ page }) => {
+    const first = await seedSet('Batch Alpha', ['First']);
+    const second = await seedSet('Batch Bravo', ['Second']);
+    const drawer = await openApp(page, 390, 844);
+    await openDrawer(page);
+    const library = drawer.locator('#chlo-qr-main-scroll');
+    await drawer.getByRole('searchbox').fill('Batch ');
+    await drawer.getByRole('button', { name: 'Select', exact: true }).click();
+    await drawer.getByRole('button', { name: 'Select all' }).click();
+    const dialog = page.locator('dialog[open]');
+    await page.route('**/api/quick-replies/delete', route => route.request().postDataJSON().name === 'Batch Bravo'
+        ? route.fulfill({ status: 500 }) : route.continue());
+    await drawer.getByRole('button', { name: 'Delete (2)' }).click();
+    await dialog.locator('.popup-button-ok').click();
+    await expect(library.getByText('Batch Alpha')).toHaveCount(0);
+    await expect(library.getByLabel('Select Batch Bravo')).toBeChecked();
+    await expect(readFile(first)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(JSON.parse(await readFile(second, 'utf8')).name).toBe('Batch Bravo');
+    await page.unroute('**/api/quick-replies/delete');
+    await drawer.getByRole('button', { name: 'Delete (1)' }).click();
+    await dialog.locator('.popup-button-ok').click();
+    await expect(library.getByText('Batch Bravo')).toHaveCount(0);
+    await drawer.getByRole('searchbox').fill('');
+    await expect(library.getByText('Chat Styles')).toBeVisible();
+});
+
 test('desktop opens a centered library with a separate detail and no duplicate drawer or composer shortcut', async ({ page }) => {
     const drawer = await openApp(page, 1920, 1000);
     const chat = page.locator('#sheld');
