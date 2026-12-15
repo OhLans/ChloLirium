@@ -2200,7 +2200,7 @@ test('Lorebook Entries keep rows even and share the saved desktop width with Lib
     expect(settings.accountStorage).not.toHaveProperty('damon-lore-width');
 });
 
-test('Lorebooks Library saves movable dividers between book cards', async ({ page }) => {
+test('Lorebooks Library saves book and divider order across mouse, keyboard and touch moves', async ({ page }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 1520, height: 900 });
     const railButton = page.locator('#rn-left-rail [data-rn-key="worldinfo"]');
@@ -2222,19 +2222,35 @@ test('Lorebooks Library saves movable dividers between book cards', async ({ pag
     await handle.press('ArrowDown');
     await expect(titles).toHaveText(['City notes', 'Story notes', 'Eldoria', 'QA Ledger', 'Travel notes']);
 
-    const grip = await handle.boundingBox();
-    const target = await list.getByRole('button', { name: 'QA Ledger' }).boundingBox();
-    const x = grip.x + grip.width / 2;
-    await page.mouse.move(x, grip.y + grip.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(x, target.y + target.height - 4, { steps: 20 });
-    await page.mouse.up();
-    const reordered = ['City notes', 'Eldoria', 'QA Ledger', 'Story notes', 'Travel notes'];
+    const book = name => list.getByRole('button', { name, exact: true });
+    const icon = name => book(name).locator('.chlo-lore-row-icon');
+    async function dragDown(source, destination) {
+        const grip = await source.boundingBox();
+        const target = await destination.boundingBox();
+        const x = grip.x + grip.width / 2;
+        await page.mouse.move(x, grip.y + grip.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(x, target.y + target.height - 4, { steps: 20 });
+        await page.mouse.up();
+    }
+    await dragDown(handle, book('QA Ledger'));
+    await expect(titles).toHaveText(['City notes', 'Eldoria', 'QA Ledger', 'Story notes', 'Travel notes']);
+    await expect(icon('City notes')).toHaveCSS('cursor', 'grab');
+    await dragDown(book('City notes').locator('.chlo-lore-book-title'), book('Travel notes'));
+    await expect(titles).toHaveText(['City notes', 'Eldoria', 'QA Ledger', 'Story notes', 'Travel notes']);
+    await dragDown(icon('City notes'), book('Travel notes'));
+    const reordered = ['Eldoria', 'QA Ledger', 'Story notes', 'Travel notes', 'City notes'];
     await expect(titles).toHaveText(reordered);
 
     const search = library.getByRole('searchbox', { name: 'Find a lorebook' });
-    await search.fill('travel');
-    await expect(titles).toHaveText(['Travel notes']);
+    await search.fill('notes');
+    await expect(titles).toHaveText(['Travel notes', 'City notes']);
+    await book('City notes').press('Alt+ArrowUp');
+    await expect(titles).toHaveText(['City notes', 'Travel notes']);
+    await search.clear();
+    await expect(titles).toHaveText(['Eldoria', 'QA Ledger', 'Story notes', 'City notes', 'Travel notes']);
+    await search.fill('notes');
+    await book('City notes').press('Alt+ArrowDown');
     await search.clear();
     await expect(titles).toHaveText(reordered);
 
@@ -2244,7 +2260,7 @@ test('Lorebooks Library saves movable dividers between book cards', async ({ pag
     if (!await library.isVisible()) await railButton.click();
     await expect(titles).toHaveText(reordered);
 
-    await list.getByRole('button', { name: 'Travel notes' }).click();
+    await icon('Travel notes').click();
     const entries = drawer.getByRole('tabpanel', { name: 'Entries' });
     await entries.getByLabel('Sort and manage').click();
     await entries.getByRole('button', { name: 'Rename', exact: true }).click();
@@ -2254,29 +2270,37 @@ test('Lorebooks Library saves movable dividers between book cards', async ({ pag
     await drawer.getByRole('tab', { name: 'Library' }).click();
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(titles).toHaveText(['City notes', 'Eldoria', 'QA Ledger', 'Story notes', 'Travel handbook']);
+    await expect(titles).toHaveText(['Eldoria', 'QA Ledger', 'Story notes', 'Travel handbook', 'City notes']);
     await expect(library.getByRole('button', { name: 'New book' })).toBeVisible();
     await expect(library.getByRole('button', { name: 'Import lorebook' })).toBeVisible();
     expect(await library.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 
     const touch = await page.context().newCDPSession(page);
     await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
-    const phoneGrip = await handle.boundingBox();
-    const phoneTarget = await list.getByRole('button', { name: 'Eldoria' }).boundingBox();
-    const touchX = Math.round(phoneGrip.x + phoneGrip.width / 2);
-    const startY = Math.round(phoneGrip.y + phoneGrip.height / 2);
-    const endY = Math.round(phoneTarget.y + 4);
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: touchX, y: startY }] });
-    for (let step = 1; step <= 12; step++) {
-        const y = Math.round(startY + (endY - startY) * step / 12);
-        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: touchX, y }] });
+    async function touchUp(source, destination) {
+        const phoneGrip = await source.boundingBox();
+        const phoneTarget = await destination.boundingBox();
+        const touchX = Math.round(phoneGrip.x + phoneGrip.width / 2);
+        const startY = Math.round(phoneGrip.y + phoneGrip.height / 2);
+        const endY = Math.round(phoneTarget.y + 4);
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: touchX, y: startY }] });
+        for (let step = 1; step <= 12; step++) {
+            const y = Math.round(startY + (endY - startY) * step / 12);
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: touchX, y }] });
+        }
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     }
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await touchUp(handle, book('Eldoria'));
+    await expect(titles).toHaveText(['Story notes', 'Eldoria', 'QA Ledger', 'Travel handbook', 'City notes']);
+    await touchUp(icon('City notes'), handle);
+    await expect(library).toBeVisible();
     await expect(titles).toHaveText(['City notes', 'Story notes', 'Eldoria', 'QA Ledger', 'Travel handbook']);
 
     await list.getByRole('button', { name: 'Delete divider: Story notes' }).click();
     await expect(titles).toHaveText(['City notes', 'Eldoria', 'QA Ledger', 'Travel handbook']);
     await page.evaluate(async () => {
+        const { accountStorage } = await import('/scripts/util/AccountStorage.js');
+        accountStorage.removeItem('chlo-lorebook-order');
         const { deleteWorldInfo, loadWorldInfo, saveWorldInfo } = await import('/scripts/world-info.js');
         await saveWorldInfo('Travel notes', await loadWorldInfo('Travel handbook'), true, { checkResponse: true });
         await deleteWorldInfo('Travel handbook');
@@ -2429,7 +2453,8 @@ test('Lorebooks uses a docked library, compact entries, and a split editor with 
     await expect(library.locator('#chlo-lore-chat-book, #WIMultiSelector')).toHaveCount(0);
     const chooser = page.waitForEvent('filechooser');
     await library.getByRole('button', { name: 'Import lorebook' }).click();
-    expect(await (await chooser).element().getAttribute('id')).toBe('world_import_file');
+    const importInput = (await chooser).element();
+    expect(await importInput.evaluate(input => input.id)).toBe('world_import_file');
     await library.getByRole('button', { name: 'New book' }).click();
     const newBook = page.locator('dialog[open]');
     await expect(newBook).toContainText('Create a new World Info');
@@ -2558,8 +2583,12 @@ test('Lorebooks uses a docked library, compact entries, and a split editor with 
     await expect(library.getByRole('button', { name: 'City notes Global', exact: true })).toBeVisible();
     await drawer.getByRole('tab', { name: 'Settings' }).click();
     await globallyActive.locator('summary').click();
+    // World Info copies the selection into settings on its own debounce.
+    const cleared = page.waitForResponse(response => response.url().endsWith('/api/settings/save') && response.ok()
+        && response.request().postDataJSON().world_info_settings?.world_info?.globalSelect?.length === 0);
     await globallyActive.getByRole('button', { name: 'Remove all items' }).click();
     await expect(globallyActive.locator('select')).toHaveValues([]);
+    await cleared;
 });
 
 test('Lorebooks opens a linked book and uses a single-pane editor on narrow screens', async ({ page }) => {

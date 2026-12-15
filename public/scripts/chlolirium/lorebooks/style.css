@@ -322,12 +322,16 @@
 }
 
 .chlo-lore-divider .chlo-lore-tool { flex: none; }
+.chlo-lore-book > .chlo-lore-row-icon,
 .chlo-lore-divider-handle { cursor: grab; touch-action: none; }
+.chlo-lore-book.ui-sortable-helper,
+.chlo-lore-book.ui-sortable-helper > .chlo-lore-row-icon,
 .chlo-lore-divider.ui-sortable-helper .chlo-lore-divider-handle { cursor: grabbing; }
 .chlo-lore-divider-delete { order: 1; }
 
 .chlo-lore-divider-placeholder {
     box-sizing: border-box;
+    background: transparent;
     border: 1px dashed var(--settings-accent);
     border-radius: 7px;
     visibility: visible !important;

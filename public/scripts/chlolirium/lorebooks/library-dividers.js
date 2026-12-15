@@ -1,30 +1,53 @@
 import { accountStorage } from '../../util/AccountStorage.js';
 
-const storageKey = 'chlo-lorebook-dividers';
+const dividerKey = 'chlo-lorebook-dividers';
+const orderKey = 'chlo-lorebook-order';
 
 /** @typedef {{ id: string, title: string, before: string | null }} LibraryDivider */
 
-/** @returns {LibraryDivider[]} */
-export function readLorebookDividers() {
+function readArray(key) {
     try {
-        const dividers = JSON.parse(accountStorage.getItem(storageKey) ?? '[]');
-        if (!Array.isArray(dividers)) return [];
-        return dividers.filter(divider => divider && typeof divider.id === 'string'
-            && typeof divider.title === 'string' && (divider.before === null || typeof divider.before === 'string'));
+        const value = JSON.parse(accountStorage.getItem(key) ?? '[]');
+        return Array.isArray(value) ? value : [];
     } catch {
         return [];
     }
 }
 
-/** @param {LibraryDivider[]} dividers */
-export function writeLorebookDividers(dividers) {
-    accountStorage.setItem(storageKey, JSON.stringify(dividers));
+/** Order only the Library view. The editor and activation selectors use world_names indices. */
+export function libraryOptions(select) {
+    const options = Array.from(select.options).filter(option => option.value !== '');
+    const saved = readArray(orderKey);
+    if (!saved.length) return options;
+
+    // Leave new books in their original order after the ones already placed.
+    const order = new Map(saved.map((name, index) => [name, index]));
+    const rank = option => order.get(option.text) ?? saved.length;
+    return options.sort((a, b) => rank(a) - rank(b));
 }
 
-/** Keep a divider attached to the same book when its name changes. */
-export function retargetLorebookDividers(oldName, newName) {
+export function writeLorebookOrder(names) {
+    accountStorage.setItem(orderKey, JSON.stringify(names));
+}
+
+/** @returns {LibraryDivider[]} */
+export function readLorebookDividers() {
+    return readArray(dividerKey).filter(divider => divider && typeof divider.id === 'string'
+        && typeof divider.title === 'string' && (divider.before === null || typeof divider.before === 'string'));
+}
+
+/** @param {LibraryDivider[]} dividers */
+export function writeLorebookDividers(dividers) {
+    accountStorage.setItem(dividerKey, JSON.stringify(dividers));
+}
+
+/** Preserve the book's position and any divider directly above it on rename. */
+export function retargetLorebookLayout(oldName, newName) {
+    const order = readArray(orderKey);
     const dividers = readLorebookDividers();
-    if (!dividers.some(divider => divider.before === oldName)) return false;
-    writeLorebookDividers(dividers.map(divider => divider.before === oldName ? { ...divider, before: newName } : divider));
-    return true;
+    const placed = order.includes(oldName);
+    const anchored = dividers.some(divider => divider.before === oldName);
+    if (placed) writeLorebookOrder(order.filter(name => name !== newName).map(name => name === oldName ? newName : name));
+    if (anchored) writeLorebookDividers(dividers.map(divider => divider.before === oldName ? { ...divider, before: newName } : divider));
+    return placed || anchored;
 }

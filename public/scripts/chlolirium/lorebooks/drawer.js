@@ -3,7 +3,7 @@ import { Popup } from '../../popup.js';
 import { uuidv4 } from '../../utils.js';
 import { getEntryDividers } from './entry-dividers.js';
 import { initLorebookWidth } from './entry-width.js';
-import { readLorebookDividers, writeLorebookDividers } from './library-dividers.js';
+import { libraryOptions, readLorebookDividers, writeLorebookDividers, writeLorebookOrder } from './library-dividers.js';
 
 const byId = id => document.getElementById(id);
 const drawer = () => byId('WorldInfo');
@@ -24,16 +24,10 @@ function icon(name, className = '') {
     return element;
 }
 
-function createDividerRow({ id, title }, { itemSelector, onMove, onRemove }) {
-    const row = node('div', 'chlo-lore-divider');
-    row.dataset.dividerId = id;
-    const handle = node('button', 'chlo-lore-tool chlo-lore-divider-handle');
-    handle.type = 'button';
-    handle.setAttribute('aria-label', t`Move divider: ${title}`);
-    handle.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown');
-    handle.title = t`Drag to move or use the up and down arrow keys`;
-    handle.append(icon('grip-vertical'));
+function bindRowMovement(row, handle, itemSelector, onMove, requireAlt = false) {
+    handle.setAttribute('aria-keyshortcuts', requireAlt ? 'Alt+ArrowUp Alt+ArrowDown' : 'ArrowUp ArrowDown');
     handle.addEventListener('keydown', event => {
+        if (requireAlt && !event.altKey) return;
         if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
         event.preventDefault();
         const up = event.key === 'ArrowUp';
@@ -41,9 +35,20 @@ function createDividerRow({ id, title }, { itemSelector, onMove, onRemove }) {
         if (!neighbor?.matches(`${itemSelector}, .chlo-lore-divider`)) return;
         if (up) neighbor.before(row);
         else neighbor.after(row);
-        onMove();
+        onMove(row);
         handle.focus();
     });
+}
+
+function createDividerRow({ id, title }, { itemSelector, onMove, onRemove }) {
+    const row = node('div', 'chlo-lore-divider');
+    row.dataset.dividerId = id;
+    const handle = node('button', 'chlo-lore-tool chlo-lore-divider-handle');
+    handle.type = 'button';
+    handle.setAttribute('aria-label', t`Move divider: ${title}`);
+    handle.title = t`Drag to move or use the up and down arrow keys`;
+    handle.append(icon('grip-vertical'));
+    bindRowMovement(row, handle, itemSelector, onMove);
 
     const remove = node('button', 'chlo-lore-tool chlo-lore-divider-delete');
     remove.type = 'button';
@@ -100,7 +105,7 @@ export function initLorebookDrawer({ getChatBook, setChatBook }) {
     const list = byId('chlo-lore-books');
     const addDivider = byId('chlo-lore-add-divider');
     const note = byId('chlo-lore-chat-note');
-    let draggingDivider = false;
+    let draggingLibraryRow = false;
     const columns = node('div', 'chlo-lore-entry-grid chlo-lore-entry-columns');
     columns.setAttribute('aria-hidden', 'true');
     columns.append(node('span', 'chlo-lore-col-title', t`Entry`));
@@ -137,8 +142,21 @@ export function initLorebookDrawer({ getChatBook, setChatBook }) {
         }
     });
 
-    function saveDividerOrder() {
-        const saved = new Map(readLorebookDividers().map(divider => [divider.id, divider]));
+    function saveLibraryOrder(movedRow) {
+        const names = Array.from(list.querySelectorAll('.chlo-lore-book'), row => row.dataset.lorebook);
+        const current = readLorebookDividers();
+        if (search.value.trim()) {
+            // Keep hidden books and dividers in place when reordering search results.
+            const visible = new Set(names);
+            const all = libraryOptions(bookSelect).map(option => option.text);
+            const moved = new Map(all.filter(name => visible.has(name)).map((name, i) => [name, names[i]]));
+            writeLorebookOrder(all.map(name => moved.get(name) ?? name));
+            writeLorebookDividers(current.map(divider => ({ ...divider, before: moved.get(divider.before) ?? divider.before })));
+            return;
+        }
+
+        if (movedRow.dataset.lorebook) writeLorebookOrder(names);
+        const saved = new Map(current.map(divider => [divider.id, divider]));
         const dividers = [];
         let before = null;
         // The next book in the visible order anchors the divider.
@@ -151,9 +169,9 @@ export function initLorebookDrawer({ getChatBook, setChatBook }) {
     }
 
     function renderBooks() {
-        if (draggingDivider) return;
+        if (draggingLibraryRow) return;
         const { name, hasChat } = getChatBook();
-        const options = Array.from(bookSelect.options).filter(option => option.value !== '');
+        const options = libraryOptions(bookSelect);
         const global = new Set(Array.from(globalSelect.selectedOptions, option => option.text));
         const query = search.value.trim().toLocaleLowerCase();
         const matches = options.filter(option => option.text.toLocaleLowerCase().includes(query));
@@ -167,7 +185,7 @@ export function initLorebookDrawer({ getChatBook, setChatBook }) {
                 if (!headings.has(anchor)) headings.set(anchor, []);
                 headings.get(anchor).push(createDividerRow(divider, {
                     itemSelector: '.chlo-lore-book',
-                    onMove: saveDividerOrder,
+                    onMove: saveLibraryOrder,
                     onRemove: (id, row) => {
                         writeLorebookDividers(readLorebookDividers().filter(item => item.id !== id));
                         row.remove();
@@ -183,8 +201,13 @@ export function initLorebookDrawer({ getChatBook, setChatBook }) {
             const title = node('span', 'chlo-lore-book-title', option.text);
             const badges = [hasChat && option.text === name ? t`This chat` : '', global.has(option.text) ? t`Global` : ''].filter(Boolean);
             if (badges.length) title.append(node('small', 'chlo-lore-badge', badges.join(' · ')));
-            button.append(icon('book-open', 'chlo-lore-row-icon'), title, icon('chevron-right'));
-            button.addEventListener('click', () => openBook(option));
+            const handle = icon('book-open', 'chlo-lore-row-icon');
+            handle.title = t`Drag to move or use Alt + Up or Down`;
+            button.append(handle, title, icon('chevron-right'));
+            bindRowMovement(button, button, '.chlo-lore-book', saveLibraryOrder, true);
+            button.addEventListener('click', () => {
+                if (!draggingLibraryRow) openBook(option);
+            });
             books.append(...(headings.get(option.text) ?? []), button);
         }
         books.append(...(headings.get(null) ?? []));
@@ -196,24 +219,26 @@ export function initLorebookDrawer({ getChatBook, setChatBook }) {
 
     $(list).sortable({
         items: '.chlo-lore-book, .chlo-lore-divider',
-        handle: '.chlo-lore-divider-handle',
-        cancel: 'button:not(.chlo-lore-divider-handle)',
+        handle: '.chlo-lore-row-icon, .chlo-lore-divider-handle',
+        cancel: '.chlo-lore-divider-delete',
+        distance: 5,
         axis: 'y',
         tolerance: 'pointer',
         placeholder: 'chlo-lore-divider-placeholder',
         forcePlaceholderSize: true,
-        start: () => { draggingDivider = true; },
-        update: saveDividerOrder,
-        stop: () => {
-            draggingDivider = false;
-            queueMicrotask(renderBooks);
-        },
+        start: () => { draggingLibraryRow = true; },
+        update: (_event, { item }) => saveLibraryOrder(item[0]),
+        // Touch Punch may send a click immediately after the drop.
+        stop: () => queueMicrotask(() => {
+            draggingLibraryRow = false;
+            renderBooks();
+        }),
     });
 
     addDivider.addEventListener('click', async () => {
         const title = await askForDividerTitle();
         if (!title) return;
-        const before = Array.from(bookSelect.options).find(option => option.value !== '')?.text ?? null;
+        const before = libraryOptions(bookSelect)[0]?.text ?? null;
         const id = uuidv4();
         writeLorebookDividers([{ id, title, before }, ...readLorebookDividers()]);
         search.value = '';

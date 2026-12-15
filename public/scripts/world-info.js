@@ -26,7 +26,7 @@ import { t } from './i18n.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { initLorebookDrawer, refreshLorebookLibrary, showLorebookEntriesTab, updateLorebookEntryList, createLorebookRow, mountLorebookEntry, dismissLorebookEntry, renderEntryDividers } from './chlolirium/lorebooks/drawer.js';
 import { releaseEntryDividerAnchor } from './chlolirium/lorebooks/entry-dividers.js';
-import { retargetLorebookDividers } from './chlolirium/lorebooks/library-dividers.js';
+import { retargetLorebookLayout } from './chlolirium/lorebooks/library-dividers.js';
 import { getOrCreatePersonaDescriptor, setPersonaDescription, user_avatar } from './personas.js';
 import { getActiveSceneReply } from './group-chats.js';
 
@@ -4373,7 +4373,7 @@ async function renameWorldInfo(name, data) {
     const retargetPersonaLore = power_user.persona_description_lorebook === oldName;
 
     await saveWorldInfo(newName, data, true);
-    if (await deleteWorldInfo(oldName) && retargetLorebookDividers(oldName, newName)) refreshLorebookLibrary();
+    if (await deleteWorldInfo(oldName) && retargetLorebookLayout(oldName, newName)) refreshLorebookLibrary();
 
     await updateWorldInfoLinks(oldName, newName, { retargetPersonaLore });
 
