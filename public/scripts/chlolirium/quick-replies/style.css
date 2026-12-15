@@ -230,12 +230,8 @@
     cursor: pointer;
 }
 
-.chlo-qr-row:hover {
+.chlo-qr-row:not([data-qr-set]):hover {
     background-color: color-mix(in srgb, var(--settings-accent) 5%, transparent);
-}
-
-.chlo-qr-row[aria-current="true"] {
-    background-color: color-mix(in srgb, var(--settings-accent) 13%, transparent);
 }
 
 .chlo-qr-icon {
@@ -260,7 +256,13 @@
     opacity: 1;
 }
 
-.chlo-qr-trash:is(:hover, :focus-visible),
+.chlo-qr-item:where(:hover, :focus-within, :has(> [aria-current="true"])) > .chlo-qr-trash {
+    opacity: 1;
+    color: var(--settings-accent);
+    background: color-mix(in srgb, var(--settings-accent) 12%, transparent);
+}
+
+.chlo-qr-item > .chlo-qr-trash:is(:hover, :focus-visible),
 #chlo-qr-delete:enabled {
     color: color-mix(in srgb, currentColor 50%, #ee7070);
     background: color-mix(in srgb, #ee7070 10%, transparent);
@@ -517,9 +519,26 @@ body.reduced-motion #chlo-qr-detail { transition: none; }
     pointer-events: none;
 }
 
+/* The set and its trash button share a highlight but keep separate hit targets. */
+#chlo-qr-main-scroll > .chlo-qr-item {
+    margin-block-end: 7px;
+    padding-inline-end: 5px;
+    border: 1px solid color-mix(in srgb, var(--settings-line) 65%, transparent);
+    border-radius: 11px;
+    background: color-mix(in srgb, var(--settings-surface) 70%, transparent);
+}
+#chlo-qr-main-scroll > .chlo-qr-item:is(:hover, :focus-within) {
+    background: color-mix(in srgb, var(--settings-accent) 15%, transparent);
+    border-color: color-mix(in srgb, var(--settings-accent) 20%, var(--settings-line));
+}
+#chlo-qr-main-scroll > .chlo-qr-item:has(> [aria-current="true"]) {
+    background: color-mix(in srgb, var(--settings-accent) 19%, transparent);
+    border-color: color-mix(in srgb, var(--settings-accent) 30%, var(--settings-line));
+}
 #chlo-qr-main-scroll .chlo-qr-row {
     justify-content: flex-start;
-    /* Inset the highlight while keeping the whole row clickable. */
+}
+#chlo-qr-main-scroll .chlo-qr-group .chlo-qr-row {
     border-block-width: 5px;
     border-radius: 9px / 13px;
     background-clip: padding-box;
