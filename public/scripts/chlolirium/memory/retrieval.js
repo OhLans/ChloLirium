@@ -105,7 +105,7 @@ async function flashbacks(session, options, recent, signal) {
     const eligible = ({ id }) => !recentIds.has(id) && !options.exclusions.includes(sourceKey({ book: options.flashbook, uid: id }));
     const entries = await selectFlashbacks(session.metadata, options.flashbook, options.flashRoute ?? options.profile ?? options.flashProfile, prompts, turns, signal,
         { maximum: options.flashMax, eligible });
-    return entries.map(row => ({ title: row.title, text: row.text, book: options.flashbook, uid: row.id, reason: 'Flashbacks' }));
+    return entries.map(row => ({ title: row.title, era: row.era, text: row.text, book: options.flashbook, uid: row.id, reason: 'Flashbacks' }));
 }
 
 function duplicate(row, previous) {

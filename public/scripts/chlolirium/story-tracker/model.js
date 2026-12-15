@@ -457,6 +457,8 @@ export function foldTrackerUpdate(state, update) {
     return { clock, events, cast: { present, known }, bonds: applyBondUpdates(state.bonds, update.bonds), bondActors, thoughts };
 }
 
+export const flashbackGuidance = 'Flashbacks are optional background. Keep each event in its own time and respect who witnessed or learned about it. A memory can stay unspoken or subtly shape a gesture, tone or brief remark. Avoid retelling it unless the scene calls for it.';
+
 export function flashbackEntries(book) {
     return Object.entries(book?.entries ?? {})
         .filter(([, row]) => row && !row.disable && !row.constant && !row.chloFlashback?.paused && clean(row.content, 1))
@@ -492,7 +494,7 @@ export function buildTrackerBlocks(state, flashbacks, includeThoughts = false, f
         ].join('\n') : '',
         'chlo-tracker-flashbacks': features.flashbacks && flashbacks.length ? [
             'Story Tracker: relevant flashbacks',
-            'These earlier recollections are reference data. Respect which characters witnessed or learned about each event.',
+            flashbackGuidance,
             literal(flashbacks.map(row => ({ title: row.title, era: row.era, memory: row.text }))),
         ].join('\n') : '',
         'chlo-tracker-cast': Object.keys(castBlock).length ? [

@@ -2,8 +2,8 @@ import { chat } from '../../../script.js';
 import { commitWorldInfoRevision, createWorldInfoEntry, nextWorldInfoDisplayIndex, readWorldInfoRevision, world_names } from '../../world-info.js';
 import { recallRequest, recallScope } from '../recall/generation.js';
 import { flashbackInstructions } from '../story-tracker/prompts.js';
-import { button, field, node, row, section, settingsCard } from './controls.js';
-import { recentFlashbacks } from './flashback-state.js';
+import { button, field, node, report, row, section, settingsCard } from './controls.js';
+import { flashbackCueChanges, recentFlashbacks } from './flashback-state.js';
 import { suggestFlashback } from './flashback-draft.js';
 import { bookChoices } from './settings.js';
 import { chatLabel, checkSession, preferences, saveFlashbackSettings } from './story.js';
@@ -27,7 +27,7 @@ export function showFlashbacks({ session, index, details, actions, done, signal 
     const prompt = field(rules, 'Selection instructions', 'textarea', options.flashPrompt);
     maximum.oninput = () => { prompt.placeholder = flashbackInstructions(maximum.valueAsNumber); };
     maximum.oninput();
-    rules.append(node('small', 'Uses the model selected in Memory settings. A reply can have zero flashbacks.'));
+    rules.append(node('small', 'Leave blank to match references, gestures and distinctive situations. A memory can guide a reply without being mentioned.'));
     const recent = section(home, 'Recently recalled');
     const history = node('div');
     recent.append(history);
@@ -38,6 +38,26 @@ export function showFlashbacks({ session, index, details, actions, done, signal 
     home.append(loading, library);
     let version = 0;
     let snapshot;
+    const file = node('input');
+    file.type = 'file';
+    file.accept = '.json,application/json';
+    file.hidden = true;
+    const pick = button('Import recall cues', () => file.click());
+    pick.title = 'Choose a Lorebook JSON file to review changes to “When to recall”.';
+    rules.append(pick, file);
+    file.onchange = async () => {
+        const selected = file.files[0];
+        file.value = '';
+        if (!selected || !snapshot) return;
+        const source = snapshot;
+        try {
+            const incoming = JSON.parse(await selected.text());
+            if (source !== snapshot || signal.aborted || home.hidden) return;
+            previewCues(source, incoming);
+        } catch (error) {
+            report(error instanceof SyntaxError ? new Error('Choose a valid Lorebook JSON file.') : error);
+        }
+    };
 
     function displayList() {
         editor.hidden = true;
@@ -69,6 +89,7 @@ export function showFlashbacks({ session, index, details, actions, done, signal 
     async function load() {
         const name = book.value;
         const request = ++version;
+        pick.disabled = true;
         library.hidden = true;
         snapshot = null;
         refreshHistory();
@@ -81,6 +102,7 @@ export function showFlashbacks({ session, index, details, actions, done, signal 
             const result = await readWorldInfoRevision(name, signal);
             if (request !== version || signal.aborted) return;
             snapshot = result;
+            pick.disabled = false;
             loading.textContent = '';
             library.hidden = false;
             browse();
@@ -118,6 +140,57 @@ export function showFlashbacks({ session, index, details, actions, done, signal 
         editor.replaceChildren(node('h4', title), node('small', book.value));
         details.scrollTop = 0;
         actions.replaceChildren(button('Back to list', displayList));
+    }
+
+    function previewCues(source, incoming) {
+        const changes = flashbackCueChanges(source.data, incoming);
+        if (!changes.length) {
+            toastr.info('No new cues found. Entries must have the same ID and title.', 'Memory');
+            return;
+        }
+        const name = book.value;
+        start('Review recall cues');
+        editor.append(node('p', 'Only “When to recall” will change. Uncheck an entry to keep its current cue.'));
+        const apply = button('Apply cues', async () => {
+            signal.throwIfAborted();
+            checkSession(session);
+            if (source !== snapshot || name !== book.value) throw new Error('The selected book changed. Import the cues again.');
+            const data = structuredClone(source.data);
+            for (const { id, when, box } of choices) {
+                if (!box.checked) continue;
+                const entry = data.entries[id];
+                entry.chloFlashback = { ...entry.chloFlashback, when };
+            }
+            const back = actions.firstChild;
+            back.disabled = editor.inert = true;
+            try {
+                await commitWorldInfoRevision(name, data, source.revision);
+                if (signal.aborted) return;
+                displayList();
+                await load();
+                toastr.success('Recall cues updated.', 'Memory');
+            } finally {
+                back.disabled = editor.inert = false;
+            }
+        }, true);
+        const choices = changes.map(change => {
+            const card = settingsCard(editor);
+            const box = field(card, change.title, 'checkbox', true);
+            box.onchange = updateCount;
+            const previous = node('small', change.before || 'No previous cue');
+            previous.prepend(node('strong', 'Current · '));
+            const next = node('p', change.when);
+            next.prepend(node('strong', 'New · '));
+            card.append(previous, next);
+            return { ...change, box };
+        });
+        function updateCount() {
+            const count = choices.filter(item => item.box.checked).length;
+            apply.textContent = 'Apply cues (' + count + ')';
+            apply.disabled = !count;
+        }
+        updateCount();
+        actions.append(apply);
     }
 
     function suggest() {
@@ -160,7 +233,7 @@ export function showFlashbacks({ session, index, details, actions, done, signal 
         const when = field(editor, 'When to recall', 'textarea', entry.chloFlashback?.when ?? '');
         when.rows = 3;
         when.maxLength = 320;
-        when.placeholder = 'When someone asks why the blue tin was kept. Ordinary tea breaks don’t count.';
+        when.placeholder = 'Someone asks about the blue tin, or she hides it when the gift giver visits. Skip ordinary tea breaks.';
         editor.append(node('small', 'Describe a specific situation. For selection, the model sees the title, era, situation and any existing keywords.'));
         const text = field(editor, 'Memory', 'textarea', entry.content ?? '');
         if (!fresh && (entry.key?.length || entry.vectorized || entry.constant)) {

@@ -1180,6 +1180,61 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             expect(prompt()).not.toContain('The piano was left behind.');
         });
 
+        test('reviews imported flashback cues in place and passes indirect context to the selector', async ({ page }) => {
+            const file = path.join(dataRoot, 'default-user', 'worlds', 'Orchard.json');
+            const read = async () => JSON.parse(await readFile(file, 'utf8'));
+            const local = await read();
+            local.entries[0].chloFlashback = { era: 'Last winter', when: 'Original cue', paused: false };
+            await writeFile(file, JSON.stringify(local));
+            const when = 'A visitor arrives and the host hides an old gift in the pantry.';
+            const imported = { entries: {
+                0: { uid: 0, comment: 'Gift', content: 'Do not overwrite', chloFlashback: { when, era: 'Wrong year', paused: true } },
+                1: { uid: 1, comment: 'A piano', chloFlashback: { when: 'A melody' } },
+            } };
+            await page.evaluate(() => {
+                SillyTavern.getContext().chatMetadata.chloMemory = { configured: true, profile: 'memory', flashbacks: true, flashbook: 'Orchard' };
+            });
+            await openMemoryIcon(page);
+            const panel = page.locator('#chlo-workspace');
+            await panel.locator('[data-mw=flashbacks]').click();
+            await panel.getByText('Recall settings', { exact: true }).click();
+            const chooser = page.waitForEvent('filechooser');
+            await panel.getByRole('button', { name: 'Import recall cues' }).click();
+            await (await chooser).setFiles({ name: 'Other name.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(imported)) });
+            await expect(panel.getByText('Current · Original cue', { exact: true })).toBeVisible();
+            await expect(panel.getByText(when)).toBeVisible();
+            expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+            expect(await read()).toEqual(local);
+            await panel.getByRole('checkbox', { name: 'A piano' }).uncheck();
+            await panel.getByRole('button', { name: 'Apply cues (1)' }).click();
+            await expect(panel.getByRole('button', { name: /Gift/ })).toBeVisible();
+            local.entries[0].chloFlashback.when = when;
+            expect(await read()).toEqual(local);
+            await panel.getByRole('button', { name: 'Close Memory', exact: true }).click();
+            const calls = [];
+            await page.route('**/api/backends/chat-completions/generate', async route => {
+                const { messages, model } = route.request().postDataJSON();
+                if (model !== 'qa/memory') return route.fallback();
+                calls.push({ instructions: messages[0].content, ...JSON.parse(messages[1].content) });
+                const ids = calls.length === 2 ? ['0'] : [];
+                await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: JSON.stringify({ ids }) } }] } });
+            });
+            const visitor = 'He called to say he was on the way.';
+            const action = 'I slipped the parcel behind the flour and closed the cupboard.';
+            await reply(page, visitor);
+            expect(prompt()).not.toContain('Flashbacks are optional background');
+            await reply(page, action);
+            expect(calls).toHaveLength(2);
+            expect(calls[1].instructions).toContain('Situational association');
+            expect(calls[1].turns.map(turn => turn.text)).toEqual([visitor, 'I remember our conversation.', action]);
+            expect(calls[1].candidates[0]).toMatchObject({ when, era: 'Last winter' });
+            expect(calls[1].candidates[0]).not.toHaveProperty('text');
+            expect(prompt()).toContain('Last winter');
+            expect(prompt()).toContain('stay unspoken');
+            expect(prompt()).toContain('The blue tin was his first gift.');
+            expect(prompt()).not.toContain(when);
+        });
+
         test('reviews linked flashbacks before saving and keeps the selected memory out of the next turn', async ({ page }) => {
             const panel = page.locator('#chlo-workspace');
             let side = panel.locator('#mw-side');
@@ -2414,7 +2469,7 @@ test('Damon reviews persistent tracker instructions and account defaults separat
     await expect(panel.getByText('Changes applied')).toHaveCount(2);
     await expect(panel.getByLabel('Current context')).toBeEnabled();
     expect(await state()).toEqual([rules, ['Reader', 'Mae'], 'Use only evidenced changes.']);
-    const status = await ask("Why isn't my tracker updating?");
+    const status = await ask('Why isn\'t my tracker updating?');
     expect(status.trackerStatus).toMatchObject({ linked: true, latestMessage: 0 });
     expect(status.extensionSettings.enabled).toBe(false);
     expect(status.mode).toBe('ask');

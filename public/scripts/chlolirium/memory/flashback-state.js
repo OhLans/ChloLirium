@@ -2,6 +2,20 @@ import { getStringHash } from '../../../shared/string-hash.js';
 
 export const flashbackDefaults = { flashMax: 2, flashCooldown: 4 };
 
+// A renamed book keeps its entry IDs. Only offer the cue, never imported story text or settings.
+export function flashbackCueChanges(current, incoming) {
+    const changes = [];
+    for (const [id, entry] of Object.entries(current.entries)) {
+        const source = incoming?.entries?.[id];
+        const cue = source?.chloFlashback?.when;
+        if (!entry?.comment || source?.comment !== entry.comment || String(entry.uid) !== id || String(source.uid) !== id) continue;
+        if (typeof cue !== 'string' || !cue.trim() || cue.trim().length > 320) continue;
+        const before = entry.chloFlashback?.when ?? '';
+        if (before !== cue.trim()) changes.push({ id, title: entry.comment, before, when: cue.trim() });
+    }
+    return changes;
+}
+
 export function flashbackTurn(chat) {
     const users = chat.filter(row => row.is_user && !row.is_system);
     return { turn: users.length, anchor: getStringHash(users.at(-1)?.mes ?? '') };
