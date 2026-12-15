@@ -2,9 +2,8 @@ import { QuickReplySet } from './QuickReplySet.js';
 
 export class QuickReplyContextLink {
     static from(props) {
-        props.set = QuickReplySet.get(props.set);
-        const x = Object.assign(new this(), props);
-        return x;
+        const name = typeof props.set === 'string' ? props.set : props.set?.name;
+        return Object.assign(new this(), props, { set: QuickReplySet.get(name) });
     }
 
 

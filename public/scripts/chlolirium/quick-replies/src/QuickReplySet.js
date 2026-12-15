@@ -4,6 +4,7 @@ import { executeSlashCommandsOnChatInput, executeSlashCommandsWithOptions } from
 import { SlashCommandScope } from '../../../slash-commands/SlashCommandScope.js';
 import { SlashCommandParser } from '../../../slash-commands/SlashCommandParser.js';
 import { debounceAsync, warn } from '../engine.js';
+import { renderMenuButton } from '../menu-button.js';
 import { QuickReply } from './QuickReply.js';
 
 export class QuickReplySet {
@@ -29,6 +30,8 @@ export class QuickReplySet {
 
     /**@type {string}*/ name;
     /**@type {'global'|'chat'|'character'}*/ scope = 'global';
+    /** Optional presentation. Unmodified v2 sets keep individual buttons. */
+    presentation;
     /**@type {boolean}*/ disableSend = false;
     /**@type {boolean}*/ placeBeforeInput = false;
     /**@type {boolean}*/ injectInput = false;
@@ -60,16 +63,20 @@ export class QuickReplySet {
                 this.dom = root;
                 root.classList.add('qr--buttons');
                 this.updateColor();
-                this.qrList.filter(qr => !qr.isHidden).forEach(qr => {
-                    root.append(qr.render());
-                });
+                this.rerender();
             }
         }
         return this.dom;
     }
     rerender() {
         if (!this.dom) return;
-        this.dom.innerHTML = '';
+        this.dom.replaceChildren();
+        if (this.presentation?.layout === 'hidden') return;
+        if (['menu', 'split'].includes(this.presentation?.layout)) {
+            const trigger = renderMenuButton(this);
+            if (trigger) this.dom.append(trigger);
+            return;
+        }
         this.qrList.filter(qr => !qr.isHidden).forEach(qr => {
             this.dom.append(qr.render());
         });
@@ -216,9 +223,7 @@ export class QuickReplySet {
         if (this.settingsDom) {
             this.renderSettingsItem(qr, this.qrList.length - 1);
         }
-        if (this.dom) {
-            this.dom.append(qr.render());
-        }
+        if (this.dom) this.rerender();
         this.save();
         return qr;
     }
@@ -364,6 +369,7 @@ export class QuickReplySet {
     toJSON() {
         return {
             version: 2,
+            presentation: this.presentation,
             name: this.name,
             disableSend: this.disableSend,
             placeBeforeInput: this.placeBeforeInput,
@@ -392,12 +398,36 @@ export class QuickReplySet {
         return this.#write(() => this.#save(replies));
     }
 
-    async #save(removed = null) {
-        const data = this.toJSON();
-        if (removed) {
-            if (![...removed].every(reply => this.qrList.includes(reply))) return false;
-            data.qrList = this.qrList.filter(reply => !removed.has(reply));
-        }
+    // Apply edits only after a successful write. Keep the instances held by
+    // context links, running scripts and add-ons, even when reordering rows.
+    saveDraft({ data, snapshot, originals }) {
+        return this.#write(async () => {
+            if (JSON.stringify(this) !== snapshot) return false;
+            if (!await this.#post(data)) return false;
+            if (JSON.stringify(this) !== snapshot) {
+                await this.#save();
+                return false;
+            }
+            const { qrList, ...fields } = data;
+            delete fields.version;
+            Object.assign(this, fields);
+            this.qrList = qrList.map(row => {
+                const reply = originals.get(row);
+                if (!reply) return QuickReply.from(structuredClone(row));
+                // Inline edits never rewrite scripts' context links or automation.
+                for (const key of ['label', 'message', 'icon', 'showLabel', 'title']) reply[key] = row[key];
+                reply.settingsDom = null;
+                return reply;
+            });
+            this.settingsDom = null;
+            this.init();
+            this.updateColor();
+            this.rerender();
+            return true;
+        });
+    }
+
+    async #post(data) {
         const response = await fetch('/api/quick-replies/save', {
             method: 'POST',
             headers: getRequestHeaders(),
@@ -409,6 +439,16 @@ export class QuickReplySet {
             console.error('QR could not be saved', response);
             return false;
         }
+        return true;
+    }
+
+    async #save(removed = null) {
+        const data = this.toJSON();
+        if (removed) {
+            if (![...removed].every(reply => this.qrList.includes(reply))) return false;
+            data.qrList = this.qrList.filter(reply => !removed.has(reply));
+        }
+        if (!await this.#post(data)) return false;
         if (removed) {
             for (const reply of removed) {
                 reply.unrender();

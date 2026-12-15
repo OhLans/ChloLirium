@@ -1,3 +1,5 @@
+import { t } from '../../../../../i18n.js';
+import { glyph } from '../../../icons.js';
 import { QuickReply } from '../../QuickReply.js';
 import { QuickReplySet } from '../../QuickReplySet.js';
 import { MenuHeader } from './MenuHeader.js';
@@ -11,9 +13,12 @@ export class ContextMenu {
     /**@type {HTMLElement}*/ menu;
 
 
-    constructor(/**@type {QuickReply}*/qr) {
-        // this.itemList = items;
-        this.itemList = this.build(qr).children;
+    constructor(/**@type {QuickReply | QuickReplySet}*/source) {
+        // A set menu is a view of the existing buttons, not a parent reply.
+        // Keep its name out of %%parent%% and its set out of the cycle guard.
+        const isSet = source instanceof QuickReplySet;
+        const root = isSet ? { label: source.presentation?.label || source.name, message: '', contextList: [{ set: source }] } : source;
+        this.itemList = this.build(root, null, [], [], isSet).children;
         this.itemList.forEach(item => {
             item.onExpand = () => {
                 this.itemList.filter(it => it !== item)
@@ -27,8 +32,9 @@ export class ContextMenu {
      * @param {String} chainedMessage
      * @param {QuickReplySet[]} hierarchy
      * @param {String[]} labelHierarchy
+     * @param {boolean} isSet
      */
-    build(qr, chainedMessage = null, hierarchy = [], labelHierarchy = []) {
+    build(qr, chainedMessage = null, hierarchy = [], labelHierarchy = [], isSet = false) {
         const tree = {
             icon: qr.icon,
             showLabel: qr.showLabel,
@@ -40,9 +46,9 @@ export class ContextMenu {
         qr.contextList.forEach((cl) => {
             if (!cl.set) return;
             if (!hierarchy.includes(cl.set)) {
-                const nextHierarchy = [...hierarchy, cl.set];
-                const nextLabelHierarchy = [...labelHierarchy, tree.label];
-                tree.children.push(new MenuHeader(cl.set.name));
+                const nextHierarchy = isSet ? hierarchy : [...hierarchy, cl.set];
+                const nextLabelHierarchy = isSet ? labelHierarchy : [...labelHierarchy, tree.label];
+                tree.children.push(new MenuHeader(isSet ? tree.label : cl.set.name));
 
                 // If the Quick Reply's own set is added as a context menu,
                 // show only the sub-QRs that are Invisible but have an icon
@@ -61,7 +67,7 @@ export class ContextMenu {
 
                 cl.set.qrList.filter(visible).forEach(subQr => {
                     const subTree = this.build(subQr, cl.isChained ? tree.message : null, nextHierarchy, nextLabelHierarchy);
-                    tree.children.push(new MenuItem(
+                    const item = new MenuItem(
                         subTree.icon,
                         subTree.showLabel,
                         subTree.label,
@@ -69,14 +75,18 @@ export class ContextMenu {
                         subTree.message,
                         (evt) => {
                             evt.stopPropagation();
+                            if (isSet) return subQr.execute();
                             const finalQr = Object.assign(new QuickReply(), subQr);
                             finalQr.message = subTree.message.replace(/%%parent(-\d+)?%%/g, (_, index) => {
                                 return nextLabelHierarchy.slice(parseInt(index ?? '-1'))[0];
                             });
-                            cl.set.execute(finalQr);
+                            return cl.set.execute(finalQr);
                         },
                         subTree.children,
-                    ));
+                    );
+                    item.owner = cl.set;
+                    item.reply = subQr;
+                    tree.children.push(item);
                 });
             }
         });
@@ -101,6 +111,111 @@ export class ContextMenu {
         return this.root;
     }
 
+
+    // Menus opened by a button use a single stack so nested sets also fit on a phone.
+    showAt(anchor, current = null, onRun = null) {
+        const root = document.createElement('div');
+        this.root = root;
+        this.isActive = true;
+        root.className = 'ctx-blocker chlo-qr-overlay';
+        const menu = document.createElement('div');
+        menu.className = 'chlo-qr-dropdown';
+        menu.setAttribute('role', 'menu');
+        menu.tabIndex = -1;
+        root.append(menu);
+        const close = () => {
+            this.hide();
+            anchor.setAttribute('aria-expanded', 'false');
+            anchor.focus({ preventScroll: true });
+        };
+        for (const event of ['touchstart', 'mousedown']) root.addEventListener(event, e => e.stopPropagation());
+        root.onclick = event => {
+            if (event.target === root) close();
+        };
+        const position = () => {
+            const rect = anchor.getBoundingClientRect();
+            const space = Math.max(rect.top, window.innerHeight - rect.bottom);
+            menu.style.maxHeight = Math.max(100, space - 16) + 'px';
+            const above = rect.top >= menu.offsetHeight + 10 || rect.top >= window.innerHeight - rect.bottom;
+            const y = above ? rect.top - menu.offsetHeight - 6 : rect.bottom + 6;
+            menu.style.top = Math.max(4, Math.min(y, window.innerHeight - menu.offsetHeight - 4)) + 'px';
+            menu.style.left = Math.max(4, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 4)) + 'px';
+        };
+        const stack = [this.itemList];
+        const back = () => {
+            stack.pop();
+            draw();
+        };
+        function draw() {
+            menu.replaceChildren();
+            const control = (parent, text, callback) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.setAttribute('role', 'menuitem');
+                button.setAttribute('aria-label', text);
+                button.onclick = callback;
+                parent.append(button);
+                return button;
+            };
+            if (stack.length > 1) {
+                const previous = control(menu, t`Back`, back);
+                previous.append(glyph('cl-icon-arrow-left'), t`Back`);
+            }
+            for (const item of stack.at(-1)) {
+                if (item instanceof MenuHeader) {
+                    const heading = document.createElement('strong');
+                    heading.textContent = item.label;
+                    menu.append(heading);
+                    continue;
+                }
+                const row = document.createElement('div');
+                menu.append(row);
+                const sub = item.childList.length > 0;
+                const enter = () => {
+                    stack.push(item.childList);
+                    draw();
+                };
+                const run = async event => {
+                    close();
+                    await item.callback(event);
+                    onRun?.(item.owner, item.reply);
+                };
+                const text = item.label || item.title || item.value || '…';
+                const button = control(row, text, sub && !item.value ? enter : run);
+                button.disabled = !sub && !item.value;
+                button.title = item.title || text;
+                if (item.icon) button.append(glyph(item.icon));
+                if (!item.icon || item.showLabel) button.append(text);
+                if (current === item.reply) {
+                    button.setAttribute('aria-current', 'true');
+                    button.append(glyph('cl-icon-check'));
+                }
+                if (sub) {
+                    const arrow = item.value ? control(row, t`Open ${text}`, enter) : button;
+                    arrow.setAttribute('aria-haspopup', 'menu');
+                    arrow.append(glyph('cl-icon-chevron-right'));
+                }
+            }
+            position();
+            menu.scrollTop = 0;
+            (menu.querySelector('[aria-current]') ?? menu.querySelector('button:enabled') ?? menu).focus({ preventScroll: true });
+        }
+        root.onkeydown = event => {
+            const keys = ['ArrowUp', 'ArrowDown', 'Home', 'End', 'Escape', 'ArrowLeft', 'Tab'];
+            if (!keys.includes(event.key)) return;
+            event.stopPropagation();
+            event.preventDefault();
+            if (event.key === 'Tab') return close();
+            if (event.key === 'Escape' || event.key === 'ArrowLeft') return stack.length > 1 ? back() : close();
+            const items = [...menu.querySelectorAll('button:enabled')];
+            const index = items.indexOf(document.activeElement);
+            const next = index + (event.key === 'ArrowDown' ? 1 : -1);
+            items[event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (next + items.length) % items.length]?.focus();
+        };
+        anchor.setAttribute('aria-expanded', 'true');
+        document.body.append(root);
+        draw();
+    }
 
     show({ clientX, clientY }) {
         if (this.isActive) return;

@@ -11,10 +11,11 @@ import { SlashCommandParser } from '../../../slash-commands/SlashCommandParser.j
 import { SlashCommandParserError } from '../../../slash-commands/SlashCommandParserError.js';
 import { SlashCommandScope } from '../../../slash-commands/SlashCommandScope.js';
 import { accountStorage } from '../../../util/AccountStorage.js';
-import { debounce, delay, getSortableDelay, showFontAwesomePicker } from '../../../utils.js';
+import { debounce, delay, getSortableDelay } from '../../../utils.js';
 import { log, quickReplyApi, warn } from '../engine.js';
 import { QuickReplyContextLink } from './QuickReplyContextLink.js';
 import { QuickReplySet } from './QuickReplySet.js';
+import { chooseIcon, paintIcon } from '../icons.js';
 import { ContextMenu } from './ui/ctx/ContextMenu.js';
 
 export class QuickReply {
@@ -94,6 +95,7 @@ export class QuickReply {
     updateRender() {
         if (!this.dom) return;
         this.dom.title = this.title || this.message;
+        paintIcon(this.domIcon, this.icon, '');
         if (this.icon) {
             this.domIcon.classList.remove('qr--hidden');
             if (this.showLabel) this.domLabel.classList.remove('qr--hidden');
@@ -130,14 +132,17 @@ export class QuickReply {
                         this.showEditor();
                         return;
                     }
+                    if (!this.message && this.hasContext) {
+                        new ContextMenu(this).showAt(root);
+                        return;
+                    }
                     this.execute();
                 });
                 const icon = document.createElement('div'); {
                     this.domIcon = icon;
                     icon.classList.add('qr--button-icon');
-                    icon.classList.add('fa-solid');
+                    paintIcon(icon, this.icon, '');
                     if (!this.icon) icon.classList.add('qr--hidden');
-                    else icon.classList.add(this.icon);
                     root.append(icon);
                 }
                 const lbl = document.createElement('div'); {
@@ -246,13 +251,9 @@ export class QuickReply {
                             icon.classList.add('qr--set-itemIcon');
                             icon.classList.add('menu_button');
                             icon.classList.add('fa-fw');
-                            if (this.icon) {
-                                icon.classList.add('fa-solid');
-                                icon.classList.add(this.icon);
-                            }
+                            paintIcon(icon, this.icon);
                             icon.addEventListener('click', async () => {
-                                let value = await showFontAwesomePicker();
-                                this.updateIcon(value);
+                                this.updateIcon(await chooseIcon(this.icon));
                             });
                             lblContainer.append(icon);
                         }
@@ -395,24 +396,11 @@ export class QuickReply {
             // basics
             /**@type {HTMLElement}*/
             const icon = dom.querySelector('#qr--modal-icon');
-            if (this.icon) {
-                icon.classList.add('fa-solid');
-                icon.classList.add(this.icon);
-            } else {
-                icon.textContent = '…';
-            }
+            paintIcon(icon, this.icon);
             icon.addEventListener('click', async () => {
-                let value = await showFontAwesomePicker();
+                const value = await chooseIcon(this.icon);
                 if (value === null) return;
-                if (this.icon) icon.classList.remove(this.icon);
-                if (value == '') {
-                    icon.classList.remove('fa-solid');
-                    icon.textContent = '…';
-                } else {
-                    icon.textContent = '';
-                    icon.classList.add('fa-solid');
-                    icon.classList.add(value);
-                }
+                paintIcon(icon, value);
                 this.updateIcon(value);
             });
             /**@type {HTMLInputElement}*/
@@ -1790,24 +1778,7 @@ export class QuickReply {
     updateIcon(value) {
         if (this.onUpdate) {
             if (value === null) return;
-            if (this.settingsDomIcon) {
-                if (this.icon != value) {
-                    if (value == '') {
-                        if (this.icon) {
-                            this.settingsDomIcon.classList.remove(this.icon);
-                        }
-                        this.settingsDomIcon.textContent = '…';
-                        this.settingsDomIcon.classList.remove('fa-solid');
-                    } else {
-                        if (this.icon) {
-                            this.settingsDomIcon.classList.remove(this.icon);
-                        } else {
-                            this.settingsDomIcon.classList.add('fa-solid');
-                        }
-                        this.settingsDomIcon.classList.add(value);
-                    }
-                }
-            }
+            if (this.settingsDomIcon) paintIcon(this.settingsDomIcon, value);
             this.icon = value;
             this.updateRender();
             this.onUpdate(this);

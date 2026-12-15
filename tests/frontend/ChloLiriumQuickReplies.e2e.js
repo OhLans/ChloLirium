@@ -441,3 +441,225 @@ test('one chevron folds the guided shortcuts and multiple reply sets without los
     await expect(toggle).toBeHidden();
     await expect(page.locator('#chlo-composer-shortcuts')).toBeHidden();
 });
+
+async function openMenuApp(page, width, height) {
+    const drawer = await openApp(page, width, height);
+    // The composer folding test can leave the shared profile collapsed or disabled.
+    await page.evaluate(() => {
+        const settings = window.quickReplyApi.settings;
+        settings.isEnabled = true;
+        settings.isBarCollapsed = false;
+        settings.save();
+    });
+    return drawer;
+}
+
+for (const width of [1670, 390]) {
+    test('build a single style menu from live commands and use it at ' + width, async ({ page }) => {
+        test.setTimeout(75000);
+        const drawer = await openMenuApp(page, width, 844);
+        const editor = drawer.locator('#chlo-qr-detail');
+        const name = 'Style menu ' + width;
+        const styles = ['Echo', 'Whisper', 'Hush', 'Ripple', 'Tide'];
+        const file = path.join(dataRoot, 'default-user', 'QuickReplies', name + '.json');
+        await openDrawer(page);
+        await drawer.getByRole('button', { name: 'New set' }).click();
+        await editor.getByLabel('Name', { exact: true }).fill(name);
+        await editor.getByLabel('Display', { exact: true }).selectOption('global');
+        await editor.getByLabel('Show active selection').check();
+        await editor.getByRole('button', { name: 'Choose icon' }).click();
+        const picker = page.locator('.chlo-qr-picker');
+        await expect(picker.locator('.fa-solid')).toHaveCount(0);
+        await expect(picker.getByText('Lucide')).toBeVisible();
+        await expect(picker.getByText('Custom SVGs')).toBeVisible();
+        await picker.locator('input').fill('world info');
+        await picker.getByRole('button', { name: 'world info' }).click();
+        await expect(picker).toHaveCount(0);
+        await editor.getByRole('button', { name: 'Add item', exact: true }).click();
+        await editor.getByLabel('Search commands').fill('style');
+        for (const style of styles) {
+            await editor.getByRole('checkbox', { name: '/' + style.toLowerCase() + 'style', exact: true }).check();
+        }
+        await editor.getByLabel('Search commands').fill('whisper');
+        await editor.getByRole('button', { name: 'Add 5 items' }).click();
+        await expect(editor.getByLabel('Button label')).toHaveCount(5);
+        const tools = editor.locator('.chlo-qr-tools summary').first();
+        await tools.click();
+        const actions = editor.locator('.chlo-qr-set-options').first();
+        expect((await actions.boundingBox()).width).toBeGreaterThan(240);
+        await tools.click();
+        await expect(readFile(file)).rejects.toMatchObject({ code: 'ENOENT' });
+        expect(await editor.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThan(2);
+        await editor.getByRole('button', { name: 'Save set' }).click();
+        const bar = page.locator('#qr--bar .chlo-qr-trigger').last();
+        await expect(bar).toBeAttached();
+        const saved = JSON.parse(await readFile(file, 'utf8'));
+        expect(saved.presentation).toMatchObject({ layout: 'menu', icon: 'cl-svg-world-info', showActive: true });
+        expect(saved.qrList.map(reply => reply.label)).toEqual(styles);
+        expect(saved.qrList.map(reply => reply.message)).toEqual(styles.map(label => '/' + label.toLowerCase() + 'style'));
+        expect(new Set(saved.qrList.map(item => item.id)).size).toBe(5);
+        await editor.getByRole('button', { name: 'Back' }).click();
+        await drawer.getByRole('button', { name: 'Close Quick Replies' }).click();
+        await page.locator('#send_textarea').fill('Keep this draft');
+        await bar.locator('button').click();
+        await page.getByRole('menuitem', { name: 'Whisper' }).click();
+        await expect(page.locator('#chat_display')).toHaveValue('4');
+        await expect(bar).toHaveText('Whisper');
+        await expect(page.locator('#send_textarea')).toHaveValue('Keep this draft');
+        await bar.locator('button').click();
+        await expect(page.getByRole('menuitem', { name: 'Whisper' })).toHaveAttribute('aria-current', 'true');
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.chlo-qr-dropdown')).toHaveCount(0);
+        await page.evaluate(() => {
+            const select = document.getElementById('chat_display');
+            select.value = '3';
+            select.dispatchEvent(new Event('change'));
+        });
+        await expect(bar).toHaveText('Echo');
+        await expect.poll(() => page.evaluate(name => window.quickReplyApi.settings.config.setList.some(link => link.set.name === name), name)).toBe(true);
+        await openApp(page, width, 844);
+        expect(await page.evaluate(name => window.quickReplyApi.settings.config.setList.some(link => link.set.name === name), name)).toBe(true);
+        await expect(bar.locator('.chlo-qr-glyph').first()).toHaveAttribute('style', /world-info\.svg/);
+    });
+}
+
+test('existing linked replies retain IDs, chains, hidden actions and advanced icon editing', async ({ page }) => {
+    test.setTimeout(75000);
+    const name = 'Nested styles';
+    const file = path.join(dataRoot, 'default-user', 'QuickReplies', name + '.json');
+    const original = {
+        version: 2, name, idIndex: 12, injectInput: false, onlyBorderColor: true, color: '#b99898',
+        qrList: [
+            { id: 8, label: 'Styles', title: 'Style picker', icon: 'fa-message', showLabel: true, message: '', contextList: [{ set: 'Private Tools', isChained: true }] },
+            { id: 12, label: 'Helper', isHidden: true, automationId: 'private-test', executeBeforeGeneration: true, message: '/pass value' },
+        ],
+    };
+    await writeFile(file, JSON.stringify(original));
+    const drawer = await openMenuApp(page, 1440, 900);
+    await page.evaluate(name => {
+        const api = window.quickReplyApi;
+        window.originalReply = api.getSetByName(name).qrList[0];
+        api.settings.config.addSet(api.getSetByName(name));
+    }, name);
+    const bar = page.locator('#qr--bar');
+    await bar.getByRole('button', { name: 'Styles' }).click();
+    await page.getByRole('menuitem', { name: 'Invisible assignment' }).click();
+    await expect(page.locator('#send_textarea')).toHaveValue('Do not show this by default. ');
+    await openDrawer(page);
+    await drawer.getByText(name, { exact: true }).click();
+    const editor = drawer.locator('#chlo-qr-detail');
+    await editor.getByLabel('Layout').selectOption('menu');
+    await editor.getByRole('button', { name: 'Save set' }).click();
+    await expect(bar.locator('.chlo-qr-trigger').filter({ hasText: name })).toBeVisible();
+    const saved = JSON.parse(await readFile(file, 'utf8'));
+    expect(saved).toMatchObject(original);
+    expect(await page.evaluate(name => window.quickReplyApi.getSetByName(name).qrList[0] === window.originalReply, name)).toBe(true);
+    await editor.locator('.chlo-qr-tools summary').first().click();
+    await editor.getByRole('button', { name: 'Advanced editor' }).click();
+    await expect(page.locator('#qr--modal-message')).toBeVisible();
+    await expect(page.locator('#qr--autoExec')).toBeVisible();
+    await expect(page.locator('#qr--ctxEditor .qr--ctxItem')).toHaveCount(1);
+    await page.locator('#qr--modal-icon').click();
+    const picker = page.locator('.chlo-qr-picker');
+    await picker.locator('input').fill('moon');
+    const changed = page.waitForResponse(response => response.url().endsWith('/api/quick-replies/save') && response.ok());
+    await picker.getByRole('button', { name: 'moon', exact: true }).click();
+    await changed;
+    expect(JSON.parse(await readFile(file, 'utf8')).qrList[0].icon).toBe('cl-icon-moon');
+    await page.locator('dialog[open] .popup-button-ok').click();
+    await bar.getByRole('button', { name }).click();
+    await expect(page.getByRole('menuitem', { name: 'Helper' })).toHaveCount(0);
+    await page.getByRole('menuitem', { name: 'Styles' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Invisible assignment' })).toBeVisible();
+});
+
+test('draft edits survive a failed save, and layout changes keep the same script and ID', async ({ page }) => {
+    test.setTimeout(70000);
+    const name = 'Script tools';
+    const file = await seedSet(name, ['First', 'Second']);
+    const drawer = await openMenuApp(page, 1440, 900);
+    const editor = drawer.locator('#chlo-qr-detail');
+    await openDrawer(page);
+    await drawer.getByText(name, { exact: true }).click();
+    await editor.getByLabel('Layout').selectOption('split');
+    await editor.getByLabel('Display').selectOption('global');
+    await editor.getByText('Advanced settings', { exact: true }).click();
+    await editor.getByLabel('Insert text without sending').uncheck();
+    await editor.getByRole('button', { name: 'Add item', exact: true }).click();
+    await editor.getByRole('button', { name: 'Script', exact: true }).click();
+    await editor.getByLabel('Button label').fill('Return a value');
+    const script = '/pass first |\n/pass second';
+    await editor.getByLabel('STscript').fill(script);
+    await editor.getByRole('button', { name: 'Add item', exact: true }).click();
+    await editor.getByLabel('Default action').selectOption({ label: 'Return a value' });
+    await editor.locator('.chlo-qr-tools summary').last().click();
+    await editor.getByRole('button', { name: 'Move up' }).click();
+    const save = editor.getByRole('button', { name: 'Save set' });
+    await page.route('**/api/quick-replies/save', route => route.fulfill({ status: 500 }), { times: 1 });
+    await save.click();
+    await expect(page.locator('.toast-error')).toBeVisible();
+    expect(JSON.parse(await readFile(file, 'utf8')).qrList).toHaveLength(2);
+    await expect(editor.getByLabel('Button label').nth(1)).toHaveValue('Return a value');
+    await save.click();
+    const bar = page.locator('#qr--bar');
+    await expect(bar.getByRole('button', { name: 'Return a value' })).toBeVisible();
+    const saved = JSON.parse(await readFile(file, 'utf8'));
+    expect(saved.qrList.map(reply => reply.id)).toEqual([1, 3, 2]);
+    expect(saved.qrList[1].message).toBe(script);
+    expect(await page.evaluate(() => window.executeQuickReplyByName('Script tools.Return a value'))).toBe('second');
+    await editor.getByLabel('Layout').selectOption('hidden');
+    await save.click();
+    await expect(bar.getByRole('button', { name: 'Return a value' })).toHaveCount(0);
+    expect(await page.evaluate(() => window.executeQuickReplyByName('Script tools.Return a value'))).toBe('second');
+});
+
+test('text and linked submenus work together and a duplicate survives reload', async ({ page }) => {
+    test.setTimeout(65000);
+    const drawer = await openMenuApp(page, 1670, 900);
+    const editor = drawer.locator('#chlo-qr-detail');
+    const button = name => editor.getByRole('button', { name, exact: true });
+    const add = button('Add item');
+    await openDrawer(page);
+    await drawer.getByRole('button', { name: 'New set' }).click();
+    await editor.getByLabel('Name', { exact: true }).fill('Draft snippets');
+    await editor.getByLabel('Display').selectOption('global');
+    await editor.getByText('Advanced settings', { exact: true }).click();
+    await editor.getByLabel('Insert text without sending').check();
+    await add.click();
+    await button('Text').click();
+    await editor.getByLabel('Button label').fill('Opening');
+    await editor.getByLabel('Reply text').fill('It stopped raining.');
+    await add.click();
+    await add.click();
+    await button('Submenu').click();
+    await editor.getByLabel('Linked set').selectOption('Private Tools');
+    await editor.getByLabel('Button label').fill('More choices');
+    await add.click();
+    await button('Save set').click();
+
+    const trigger = page.locator('#qr--bar').getByRole('button', { name: 'Draft snippets' });
+    await trigger.click();
+    await page.getByRole('menuitem', { name: 'Opening' }).click();
+    await expect(page.locator('#send_textarea')).toHaveValue('It stopped raining. ');
+    await trigger.click();
+    await page.getByRole('menuitem', { name: 'More choices' }).click();
+    await page.getByRole('menuitem', { name: 'Invisible assignment' }).click();
+    await expect(page.locator('#send_textarea')).toHaveValue('Do not show this by default. ');
+
+    await editor.getByLabel('Button label').first().fill('Discard me');
+    await button('Cancel').click();
+    await drawer.locator('#chlo-qr-main-scroll').getByText('Draft snippets', { exact: true }).click();
+    await expect(editor.getByLabel('Button label').first()).toHaveValue('Opening');
+    await editor.locator('.chlo-qr-set-more summary').click();
+    await button('Duplicate set').click();
+    await page.locator('dialog[open] .popup-button-ok').click();
+    await expect(drawer.getByText('Draft snippets (Copy)', { exact: true })).toBeVisible();
+    await openApp(page, 1670, 900);
+    expect(await page.evaluate(() => {
+        const get = name => window.quickReplyApi.getSetByName(name);
+        return ['Draft snippets', 'Draft snippets (Copy)'].map(name => {
+            const set = get(name);
+            return [set.presentation.layout, set.qrList[0].label, set.qrList[1].contextList[0].set === get('Private Tools')];
+        });
+    })).toEqual([['menu', 'Opening', true], ['menu', 'Opening', true]]);
+});

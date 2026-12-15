@@ -1,21 +1,14 @@
 import { doNavbarIconClick, eventSource, event_types } from '../../../script.js';
 import { t } from '../../i18n.js';
-import { Popup } from '../../popup.js';
+import { Popup, POPUP_RESULT } from '../../popup.js';
 import { renderTemplateAsync } from '../../templates.js';
 import { confirmDeletion, deleteSelection, LibrarySelection, replyCount, replyName } from './deletion.js';
+import { createDraft, saveDraft } from './draft.js';
+import { renderSetView } from './set-view.js';
+import { renderAddItems } from './add-items.js';
+import { box, button, field, identity, make } from './controls.js';
+import { glyph } from './icons.js';
 
-const make = (tag, className = '', text = '') => {
-    const element = document.createElement(tag);
-    if (className) element.className = className;
-    if (text) element.textContent = text;
-    return element;
-};
-const button = (text, action, className = 'chlo-settings-button') => {
-    const element = make('button', className, text);
-    element.type = 'button';
-    element.addEventListener('click', action);
-    return element;
-};
 const note = text => make('p', 'chlo-qr-note', text);
 const searchKey = value => String(value ?? '').toLocaleLowerCase().trim();
 
@@ -34,6 +27,8 @@ export async function initQuickReplyWorkspace(api) {
     const detail = $('#chlo-qr-detail');
     const detailTitle = $('#chlo-qr-detail-title');
     const detailScroll = $('#chlo-qr-detail-scroll');
+    const footer = make('footer', 'chlo-qr-footer chlo-qr-save');
+    detail.append(footer);
     const mainScroll = $('#chlo-qr-main-scroll');
     const search = $('#chlo-qr-search');
     const menu = $('#chlo-qr-menu');
@@ -50,6 +45,10 @@ export async function initQuickReplyWorkspace(api) {
     let set = null;
     let mode = '';
     let editing = null;
+    let saving = false;
+    let draft = null;
+    let newDraft = null;
+    const drafts = new WeakMap();
     let assignPicker = false;
     let wasOpen = false;
     let selection = null;
@@ -76,24 +75,24 @@ export async function initQuickReplyWorkspace(api) {
         const node = button('', action, 'chlo-qr-icon');
         node.title = title;
         node.setAttribute('aria-label', title);
-        const icon = make('i', 'fa-solid fa-' + iconName);
+        const icon = glyph('cl-icon-' + iconName);
         icon.setAttribute('aria-hidden', 'true');
         node.append(icon);
         return node;
     }
 
-    function row(item, reply, meta, handler) {
+    function row(item, reply, meta, handler, original = reply) {
         const name = reply ? replyName(reply) : item.name;
         const wrapper = make('div', 'chlo-qr-item');
         const node = button('', handler, 'chlo-qr-row');
-        const icon = make('i', 'fa-solid fa-chevron-right');
-        icon.setAttribute('aria-hidden', 'true');
-        node.append(rowText(name, meta), icon);
+        const artwork = reply ? reply.icon : item.presentation?.icon || 'cl-icon-layers';
+        if (artwork) node.append(glyph(artwork));
+        node.append(rowText(name, meta));
         if (!reply) {
             node.dataset.qrSet = item.name;
             if (item === set && mode) node.setAttribute('aria-current', 'true');
         }
-        const trash = iconButton('trash-can', reply ? t`Delete reply` : t`Delete set`, () => deleteOne(item, reply));
+        const trash = iconButton('trash-2', reply ? t`Delete reply` : t`Delete set`, () => deleteOne(item, original));
         trash.classList.add('chlo-qr-trash');
         trash.setAttribute('aria-description', name);
         trash.title = reply ? t`Delete reply “${name}”` : t`Delete set “${name}”`;
@@ -117,10 +116,15 @@ export async function initQuickReplyWorkspace(api) {
             drawer.inert = true;
             await deleteSelection(api, items, targets);
             if (selection === items && !items.size) selection = null;
+            if (draft && !draft.fresh && !draft.dirty && set && !set.isDeleted) {
+                const index = set.qrList.indexOf(draft.originals.get(editing));
+                draft = createDraft(set);
+                editing = draft.data.qrList[index];
+            }
             if (set?.isDeleted) {
                 set = editing = null;
-                if (mode === 'replies' || mode === 'edit') openDetail('', false);
-            } else if (mode === 'edit' && editing && !set.qrList.includes(editing)) {
+                if (mode !== 'prefs') openDetail('', false);
+            } else if (mode === 'edit' && !editing) {
                 editing = null;
                 openDetail('replies', false);
             } else if (mode === 'replies') renderDetail();
@@ -144,6 +148,10 @@ export async function initQuickReplyWorkspace(api) {
     }
 
     function openDetail(view, focus = true) {
+        if (!view && draft) {
+            if (draft.dirty && !draft.fresh) drafts.set(set, draft);
+            draft = null;
+        }
         mode = view;
         syncLayout();
         if (mode) {
@@ -160,9 +168,12 @@ export async function initQuickReplyWorkspace(api) {
     }
 
     function openSet(item) {
+        if (draft?.dirty && !draft.fresh) drafts.set(set, draft);
         set = item;
-        renderMain();
+        draft = drafts.get(item) ?? createDraft(item);
+        drafts.delete(item);
         openDetail('replies');
+        renderMain();
     }
 
     function selectionRow(item, meta, matches, wholeMatch, checks) {
@@ -241,7 +252,9 @@ export async function initQuickReplyWorkspace(api) {
             const active = scopes().filter(entry => entry.config?.hasSet(item)).map(entry => entry.label);
             const total = replyCount(item.qrList.length);
             const count = matches.length === item.qrList.length ? total : t`${matches.length} of ${total}`;
-            const description = active.length ? [count, ...active].join(' · ') : count;
+            const parts = [count, ...active];
+            if (drafts.has(item)) parts.push(t`Draft`);
+            const description = parts.join(' · ');
             rows.push(selection ? selectionRow(item, description, matches, wholeMatch, checks)
                 : row(item, null, description, () => openSet(item)));
         }
@@ -379,17 +392,13 @@ export async function initQuickReplyWorkspace(api) {
         }
     }
 
-    function renderSet() {
-        const query = searchKey(search.value);
-        const matches = !query || searchKey(set.name).includes(query) ? set.qrList : filterReplies(set, query);
-        const toolbar = make('div', 'chlo-qr-set-tools');
-        toolbar.append(button(t`Add reply`, () => {
-            editing = null;
-            openDetail('edit');
-        }));
-        const more = make('details', 'chlo-qr-set-more');
-        more.append(make('summary', 'chlo-settings-button', t`Set actions`));
-        const options = make('div', 'chlo-qr-set-options');
+    function setActions() {
+        const more = make('details', 'chlo-qr-menu chlo-qr-set-more');
+        const trigger = make('summary', 'chlo-qr-icon');
+        trigger.setAttribute('aria-label', t`Set actions`);
+        trigger.append(glyph('cl-icon-ellipsis'));
+        more.append(trigger);
+        const options = make('div', 'chlo-qr-menu-items');
         for (const [label, action] of [
             [t`Rename set`, 'renameQrSet'],
             [t`Duplicate set`, 'duplicateQrSet'],
@@ -399,123 +408,183 @@ export async function initQuickReplyWorkspace(api) {
             options.append(button(label, async () => {
                 more.open = false;
                 if (action === 'deleteQrSet') return deleteOne(set);
+                if (draft.dirty && !await confirmSave()) return;
                 api.settingsUi.selectQrSet(set);
                 await api.settingsUi[action]();
                 if (set.isDeleted) openDetail('');
-                else renderDetail();
-                renderMain();
+                else openSet(set);
             }));
         }
         more.append(options);
-        toolbar.append(more);
-        detailScroll.append(toolbar);
-        const currentSet = set;
-        const behavior = make('details', 'chlo-qr-set-behavior');
-        behavior.append(make('summary', '', t`Set behavior`));
-        for (const [property, name] of [
-            ['disableSend', t`Insert text without sending`],
-            ['injectInput', t`Keep the current draft when inserting a reply`],
-            ['placeBeforeInput', t`Insert before the current draft`],
-            ['onlyBorderColor', t`Use the set color for button borders only`],
-        ]) {
-            const label = make('label', 'chlo-qr-check', name);
-            const input = make('input');
-            input.type = 'checkbox';
-            input.checked = !!currentSet[property];
-            input.addEventListener('change', () => {
-                currentSet[property] = input.checked;
-                currentSet.updateColor();
-                void currentSet.save();
-            });
-            label.prepend(input);
-            behavior.append(label);
-        }
-        const colorLabel = make('label', 'chlo-qr-check', t`Set color`);
-        const color = make('toolcool-color-picker');
-        color.setAttribute('color', currentSet.color ?? 'transparent');
-        color.addEventListener('change', event => {
-            const value = event.detail?.rgba;
-            if (!value || currentSet.color === value) return;
-            currentSet.color = value;
-            currentSet.updateColor();
-            void currentSet.save();
-        });
-        colorLabel.prepend(color);
-        behavior.append(colorLabel);
-        detailScroll.append(behavior);
+        return more;
+    }
 
-        if (!matches.length) detailScroll.append(note(query && set.qrList.length ? t`No matching replies in this set.` : t`This set has no replies yet.`));
-        for (const reply of matches) {
-            detailScroll.append(row(currentSet, reply, reply.isHidden ? t`Button hidden` : '', () => {
-                editing = reply;
-                openDetail('edit');
-            }));
+    async function commit() {
+        if (saving) return false;
+        saving = true;
+        drawer.inert = true;
+        const pending = draft;
+        try {
+            if (!await saveDraft(pending, api, scopes)) return false;
+            drafts.delete(pending.set);
+            if (pending.fresh) newDraft = null;
+            if (draft === pending) {
+                set = pending.set;
+                draft = createDraft(set);
+            }
+            if (!settings.isEnabled && pending.assignment?.config) {
+                toastr.info(t`Enable Quick Replies in Quick Replies settings to see your buttons.`);
+            }
+            renderMain();
+            return true;
+        } catch (error) {
+            console.error('Unable to save Quick Replies', error);
+            toastr.error(t`Could not save your edits.`);
+            return false;
+        } finally {
+            drawer.inert = false;
+            saving = false;
         }
+    }
+
+    async function confirmSave() {
+        const result = await Popup.show.confirm(t`Save set?`, t`Save your edits before continuing?`);
+        return result === POPUP_RESULT.AFFIRMATIVE && await commit();
+    }
+
+    async function advanced(row) {
+        const reply = draft.originals.get(row);
+        const index = draft.data.qrList.indexOf(row);
+        if (draft.dirty && !await confirmSave()) return;
+        const target = reply ?? set.qrList[index];
+        const currentSet = set;
+        await target.showEditor();
+        if (currentSet === set) {
+            draft = createDraft(set);
+            editing = draft.data.qrList[set.qrList.indexOf(target)];
+            renderMain();
+            if (mode === 'edit' && !editing) openDetail('replies');
+            else renderDetail();
+        }
+    }
+
+    async function removeItem(row) {
+        const reply = draft.originals.get(row);
+        if (!reply || draft.dirty) {
+            if (reply && await Popup.show.confirm(t`Remove reply?`, t`Remove this reply when you save the set?`) !== POPUP_RESULT.AFFIRMATIVE) return;
+            draft.data.qrList.splice(draft.data.qrList.indexOf(row), 1);
+            openDetail('replies');
+            return;
+        }
+        return deleteOne(set, reply);
+    }
+
+    function renderSet() {
+        const query = searchKey(search.value);
+        const data = draft.data;
+        const matches = !query || searchKey(data.name).includes(query) ? data.qrList : filterReplies(data, query);
+        if (!draft.fresh) detailTitle.after(setActions());
+        const edit = row => {
+            editing = row;
+            openDetail('edit');
+        };
+        renderSetView({
+            draft, host: detailScroll, footer, matches, scopes: scopes(),
+            add: () => openDetail('add'), edit, advanced, remove: removeItem, redraw: renderDetail,
+            existingRow: item => {
+                const original = draft.originals.get(item);
+                const info = item.isHidden ? t`Button hidden` : item.contextList?.map(link => link.set).join(', ');
+                if (original) return row(set, item, info, () => edit(item), original);
+                return button(replyName(item), () => edit(item), 'chlo-qr-row');
+            },
+            save: async () => {
+                if (await commit()) {
+                    openDetail('replies', false);
+                    toastr.success(t`Set saved.`);
+                }
+            },
+            cancel: () => {
+                drafts.delete(set);
+                if (draft.fresh) newDraft = null;
+                draft = null;
+                openDetail('');
+            },
+        });
     }
 
     function renderEditor() {
         const form = make('form', 'chlo-qr-edit');
-        const name = make('input', 'text_pole');
-        name.type = 'text';
-        name.value = editing?.label ?? '';
-        const value = make('textarea', 'text_pole');
+        const item = { ...editing };
+        const value = box(t`Reply text`, item.message, text => { item.message = text; }, true);
         value.rows = 7;
-        value.value = editing?.message ?? '';
-        for (const [input, labelText] of [[name, t`Name`], [value, t`Reply text`]]) {
-            const label = make('label', '', labelText);
-            label.append(input);
-            form.append(label);
+        form.append(identity(item, item.label, text => { item.label = text; }),
+            field(t`Tooltip`, box(t`Tooltip`, item.title, text => { item.title = text; })),
+            field(t`Reply text`, value));
+        for (const link of item.contextList ?? []) {
+            if (!link.set) continue;
+            const target = api.getSetByName(link.set);
+            if (target && target !== set) {
+                form.append(button(t`Open linked set · ${link.set}`, () => {
+                    search.value = '';
+                    openSet(target);
+                }));
+            }
         }
-        const footer = make('div', 'chlo-qr-set-tools');
-        footer.append(button(t`Cancel`, () => openDetail('replies')));
+        const controls = make('div', 'chlo-qr-set-tools');
         const save = make('button', 'chlo-settings-button chlo-qr-primary', t`Save reply`);
         save.type = 'submit';
-        footer.append(save);
-        if (editing) footer.append(button(t`Advanced editor`, async () => {
-            const reply = editing;
-            // Keep the draft in this form when handing off to the existing editor.
-            if (name.value !== reply.label || value.value !== reply.message) {
-                toastr.info(t`Save your edits before opening the advanced editor.`);
-                return;
-            }
-            await reply.showEditor();
-            if (mode === 'edit' && editing === reply) {
-                renderDetail();
-                renderMain();
-            }
-        }));
-        if (editing) footer.append(button(t`Delete reply`, () => deleteOne(set, editing)));
-        form.append(footer);
-        form.addEventListener('submit', event => {
+        const stage = () => Object.assign(editing, item);
+        controls.append(button(t`Cancel`, () => openDetail('replies')), save,
+            button(t`Advanced editor`, async () => {
+                const before = { ...editing };
+                stage();
+                const current = editing;
+                await advanced(editing);
+                if (current === editing) Object.assign(current, before);
+            }),
+            button(t`Delete reply`, () => removeItem(editing)));
+        form.append(controls);
+        form.addEventListener('submit', async event => {
             event.preventDefault();
-            if (editing) {
-                editing.updateLabel(name.value.trim());
-                editing.updateMessage(value.value);
-            } else {
-                set.addQuickReply({ label: name.value.trim(), message: value.value });
-            }
-            renderMain();
-            openDetail('replies');
+            const before = { ...editing };
+            stage();
+            if (await commit()) openDetail('replies');
+            else Object.assign(editing, before);
         });
         detailScroll.append(form);
     }
 
     function renderDetail() {
         detailScroll.replaceChildren();
+        detail.querySelector('.chlo-qr-set-more')?.remove();
+        footer.replaceChildren();
+        footer.hidden = !['replies', 'add'].includes(mode);
         if (mode === 'prefs') {
             detailTitle.textContent = t`Quick Replies settings`;
             renderPrefs();
         } else if (mode === 'edit') {
-            detailTitle.textContent = editing ? t`Edit reply` : t`Add reply`;
+            detailTitle.textContent = t`Edit reply`;
             renderEditor();
+        } else if (mode === 'add') {
+            detailTitle.textContent = t`Add items`;
+            renderAddItems({
+                host: detailScroll, footer, draft, sets: allSets().filter(other => other !== set),
+                cancel: () => openDetail('replies'),
+                add: items => {
+                    for (const item of items) draft.add(item);
+                    search.value = '';
+                    renderMain();
+                    openDetail('replies');
+                },
+            });
         } else if (mode === 'replies') {
-            detailTitle.textContent = set.name;
+            detailTitle.textContent = draft.fresh ? t`New set` : set.name;
             renderSet();
         }
     }
 
     function navigateBack() {
-        openDetail(mode === 'edit' ? 'replies' : '');
+        openDetail(mode === 'edit' || mode === 'add' ? 'replies' : '');
     }
 
     function closeDrawer() {
@@ -528,6 +597,10 @@ export async function initQuickReplyWorkspace(api) {
     toggle.addEventListener('click', () => doNavbarIconClick.call(toggle));
     for (const eventName of ['mousedown', 'touchstart']) {
         toggle.addEventListener(eventName, event => event.stopPropagation());
+        // Prevent the open drawer sliding the target out from under the pointer.
+        document.getElementById('chlo-composer-shortcuts').addEventListener(eventName, event => {
+            if (drawer.classList.contains('openDrawer') && event.target.closest('.qr--button')) event.stopPropagation();
+        });
     }
     $('#chlo-qr-close').addEventListener('click', closeDrawer);
     $('#chlo-qr-back').addEventListener('click', navigateBack);
@@ -539,6 +612,10 @@ export async function initQuickReplyWorkspace(api) {
     }));
     select.addEventListener('click', () => {
         menu.open = false;
+        if (selection && mode === 'replies' && !draft.dirty && !draft.fresh) {
+            draft = createDraft(set);
+            renderDetail();
+        }
         selection = selection ? null : new LibrarySelection();
         renderMain();
     });
@@ -547,23 +624,16 @@ export async function initQuickReplyWorkspace(api) {
         renderMain();
         if (mode === 'replies') renderDetail();
     });
-    $('#chlo-qr-new-set').addEventListener('click', async () => {
-        const input = await Popup.show.input(t`New Quick Reply set`, t`Set name`);
-        const name = typeof input === 'string' ? input.trim() : '';
-        if (!name) return;
-        if (api.listSets().some(item => searchKey(item) === searchKey(name))) {
-            toastr.warning(t`A set with that name already exists.`);
-            return;
-        }
-        try {
-            const created = await api.createSet(name);
-            tab = 'library';
-            search.value = '';
-            openSet(created);
-        } catch (error) {
-            console.error('Unable to create Quick Reply set', error);
-            toastr.error(t`Could not create the set.`);
-        }
+    $('#chlo-qr-new-set').addEventListener('click', () => {
+        if (draft?.dirty && !draft.fresh) drafts.set(set, draft);
+        newDraft ??= createDraft();
+        draft = newDraft;
+        set = draft.set;
+        tab = 'library';
+        search.value = '';
+        openDetail('replies');
+        renderMain();
+        detail.querySelector('.chlo-qr-identity input[type="text"], .chlo-qr-identity input:not([type])')?.focus();
     });
     $('#chlo-qr-import').addEventListener('click', () => {
         menu.open = false;
@@ -576,6 +646,7 @@ export async function initQuickReplyWorkspace(api) {
     });
     $('#chlo-qr-settings').addEventListener('click', () => {
         menu.open = false;
+        openDetail('', false);
         openDetail('prefs');
     });
     compact.addEventListener('change', syncLayout);
@@ -606,7 +677,10 @@ export async function initQuickReplyWorkspace(api) {
         else closeDrawer();
     }, true);
     eventSource.on(event_types.CHAT_CHANGED, () => {
-        if (drawer.classList.contains('openDrawer')) renderMain();
+        if (drawer.classList.contains('openDrawer')) {
+            renderMain();
+            if (mode === 'replies') renderDetail();
+        }
     });
     renderMain();
 }

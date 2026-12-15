@@ -1,3 +1,4 @@
+import { paintIcon } from '../../../icons.js';
 import { SubMenu } from './SubMenu.js';
 
 export class MenuItem {
@@ -52,9 +53,8 @@ export class MenuItem {
                 }
                 const icon = document.createElement('div'); {
                     icon.classList.add('qr--button-icon');
-                    icon.classList.add('fa-solid');
+                    paintIcon(icon, this.icon, '');
                     if (!this.icon) icon.classList.add('qr--hidden');
-                    else icon.classList.add(this.icon);
                     item.append(icon);
                 }
                 const lbl = document.createElement('div'); {

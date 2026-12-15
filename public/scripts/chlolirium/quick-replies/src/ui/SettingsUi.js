@@ -502,8 +502,13 @@ export class SettingsUi {
             }
             const newQrSet = QuickReplySet.from(this.currentQrSet.toJSON());
             newQrSet.name = newName;
+            newQrSet.presentation = structuredClone(this.currentQrSet.presentation);
             newQrSet.qrList = this.currentQrSet.qrList.map(qr => QuickReply.from(qr.toJSON()));
             newQrSet.init();
+            if (!await newQrSet.performSave()) {
+                toastr.error('Could not save the duplicate Quick Reply set.');
+                return;
+            }
             const idx = QuickReplySet.list.findIndex(it => it.name.toLowerCase().localeCompare(newName.toLowerCase()) == 1);
             if (idx > -1) {
                 QuickReplySet.list.splice(idx, 0, newQrSet);
