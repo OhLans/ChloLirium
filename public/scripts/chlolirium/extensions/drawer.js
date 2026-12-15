@@ -1,4 +1,5 @@
 import { t } from '../../i18n.js';
+import { registerDrawer } from '../drawers.js';
 
 let showPage;
 
@@ -232,6 +233,8 @@ export function initExtensionsDrawer(onManage) {
     function canLeavePage() {
         return !pageDialog?.open || pageDialog.dispatchEvent(new Event('cancel', { cancelable: true }));
     }
+
+    registerDrawer(drawer, { canLeave: canLeavePage });
 
     function returnToList() {
         if (canLeavePage()) select(fromManage ? managementView : null);

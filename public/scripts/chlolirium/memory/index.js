@@ -1,4 +1,5 @@
 import { chat, eventSource, event_types, getCurrentChatId, getThumbnailUrl, openCharacterChat, saveChatConditional } from '../../../script.js';
+import { registerDrawer, switchDrawer } from '../drawers.js';
 import { getContext } from '../../extensions.js';
 import { user_avatar } from '../../personas.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
@@ -39,7 +40,6 @@ const pageFor = name => find('[data-page="' + name + '"]');
 const pages = new Map();
 let current, view = 'library', panel, mounted, asking, chapterView;
 const find = selector => root.querySelector(selector) ?? host.querySelector(selector) ?? drawer.querySelector(selector);
-const extensions = () => document.querySelector('#rm_extensions_block.openDrawer');
 const visible = () => root.classList.contains('open');
 const setExpanded = value => document.querySelectorAll('button[aria-controls="chlo-workspace"]').forEach(el => el.setAttribute('aria-expanded', String(value)));
 
@@ -90,14 +90,13 @@ function openWorkspace() {
     root.hidden = false;
     root.classList.add('open');
     setExpanded(true);
+    return true;
 }
 
-function show(title) {
+async function show(title) {
     closeDetails();
-    damon.closeSettings();
-    if (extensions()) document.getElementById('chlo-extensions-close').click();
     if (!visible()) {
-        openWorkspace();
+        if (!await switchDrawer(root, openWorkspace)) return false;
         root.classList.add('mw-solo');
     }
     suspendTools();
@@ -146,21 +145,20 @@ function clearPages() {
     });
 }
 
-function selectPage(name) {
+async function selectPage(name) {
     closeDetails();
-    damon.closeSettings();
-    if (extensions()) document.getElementById('chlo-extensions-close').click();
-    openWorkspace();
+    if (!visible() && !await switchDrawer(root, openWorkspace)) return false;
     if (view !== name) suspendTools();
     view = name;
     renderMemory();
     resumeTool();
+    return true;
 }
 
 async function openTool(name, mount) {
     const key = name === 'Recall' ? 'recall' : 'story';
     const owner = current;
-    selectPage(key);
+    if (!await selectPage(key) || owner !== current) return;
     const container = pageFor(key);
     await mount(dialog => {
         if (owner !== current || !visible() || view !== key || dialog.open) return false;
@@ -213,9 +211,9 @@ function showEditor(name) {
     else page.refresh = showFlashbacks({ ...current, details, actions, signal: page.controller.signal, done });
 }
 
-function settings(start) {
+async function settings(start) {
     if (start === 'flashbacks') return selectPage(start);
-    if (!current?.index || !show('Memory settings')) return;
+    if (!current?.index || !await show('Memory settings')) return;
     const owner = current;
     const request = panel;
     request.controller = new AbortController();
@@ -241,8 +239,8 @@ function continuity(text) {
     details.append(line);
 }
 
-function chapter() {
-    if (!current?.index || !show('Next chapter')) return;
+async function chapter() {
+    if (!current?.index || !await show('Next chapter')) return;
     const { session, index } = current;
     const last = lastStoryTurn(chat);
     if (last < 0) {
@@ -351,7 +349,7 @@ function storylines(session, details, actions, done) {
 }
 
 async function source(session, ref) {
-    if (!show('Original message')) return;
+    if (!await show('Original message')) return;
     const request = panel;
     details.append(node('small', chatLabel(ref.file) + ' · #' + ref.index));
     const original = await recallRequest(session, 'source', { source: ref, full: true });
@@ -378,7 +376,7 @@ async function originalScene(session, item, reading = false) {
             : (await recallRequest(session, 'scene', { range }, current.controller.signal)).turns;
     if (request !== panel || (range.ref ? activeAssistant() : current?.session) !== session) return;
     if ((reading || local) && sourceDigest(turns) !== range.digest) throw new Error('The original messages have changed.');
-    if (!show(reading ? 'Original messages' : 'Original scene')) return;
+    if (!await show(reading ? 'Original messages' : 'Original scene')) return;
     details.append(node('small', chatLabel(range.file)));
     for (const turn of turns) {
         details.append(node('strong', turn.speaker + ' · #' + turn.index, 'mw-accent'), node('p', turn.text));
@@ -386,8 +384,8 @@ async function originalScene(session, item, reading = false) {
     if (!reading) actions.append(button('Memory details', () => inspect(session, item)));
 }
 
-function inspect(session, item) {
-    if (!show('Memory details')) return;
+async function inspect(session, item) {
+    if (!await show('Memory details')) return;
     details.append(node('h4', sourceTitle(item)), node('small', item.skip || 'Sent to chat'), node('p', item.text, 'mw-box mw-accent'));
     if (item.saved) details.append(node('small', 'Original excerpt · ' + item.before + ' tokens → Sent · ' + item.after + ' tokens'));
     if (item.original) section(details, 'Full excerpt').append(node('p', item.original));
@@ -586,7 +584,7 @@ function proposalCard(session, item) {
         card.append(node('small', 'This saved schedule proposal is from an earlier version. Ask again for an up-to-date review.'));
     } else {
         card.append(button('Review Lorebook edit', async () => {
-            if (!show('Review edit')) return;
+            if (!await show('Review edit')) return;
             panel.assistant = true;
             const request = panel;
             const [before, after] = await Promise.all([proposal.before, proposal.content].map(text => getTokenCountAsync(text)));
@@ -679,8 +677,6 @@ function showSection(section) {
         actions.replaceChildren();
     });
     if (!section) return;
-    if (extensions()) document.getElementById('chlo-extensions-close').click();
-    if (visible()) close();
     if (!current || current.session && !sameRecallSession(current.session) || !current.session && recallSession()) {
         void load().catch(report);
         return;
@@ -1132,13 +1128,13 @@ async function mount() {
 }
 
 async function toggle(preview = false) {
-    await mount();
-    damon.closeSettings();
     if (visible() && !preview) return close();
-    openWorkspace();
+    if (!await switchDrawer(root, openWorkspace)) return false;
     if (!current || current.session && !sameRecallSession(current.session) || !current.session && recallSession()) await load();
     else renderMemory();
-    if (preview) chapter();
+    if (!visible()) return false;
+    if (preview) await chapter();
+    return true;
 }
 
 function reminder(session, options, total) {
@@ -1164,6 +1160,8 @@ export function initWorkspace() {
     root = document.getElementById('chlo-workspace');
     host = document.getElementById('chlo-damon');
     drawer = document.getElementById('damon-settings');
+    registerDrawer(root, { mount, close });
+    registerDrawer(drawer, { mount, close: () => damon.closeSettings() });
     eventSource.once(event_types.APP_READY, () => {
         void mount().then(() => damon.restore()).catch(report);
     });
@@ -1176,7 +1174,7 @@ export function initWorkspace() {
         info.append(node('strong', item.title ?? item.level + ' ready to create'), node('small', item.sources));
         ready.replaceChildren(icon('book-open'), info, button('Later', item.later),
             button('Review', () => item.review(async mount => {
-                if (!visible()) await toggle();
+                if (!visible() && !await toggle()) return;
                 view = 'library';
                 render();
                 await openTool('Story Memory', mount);
@@ -1192,19 +1190,17 @@ export function initWorkspace() {
     }
     document.addEventListener('click', event => {
         if (event.target.closest('#chlo-damon-button > button')) {
-            if (extensions()) document.getElementById('chlo-extensions-close').click();
-            void mount().then(() => damon.toggle()).catch(report);
+            if (drawer.hidden) void switchDrawer(drawer, () => damon.openSettings()).catch(report);
+            else damon.closeSettings();
         } else if (event.target.closest('#chlo-memory-button > button')) {
-            if (extensions()) document.getElementById('chlo-extensions-close').click();
             void toggle().catch(report);
-        } else if (visible() && event.target.closest('.drawer-toggle:not([aria-controls="rm_extensions_block"]), .chlo-extension-row, #chlo-extensions-manage')) {
-            close();
         }
     });
     document.addEventListener('pointerdown', event => {
-        if (event.target.closest('#chlo-workspace,#chlo-damon,#damon-settings,#chlo-damon-button,.chlo-story-notice,#rn-shell,#chlo-memory-button,.popup')) return;
+        if (event.target.closest('#chlo-workspace,#chlo-damon,#damon-settings,.chlo-story-notice,.popup')) return;
+        if (event.target.closest('#rn-shell,#chlo-memory-button,#chlo-damon-button,.drawer-toggle,.drawer-opener,#extensionTopBarChatManager')) return;
         damon?.closeSettings();
-        if (!visible() || event.target.closest('#rm_extensions_block,.drawer-toggle')) return;
+        if (!visible()) return;
         if (find('#mw-side [data-mw=pin][aria-pressed=true]')) return;
         if (!side.hidden) closeDetails();
         if (!find('[data-mw=pin][aria-pressed=true]')) close();
@@ -1222,7 +1218,7 @@ export function initWorkspace() {
         const ref = chat[0]?.extra?.chloContinuation;
         if (ref) {
             const link = button('Continued from ' + chatLabel(ref.file), async () => {
-                if (!visible()) await toggle();
+                if (!visible() && !await toggle()) return;
                 view = 'library';
                 render();
             });

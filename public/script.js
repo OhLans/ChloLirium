@@ -196,6 +196,7 @@ import { mountGroupBuilder } from './scripts/chlolirium/groups/view.js';
 import { mountCharacterToolbar } from './scripts/chlolirium/courtyard/features/character-panels/toolbar.js';
 import { mountCharacterEditor, closeCharacterDefinitions } from './scripts/chlolirium/courtyard/features/character-panels/editor.js';
 import { mountPersonaDrawer } from './scripts/chlolirium/personas/index.js';
+import { switchDrawer } from './scripts/chlolirium/drawers.js';
 import { initChloLirium } from './scripts/chlolirium/index.js';
 import { runAutomaticGuides } from './scripts/chlolirium/guided-generations/automation.js';
 import { messageSpeakerAvatar } from './scripts/chlolirium/speaker-styles/model.js';
@@ -10896,25 +10897,17 @@ function doDrawerOpenClick() {
 export async function doNavbarIconClick() {
     const icon = $(this).find('.drawer-icon');
     const drawer = $(this).parent().find('.drawer-content');
-    const drawerWasOpenAlready = $(this).parent().find('.drawer-content').hasClass('openDrawer');
-    const targetDrawerID = $(this).parent().find('.drawer-content').attr('id');
+    if (drawer.hasClass('openDrawer')) {
+        icon.removeClass('openIcon').addClass('closedIcon');
+        drawer.removeClass('openDrawer').addClass('closedDrawer');
+        return;
+    }
 
-    if (!drawerWasOpenAlready) {
-        const $openDrawers = $('.openDrawer:not(.pinnedOpen)');
-        const $openIcons = $('.openIcon:not(.drawerPinnedOpen)');
-        for (const iconEl of $openIcons) {
-            $(iconEl).toggleClass('closedIcon openIcon');
-        }
-        for (const el of $openDrawers) {
-            $(el).toggleClass('closedDrawer openDrawer');
-        }
-        if ($openDrawers.length && animation_duration) {
-            await delay(animation_duration);
-        }
-        icon.toggleClass('openIcon closedIcon');
-        drawer.toggleClass('openDrawer closedDrawer');
+    return switchDrawer(drawer[0], async () => {
+        icon.removeClass('closedIcon').addClass('openIcon');
+        drawer.removeClass('closedDrawer').addClass('openDrawer');
 
-        if (targetDrawerID === 'right-nav-panel') {
+        if (drawer.attr('id') === 'right-nav-panel') {
             favsToHotswap();
             $('#rm_print_characters_block').trigger('scroll');
         }
@@ -10926,10 +10919,7 @@ export async function doNavbarIconClick() {
                 await resetScrollHeight($(textarea));
             }
         }
-    } else if (drawerWasOpenAlready) {
-        icon.toggleClass('closedIcon openIcon');
-        drawer.toggleClass('closedDrawer openDrawer');
-    }
+    });
 }
 
 function addDebugFunctions() {
@@ -12026,6 +12016,10 @@ jQuery(async function () {
             '#toast-container',
             '.select2-results',
             '#extensionTopBarChatManager',
+            '.drawer-toggle',
+            '.drawer-opener',
+            '#chlo-memory-button',
+            '#chlo-damon-button',
             '#chlo-workspace',
             '#chlo-damon',
             '#damon-settings',

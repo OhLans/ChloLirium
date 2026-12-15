@@ -333,6 +333,59 @@ test('Extensions keeps working settings in one drawer and discovers late extensi
 });
 
 for (const width of [1920, 390]) {
+    test(`Drawer switches slide one at a time and the last click wins at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        const panels = {
+            extensions: 'rm_extensions_block', memory: 'chlo-workspace', damon: 'damon-settings',
+            quickreplies: 'chlo-quick-replies-drawer', api: 'rm_api_block',
+        };
+        const compact = {
+            extensions: '#extensions-settings-button > .drawer-toggle', memory: '#chlo-memory-button > button',
+            damon: '#chlo-damon-button > button', quickreplies: '#chlo-quick-replies-button > .drawer-toggle',
+            api: '#sys-settings-button > .drawer-toggle',
+        };
+        const launch = key => page.locator(width === 390 ? compact[key] : `#rn-left-rail [data-rn-key="${key}"]`);
+        const open = page.locator('.drawer-content.openDrawer, #chlo-workspace.open, #damon-settings.open');
+        await page.evaluate(() => {
+            document.body.classList.remove('reduced-motion');
+            document.body.style.setProperty('--animation-duration', '120ms');
+            window.slides = [];
+            document.addEventListener('transitionrun', event => {
+                if (event.propertyName !== 'transform' || !event.target.matches('.drawer-content, #chlo-workspace, #damon-settings')) return;
+                const visible = [...document.querySelectorAll('.drawer-content, #chlo-workspace, #damon-settings')].filter(el => el.getClientRects().length);
+                window.slides.push([event.target.id, visible.map(el => el.id)]);
+            });
+        });
+        let previous;
+        for (const key of ['extensions', 'memory', 'extensions', 'damon', 'quickreplies', 'damon', 'memory', 'api']) {
+            await launch(key).click();
+            await expect(open).toHaveCount(1);
+            await expect(open).toHaveId(panels[key]);
+            const expected = [...(previous ? [previous] : []), panels[key]].map(id => [id, [id]]);
+            await expect.poll(() => page.evaluate(() => window.slides)).toEqual(expected);
+            await open.evaluate(el => Promise.all(el.getAnimations().map(anim => anim.finished)));
+            await page.evaluate(() => { window.slides = []; });
+            previous = panels[key];
+        }
+
+        // All three requests land before the outgoing API drawer finishes sliding.
+        await page.evaluate(() => {
+            document.querySelector('#extensions-settings-button > .drawer-toggle').click();
+            document.querySelector('#chlo-memory-button > button').click();
+            document.querySelector('#chlo-quick-replies-button > .drawer-toggle').click();
+        });
+        await expect(open).toHaveId(panels.quickreplies);
+        await expect.poll(() => page.evaluate(() => window.slides)).toEqual([
+            [panels.api, [panels.api]], [panels.quickreplies, [panels.quickreplies]],
+        ]);
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await launch('memory').click();
+        await expect(open).toHaveId(panels.memory);
+        await launch('memory').click();
+        await expect(open).toHaveCount(0);
+    });
+
     test(`Extensions opens core tools in place and Memory has a dedicated icon at ${width}px`, async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         const drawer = page.locator('#rm_extensions_block');
@@ -347,6 +400,7 @@ for (const width of [1920, 390]) {
             'Edit with instructions', 'Guided Generations', 'Story Tracker', 'Manage extensions',
         ]);
         await expect(main.getByRole('searchbox')).toBeHidden();
+        const memory = page.locator('#rn-left-rail [data-rn-key="memory"]:visible, #chlo-memory-button > button:visible');
         const tools = [
             ['Edit with instructions', '#chlo-chat-editor[open] [data-part="unavailable"]'],
             ['Guided Generations', '#chlo-guided-generations[open] .chlo-gg-settings summary'],
@@ -360,6 +414,15 @@ for (const width of [1920, 390]) {
             await expect(detail.locator(content).first()).toBeVisible();
             await expect(page.locator('dialog:modal')).toHaveCount(0);
             expect((await drawer.boundingBox()).width).toBeCloseTo(initialWidth, 0);
+            if (name === 'Edit with instructions') {
+                // A tool can veto leaving while it saves a review.
+                await detail.locator('#chlo-chat-editor').evaluate(dialog => {
+                    dialog.addEventListener('cancel', event => event.preventDefault(), { once: true });
+                });
+                await memory.click();
+                await expect(drawer).toHaveClass(/openDrawer/);
+                await expect(page.locator('#chlo-workspace')).toBeHidden();
+            }
             if (name === 'Guided Generations') {
                 const tabs = detail.locator('.chlo-gg-tabs button');
                 await expect(tabs).toHaveText(['Generation', 'Persistent guides', 'Tools', 'Settings']);
@@ -390,7 +453,6 @@ for (const width of [1920, 390]) {
             await expect(row).toBeFocused();
             await expect(detail).toBeHidden();
         }
-        const memory = page.locator('#rn-left-rail [data-rn-key="memory"]:visible, #chlo-memory-button > button:visible');
         await expect(memory).toHaveCount(1);
         await memory.click();
         await expect(drawer).toBeHidden();

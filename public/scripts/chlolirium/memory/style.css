@@ -16,14 +16,6 @@
     opacity: .5;
 }
 
-@media (min-width: 1001px) {
-    body:has(#rm_extensions_block.openDrawer):has(#chlo-workspace.open #mw-side[hidden]) {
-        --chlo-open-drawer-width: calc(2 * var(--chlo-settings-width));
-    }
-    body:has(#rm_extensions_block.openDrawer) #chlo-workspace.open:has(#mw-side[hidden]) {
-        left: calc(var(--chlo-settings-inset) + var(--chlo-settings-width));
-    }
-}
 #chlo-workspace, #damon-settings, #chlo-damon, .chlo-story-notice {
     --mw-accent: var(--customThemeColor, var(--SmartThemeQuoteColor));
     --mw-line: color-mix(in srgb, var(--SmartThemeBodyColor) 17%, transparent);

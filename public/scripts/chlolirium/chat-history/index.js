@@ -1,4 +1,5 @@
 import { characters, getCurrentChatDetails, getRequestHeaders, getThumbnailUrl, this_chid } from '../../../script.js';
+import { switchDrawer } from '../drawers.js';
 import { getEffectiveBackground } from '../../backgrounds.js';
 import { addChatBackupsBrowser, closeChatBackupsBrowser } from '../../chat-backups.js';
 import { debounce_timeout } from '../../constants.js';
@@ -38,17 +39,19 @@ export function setChatHistoryOpen(open, { trigger = null, restoreFocus = false 
     const panel = drawer();
     const wasOpen = isChatHistoryOpen();
     if (open && !wasOpen) {
-        openingControl = trigger ?? toolbarButton();
-        $('.openDrawer:not(.pinnedOpen)').removeClass('openDrawer').addClass('closedDrawer');
-        $('.openIcon:not(.drawerPinnedOpen)').removeClass('openIcon').addClass('closedIcon');
-        addChatBackupsBrowser();
+        return switchDrawer(panel, () => {
+            openingControl = trigger ?? toolbarButton();
+            addChatBackupsBrowser();
+            panel.classList.replace('closedDrawer', 'openDrawer');
+            syncDrawer();
+            closeButton().focus({ preventScroll: true });
+        });
     }
-
-    panel.classList.toggle('openDrawer', open);
-    panel.classList.toggle('closedDrawer', !open);
-    syncDrawer();
-    if (open && !wasOpen) closeButton().focus({ preventScroll: true });
-    if (!open && wasOpen && restoreFocus) openingControl?.focus({ preventScroll: true });
+    if (!open && wasOpen) {
+        panel.classList.replace('openDrawer', 'closedDrawer');
+        syncDrawer();
+        if (restoreFocus) openingControl?.focus({ preventScroll: true });
+    }
 }
 
 function historyCover(background) {

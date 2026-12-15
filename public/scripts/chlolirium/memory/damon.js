@@ -1,6 +1,7 @@
 import { localforage } from '../../../lib.js';
 import { getCurrentUserHandle } from '../../user.js';
 import { bindFloatingPanelDrag } from '../../util/floating-panel.js';
+import { switchDrawer } from '../drawers.js';
 import { button, report } from './controls.js';
 
 const tints = {
@@ -139,7 +140,11 @@ export function mountDamon(host, drawer, onOpen, onSection) {
         for (const b of document.querySelectorAll('button[aria-controls="damon-settings"]')) b.setAttribute('aria-expanded', 'false');
         fit();
     }
-    function settings(next = section) {
+    function settings(next) {
+        if (drawer.hidden) return switchDrawer(drawer, () => openSettings(next));
+        openSettings(next);
+    }
+    function openSettings(next = section) {
         section = next;
         drawer.hidden = false;
         drawer.classList.add('open');
@@ -327,5 +332,5 @@ export function mountDamon(host, drawer, onOpen, onSection) {
     });
     show('gallery');
     return { open, show, name, settings, closeSettings, appearance, review, apply, minimize: actions.min, restore: () => { if (state.visible) open('gallery', state.minimized); },
-        toggle: () => drawer.hidden ? settings() : closeSettings() };
+        openSettings };
 }
