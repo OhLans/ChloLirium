@@ -250,6 +250,11 @@ body.reduced-motion #chlo-damon * { animation: none !important; transition: none
 #chlo-damon .damon-diff { white-space: pre-wrap; overflow-wrap: anywhere; font-size:.9em; margin:.5em 0; }
 #chlo-damon .damon-cites { display:flex; flex-wrap:wrap; gap:.25em; }
 #chlo-damon .damon-cites button { font-size:.85em; }
+#chlo-damon .damon-cites small { flex-basis: 100%; }
+#chlo-damon .damon-research { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+#chlo-damon .damon-research strong { display: block; font-size: .9em; margin-top: .8em; }
+#chlo-damon .damon-research small { display: block; margin: .25em 0; }
+#chlo-damon .damon-research p { margin: .25em 0 .65em; }
 
 #chlo-damon #damon-memory[data-pending]::after {
     content: "";

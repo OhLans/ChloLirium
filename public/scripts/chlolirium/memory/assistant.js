@@ -23,8 +23,9 @@ import { askWithPlan } from './chatgpt.js';
 import { readStories, storyRequest } from './story-access.js';
 import { continuesTopic, keywords, questionTopic, relatedTurn, sourcePlan } from './context-plan.js';
 import { chapterRequest, referenceRequest } from './chapter-request.js';
+import { recordActivity, researchRequest, reviewKey, reviewScope } from './research.js';
 import { readingLimits, taskBudget } from './reading-budget.js';
-import { readChapters } from './chapter-reading.js';
+import { readChapters, verifiedCitations } from './chapter-reading.js';
 import { assistantInputLimit, assistantInstructions, validAssistantContext, sourceDigest, storyMessages } from '../../../shared/story-memory.js';
 
 // Ask Memory reads the two active descriptions as evidence. Resolve names
@@ -182,6 +183,7 @@ async function lookup(session, linked, chapter, question, settings, signal) {
 
 async function complete(plan, profile, input, receipt, signal, responseTokens, charge) {
     const used = new Set(receipt.consulted);
+    if (input.stage === 'followup') used.add('Saved review');
     if (input.history?.length) used.add('Conversation');
     if (input.tools?.length) used.add('Available tools');
     if (input.personalMemory?.length) used.add('Personal memory');
@@ -221,6 +223,7 @@ async function complete(plan, profile, input, receipt, signal, responseTokens, c
     signal.throwIfAborted();
     if (!text || packet.choices?.[0]?.finish_reason === 'length') throw new Error('The Assistant did not return a complete answer.');
     receipt.usage = finish(packet, text);
+    (receipt.activity ??= []).push(recordActivity(input));
     let response;
     try {
         response = JSON.parse(text.replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi, ''));
@@ -290,22 +293,57 @@ export async function applyProposal(session, item, widget, choice = 0) {
     if (session.assistant.thread.at(-1) === item) await syncAssistant(session, 'applied');
 }
 
-function verifiedCitations(response, passages, readings) {
-    const citations = [];
-    if (Array.isArray(response.citations)) {
-        for (const cite of response.citations.slice(0, 30)) {
-            const row = passages.find(p => p.file === cite?.file && p.index === cite.index);
-            if (!row || citations.some(c => c.file === row.file && c.start === row.index)) continue;
-            const digest = sourceDigest([{ index: row.index, speaker: row.speaker, user: row.user ?? row.role === 'user', text: row.text }]);
-            citations.push({ file: row.file, ref: readings.find(r => r.file === row.file)?.ref, start: row.index, end: row.index, digest });
+// Follow-ups use one read-only request at most. Only historical findings
+// from this origin are eligible. No source selector or write tool runs here.
+async function followUp(session, question, request, thread, signal, progress) {
+    const { item } = request;
+    const followUpTo = reviewKey(item);
+    const reply = { question, followUpTo, readOnly: true, sources: [], answer: request.answer,
+        receipt: { provider: 'Local record', topic: 'followup', consulted: ['Review history'] } };
+    if (!reply.answer) {
+        const profile = assistantProfile(session);
+        const plan = assistantPlan(session);
+        const receipt = connection(profile, plan);
+        receipt.route = plan?.id || profile || '';
+        receipt.topic = 'followup';
+        if (item.receipt?.route !== receipt.route || item.receipt.provider !== receipt.provider) {
+            throw new Error('Switch back to the original connection to discuss these private findings.');
         }
+        progress('Using saved findings…');
+        const { contextTokens, rules, taskTokens } = session.assistant;
+        const limits = await limitsFor(plan, profile, receipt, contextTokens, 'followup', signal);
+        const charge = taskBudget(taskTokens, getTokenCountAsync, signal, progress);
+        const history = thread.filter(row => row.followUpTo === followUpTo && row.receipt?.topic === 'followup')
+            .slice(-3).map(({ question, answer }) => ({ question, answer }));
+        const review = { question: item.question, scope: reviewScope(item), answer: item.answer,
+            notes: item.researchNotes?.map(({ source, answer }) => ({ source, answer })) };
+        const input = { question, stage: 'followup', mode: 'ask', privateRules: rules || undefined, review, history };
+        // Keep all notes together if the full report exceeds the context.
+        try {
+            await fitQuestion(input, limits.budget);
+        } catch (error) {
+            if (!review.notes?.length || error.name === 'AbortError') throw error;
+            delete review.answer;
+            await fitQuestion(input, limits.budget);
+        }
+        await syncAssistant(session, 'check', {}, signal);
+        checkAssistant(session);
+        const active = connection(profile, plan);
+        if (active.provider !== receipt.provider || active.requested !== receipt.requested) throw new Error('The Assistant model changed. Ask again.');
+        const response = await complete(plan, profile, input, receipt, signal, limits.responseTokens, charge);
+        reply.answer = response.answer;
+        reply.receipt = receipt;
     }
-    return citations;
+    checkAssistant(session);
+    return syncAssistant(session, 'append', { reply }, signal);
 }
 
 export async function ask(session, question, index, book, signal, progress, widget, options = {}) {
     await syncAssistant(session, 'check', {}, signal);
     checkAssistant(session);
+    const thread = session.assistant.thread.filter(row => sameOrigin(session, row));
+    const request = researchRequest(question, thread, options);
+    if (request) return followUp(session, question, request, thread, signal, progress);
     return withPersonalMemory(session, question, options, signal, (personal, direct) =>
         answerQuestion(session, question, index, book, signal, progress, widget, options, personal, direct));
 }
@@ -401,15 +439,16 @@ async function answerQuestion(session, question, index, book, signal, progress, 
         const tokens = data.stage === 'section' ? limits.sectionTokens : limits.responseTokens;
         return complete(plan, profile, data, receipt, signal, tokens, charge);
     };
-    // Keep only completed notes in private per-chat storage. Commit their
-    // removal and the final reply together under the same revision check.
+    // Promote the checkpoint to saved findings with the final reply.
+    // Keep the activity from completed sections when resuming.
     let finishedRead = saved?.stamp;
+    if (saved?.activity) receipt.activity = saved.activity.slice();
     const checkpoint = {
         saved,
         route: [receipt.provider, receipt.route, plan?.model ?? receipt.requested],
         async save(part) {
             checkAssistant(session);
-            const reading = { ...part, question, stage, access: session.access, usage: receipt.usage };
+            const reading = { ...part, question, stage, access: session.access, usage: receipt.usage, activity: receipt.activity };
             await syncAssistant(session, 'checkpoint', { reading }, signal);
             finishedRead = part.stamp;
         },

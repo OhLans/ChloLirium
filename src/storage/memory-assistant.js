@@ -18,11 +18,13 @@ function validPlan(plan) {
 function validReading(reading) {
     const { question, stamp, steps, total, usage } = reading ?? {};
     const count = n => Number.isSafeInteger(n) && n >= 0;
+    const validRef = ref => (typeof ref?.file === 'string' && count(ref.index))
+        || (typeof ref?.book === 'string' && (typeof ref.uid === 'string' || count(ref.uid)));
     return typeof question === 'string' && question.trim() && typeof stamp === 'string' && stamp
         && count(total) && total > 0 && count(usage?.requests) && count(usage.tokens) && typeof usage.estimated === 'boolean'
         && Array.isArray(steps) && steps.length > 0 && steps.length < total * 2
         && steps.every(step => typeof step?.key === 'string' && typeof step.answer === 'string'
-            && Array.isArray(step.citations) && step.citations.length <= 30)
+            && Array.isArray(step.citations) && step.citations.every(validRef))
         && JSON.stringify(reading).length <= 4 * 1024 * 1024;
 }
 
@@ -101,6 +103,15 @@ export async function assistantState(root, { unified, scope, group, avatar, file
             if (state.readings?.[origin]) result.reading = state.readings[origin];
             if (frontend && unified !== true) result.thread = result.thread.filter(row => !row.origin || row.origin === 'frontend');
             if (unified === true) Object.assign(result, { origin, archive });
+            // The unified conversation is visible across views. Detailed notes and
+            // source logs are only available in the view that produced them.
+            result.thread = result.thread.map(row => {
+                if (!row.origin || row.origin === origin || (!row.researchNotes && !row.receipt?.activity)) return row;
+                const copy = { ...row, receipt: { ...row.receipt } };
+                delete copy.researchNotes;
+                delete copy.receipt.activity;
+                return copy;
+            });
             return result;
         };
         if (action !== 'load' && state.revision !== revision) return { ...view(), conflict: true };
@@ -140,14 +151,26 @@ export async function assistantState(root, { unified, scope, group, avatar, file
                 delete state.readings[origin];
                 break;
             case 'append': {
+                if (typeof reply?.question !== 'string' || typeof reply.answer !== 'string' || !Array.isArray(reply.sources)) return 400;
+                const completed = { ...reply };
+                delete completed.researchNotes;
+                delete completed.reviewId;
                 if (finishedRead !== undefined) {
-                    if (!pending || pending.stamp !== finishedRead || reply?.question !== pending.question) return 409;
+                    if (!pending || pending.stamp !== finishedRead || reply.question !== pending.question
+                        || pending.steps.length < pending.total) return 409;
+                    // Move only original section findings into the same bounded
+                    // history as the answer. Intermediate merges are redundant.
+                    completed.researchNotes = pending.steps.slice(0, pending.total)
+                        .map(({ source, answer, citations }) => ({ source, answer, citations }));
                     delete state.readings[origin];
                 }
-                if (typeof reply?.question !== 'string' || typeof reply.answer !== 'string' || !Array.isArray(reply.sources)) return 400;
+                if (completed.researchNotes || completed.readings?.length || completed.reviewed || completed.books?.length
+                    || completed.sources.length || (Array.isArray(completed.receipt?.activity) && completed.receipt.activity.some(step => step?.books?.length))) {
+                    completed.reviewId = randomUUID();
+                }
                 const story = frontend ? undefined : { avatar, identity: 'id:' + digest(integrity) };
                 state.thread = [...state.thread.slice(-29), unified === true
-                    ? { ...reply, origin, story, location: group || (frontend ? 'Home' : file) } : reply];
+                    ? { ...completed, origin, story, location: group || (frontend ? 'Home' : file) } : completed];
                 break;
             }
             case 'clear':

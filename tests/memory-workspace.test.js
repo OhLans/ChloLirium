@@ -455,3 +455,36 @@ test('Damon stores effort and partial findings per chat and clears unfinished re
     expect(cleared.plan).toEqual(plan);
     expect(cleared.reading).toBeUndefined();
 });
+
+test('completed research belongs to its original review and clears with the private log', async () => {
+    await writeFile(path.join(dir, 'settings.json'), '{}');
+    const chat = { avatar, file, integrity: 'current', unified: true };
+    const load = () => assistantState(dir, { ...chat, action: 'load' });
+    const citations = Array.from({ length: 60 }, (_, index) => ({ file, index }));
+    const first = { key: 'fp', answer: 'First finding', source: file, citations };
+    const reading = {
+        stamp: 'same-sources', total: 2, steps: [first],
+        question: 'Find the memories', usage: { tokens: 321, estimated: false, requests: 1 },
+    };
+    const reply = { question: reading.question, answer: 'The report', sources: [], receipt: { activity: [{ label: 'Read section' }] } };
+    const partial = await assistantState(dir, { ...chat, action: 'checkpoint', revision: null, reading });
+    const append = { ...chat, action: 'append', finishedRead: reading.stamp, reply };
+    expect(await assistantState(dir, { ...append, revision: partial.revision })).toBe(409);
+    reading.steps.push({ ...first, answer: 'Second finding' }, { ...first, answer: 'Merge' });
+    const completed = await assistantState(dir, { ...chat, action: 'checkpoint', revision: partial.revision, reading });
+    const saved = await assistantState(dir, { ...append, revision: completed.revision });
+    expect(saved.reading).toBeUndefined();
+    const [report] = (await load()).thread;
+    expect(report.reviewId).toBeTruthy();
+    expect(report.researchNotes.map(row => row.answer)).toEqual(['First finding', 'Second finding']);
+    expect(report.researchNotes[0].citations).toHaveLength(60);
+    const home = { unified: true, scope: 'frontend' };
+    for (const other of [home, { ...chat, file: prior.file }, { ...chat, integrity: 'different' }]) {
+        const [visible] = (await assistantState(dir, { ...other, action: 'load' })).thread;
+        expect(visible.answer).toBe('The report');
+        expect(visible.researchNotes).toBeUndefined();
+        expect(visible.receipt.activity).toBeUndefined();
+    }
+    await assistantState(dir, { ...home, action: 'clear', revision: saved.revision });
+    expect((await load()).thread).toEqual([]);
+});

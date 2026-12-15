@@ -713,7 +713,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             expect(requests).toHaveLength(0);
         });
 
-        test('Ask Memory combines a long read on the selected plan and saves only the final answer', async ({ page }) => {
+        test('Ask Memory combines a long read on the selected plan into a single reply', async ({ page }) => {
             const calls = [];
             await page.route('**/api/chatgpt-plan/ask', async route => {
                 const { id, model, input } = route.request().postDataJSON();
@@ -2546,7 +2546,14 @@ test('Damon memory settings control learning and leave roleplay prompts alone', 
     await expect(panel.getByText(text, { exact: true })).toBeVisible();
 });
 
-test('Damon cross-checks nine linked chapters with a named Lorebook and opens a verified scene', async ({ page }) => {
+for (const width of [1440, 390]) {
+    test('Damon cross-checks nine linked chapters with a named Lorebook and opens a verified scene at ' + width, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await checkReview(page);
+    });
+}
+
+async function checkReview(page) {
     test.setTimeout(150_000);
     const archive = path.join(dataRoot, 'default-user', 'chats', 'archivist');
     const files = Array.from({ length: 9 }, (_, i) => 'Chapter 0' + (i + 1) + '.jsonl');
@@ -2555,7 +2562,8 @@ test('Damon cross-checks nine linked chapters with a named Lorebook and opens a 
         const chat_metadata = { integrity: 'orchard-' + i };
         if (file === scope.file) chat_metadata.chloRecall = scope;
         const text = 'Scene ' + (i + 1) + '. ' + 'Apple picking. '.repeat(4500);
-        const rows = [{ user_name: 'Reader', character_name: 'Archivist', chat_metadata }, { name: 'Archivist', mes: text }];
+        const rows = [{ user_name: 'Reader', character_name: 'Archivist', chat_metadata },
+            { name: 'Archivist', mes: text }, ...[1, 2, 3].map(n => ({ name: 'Reader', is_user: true, mes: 'Extra message ' + n }))];
         await writeFile(path.join(archive, file), rows.map(row => JSON.stringify(row)).join('\n'));
         if (file !== scope.file) scope.links.push({ file, identity: (await readRecallChat(archive, file)).ids[0] });
     }
@@ -2572,7 +2580,8 @@ test('Damon cross-checks nine linked chapters with a named Lorebook and opens a 
         if (steps.length === 10) return route.abort();
         const ref = { file: input.passages?.[0].file ?? files[1], index: 0 };
         const answer = input.stage === 'section' ? 'Finding from ' + ref.file : 'Checked the orchard';
-        const content = JSON.stringify({ answer, citations: [ref] });
+        const citations = input.passages?.map(({ file, index }) => ({ file, index })) ?? input.evidence ?? [];
+        const content = JSON.stringify({ answer, citations });
         return route.fulfill({ json: { choices: [{ message: { role: 'assistant', content } }] } });
     });
     await panel.getByLabel('Ask Damon').fill('Read all nine chapters and compare the flashbacks against the Orchard lorebook. Give recommendations only.');
@@ -2591,6 +2600,43 @@ test('Damon cross-checks nine linked chapters with a named Lorebook and opens a 
     expect(steps.slice(0, -2).map(step => step.passages[0].file)).toEqual(files);
     await expect(panel.locator('#damon-resume')).toHaveCount(0);
     expect(steps.at(-1)).toMatchObject({ stage: 'tool-books', notes: files.map(file => 'Finding from ' + file), books: [{ book: 'Orchard' }] });
-    await panel.getByRole('button', { name: 'Chapter 02 · #0', exact: true }).click();
-    await expect(page.locator('#mw-details')).toContainText('Scene 2.');
-});
+    await page.reload();
+    await openChat(page, 'Chapter 09');
+    await openDamon(page);
+    const reads = [];
+    page.on('request', request => {
+        if (/\/(?:worldinfo\/get|recall\/(?:search|story-catalog|story-read|transcript))$/.test(request.url())) reads.push(request.url());
+    });
+    const send = async question => {
+        await panel.getByLabel('Ask Damon').fill(question);
+        await panel.getByLabel('Send to assistant').click();
+    };
+    await send('Before we proceed, could you confirm whether you reviewed all nine chapters in their entirety during your previous analysis? Your clickable source references stop at Chapter 5, although your written analysis references Chapters 6–9 as well. Please clarify whether this is simply a citation display limitation. Do not repeat the analysis or reread the chapters.');
+    await expect(panel.locator('.mw-answer').last()).toContainText('9 full chapters');
+    await expect(panel.locator('.mw-answer').last()).toContainText('Chapter 09');
+    expect(steps).toHaveLength(11);
+    await panel.getByText('Review details', { exact: true }).click();
+    await panel.getByText('Reading history · 10').click();
+    await expect(panel.locator('.damon-research')).toContainText('Chapter 09 · #0');
+    await panel.getByText('Orchard · 2').click();
+    await expect(panel.locator('.damon-research')).toContainText('#0 · Gift');
+    await panel.getByText('Saved findings · 9').click();
+    await expect(panel.getByText('Finding from Chapter 09.jsonl', { exact: true })).toBeVisible();
+    await panel.getByRole('button', { name: 'Ask about this review' }).click();
+    await expect(panel.locator('#damon-context')).toContainText('Saved review only');
+    await send('Which findings matter most in Chapters 6–8?');
+    await expect(panel.locator('.mw-answer')).toHaveCount(3);
+    expect(steps).toHaveLength(12);
+    expect(steps.at(-1)).toMatchObject({ stage: 'followup', mode: 'ask', review: { answer: 'Checked the orchard',
+        notes: files.map(file => ({ answer: 'Finding from ' + file })) } });
+    expect(JSON.stringify(steps.at(-1))).not.toMatch(/Apple picking|left behind/);
+    await send('Explain your findings from Chapter 7. Do not reread the chapters.');
+    await expect(panel.locator('.mw-answer')).toHaveCount(4);
+    expect(steps).toHaveLength(13);
+    expect(steps.at(-1).stage).toBe('followup');
+    expect(reads).toEqual([]);
+    await panel.getByText('Citations · 36', { exact: true }).click();
+    await expect(panel.locator('.damon-cites button')).toHaveCount(36);
+    await panel.getByRole('button', { name: 'Chapter 09 · #0', exact: true }).click();
+    await expect(page.locator('#mw-details')).toContainText('Scene 9.');
+}

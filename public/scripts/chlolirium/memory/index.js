@@ -12,6 +12,7 @@ import { settingLabels } from './assistant-settings.js';
 import { ask, applyProposal, chapterTurns, delegate } from './assistant.js';
 import { mountPersonal } from './personal-panel.js';
 import { mountDamon, widgetLabels } from './damon.js';
+import { reviewKey } from './research.js';
 import { renderAnswer } from './answer.js';
 import { approvalCard, showAgents, showRules } from './specialists.js';
 import { savedTurns } from './story-access.js';
@@ -597,6 +598,45 @@ function proposalCard(session, item) {
     return card;
 }
 
+function reviewDetails(body, item) {
+    const key = reviewKey(item);
+    if (!key) return;
+    const details = section(body, 'Review details');
+    const use = button('Ask about this review', () => agent.useReview(key, item.question));
+    details.append(use, node('small', 'Use the saved answer and findings without opening the originals.'));
+    if (item.researchNotes?.length) {
+        const notes = section(details, 'Saved findings · ' + item.researchNotes.length);
+        // Keep long, private section notes out of the DOM until opened.
+        notes.addEventListener('toggle', () => {
+            if (!notes.open) return;
+            const list = node('div', '', 'damon-research');
+            for (const [i, step] of item.researchNotes.entries()) {
+                list.append(node('strong', [i + 1, step.source].filter(Boolean).join(' · ')), node('p', step.answer));
+                for (const ref of step.citations) {
+                    if (ref.book) list.append(node('small', ref.book + ' · #' + ref.uid));
+                }
+            }
+            notes.append(list);
+        }, { once: true });
+    }
+    const activity = item.receipt?.activity;
+    if (activity?.length) {
+        const log = section(details, 'Reading history · ' + activity.length);
+        const list = node('div', '', 'damon-research');
+        for (const [i, step] of activity.entries()) {
+            list.append(node('strong', (i + 1) + ' · ' + step.label));
+            for (const row of step.chapters) list.append(node('small', chatLabel(row.file) + ' · ' + row.messages + (row.excerpt ? ' (excerpt)' : '')));
+            for (const row of step.books) {
+                const book = section(list, row.book + ' · ' + row.entries.length);
+                for (const entry of row.entries) book.append(node('small', entry));
+            }
+        }
+        log.append(list);
+    } else {
+        details.append(node('small', 'This older answer has no saved section notes or request log. Follow-ups can use its report and recorded sources.'));
+    }
+}
+
 function replyHeader(receipt) {
     const header = node('div', '', 'mw-byline');
     const provider = receipt?.provider === 'openrouter' ? 'OpenRouter' : receipt?.provider;
@@ -740,6 +780,7 @@ async function clearConversation(session) {
     try {
         // The confirmed write belongs to this revision even if the user leaves the chapter.
         await syncAssistant(session, 'clear');
+        if (activeAssistant() === session && agent.context().target?.kind === 'review') agent.clear();
         if (activeAssistant() === session) toastr.success('Private conversation cleared.');
     } finally {
         session.applying = false;
@@ -810,10 +851,25 @@ function assistant({ session, index }, body) {
             }
         }
         if (item.citations?.length) {
-            const links = node('div', '', 'damon-cites');
-            for (const range of item.citations) links.append(button(chatLabel(range.file) + ' · #' + range.start, () => originalScene(session, { range }, true)));
-            body.append(links);
+            const showLinks = parent => {
+                const links = node('div', '', 'damon-cites');
+                let notes = false;
+                for (const range of item.citations) {
+                    if (range.fromNotes && !notes) {
+                        links.append(node('small', 'Also cited in the reading notes'));
+                        notes = true;
+                    }
+                    links.append(button(chatLabel(range.file) + ' · #' + range.start, () => originalScene(session, { range }, true)));
+                }
+                parent.append(links);
+            };
+            if (item.citations.length > 10) {
+                const list = section(body, 'Citations · ' + item.citations.length);
+                list.addEventListener('toggle', () => showLinks(list), { once: true });
+            } else showLinks(body);
         }
+        if (sameOrigin(session, item)) reviewDetails(body, item);
+        if (item.followUpTo) body.append(node('small', 'Saved review only · No new source reads'));
         if (item.checklist && item === history.at(-1)) {
             const { progress, consolidation, draft, indexed, linked } = item.checklist;
             body.append(node('small', (indexed ?? '?') + ' of ' + linked + ' linked chapters indexed · current chapter is live'));
@@ -831,7 +887,7 @@ function assistant({ session, index }, body) {
             }
         }
         const usage = item.receipt?.usage;
-        if (usage && (usage.requests > 1 || usage.limit || item.receipt.fallback || item.receipt.maximum)) {
+        if (usage && (usage.requests > 1 || item.followUpTo || usage.limit || item.receipt.fallback || item.receipt.maximum)) {
             const info = section(body, usage.requests + (usage.requests === 1 ? ' request' : ' requests') + ' · ' +
                 (usage.estimated ? '≈' : '') + usage.tokens.toLocaleString() + ' tokens');
             info.append(node('small', 'Context per request · ' + item.receipt.context.toLocaleString() +

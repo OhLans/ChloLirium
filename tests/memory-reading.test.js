@@ -1,6 +1,7 @@
 import { chapterRequest } from '../public/scripts/chlolirium/memory/chapter-request.js';
 import { readingLimits, taskBudget } from '../public/scripts/chlolirium/memory/reading-budget.js';
-import { readChapters } from '../public/scripts/chlolirium/memory/chapter-reading.js';
+import { researchRequest, recordActivity } from '../public/scripts/chlolirium/memory/research.js';
+import { readChapters, verifiedCitations } from '../public/scripts/chlolirium/memory/chapter-reading.js';
 import { assistantInputLimit } from '../public/shared/story-memory.js';
 
 const current = 'Orchard - 09.jsonl';
@@ -238,4 +239,66 @@ test('resume reuses finished parts and their citations only after revalidating a
     expect(calls.at(-1)).toMatchObject({ notes: ['Finding 0', 'Finding 1', 'Finding 2'], evidence: [
         { file: second, index: 0 }, { file: second, index: 1 }, { file: second, index: 2 },
     ] });
+});
+
+test('all verified citations survive section reads and synthesis beyond thirty with no duplicates or invented files', async () => {
+    const input = reading(Array.from({ length: 81 }, (_, i) => String(i).padEnd(300, 'x')));
+    let checkpoint;
+    const run = await readChapters(input, {
+        ...options([], 20000),
+        checkpoint: { save: async partial => { checkpoint = structuredClone(partial); } },
+        send: async data => ({
+            answer: 'Found it',
+            citations: [null, { file: 'unknown', index: 0 }, ...(data.passages ?? input.passages).map(({ file, index }) => ({ file, index })), { file: second, index: 80 }],
+        }),
+    });
+    expect(checkpoint.steps[0].citations.length).toBeGreaterThan(30);
+    expect(run.noteReferences).toHaveLength(81);
+    const citations = verifiedCitations(run, input.passages, input.reading);
+    expect(citations.map(c => c.start)).toEqual(input.passages.map(p => p.index));
+    expect(citations.at(-1)).toMatchObject({ file: second, start: 80, end: 80, fromNotes: false });
+    expect(verifiedCitations({ noteReferences: run.noteReferences }, input.passages, input.reading)).toHaveLength(81);
+});
+
+test('coverage questions use even legacy receipts without inferring completion from citation counts', () => {
+    const previous = {
+        question: 'Review these chapters', answer: 'Report',
+        readings: [{ file: second, kind: 'chapter', count: 15 }, { file: fifth, kind: 'range', start: 6, end: 8 }],
+        citations: Array(30).fill({}),
+    };
+    const q = 'Before we proceed, could you confirm whether you reviewed all nine chapters in their entirety during your previous analysis? Your clickable source references stop at Chapter 5, although your written analysis references Chapters 6–9 as well. Please clarify whether this is simply a citation display limitation. Do not repeat the analysis or reread the chapters.';
+    const { answer } = researchRequest(q, [previous]);
+    expect(answer).toContain('1 full chapter');
+    expect(answer).toContain('Orchard - 05 #6–#8');
+    expect(answer).toContain('30 citations');
+    expect(researchRequest('Did you read Chapter 6?', []).answer).toContain('No sources were opened');
+    expect(researchRequest('Which chapters did you review?', [previous]).answer).toContain('1 full chapter');
+    expect(researchRequest('Ты прочитал все главы?', [previous]).answer).toContain('1 full chapter');
+});
+
+test('saved review follow-ups take priority over chapter parsing without intercepting fresh requests', () => {
+    const first = { reviewId: 'earlier', question: 'read', answer: 'one' };
+    const recent = { reviewId: 'latest', question: 'review', answer: 'two' };
+    const thread = [first, recent];
+    for (const q of ['Tell me more.', 'No rereads. Explain Chapter 7.', 'Explain your findings from Chapter 6.', 'Don’t re-read Chapters 6 through 9.',
+        'Using only your notes, compare Chapters 2 and 5.', 'Не перечитывай главы 2–5.', 'Why did you suggest that?']) {
+        expect(researchRequest(q, thread)?.item).toBe(recent);
+    }
+    const selected = { target: { kind: 'review', key: 'earlier' } };
+    expect(researchRequest('Which details matter?', thread, selected).item).toBe(first);
+    expect(researchRequest('Why?', [...thread, { followUpTo: 'earlier' }]).item).toBe(first);
+    expect(researchRequest('Explain Chapter 9.', [], selected).answer).toContain('No sources were opened');
+    expect(researchRequest('Tell me more.', [...thread, { answer: 'Unrelated' }])).toBeUndefined();
+    expect(researchRequest('Check Chapter 6 without rereading the book.', thread, { force: 'books' }).item).toBe(recent);
+    for (const q of ['Read all nine chapters.', 'Can you review Chapters 2 and 5?', 'Check your findings against the original chapters.',
+        'Do not change anything, just read all nine chapters.', 'No edits. Read the chapters.',
+        'Review the Orchard lorebook.', 'Read Chapter 2 again.', 'How do I change my theme?']) expect(researchRequest(q, thread)).toBeUndefined();
+});
+
+test('the reading record preserves gaps, rechecks and book entry IDs without saving source bodies', () => {
+    const input = { stage: 'tool-books', notes: ['hidden'], books: [{ book: 'Orchard', entries: [{ uid: 3, title: 'Key', content: 'hidden' }] }],
+        revisited: [2, 3, 5].map(index => ({ file: second, index, text: 'hidden' })) };
+    const log = recordActivity(input);
+    expect(log).toEqual({ label: 'Checked originals', chapters: [{ file: second, messages: '#2–#3, #5', excerpt: false }],
+        books: [{ book: 'Orchard', entries: ['#3 · Key'] }] });
 });

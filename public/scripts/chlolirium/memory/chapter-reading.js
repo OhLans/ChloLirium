@@ -31,6 +31,46 @@ function bookRows(input) {
     return books.flatMap(({ book, entries }) => entries.map(({ content, ...entry }) => ({ ...entry, book, text: content ?? '' })));
 }
 
+// Resolve every distinct reference against the actual input, including
+// late chapters. The eight-item verification budget only applies to revisit.
+const messageKey = row => JSON.stringify([row.file, row.index]);
+
+function referencesFor(data, citations) {
+    if (!Array.isArray(citations) || !citations.length) return [];
+    const key = row => row.file ? messageKey(row) : JSON.stringify([row.book, String(row.uid)]);
+    const rows = new Map((data.passages ?? data.bookEntries ?? []).map(row => [key(row), row]));
+    const valid = [];
+    for (const ref of citations) {
+        if (!ref || (ref.file ? !Number.isSafeInteger(ref.index) : typeof ref.book !== 'string')) continue;
+        const id = key(ref);
+        const row = rows.get(id);
+        if (!row || Boolean(ref.file) !== Boolean(row.file)) continue;
+        rows.delete(id);
+        valid.push(row.file ? { file: row.file, index: row.index } : { book: row.book, uid: row.uid });
+    }
+    return valid;
+}
+
+export function verifiedCitations(response, passages, readings) {
+    const rows = new Map(passages.map(row => [messageKey(row), row]));
+    const files = new Map(readings.map(row => [row.file, row.ref]));
+    const citations = [];
+    for (const refs of [response.citations, response.noteReferences]) {
+        if (!Array.isArray(refs)) continue;
+        for (const ref of refs) {
+            if (!ref || !Number.isSafeInteger(ref.index)) continue;
+            const key = messageKey(ref);
+            const row = rows.get(key);
+            if (!row) continue;
+            rows.delete(key);
+            const digest = sourceDigest([{ index: row.index, speaker: row.speaker, user: row.user ?? row.role === 'user', text: row.text }]);
+            citations.push({ file: row.file, ref: files.get(row.file), start: row.index, end: row.index, digest,
+                fromNotes: refs === response.noteReferences });
+        }
+    }
+    return citations;
+}
+
 // Fit the serialized request, including the final evidence and descriptions,
 // to both the transport and model limits. No partial answer is committed.
 export async function readChapters(input, { budget, sectionBudget = budget, finalBudget = budget, count, send, progress, signal, checkpoint, occupied }) {
@@ -106,37 +146,26 @@ export async function readChapters(input, { budget, sectionBudget = budget, fina
         const step = steps[cursor++];
         if (step) {
             if (step.key !== sourceDigest(data)) throw new Error('The reading order changed. Review the saved findings before starting over.');
-            return step;
+            return { answer: step.answer, citations: referencesFor(data, step.citations) };
         }
         const result = await request(data);
         if (!result.answer?.trim()) throw new Error('The Assistant returned no notes for this part. Try again.');
+        const citations = referencesFor(data, result.citations);
         if (checkpoint) {
-            const citations = [];
-            if (Array.isArray(result.citations)) {
-                for (const ref of result.citations.slice(0, 30)) {
-                    const row = original(ref, data.passages ?? [], data.bookEntries ?? []);
-                    if (row) citations.push(row.file ? { file: row.file, index: row.index } : { book: row.book, uid: row.uid });
-                }
-            }
             steps.push({ key: sourceDigest(data), source, answer: result.answer, citations });
             await checkpoint.save({ stamp, total: parts.length, steps });
         }
-        return result;
+        return { answer: result.answer, citations };
     }
 
     let notes = [];
-    const evidence = new Set();
+    const evidence = new Map();
     for (const [i, part] of parts.entries()) {
         const source = part.passages?.[0]?.file?.replace(/\.jsonl$/, '') ?? part.bookEntries?.[0]?.book;
         if (i >= steps.length) progress('Reading part ' + (i + 1) + ' of ' + parts.length + '…', { done: i, total: parts.length, source });
         const result = await sectionResult(part, source);
         notes.push(result.answer);
-        if (Array.isArray(result.citations)) {
-            for (const ref of result.citations.slice(0, 30)) {
-                const row = original(ref, part.passages ?? [], part.bookEntries ?? []);
-                if (row) evidence.add(row);
-            }
-        }
+        for (const ref of result.citations) evidence.set(JSON.stringify(ref), ref);
     }
 
     // Merge adjacent notes in order. Never silently omit a section.
@@ -158,7 +187,7 @@ export async function readChapters(input, { budget, sectionBudget = budget, fina
     }
 
     const final = { ...synthesis, notes };
-    const references = Array.from(evidence, ({ file, index, book, uid }) => file ? { file, index } : { book, uid });
+    const references = [...evidence.values()];
     if (references.length && await fits({ ...final, evidence: references }, finalBudget)) final.evidence = references;
     progress('Writing the answer…');
     let result = await request(final);
@@ -193,5 +222,6 @@ export async function readChapters(input, { budget, sectionBudget = budget, fina
         }
     }
     if (splitBooks) result = { ...result, proposal: undefined, reviewOnly: true };
+    if (references.length) result = { ...result, noteReferences: references };
     return { ...result, parts: parts.length };
 }

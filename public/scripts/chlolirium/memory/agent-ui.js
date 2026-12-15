@@ -193,6 +193,14 @@ export function bindAgent(host, damon, { refresh, closePanel, busy, active }) {
     });
     sync();
     return { sync, fill, start, options, listRoutines, mode: () => mode, context: () => ({ target, share, force, routine: !!queue?.length }),
+        useReview(key, question) {
+            if (busy() || queue?.length) throw new Error('Finish the current task before selecting a review.');
+            target = { kind: 'review', key, label: 'Saved review only · ' + question };
+            force = null;
+            share = false;
+            sync();
+            input.focus();
+        },
         advance(item) {
             if (!running || !queue?.length || item?.proposal || input.value.trim()) { running = false; sync(); return; }
             fill(queue[0]);

@@ -64,7 +64,15 @@ The widget shows the current part, source, request count and token use. **Stop**
 
 Damon saves completed parts of one unfinished review per chat in your private assistant data. After a failure, a stop or a reload, open the same chat and expand **parts saved** to inspect the question and findings. Choose **Resume** to continue. Sending the same question also resumes it. Damon checks the original sources and model again before reusing notes. Keep the same sources, context and permission mode. You can raise the total task budget if needed. Completed work still counts toward the task budget.
 
-If only the final answer failed, the model can use the saved findings without reading each chapter again. No retry runs automatically. **Discard** removes the unfinished review. A successful answer replaces its temporary findings with the final exchange. Clearing the private conversation also removes all unfinished reviews.
+If only the final answer failed, the model can use the saved findings without reading each chapter again. No retry runs automatically. **Discard** removes the unfinished review. When the answer is ready, Damon saves the original section notes with the report. Clearing the private conversation removes completed notes and unfinished reviews.
+
+## Following up on a review
+
+- Ask “Which chapters did you read?” to see the recorded coverage without spending model tokens. Damon counts full chapters separately from selected messages. Full coverage means the model received all eligible story messages. The record cannot show whether it noticed every detail.
+- Open **Review details → Reading history** to see which message numbers and Lorebook entries went into each successful request. **Saved findings** holds the section notes for reviews that needed multiple passes. The log and notes stay with their report in the last 30 private exchanges and are available in the original chat.
+- Ask “Explain your findings about Chapter 6 without rereading the chapters.” For a specific earlier report, choose **Review details → Ask about this review**. The **Saved review only** chip applies to the next question. Remove it to return to ordinary requests.
+- A discussion uses at most one read-only model call on the same connection. It uses the report, saved notes and recent follow-ups as space permits. If the context is too small for the report and notes together, Damon prioritizes the notes. If they still exceed the limit, increase the context or narrow the request. The findings describe the story at review time. Ask for a fresh read to check later changes.
+- Open **Citations** on a long list to see every verified message link, including links cited only in the section notes. Older reports retain their original source lists. Notes and links discarded by a previous version cannot be recovered from those reports.
 
 ## Personal memory
 
