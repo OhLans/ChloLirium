@@ -797,6 +797,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
                     case 'test':
                         return route.fulfill({ json: { connected: true } });
                     case 'ask':
+                        if (calls.ask.length === 3) return route.fulfill({ status: 504, json: { message: 'ChatGPT timed out after 5 minutes.' } });
                         if (calls.ask.length > 1) return route.fulfill({ status: 429, json: {} });
                         return route.fulfill({ json: { text: JSON.stringify({ answer: '**Plan answer**' }), model: 'example-actual' } });
                     case 'logout':
@@ -859,6 +860,9 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await expect(input).toHaveValue(question);
             expect(calls.ask).toMatchObject([choice, choice]);
             expect(calls.ask.map(row => JSON.parse(row.input).question)).toEqual([question, question]);
+            await panel.getByLabel('Send to assistant').click();
+            await expect(page.getByText(/ChatGPT timed out after 5 minutes/)).toBeVisible();
+            await expect(input).toHaveValue(question);
             expect(requests).toHaveLength(0);
             await picker.click();
             await expect(panel.getByText('In use for this chat')).toBeDisabled();
@@ -893,7 +897,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await expect(input).toHaveValue(question);
             await reply(page, 'Hello');
             expect(requests).toHaveLength(1);
-            expect(calls.ask).toHaveLength(2);
+            expect(calls.ask).toHaveLength(3);
         });
 
         test('chapter status verifies Qdrant after refresh and keeps unsaved links out of the index', async ({ page }) => {
@@ -2002,6 +2006,19 @@ for (const width of [1440, 390]) {
         const next = await ask('What are we cooking?');
         expect(next.recent[0].text).toContain('should we cook');
         expect(next.entries).toEqual([]);
+        reads.length = 0;
+        const prompt = 'Help me refine the long-term memory of our story. Read both entries in the lorebook "Orchard".\n[CHAPTER 002] - Gift\n[CHAPTER 003] - A piano\nFor each chapter, identify repetitions and preserve promises.';
+        const audit = await ask(prompt);
+        expect(audit.stage).toBe('tool-books');
+        expect(audit.question).toBe(prompt);
+        expect(audit.books[0].entries).toHaveLength(2);
+        expect(audit.passages).toBeUndefined();
+        expect(audit.recent).toBeUndefined();
+        expect(JSON.stringify(audit)).not.toMatch(/should we cook|Private gardener/);
+        expect(reads.filter(url => url.includes('/recall/'))).toEqual([]);
+        const comparison = await ask('Compare the Orchard lorebook entry [CHAPTER 002] - Gift against Chapter 3.');
+        expect(comparison.reading.map(row => row.file)).toEqual(['Chapter 03.jsonl']);
+        expect(comparison.passages[0].text).toContain('should we cook');
     });
 }
 

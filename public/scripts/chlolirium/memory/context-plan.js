@@ -28,6 +28,18 @@ export function comparesStory(question) {
     return /\b(?:chapters?|ch\.\s*#?\d+|(?:our|this|the|current|previous) (?:story|chat|scene)|story events|(?:messages?|msgs?)\s*#?\d+|earlier events|previous events|continuity|canon|what happened|(?:last|previous|recent|original) (?:reply|messages?))\b|#\d+\s*[-–—]\s*#?\d+|глав[аеыу]|истори|событи|сообщени/iu.test(question);
 }
 
+// A chapter heading in a Lorebook is an entry label. Keep the original text
+// for the model, but use the same cleaned request to select and resolve chats.
+export function bookStoryRequest(question) {
+    const scope = question
+        .replace(/\[\s*(?:chapter|ch\.|глава)\s*#?\s*\d+\s*\]/giu, '')
+        .replace(/\bchapter (?:summar(?:y|ies)|recaps?|entries|titles?|headings?)\b/gi, '');
+    if (scope === question) return question;
+    return scope
+        .replace(/\b(?:for|in) each chapter\b/gi, '')
+        .replace(/\b(?:of|for) (?:our|the|this|my) story\b/gi, '');
+}
+
 export function questionTopic(question, { previous, mentionsCharacter, hasBook } = {}) {
     if (memorySettings.some(rule => rule.test(question))) return 'settings';
     if (app.test(question) || (prose.test(question) && !comparesStory(question))) return 'general';
@@ -43,7 +55,8 @@ export function sourcePlan(stage, question, topic, group, previous) {
             || /\b(?:(?:not|isn['’]t|won['’]t|doesn['’]t|stopped)\b.*\b(?:updat\w*|work\w*|run\w*)|stopped|broken|fails? to update)\b|не (?:работает|обновляется)/iu.test(question))
         && !comparesStory(question);
     const story = !trackerStatus && (['originals', 'tool-tracker', 'tool-diagnostic', 'tool-prepare', 'tool-flashback', 'tool-prompt'].includes(stage)
-        || (['tool-books', 'tool-writing'].includes(stage) && comparesStory(question))
+        || (stage === 'tool-books' && comparesStory(bookStoryRequest(question)))
+        || (stage === 'tool-writing' && comparesStory(question))
         || (topic === 'story' && (stage === 'search' || (stage === 'tool-frontend' && !!group))));
     const appHelp = stage === 'tool-frontend' && (app.test(question) || /\b(?:app|tools?|help|lorebooks?|how (?:can|do) I)\b|лорбук/iu.test(question));
     let historyTopic = stage;

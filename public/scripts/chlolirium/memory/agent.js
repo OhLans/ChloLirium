@@ -20,7 +20,7 @@ import { selectedText, replaceSelection } from './targets.js';
 import { promptEvidence } from './evidence.js';
 import { appearance, reviewAppearance, applyAppearance, presetContext, presetReview, applyPreset } from './frontend.js';
 import { flashReview, saveFlash } from './replay.js';
-import { continuesTopic } from './context-plan.js';
+import { bookStoryRequest, continuesTopic } from './context-plan.js';
 import { chapterRequest } from './chapter-request.js';
 
 const routineKey = 'damon-routines';
@@ -237,8 +237,9 @@ export async function runTask(ctx) {
     if (!session.frontend && story && ['books', 'writing', 'tracker', 'flashback'].includes(task)) {
         const replay = task === 'flashback' && previous?.proposal?.tool === 'flashback' && /^Refine this flashback from the replay\./i.test(question)
             ? previous.proposal : undefined;
-        const request = replay ? {} : chapterRequest(question, session.file, linked);
-        const files = request.files || (request.chapter ? [request.chapter] : extendedRead(question, linked, session.file));
+        const scope = task === 'books' ? bookStoryRequest(question) : question;
+        const request = replay ? {} : chapterRequest(scope, session.file, linked);
+        const files = request.files || (request.chapter ? [request.chapter] : extendedRead(scope, linked, session.file));
         const chapters = [];
         for (const file of files ?? [session.file]) chapters.push({ file, turns: await read(session, file, request.range, signal) });
         if (task === 'flashback') {

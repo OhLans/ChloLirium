@@ -14,7 +14,7 @@ You can leave a chapter open while asking about something else. Damon chooses so
 
 - A greeting can use recent general conversation, saved preferences and private rules. A theme change uses interface settings. Neither needs the open scene.
 - Ask “Why isn’t my tracker updating?” to check update status. Ask “Check the active cast for missing NPCs” to compare tracker data with the story.
-- A standalone Lorebook review can read the entire requested book. To compare it with the story, say which chapters to check. A focused story question looks for matching Lorebook excerpts and can return none.
+- A standalone Lorebook review can read the entire requested book. In a Lorebook request, a title like `[CHAPTER 001]` identifies an entry. To include a transcript, ask “Compare the Lorebook entry [CHAPTER 001] with Chapter 3.” A focused story question looks for matching Lorebook excerpts and can return none.
 
 - From Home or another character chat, try “Read the Ryuken chapters and check when Sukuna first learned about Lee’s plans.” Name the character or saved title. Damon asks for clarification when several stories match. Use “Compare” to put two distinctly named stories side by side.
 - Open a Lorebook entry and ask “Does this entry contradict the last three chapters?” Damon reads the saved entry and the requested chapters of your active story. Save draft edits first. Right-clicking an object and choosing **Ask Damon** takes priority.
@@ -30,6 +30,7 @@ The moon and the sliders in the widget open Damon’s settings.
 
 - **General** holds the name, permissions, private conversation history controls and context limit.
 - **Connections** lists supported saved profiles and eligible ChatGPT models. You can also click the model in the widget to get here. **Use for this chat** changes only Damon’s connection for this chat.
+  - Damon allows up to five minutes per ChatGPT request. If a reply times out, your draft stays in the widget. Try a smaller request or use **Test connection** to send a short sample without your story.
 - **Appearance** controls the quote, photos, glass, layout and position. Click a thumbnail to change one photo or GIF. On desktop, the widget previews changes alongside the drawer.
 - **Agents** lists the specialists saved for Home or the current chat. Design one with Damon or enter the instructions yourself.
 - **Context** holds the Assistant Lorebook and the character and persona switch.

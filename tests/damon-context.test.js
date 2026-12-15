@@ -37,6 +37,19 @@ test('attachments, tools and group messages have independent story requirements'
     expect(plan('tool-tracker', 'Check the cast against Chapter 3.').story).toBe(true);
 });
 
+test('Lorebook review keeps chapter labels separate from explicit transcript requests', () => {
+    const sources = question => sourcePlan('tool-books', question, questionTopic(question)).story;
+    const labels = 'Read the entries [CHAPTER 001] - Arrival and [Chapter #002] - Departure.';
+    expect(sources(labels)).toBe(false);
+    expect(sources(labels + ' For each chapter, preserve the promises and emotional detail of our story.')).toBe(false);
+    expect(sources('Shorten the chapter summaries in this Lorebook.')).toBe(false);
+    expect(sources(labels + ' Compare with our story.')).toBe(true);
+    expect(sources(labels + ' Check against all nine chapters.')).toBe(true);
+    expect(sources(labels + ' Compare with messages 20–35.')).toBe(true);
+    expect(sources('Does [Ch. 1] contradict Chapter 3?')).toBe(true);
+    expect(sources('Прочитай записи [ГЛАВА 001] и [ГЛАВА 002].')).toBe(false);
+});
+
 test('private history follows relevant turns and never replays unrelated or unknown evidence', () => {
     const story = { receipt: { topic: 'story' } };
     expect(relatedTurn(story, 'general', true)).toBe(false);

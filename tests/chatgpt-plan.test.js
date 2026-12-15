@@ -196,6 +196,27 @@ test('connection test ignores story material and incomplete or limited responses
     expect(upstream.generations).toHaveLength(4);
 });
 
+test('a slow Assistant stream reports its deadline without replaying private input', async () => {
+    const { id } = await connect();
+    const body = { id, model: 'sample', input: 'private sample' };
+    await post('models', { id }); // Refresh the access token before simulating a streaming reply.
+    const deadline = new AbortController();
+    const timer = jest.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadline.signal);
+    global.fetch.mockImplementationOnce(async (_url, { signal }) => new Response(new ReadableStream({
+        start(stream) {
+            signal.addEventListener('abort', () => stream.error(new DOMException(body.input, 'AbortError')));
+            deadline.abort(new DOMException(body.input, 'TimeoutError'));
+        },
+    })));
+    const result = await post('ask', body);
+    expect(result).toMatchObject({ status: 504, message: expect.stringMatching(/timed out/i) });
+    expect(result.message).not.toContain(body.input);
+    expect(timer).toHaveBeenCalledWith(300_000);
+    expect(upstream.generations).toHaveLength(0);
+    expect(await post('test', body)).toEqual({ status: 200, connected: true });
+    expect(timer).toHaveBeenLastCalledWith(120_000);
+});
+
 test('Memory carries custom instructions and source separately, returns usage and never retries a failed job', async () => {
     const { id } = await connect();
     const body = { id, model: 'sample', instructions: 'Summarize in JSON.', input: '{"source":["scene"]}', max_output_tokens: 4096, temperature: 0.8 };

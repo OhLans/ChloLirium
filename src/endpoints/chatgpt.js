@@ -102,10 +102,11 @@ async function run(action, file, body, signal) {
     const jobs = active.get(key) ?? new Set();
     jobs.add(controller);
     active.set(key, jobs);
+    let stop;
     try {
         const access = await accessToken(file, id);
-        const deadline = AbortSignal.timeout(action === 'models' ? 20000 : 120000);
-        const stop = AbortSignal.any([signal, controller.signal, deadline]);
+        const deadline = AbortSignal.timeout(action === 'models' ? 20_000 : action === 'ask' ? 300_000 : 120_000);
+        stop = AbortSignal.any([signal, controller.signal, deadline]);
         stop.throwIfAborted();
         if (action === 'models') return { models: await models(access, stop) };
         if (action === 'test') {
@@ -116,6 +117,15 @@ async function run(action, file, body, signal) {
         let stage;
         try { stage = JSON.parse(input)?.stage; } catch { /* Plain questions use the default. */ }
         return await respond(access, model, assistantInstructions(stage), input, stop);
+    } catch (error) {
+        // Reading an interrupted response body can throw a generic AbortError.
+        // The combined signal retains the reason that actually stopped the job.
+        if (stop?.reason?.name === 'TimeoutError') {
+            throw new PlanError(action === 'ask'
+                ? 'ChatGPT timed out after 5 minutes. Try asking about one entry or a shorter passage.'
+                : 'The ChatGPT request timed out. Please try again.', 504);
+        }
+        throw error;
     } finally {
         jobs.delete(controller);
         if (!jobs.size) active.delete(key);
