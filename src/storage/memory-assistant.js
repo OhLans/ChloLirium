@@ -6,10 +6,7 @@ import { SETTINGS_FILE } from '../constants.js';
 import { withChatFileWrite } from './chat-edit.js';
 import { digest, isRecallFile } from './chat-recall.js';
 import { approvedAgents } from '../../public/shared/damon-specialists.js';
-
-function validContext(value) {
-    return value === 0 || (Number.isSafeInteger(value) && value >= 4096 && value <= 128000);
-}
+import { validAssistantContext, validTaskBudget } from '../../public/shared/story-memory.js';
 
 function validPlan(plan) {
     return plan === null || ['id', 'model', 'name'].every(key => typeof plan?.[key] === 'string'
@@ -45,7 +42,7 @@ async function readState(root, file, key, clearedAt) {
 // A unified client shares the existing Home log and revision across all views.
 // Connections, permissions for descriptions, rules and agents stay with their
 // original owner. Never copy a legacy transcript into the shared log.
-export async function assistantState(root, { unified, scope, group, avatar, file, integrity, action, revision, plan, profile, includeDescriptions, contextTokens, reply, consent }) {
+export async function assistantState(root, { unified, scope, group, avatar, file, integrity, action, revision, plan, profile, includeDescriptions, contextTokens, taskTokens, reply, consent }) {
     const frontend = scope === 'frontend';
     if (frontend ? [avatar, file, integrity].some(v => v !== undefined)
         : !isRecallFile(avatar, '.png') || !isRecallFile(file) || typeof integrity !== 'string' || !integrity || integrity.length > 512) return 400;
@@ -74,7 +71,7 @@ export async function assistantState(root, { unified, scope, group, avatar, file
                 const prior = await assistantState(root, { avatar, file, integrity, action: 'load' });
                 if (!state.clearedAt) archive = prior.thread;
                 if (!options) {
-                    const fields = ['plan', 'profile', 'contextTokens', 'includeDescriptions', 'rules', 'agents'];
+                    const fields = ['plan', 'profile', 'contextTokens', 'taskTokens', 'includeDescriptions', 'rules', 'agents'];
                     options = Object.fromEntries(fields.filter(k => Object.hasOwn(prior, k)).map(k => [k, prior[k]]));
                     (state.byChat ??= {})[origin] = options;
                 }
@@ -104,7 +101,11 @@ export async function assistantState(root, { unified, scope, group, avatar, file
                 options.plan = plan && { id: plan.id, model: plan.model, name: plan.name };
                 break;
             case 'context':
-                if (!validContext(contextTokens)) return 400;
+                if (!validAssistantContext(contextTokens)) return 400;
+                if (taskTokens !== undefined) {
+                    if (!validTaskBudget(taskTokens)) return 400;
+                    options.taskTokens = taskTokens;
+                }
                 options.contextTokens = contextTokens;
                 break;
             case 'descriptions':
@@ -151,7 +152,7 @@ export async function assistantState(root, { unified, scope, group, avatar, file
                 }
                 if (action !== 'applied') return 400;
                 if (last.proposal.contextTokens !== undefined) {
-                    if (!validContext(last.proposal.contextTokens)) return 400;
+                    if (!validAssistantContext(last.proposal.contextTokens)) return 400;
                     if ((options.contextTokens || 0) !== last.proposal.previousLimit) return 409;
                     options.contextTokens = last.proposal.contextTokens;
                 }

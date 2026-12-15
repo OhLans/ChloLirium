@@ -28,7 +28,7 @@ To start fresh, expand **Conversation** and click the trash icon beside the mode
 
 The moon and the sliders in the widget open Damon’s settings.
 
-- **General** holds the name, permissions, private conversation history controls and context limit.
+- **General** holds the name, permissions, private conversation history controls, context per request and total task budget.
 - **Connections** lists supported saved profiles and eligible ChatGPT models. You can also click the model in the widget to get here. **Use for this chat** changes only Damon’s connection for this chat.
   - Damon allows up to five minutes per ChatGPT request. If a reply times out, your draft stays in the widget. Try a smaller request or use **Test connection** to send a short sample without your story.
 - **Appearance** controls the quote, photos, glass, layout and position. Click a thumbnail to change one photo or GIF. On desktop, the widget previews changes alongside the drawer.
@@ -47,6 +47,19 @@ The moon and the sliders in the widget open Damon’s settings.
 | Act | Damon may apply an explicit widget or reminder change directly. Other edits still require review. Reloading returns Act to Review. |
 
 Only the most recent proposal can be applied. Review the changes before sending another question. A bulk deletion needs a check in that review. Damon creates no extra backups. If the source changed, ask again.
+
+## Reading long stories
+
+In **General**, choose both limits and click **Save context**. These settings apply to Damon in this chat. Roleplay and Story Memory have their own settings.
+
+- **Context per request** includes instructions, source material and room for the reply. **Auto** sizes it for the connection. **Maximum** uses the window reported by the model when available. If the size is unavailable, Damon labels the fallback in the receipt and uses 128,000 tokens for ChatGPT or the connection default otherwise. **Custom** accepts 4,096–128,000 tokens. A smaller reported window still applies.
+- **Total task budget** covers all model calls for one question. **Unlimited** leaves the number of tokens across those calls uncapped by Damon. Provider limits, timeouts and charges still apply. **Custom** takes at least 4,096 tokens. Damon checks estimated input and reserved reply space before each call. The count uses reported usage when available and estimates otherwise. Use this as a planning limit, not a billing guarantee.
+
+Open the current chapter, check the links in Memory and ask in **Ask** mode. For example, “Read all nine chapters and compare the flashbacks against the Orchard lorebook. Cite the chapter and message numbers. Give recommendations only.”
+
+Damon reads the selected material together when it fits. For larger tasks, Damon takes notes in order, combines them and can recheck up to eight original messages or entries in one extra pass. When a book needs to be split, ask for a specific edit separately after the review. Use the source links to check the original messages yourself.
+
+The widget shows the current part, source, request count and token use. **Stop** cancels the read and restores your question. A retry starts over. Only the final exchange is saved. Calls already sent can still count toward provider usage.
 
 ## Personal memory
 
@@ -98,9 +111,9 @@ Right-click works on supported messages, entries, summaries, preset blocks, trac
 
 ## Scope and usage
 
-- A request goes to the selected Assistant provider and can include recent chat, Assistant history, descriptions if enabled, and material needed for the tool. A named book review may include all entry text. Specify up to eight books. Named preset comparisons can include the active preset and three others. If a review is too large, narrow the request or adjust the Assistant context. Full chapter reads can use multiple requests.
+- A request goes to the selected Assistant provider and can include recent chat, Assistant history, descriptions if enabled, and material needed for the tool. A named book review may include all entry text. Specify up to eight books. Named preset comparisons can include the active preset and three others. Full chapter reads and large Lorebook reviews can use multiple requests.
 - The accepted Chat Completion text is available for inspection in this tab after a new foreground generation. Review it locally under **Tools → Prompt inspection**. The **Share latest prompt** checkbox includes that text, matching entries and preset with one inspection. Without it, prompt inspection can still send recent messages, settings and diagnostic details. An answer or proposal may quote what you shared and stays in the private Assistant conversation. Token estimates and text matches are clues. Formatting changes can also explain missing text.
 - The flashback test samples up to eight scenes and may make a selection request per scene. It ignores cooldown and runs without saving the draft or sending a roleplay reply. Adjust the estimated labels before running. **Refine cues** prepares a follow-up using the same scenes.
 - Moving an entry preserves this chat’s checked summary references. Consolidation links can only connect entries in the same book. Check other chats separately. Merging deletes the source entries after review.
-- **Run remaining** advances through read-only routine steps and pauses for proposals. A routine holds up to 20 steps. Each may use model requests. **End routine** clears the remaining queue. Use **Cancel** for an active request.
+- **Run remaining** advances through read-only routine steps and pauses for proposals. A routine holds up to 20 steps. Each may use model requests. **End routine** clears the remaining queue. Use **Stop** for an active request.
 - **Prepare next chapter** checks summary coverage, consolidation, storylines, timeline, linked chapters and indexing, and offers the regular summary and chapter reviews. Review drafts with the existing Story Memory prompt. The open chapter is read live. Saved earlier chapters use the archive index.

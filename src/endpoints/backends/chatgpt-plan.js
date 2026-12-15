@@ -191,7 +191,12 @@ function headers(access) {
 export async function models(access, signal) {
     const data = await json(resource + '/models', { headers: headers(access), signal });
     const choices = data.models?.filter(model => model.visibility === 'list' && model.slug)
-        .map(model => ({ id: model.slug, name: model.display_name || model.slug }));
+        .map(model => {
+            const row = { id: model.slug, name: model.display_name || model.slug };
+            const size = Number(model.context_window ?? model.context_length ?? model.max_context_window);
+            if (Number.isSafeInteger(size) && size > 0) row.context = size;
+            return row;
+        });
     if (!choices?.length) throw new PlanError('No eligible models were returned for this ChatGPT account.', 403);
     return choices;
 }

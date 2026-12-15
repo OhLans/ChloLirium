@@ -3,7 +3,7 @@ import { registerDrawer, switchDrawer } from '../drawers.js';
 import { getContext } from '../../extensions.js';
 import { user_avatar } from '../../personas.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
-import { lastStoryTurn, sourceDigest } from '../../../shared/story-memory.js';
+import { lastStoryTurn, sourceDigest, validAssistantContext, validTaskBudget } from '../../../shared/story-memory.js';
 import { memoryReceipt, queueRecall, recallRequest, recallScope, recallSession, sameRecallSession } from '../recall/generation.js';
 import { trackerStory } from '../story-tracker/chronicle.js';
 import { observeConsolidation, observeSummary, openAssistantSummary, openMemory } from '../memory-books/index.js';
@@ -511,7 +511,7 @@ function proposalCard(session, item) {
         card.append(node('small', 'Applies in this browser across chats.'), button('Apply to widget', apply, true));
     } else if (proposal.contextTokens !== undefined) {
         card.append(node('strong', session.frontend ? 'Frontend context' : 'Assistant context in this chat'),
-            node('p', (proposal.previousLimit || 'Auto') + ' → ' + (proposal.contextTokens || 'Auto')),
+            node('p', contextLabel(proposal.previousLimit) + ' → ' + contextLabel(proposal.contextTokens)),
             node('small', 'A larger limit may send more history and source text to the Assistant model.'),
             button('Apply context', apply, true));
     } else if (proposal.plan) {
@@ -638,18 +638,30 @@ function descriptionSwitch(session, body) {
     descriptions.dataset.mwDescriptions = '';
 }
 
+function contextLabel(value) {
+    return value === 'maximum' ? 'Maximum' : value ? value.toLocaleString() : 'Auto';
+}
+
 function contextControl(session, options) {
-    const limit = field(options, 'Assistant context in tokens', 'number', session.assistant.contextTokens || 0, [0, 128000]);
-    const hint = node('small', 'Auto is 0. Choose 4,096–128,000 for this conversation. This includes instructions and room for a reply. Your roleplay context stays unchanged.');
+    const { contextTokens = 0, taskTokens = 0 } = session.assistant;
+    const mode = field(options, 'Context per request', 'select', contextTokens === 'maximum' ? 'maximum' : contextTokens ? 'custom' : 'auto',
+        [['auto', 'Auto'], ['maximum', 'Maximum'], ['custom', 'Custom']]);
+    const limit = field(options, 'Assistant context in tokens', 'number', Number(contextTokens) || 0, [4096, 128000]);
+    const hint = node('small');
+    options.append(hint);
+    const task = field(options, 'Total task budget', 'select', taskTokens ? 'custom' : 'unlimited', [['unlimited', 'Unlimited'], ['custom', 'Custom']]);
+    const amount = field(options, 'Tokens per task', 'number', taskTokens || 500000, [4096, Number.MAX_SAFE_INTEGER]);
+    const cost = node('small');
     const save = button('Save context', async () => {
-        const contextTokens = limit.valueAsNumber;
-        if (!limit.reportValidity()) return;
-        if (contextTokens && contextTokens < 4096) throw new Error('Use 0 for automatic sizing or at least 4,096 tokens.');
-        if (asking || session.savingDescriptions || session.applying) return;
+        const contextTokens = mode.value === 'custom' ? limit.valueAsNumber : mode.value === 'maximum' ? 'maximum' : 0;
+        const taskTokens = task.value === 'custom' ? amount.valueAsNumber : 0;
+        if (mode.value === 'custom' && (!limit.reportValidity() || !validAssistantContext(contextTokens))) return;
+        if (task.value === 'custom' && (!amount.reportValidity() || !validTaskBudget(taskTokens))) return;
+        if (busy() || session !== activeAssistant()) return;
         session.savingDescriptions = true;
         form.querySelector('button').disabled = true;
         try {
-            await syncAssistant(session, 'context', { contextTokens });
+            await syncAssistant(session, 'context', { contextTokens, taskTokens });
             save.textContent = 'Context saved';
         } finally {
             session.savingDescriptions = false;
@@ -659,9 +671,26 @@ function contextControl(session, options) {
             }
         }
     });
-    save.disabled = limit.disabled = !!asking;
-    limit.oninput = () => { save.textContent = 'Save context'; };
-    options.append(hint, save);
+    function update() {
+        limit.parentElement.hidden = mode.value !== 'custom';
+        if (mode.value === 'custom' && !limit.valueAsNumber) limit.value = '128000';
+        amount.parentElement.hidden = task.value !== 'custom';
+        hint.textContent = {
+            auto: 'Damon sizes requests for this connection and leaves room for the reply.',
+            maximum: 'Use the largest reported window with room for instructions and the reply. ' + (assistantPlan(session)
+                ? 'If ChatGPT omits the size, Damon uses 128,000 tokens.' : 'If unavailable, Damon uses the connection default.'),
+            custom: 'Choose 4,096–128,000 tokens including instructions and the reply. Smaller model limits still apply.',
+        }[mode.value];
+        cost.textContent = task.value === 'custom'
+            ? 'Estimated input and reply tokens across all requests for one question. Damon stops before the next request would exceed this budget.'
+            : 'Long reads can use multiple requests and credits. Provider limits still apply. You can stop at any time.';
+        save.textContent = 'Save context';
+    }
+    for (const control of [mode, task, limit, amount, save]) control.disabled = !!asking;
+    mode.onchange = task.onchange = update;
+    limit.oninput = amount.oninput = () => { save.textContent = 'Save context'; };
+    update();
+    options.append(cost, save);
 }
 
 let connectionView;
@@ -801,6 +830,16 @@ function assistant({ session, index }, body) {
                 body.append(controls);
             }
         }
+        const usage = item.receipt?.usage;
+        if (usage && (usage.requests > 1 || usage.limit || item.receipt.fallback || item.receipt.maximum)) {
+            const info = section(body, usage.requests + (usage.requests === 1 ? ' request' : ' requests') + ' · ' +
+                (usage.estimated ? '≈' : '') + usage.tokens.toLocaleString() + ' tokens');
+            info.append(node('small', 'Context per request · ' + item.receipt.context.toLocaleString() +
+                (item.receipt.fallback ? ' (fallback)' : '')), node('small', 'Task budget · ' +
+                (usage.limit ? usage.limit.toLocaleString() : 'Unlimited')));
+            if (item.parts && !item.readings?.length) info.append(node('small', 'Read in ' + item.parts + ' parts.'));
+        }
+        if (item.reviewOnly) body.append(node('small', 'The Lorebook was read in parts. To edit an entry, open it and ask about it separately.'));
         if (item.reviewed) body.append(node('small', item.reviewed.book + ' · Reviewed all ' + item.reviewed.count + (item.reviewed.count === 1 ? ' entry' : ' entries')));
         const profiles = item.profiles ?? [];
         const readings = item.readings ?? [];
@@ -838,12 +877,6 @@ function assistant({ session, index }, body) {
         if (!input.value.trim()) input.value = 'Which summaries or Lorebook entries could we shorten to save tokens without losing important details?';
         input.focus();
     }));
-    if (asking) {
-        const job = asking;
-        const line = node('div', '', 'mw-flex');
-        line.append(job.status, button('Cancel', () => job.controller.abort()));
-        body.append(line);
-    }
     body.scrollTop = body.scrollHeight;
 }
 
@@ -865,6 +898,8 @@ function render() {
     agent.listRoutines(find('#damon-routine-list'));
     personal.render();
     if (!drawer.hidden && !find('[data-settings=connections]').hidden) showSection('connections');
+    find('#damon-progress')?.remove();
+    if (asking) form.before(asking.panel);
     form.hidden = !assistantReady(session);
     const hint = find('[data-damon-status]');
     hint.hidden = !form.hidden;
@@ -992,17 +1027,46 @@ function renderManagement(session, section) {
     else showRules(panel, session, stage);
 }
 
+// Keep progress and Stop reachable even when the conversation is collapsed.
+function assistantJob(initial) {
+    const controller = new AbortController();
+    const panel = node('div');
+    panel.id = 'damon-progress';
+    const status = node('span', initial);
+    status.setAttribute('role', 'status');
+    const source = node('small', '', 'damon-reading-source');
+    const usage = node('small');
+    const bar = node('progress');
+    bar.setAttribute('aria-label', 'Reading progress');
+    const stop = button('Stop', () => controller.abort());
+    panel.append(status, stop, source, usage, bar);
+    function progress(message, state) {
+        if (message) {
+            status.textContent = message;
+            source.textContent = source.title = state?.source ?? '';
+        }
+        if (state?.total) {
+            bar.max = state.total;
+            bar.value = state.done;
+        } else if (message) bar.removeAttribute('value');
+        if (state?.requests === 1 && !state.tokens && !bar.hasAttribute('value')) status.textContent = 'Waiting for the reply…';
+        if (state?.requests) usage.textContent = 'Request ' + state.requests + ' · ' + (state.estimated ? '≈' : '') +
+            state.tokens.toLocaleString() + (state.limit ? ' / ' + state.limit.toLocaleString() : '') + ' tokens used';
+    }
+    return { controller, panel, progress };
+}
+
 async function decide(session, item, consent) {
     if (activeAssistant() !== session || busy() || session.access === 'ask' || session.assistant.thread.at(-1) !== item) return;
     checkAssistant(session);
     const change = item.proposal.change;
-    const job = asking = { controller: new AbortController(), status: node('span', 'Checking review…') };
+    const job = asking = assistantJob('Checking review…');
     const signal = AbortSignal.any([session.signal, job.controller.signal]);
     render();
     try {
         await syncAssistant(session, consent ? 'approve' : 'dismiss', { consent }, signal);
         if (consent && change.task) {
-            await delegate(session, change, signal, message => { job.status.textContent = message; });
+            await delegate(session, change, signal, job.progress);
         }
     } finally {
         if (asking === job) { asking = false; render(); }
@@ -1023,8 +1087,7 @@ async function send(event) {
     const { index, controller } = owner;
     const options = workspaceOptions(awareness.snapshot(), question, agent.context());
     checkAssistant(session);
-    const job = { controller: new AbortController(), status: node('span', session.frontend ? 'Asking ' + damon.name() + '…' : 'Checking story sources…') };
-    job.status.setAttribute('role', 'status');
+    const job = assistantJob(session.frontend ? 'Asking ' + damon.name() + '…' : 'Checking story sources…');
     asking = job;
     input.value = '';
     input.style.height = '';
@@ -1032,7 +1095,7 @@ async function send(event) {
     render();
     try {
         const signal = AbortSignal.any([controller.signal, job.controller.signal]);
-        await ask(session, question, index, options.book || selectedBook(session), signal, text => { job.status.textContent = text; }, damon, options);
+        await ask(session, question, index, options.book || selectedBook(session), signal, job.progress, damon, options);
         signal.throwIfAborted();
         agent.sent(question);
         const item = session.assistant.thread.at(-1);

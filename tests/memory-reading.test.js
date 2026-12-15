@@ -1,4 +1,5 @@
 import { chapterRequest } from '../public/scripts/chlolirium/memory/chapter-request.js';
+import { readingLimits, taskBudget } from '../public/scripts/chlolirium/memory/reading-budget.js';
 import { readChapters } from '../public/scripts/chlolirium/memory/chapter-reading.js';
 import { assistantInputLimit } from '../public/shared/story-memory.js';
 
@@ -111,4 +112,102 @@ test('all sections contribute when their combined notes require another pass', a
     });
     expect(result).toEqual({ answer: 'abcde', parts: 5 });
     expect(calls.at(-1).stage).toBe('synthesis');
+});
+
+test('long reads verify references and recheck originals without letting the model choose other files', async () => {
+    const input = reading(['a'.repeat(650), 'b'.repeat(650), 'c'.repeat(650)]);
+    const calls = [];
+    const result = await readChapters(input, {
+        ...options(calls, 1400),
+        send: async data => {
+            calls.push(data);
+            if (data.stage === 'section') return { answer: 'finding', citations: [{ file: second, index: data.passages[0].index }, { file: 'Other', index: 4 }] };
+            if (!data.revisited) return { answer: 'provisional', revisit: [{ file: 'Other', index: 4 }, { file: second, index: 1 }] };
+            return { answer: 'checked', citations: [{ file: second, index: 1 }], revisit: [{ file: second, index: 0 }] };
+        },
+    });
+    expect(result.answer).toBe('checked');
+    expect(calls.at(-1).revisited).toEqual([input.passages[1]]);
+    expect(calls.at(-1).evidence.map(ref => ref.index)).toEqual([0, 1, 2]);
+    expect(calls.filter(data => data.stage === 'synthesis')).toHaveLength(2);
+});
+
+test('verification keeps an exact quote that crosses the midpoint of a long message', async () => {
+    const quote = 'meet me at the orchard';
+    const input = reading(['a'.repeat(1600) + quote + 'b'.repeat(1600)]);
+    const calls = [];
+    await readChapters(input, {
+        ...options(calls, 1100),
+        send: async data => {
+            calls.push(data);
+            return { answer: 'finding', revisit: [{ file: second, index: 0, quote }] };
+        },
+    });
+    const [excerpt] = calls.at(-1).revisited;
+    expect(excerpt).toMatchObject({ file: second, index: 0, fragment: true });
+    expect(excerpt.text).toContain(quote);
+    expect(input.passages[0].text).toContain(excerpt.text);
+});
+
+test('large Lorebooks and transcripts both contribute to the answer without an edit based on condensed entries', async () => {
+    const input = { ...reading(['a'.repeat(800), 'b'.repeat(800)]), stage: 'tool-books',
+        books: [{ book: 'Orchard', entries: [{ uid: '4', title: 'Gift', content: 'gift '.repeat(400) }] }] };
+    const calls = [];
+    const result = await readChapters(input, {
+        ...options(calls, 1400),
+        send: async data => {
+            calls.push(data);
+            return { answer: data.stage === 'section' ? (data.bookEntries ? 'gift' : 'chapter') : 'comparison', proposal: { books: {} } };
+        },
+    });
+    expect(calls.flatMap(data => data.bookEntries ?? []).map(row => row.text).join('')).toBe(input.books[0].entries[0].content);
+    expect(calls.flatMap(data => data.passages ?? [])).toEqual(input.passages);
+    expect(calls.at(-1)).toMatchObject({ stage: 'tool-books', notes: expect.arrayContaining(['gift', 'chapter']), mode: 'ask' });
+    expect(result.proposal).toBeUndefined();
+    expect(result.answer).toBe('comparison');
+});
+
+test('Auto, Maximum and Custom respect known windows and always reserve response and instruction space', () => {
+    const limits = value => readingLimits(value, 200000, 32000, 'tool-books');
+    expect(limits(0).context).toBe(32000);
+    expect(limits('maximum').context).toBe(200000);
+    expect(limits(64000).context).toBe(64000);
+    expect(readingLimits(128000, 16000, 32000, 'originals').context).toBe(16000);
+    expect(readingLimits('maximum', undefined, 96000, 'originals', true)).toMatchObject({ context: 128000, fallback: true });
+    const small = limits(4096);
+    expect(small.budget).toBeGreaterThan(0);
+    expect(small.budget + small.responseTokens).toBeLessThan(4096);
+    expect(small.sectionBudget + small.sectionTokens).toBeLessThan(4096);
+});
+
+test('one task ledger charges every pass, including instructions, and refuses the next send before spending', async () => {
+    const charge = taskBudget(4096, text => text.length, new AbortController().signal, () => {});
+    const finish = await charge('section', 'Excerpt', 200);
+    expect(finish({ usage: { total_tokens: 3000 } }, 'ok')).toMatchObject({ tokens: 3000, requests: 1, estimated: false });
+    await expect(charge('synthesis', 'Findings', 200)).rejects.toThrow(/Task budget reached/);
+    const unlimited = taskBudget(0, () => 1, new AbortController().signal, () => {});
+    (await unlimited('section', 'First', 300))({ usage: { prompt_tokens: 500000, completion_tokens: 500 } }, 'ok');
+    const usage = (await unlimited('synthesis', 'All notes', 300))({}, 'Answer');
+    expect(usage.tokens).toBeGreaterThan(500500);
+    expect(usage).toMatchObject({ requests: 2, limit: 0, estimated: true });
+});
+
+test('a nine-chapter study over half a million tokens retains order, attribution and the requested book', async () => {
+    const passages = Array.from({ length: 9 }, (_, i) => ({ file: 'Volume ' + (i + 1), index: 17, speaker: 'Author', text: 'a'.repeat(240000) }));
+    const books = [{ book: 'Orchard', entries: [{ uid: '4', content: 'Gift' }] }];
+    const calls = [];
+    const result = await readChapters({ stage: 'tool-books', question: 'Review all nine chapters against Orchard', passages, books }, {
+        ...options(calls, 96000), count: text => Math.ceil(text.length / 4),
+        send: async data => {
+            calls.push(data);
+            if (data.stage === 'section') {
+                const { file, index } = data.passages[0];
+                return { answer: file + ' findings', citations: [{ file, index }] };
+            }
+            return { answer: 'Compared' };
+        },
+    });
+    expect(result.parts).toBe(9);
+    expect(calls.at(-1)).toMatchObject({ books, notes: passages.map(p => p.file + ' findings'), evidence: passages.map(({ file, index }) => ({ file, index })) });
+    expect(calls.slice(0, -1).flatMap(c => c.passages)).toEqual(passages);
 });

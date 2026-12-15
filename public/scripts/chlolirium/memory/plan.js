@@ -30,6 +30,22 @@ export function usageLink() {
 // display labels out of the key so a renamed model is still the same choice.
 const prefix = 'chatgpt-plan:';
 const names = new Map();
+const windows = new Map();
+
+// Previously saved model choices only store the account and slug. Look up
+// capacity on demand without changing the route or sending story material.
+export async function planWindow({ id, model }, signal, discover) {
+    const key = prefix + id + ':' + model;
+    if (discover && !windows.has(key)) {
+        try {
+            const data = await request('models', { id }, signal);
+            windows.set(key, data.models.find(row => row.id === model)?.context);
+        } catch {
+            signal.throwIfAborted();
+        }
+    }
+    return windows.get(key);
+}
 
 export function planFromProfile(profile) {
     if (typeof profile !== 'string' || !profile.startsWith(prefix)) return null;
@@ -55,10 +71,11 @@ export async function planChoices(signal, registered) {
     const results = await Promise.allSettled(accounts.filter(a => a.signedIn && a.enabled).map(async account => {
         const { models } = await request('models', { id: account.id }, signal);
         const number = accounts.indexOf(account) + 1;
-        return models.map(({ id, name }) => {
+        return models.map(({ id, name, context }) => {
             const value = prefix + account.id + ':' + id;
             const label = name + (accounts.length > 1 ? ' · Account ' + number : '');
             names.set(value, label);
+            windows.set(value, context);
             return { value, label: 'ChatGPT · ' + label, group: accounts.length > 1 ? 'ChatGPT · ' + account.label : 'ChatGPT plan' };
         });
     }));

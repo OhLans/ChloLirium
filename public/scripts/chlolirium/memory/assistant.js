@@ -18,13 +18,14 @@ import { applySettings, assistantSettings, settingProposal } from './assistant-s
 import { saveReferenceSelection, selectedReferences, summaryProgress } from '../memory-books/index.js';
 import { referenceOptions, referenceTitle, setReferenceChecks } from '../memory-books/references.js';
 import { checkSession, preferences } from './story.js';
-import { assistantPlan, assistantProfile, planFromProfile } from './plan.js';
+import { assistantPlan, assistantProfile, planFromProfile, planWindow } from './plan.js';
 import { askWithPlan } from './chatgpt.js';
 import { readStories, storyRequest } from './story-access.js';
 import { continuesTopic, keywords, questionTopic, relatedTurn, sourcePlan } from './context-plan.js';
 import { chapterRequest, referenceRequest } from './chapter-request.js';
+import { readingLimits, taskBudget } from './reading-budget.js';
 import { readChapters } from './chapter-reading.js';
-import { assistantInputLimit, assistantInstructions, sourceDigest, storyMessages } from '../../../shared/story-memory.js';
+import { assistantInputLimit, assistantInstructions, validAssistantContext, sourceDigest, storyMessages } from '../../../shared/story-memory.js';
 
 // Ask Memory reads the two active descriptions as evidence. Resolve names
 // without executing card macros or pulling in prompts, notes or other cards.
@@ -179,7 +180,7 @@ async function lookup(session, linked, chapter, question, settings, signal) {
     };
 }
 
-async function complete(plan, profile, input, receipt, signal, responseTokens) {
+async function complete(plan, profile, input, receipt, signal, responseTokens, charge) {
     const used = new Set(receipt.consulted);
     if (input.history?.length) used.add('Conversation');
     if (input.tools?.length) used.add('Available tools');
@@ -190,6 +191,7 @@ async function complete(plan, profile, input, receipt, signal, responseTokens) {
     for (const row of input.reading ?? []) used.add(row.file.replace(/\.jsonl$/, ''));
     for (const row of input.passages ?? []) if (row.file) used.add(row.file.replace(/\.jsonl$/, ''));
     for (const row of input.books ?? []) used.add(row.book);
+    for (const row of input.bookEntries ?? []) used.add(row.book);
     if (input.entries?.length || input.contents?.length || input.referenceOptions?.length) used.add(input.selectedBook);
     for (const row of input.catalog ?? []) used.add(row.book || row.name);
     if (input.configuration) used.add('Preset · ' + input.configuration.active);
@@ -206,6 +208,7 @@ async function complete(plan, profile, input, receipt, signal, responseTokens) {
     if (input.workspace?.panel) used.add(input.workspace.panel);
     receipt.consulted = [...used].filter(Boolean);
     const content = JSON.stringify(input);
+    const finish = await charge(input.stage, content, responseTokens);
     let text, packet;
     if (plan) {
         packet = await askWithPlan(plan, content, signal);
@@ -217,6 +220,7 @@ async function complete(plan, profile, input, receipt, signal, responseTokens) {
     }
     signal.throwIfAborted();
     if (!text || packet.choices?.[0]?.finish_reason === 'length') throw new Error('The Assistant did not return a complete answer.');
+    receipt.usage = finish(packet, text);
     let response;
     try {
         response = JSON.parse(text.replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi, ''));
@@ -224,21 +228,20 @@ async function complete(plan, profile, input, receipt, signal, responseTokens) {
         response = { answer: text };
     }
     if (typeof packet.model === 'string' && packet.model.trim()) receipt.model = packet.model.trim();
-    return { answer: typeof response?.answer === 'string' ? response.answer : text, proposal: response?.proposal, issues: response?.issues, citations: response?.citations };
+    return { answer: typeof response?.answer === 'string' ? response.answer : text, proposal: response?.proposal, issues: response?.issues, citations: response?.citations, revisit: response?.revisit };
 }
 
-function readingLimits(plan, profile, receipt, requested, stage) {
-    // The plan and independent profiles do not inherit the roleplay preset.
-    // Use advertised model limits when available and leave room for the
-    // instructions, the response and tokenizer differences.
+async function limitsFor(plan, profile, receipt, requested, stage, signal) {
     const model = !plan && receipt.provider === oai_settings.chat_completion_source
         && model_list.find(row => row.id === receipt.requested);
-    const advertised = Number(model?.context_length);
-    const context = requested ? Math.min(requested, advertised || requested)
-        : advertised || (plan ? 96000 : profile ? 32768 : oai_settings.openai_max_context || 32768);
-    const responseTokens = Math.min(['tool-books', 'tool-preset', 'tool-tracker', 'tool-writing', 'tool-extension', 'tool-specialist', 'tool-rules'].includes(stage) ? 8192 : 2048, Math.floor(context / 7));
-    const overhead = Math.ceil(assistantInstructions(stage).length / 3) + 80;
-    return { responseTokens, budget: Math.floor((context - responseTokens - overhead) * 0.95) };
+    const advertised = plan ? await planWindow(plan, signal, requested === 'maximum')
+        : Number(model?.context_length ?? model?.max_context_length ?? model?.max_model_len);
+    const fallback = plan ? 96000 : profile ? 32768 : Number(oai_settings.openai_max_context) || 32768;
+    const limits = readingLimits(requested, advertised, fallback, stage, !!plan);
+    receipt.context = limits.context;
+    receipt.fallback = limits.fallback;
+    receipt.maximum = requested === 'maximum';
+    return limits;
 }
 
 // Budget applies to outgoing Assistant requests only. Prefer the selected
@@ -293,7 +296,7 @@ function verifiedCitations(response, passages, readings) {
         for (const cite of response.citations.slice(0, 30)) {
             const row = passages.find(p => p.file === cite?.file && p.index === cite.index);
             if (!row || citations.some(c => c.file === row.file && c.start === row.index)) continue;
-            const digest = sourceDigest([{ index: row.index, speaker: row.speaker, user: row.role === 'user', text: row.text }]);
+            const digest = sourceDigest([{ index: row.index, speaker: row.speaker, user: row.user ?? row.role === 'user', text: row.text }]);
             citations.push({ file: row.file, ref: readings.find(r => r.file === row.file)?.ref, start: row.index, end: row.index, digest });
         }
     }
@@ -380,7 +383,20 @@ async function answerQuestion(session, question, index, book, signal, progress, 
         return row.general || (row.story?.avatar === session.avatar && linked.some(link =>
             link.file === row.location && link.identity === row.story?.identity));
     }).slice(contextTokens ? -30 : -4).map(({ question, answer }) => ({ question, answer }));
-    const limits = readingLimits(plan, profile, receipt, contextTokens, stage);
+    const limits = await limitsFor(plan, profile, receipt, contextTokens, stage, signal);
+    const charge = taskBudget(session.assistant.taskTokens, getTokenCountAsync, signal, progress);
+    const send = async data => {
+        signal.throwIfAborted();
+        await syncAssistant(session, 'check', {}, signal);
+        checkAssistant(session);
+        const active = connection(profile, plan);
+        if (active.provider !== receipt.provider || active.requested !== receipt.requested) {
+            throw new Error('The Assistant model changed. Check the connection and ask again.');
+        }
+        const tokens = data.stage === 'section' ? limits.sectionTokens : limits.responseTokens;
+        return complete(plan, profile, data, receipt, signal, tokens, charge);
+    };
+    const read = data => readChapters(data, { ...limits, count: getTokenCountAsync, progress, signal, send });
     if (remote) {
         const { readings, passages, settings: savedSettings } = await readStories(remote, signal);
         const { previous, intent, ...selection } = remote;
@@ -393,11 +409,7 @@ async function answerQuestion(session, question, index, book, signal, progress, 
         }
         if (context.personalMemory) data.personalMemory = context.personalMemory;
         if (frontend && rules) data.privateRules = rules;
-        const response = await readChapters(data, { budget: limits.budget, count: getTokenCountAsync, progress, signal, send: async part => {
-            await syncAssistant(session, 'check', {}, signal);
-            checkAssistant(session);
-            return complete(plan, profile, part, receipt, signal, part.stage === 'section' ? Math.min(768, limits.responseTokens) : limits.responseTokens);
-        } });
+        const response = await read(data);
         checkAssistant(session);
         const citations = verifiedCitations(response, passages, readings);
         return syncAssistant(session, 'append', { reply: { question, answer: response.answer, receipt, sources: [],
@@ -416,15 +428,11 @@ async function answerQuestion(session, question, index, book, signal, progress, 
         await fitQuestion(data, limits.budget);
         checkAssistant(session);
         signal.throwIfAborted();
-        return complete(plan, profile, data, receipt, signal, limits.responseTokens);
+        return complete(plan, profile, data, receipt, signal, limits.responseTokens, charge);
     };
     if (task) {
         const result = await runTask({ session, task, question, target, previous, linked, single, history, signal, book, settings, share, story, trackerStatus, appHelp,
-            longRead: input => readChapters({ ...input, ...context }, { budget: limits.budget, count: getTokenCountAsync, progress, signal, send: async data => {
-                await syncAssistant(session, 'check', {}, signal);
-                checkSession(session);
-                return complete(plan, profile, data, receipt, signal, data.stage === 'section' ? Math.min(768, limits.responseTokens) : limits.responseTokens);
-            } }),
+            longRead: input => read({ ...input, ...context }), verifiedCitations,
             mode: session.access, profiles: story && !frontend && task !== 'prompt' && includeDescriptions ? activeDescriptions() : undefined, read: chapterTurns });
         checkAssistant(session);
         const general = task === 'frontend' && frontend && !session.group && !target && !rules && !context.personalMemory
@@ -438,7 +446,7 @@ async function answerQuestion(session, question, index, book, signal, progress, 
             : change?.contextTokens !== undefined ? { contextTokens: change.contextTokens, previousLimit: contextTokens || 0 } : undefined;
         if (proposal?.contextTokens !== undefined) {
             const value = proposal.contextTokens;
-            if (value !== 0 && (!Number.isInteger(value) || value < 4096 || value > 128000)) throw new Error('Choose Auto or 4,096–128,000 tokens.');
+            if (!validAssistantContext(value)) throw new Error('Choose Auto, Maximum or 4,096–128,000 tokens.');
         }
         return syncAssistant(session, 'append', { reply: { question, answer, proposal, receipt, sources: [] } }, signal);
     }
@@ -450,9 +458,9 @@ async function answerQuestion(session, question, index, book, signal, progress, 
             constant: !!item.constant, keywords: item.key,
         }));
         if (!contents.length) throw new Error('The selected Lorebook has no entries.');
-        const { answer } = await single({ question, stage, history, selectedBook: book, contents });
+        const { answer, parts } = await read({ ...context, question, stage, history, selectedBook: book, contents });
         const reviewed = { book, count: contents.length };
-        return syncAssistant(session, 'append', { reply: { question, answer, reviewed, receipt, sources: [] } }, signal);
+        return syncAssistant(session, 'append', { reply: { question, answer, reviewed, parts, receipt, sources: [] } }, signal);
     }
     if (organize) {
         const result = await planRequest(session, question, book, settings.book, history, signal, single, bookTarget);
@@ -518,22 +526,8 @@ async function answerQuestion(session, question, index, book, signal, progress, 
         input.schedule = { book: settings.book, interval: settings.interval, auto: settings.auto, remind: settings.remind };
     }
 
-    const send = async data => {
-        signal.throwIfAborted();
-        checkSession(session);
-        if (request.files) {
-            await syncAssistant(session, 'check', {}, signal);
-            checkSession(session);
-            const active = connection(profile, plan);
-            if (active.provider !== receipt.provider || active.requested !== receipt.requested) {
-                throw new Error('The Assistant model changed. Check the connection and ask again.');
-            }
-        }
-        const tokens = data.stage === 'section' ? Math.min(768, limits.responseTokens) : limits.responseTokens;
-        return complete(plan, profile, data, receipt, signal, tokens);
-    };
     const response = request.files
-        ? await readChapters({ ...input, ...context }, { budget: limits.budget, count: getTokenCountAsync, send, progress, signal })
+        ? await read({ ...input, ...context })
         : await single(input);
     checkSession(session);
     const citations = request.files ? verifiedCitations(response, passages, readings) : [];
@@ -566,15 +560,16 @@ export async function delegate(session, change, signal, progress) {
             data.evidence = storySnapshot(story);
         }
     }
+    const charge = taskBudget(session.assistant.taskTokens, getTokenCountAsync, signal, progress);
     async function read(input, selected) {
         const profile = selected || assistantProfile(session);
         const plan = selected ? planFromProfile(selected) : assistantPlan(session);
         const receipt = connection(profile, plan);
-        const { budget, responseTokens } = readingLimits(plan, profile, receipt, contextTokens, input.stage);
+        const { budget, responseTokens } = await limitsFor(plan, profile, receipt, contextTokens, input.stage, signal);
         await fitQuestion(input, budget);
         await syncAssistant(session, 'check', {}, signal);
         checkAssistant(session);
-        const { answer } = await complete(plan, profile, input, receipt, signal, responseTokens);
+        const { answer } = await complete(plan, profile, input, receipt, signal, responseTokens, charge);
         return { receipt, answer };
     }
     progress('Running ' + agent.name + '…');

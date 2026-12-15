@@ -74,6 +74,8 @@ export function taskFor(question, target, previous) {
     if (/\b(?:accent colou?r|chat position|move (?:my |the )?chat|lorebook panel|character names?|glow|save .+ theme|injection depth|scan depth|lorebook budget|theme colou?r|interface colou?r)\b|цвет акцента/iu.test(question)) return 'appearance';
     if (/\b(?:tracker|lavender milk)\b/i.test(question) && /\b(?:updating|stopped|broken|troubleshoot\w*|investigat\w*|diagnos\w*|why|fail\w*)\b/i.test(question)
         || /трекер\p{L}*.*не (?:работает|обновляется)|не (?:работает|обновляется).*трекер/iu.test(question)) return 'tracker';
+    if (/\b(?:compare|cross[- ]?reference|check against)\b/i.test(question) && /\bchapters?\b/i.test(question)
+        && /\b(?:lorebooks?|entries|entry)\b/i.test(question) && world_names.some(name => namedBook(question, name))) return 'books';
     if (/\b(?:investigat\w*|diagnos\w*|health check|audit|check)\b.*\b(?:memory system|memory(?! settings)|index|qdrant)\b|\b(?:check everything|health check|memory system)\b/i.test(question)) return 'diagnostic';
     if (/\b(?:what was sent|inspect.*prompt|last (?:generation|prompt|reply)|actual prompt|keeps? (?:bringing|mentioning|repeating)|activated|injected|outside (?:the )?context|extra tokens|prompt inspector|prompt history)\b/i.test(question)) return 'prompt';
     if (/\bflashbacks?\b/i.test(question) && /\b(?:create|make|edit|rewrite|draft|test|refine|replay|cues?|instructions|generate|add)\b/i.test(question)) return 'flashback';
@@ -95,7 +97,7 @@ export function extendedRead(question, linked, current) {
         if (n < 1 || n > files.length) throw new Error('Review your chapter links before requesting that range.');
         return files.slice(-n);
     }
-    if (/\b(?:all (?:[\p{L}\d_-]+ ){0,3}chapters|first (?:find out|learn\w*|hear\w*|discover\w*)|actually know|promis\w*|unresolved commitments|consistent with (?:his|her|their) previous)\b/iu.test(question)) return files;
+    if (/\b(?:all (?:[\p{L}\d_-]+ ){0,3}chapters|every (?:linked )?chapter|first (?:find out|learn\w*|hear\w*|discover\w*)|actually know|promis\w*|unresolved commitments|consistent with (?:his|her|their) previous)\b/iu.test(question)) return files;
 }
 
 export function messageTarget(target) {
@@ -279,8 +281,10 @@ export async function runTask(ctx) {
         if (guide) return { ...result, guide, answer: guide === 'injection' ? 'Look for Depth in the entry row or under Activation on a narrow screen. Choose an in-chat position to enable it.'
             : 'Open Lorebooks → Settings → ' + (guide === 'scan' ? 'Scan depth.' : 'Context budget.') };
     }
-    const response = input.passages?.length ? await ctx.longRead(input) : await single(input);
+    const response = input.passages?.length || task === 'books' ? await ctx.longRead(input) : await single(input);
+    if (result.readings) result.citations = ctx.verifiedCitations(response, input.passages, result.readings);
     if (response.parts) result.parts = response.parts;
+    if (response.reviewOnly) result.reviewOnly = true;
     result.answer = response.answer;
     if (task === 'diagnostic' && Array.isArray(response.issues)) {
         result.issues = response.issues.slice(0, 20).map(row => {

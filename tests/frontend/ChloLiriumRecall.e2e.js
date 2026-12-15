@@ -612,6 +612,82 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             expect(requests).toHaveLength(5);
         });
 
+        test('Damon enforces one task budget, lets the author stop and rechecks cited originals', async ({ page }) => {
+            test.setTimeout(150_000);
+            const calls = [];
+            const file = 'Chapter 03.jsonl';
+            const question = 'Recap this chapter';
+            let release;
+            const hold = new Promise(resolve => { release = resolve; });
+            await page.route('**/api/chatgpt-plan/models', route => route.fulfill({ json: { models: [{ id: 'example', name: 'Example', context: 200000 }] } }));
+            await page.route('**/api/tokenizers/openai/count*', route => route.fulfill({ json: { token_count: 60000 } }));
+            await page.route('**/api/chatgpt-plan/ask', async route => {
+                const data = JSON.parse(route.request().postDataJSON().input);
+                calls.push(data);
+                if (calls.length === 2) await hold;
+                const result = data.stage === 'section'
+                    ? { answer: 'Private note', citations: [{ file, index: data.passages[0].index }] }
+                    : data.revisited ? { answer: 'Verified result', citations: [{ file, index: 1 }] }
+                        : { answer: 'Provisional answer', revisit: [{ file, index: 1 }, { file: 'Unrelated', index: 0 }] };
+                await route.fulfill({ json: { text: JSON.stringify(result), usage: { total_tokens: 61000 } } });
+            });
+            await page.evaluate(async () => {
+                const { recallSession } = await import('/scripts/chlolirium/recall/generation.js');
+                const { syncAssistant } = await import('/scripts/chlolirium/memory/assistant-state.js');
+                const session = recallSession();
+                await syncAssistant(session, 'load');
+                await syncAssistant(session, 'choose', { plan: { id: 'trial', model: 'example', name: 'Example' } });
+                const { chat } = await import('/script.js');
+                chat.splice(0, chat.length, { name: 'Reader', is_user: true, mes: 'a'.repeat(260000) }, { name: 'Archivist', mes: 'b'.repeat(260000) });
+            });
+            const host = await openDamon(page);
+            const input = host.getByLabel('Ask Damon');
+            const send = host.getByLabel('Send to assistant');
+            const settings = page.locator('#damon-settings');
+            const mode = settings.getByLabel('Context per request');
+            const task = settings.getByLabel('Total task budget');
+            const save = async () => {
+                await settings.getByText('Save context').click();
+                await expect(settings.getByText('Context saved')).toBeVisible();
+                await settings.getByLabel('Close assistant settings').click();
+            };
+            await host.getByLabel('Assistant settings').click();
+            await expect(mode).toHaveValue('auto');
+            await mode.selectOption('maximum');
+            await task.selectOption('custom');
+            await settings.getByLabel('Tokens per task').fill('90000');
+            await expect(settings.getByLabel('Assistant context in tokens')).toBeHidden();
+            await save();
+            await input.fill(question);
+            await send.click();
+            await expect(page.getByText(/Task budget reached/)).toBeVisible();
+            await expect(input).toHaveValue(question);
+            expect(calls).toHaveLength(1);
+            await host.getByLabel('Assistant settings').click();
+            await expect(mode).toHaveValue('maximum');
+            await expect(settings.getByLabel('Tokens per task')).toHaveValue('90000');
+            await task.selectOption('unlimited');
+            await save();
+            await send.click();
+            await expect(host.getByText('Reading part 1 of 2…')).toBeVisible();
+            await expect.poll(() => calls.length).toBe(2);
+            await expect(host.locator('#damon-progress')).toContainText('Chapter 03');
+            await host.getByRole('button', { name: 'Stop', exact: true }).click();
+            await expect(input).toHaveValue(question);
+            release();
+            await expect(host.locator('.mw-answer')).toHaveCount(0);
+            await send.click();
+            await expect(host.locator('.mw-answer')).toHaveText('Verified result');
+            expect(calls.map(call => call.stage)).toEqual(['section', 'section', 'section', 'section', 'synthesis', 'synthesis']);
+            expect(calls.at(-1).revisited).toMatchObject([{ file, index: 1 }]);
+            await expect(host.getByRole('button', { name: 'Chapter 03 · #1', exact: true })).toBeVisible();
+            await expect(host.getByText('Private note')).toHaveCount(0);
+            await host.getByText(/4 requests ·/).click();
+            await expect(host.getByText(/Context per request · 200.000/)).toBeVisible();
+            await expect(host.getByText('Task budget · Unlimited')).toBeVisible();
+            expect(requests).toHaveLength(0);
+        });
+
         test('Ask Memory combines a long read on the selected plan and saves only the final answer', async ({ page }) => {
             const calls = [];
             await page.route('**/api/chatgpt-plan/ask', async route => {
@@ -1539,6 +1615,7 @@ test('Damon keeps the context choice separate and inserts a reply without sendin
     const host = await openDamon(page);
     const original = await page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings.openai_max_context);
     await host.getByLabel('Assistant settings').click();
+    await page.getByLabel('Context per request').selectOption('custom');
     await page.getByLabel('Assistant context in tokens').fill('128000');
     await page.getByText('Save context').click();
     await expect(page.getByText('Context saved')).toBeVisible();
@@ -2441,4 +2518,41 @@ test('Damon memory settings control learning and leave roleplay prompts alone', 
     await expect(personal.getByText(/No memories here/)).toBeVisible();
     await close.click();
     await expect(panel.getByText(text, { exact: true })).toBeVisible();
+});
+
+test('Damon cross-checks nine linked chapters with a named Lorebook and opens a verified scene', async ({ page }) => {
+    test.setTimeout(150_000);
+    const archive = path.join(dataRoot, 'default-user', 'chats', 'archivist');
+    const files = Array.from({ length: 9 }, (_, i) => 'Chapter 0' + (i + 1) + '.jsonl');
+    const scope = { file: files[8], avatar: 'archivist.png', automatic: 'words', links: [] };
+    for (const [i, file] of files.entries()) {
+        const chat_metadata = { integrity: 'orchard-' + i };
+        if (file === scope.file) chat_metadata.chloRecall = scope;
+        const text = 'Scene ' + (i + 1) + '. ' + 'Apple picking. '.repeat(4500);
+        const rows = [{ user_name: 'Reader', character_name: 'Archivist', chat_metadata }, { name: 'Archivist', mes: text }];
+        await writeFile(path.join(archive, file), rows.map(row => JSON.stringify(row)).join('\n'));
+        if (file !== scope.file) scope.links.push({ file, identity: (await readRecallChat(archive, file)).ids[0] });
+    }
+    await openChat(page, 'Chapter 09');
+    await page.evaluate(async () => {
+        const { oai_settings } = await import('/scripts/openai.js');
+        oai_settings.openai_max_context = 96000;
+    });
+    const steps = [];
+    const panel = await openDamon(page);
+    await page.route('**/api/backends/chat-completions/generate', async route => {
+        const input = JSON.parse(route.request().postDataJSON().messages.at(-1).content);
+        steps.push(input);
+        const ref = { file: input.passages?.[0].file ?? files[1], index: 0 };
+        const answer = input.stage === 'section' ? 'Finding from ' + ref.file : 'Checked the orchard';
+        const content = JSON.stringify({ answer, citations: [ref] });
+        return route.fulfill({ json: { choices: [{ message: { role: 'assistant', content } }] } });
+    });
+    await panel.getByLabel('Ask Damon').fill('Read all nine chapters and compare the flashbacks against the Orchard lorebook. Give recommendations only.');
+    await panel.getByLabel('Send to assistant').click();
+    await expect(panel.locator('.mw-answer')).toHaveText('Checked the orchard', { timeout: 30000 });
+    expect(steps.slice(0, -1).map(step => step.passages[0].file)).toEqual(files);
+    expect(steps.at(-1)).toMatchObject({ stage: 'tool-books', notes: files.map(file => 'Finding from ' + file), books: [{ book: 'Orchard' }] });
+    await panel.getByRole('button', { name: 'Chapter 02 · #0', exact: true }).click();
+    await expect(page.locator('#mw-details')).toContainText('Scene 2.');
 });

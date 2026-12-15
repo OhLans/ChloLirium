@@ -234,12 +234,21 @@ test('Damon limits the context preference to one chapter and rejects stale updat
     for (const contextTokens of [4095, 128001, 4096.5, '128000', null]) {
         expect(await assistantState(dir, { ...change, contextTokens })).toBe(400);
     }
+    for (const taskTokens of [-1, 1.5, '500000', null]) {
+        expect(await assistantState(dir, { ...change, contextTokens: 'maximum', taskTokens })).toBe(400);
+    }
     const large = await assistantState(dir, { ...change, contextTokens: 128000 });
     expect((await assistantState(dir, load)).contextTokens).toBe(128000);
     expect((await assistantState(dir, { ...load, integrity: 'other' })).contextTokens).toBeUndefined();
     expect(await assistantState(dir, { ...change, contextTokens: 0 })).toMatchObject({ conflict: true, contextTokens: 128000 });
     const small = await assistantState(dir, { ...change, revision: large.revision, contextTokens: 4096 });
-    expect((await assistantState(dir, { ...change, revision: small.revision, contextTokens: 0 })).contextTokens).toBe(0);
+    const max = await assistantState(dir, { ...change, revision: small.revision, contextTokens: 'maximum', taskTokens: 500000 });
+    expect(await assistantState(dir, load)).toMatchObject({ contextTokens: 'maximum', taskTokens: 500000 });
+    const auto = await assistantState(dir, { ...change, revision: max.revision, contextTokens: 0 });
+    expect(auto).toMatchObject({ contextTokens: 0, taskTokens: 500000 });
+    const unlimited = await assistantState(dir, { ...change, revision: auto.revision, contextTokens: 'maximum', taskTokens: 0 });
+    expect(unlimited).toMatchObject({ contextTokens: 'maximum', taskTokens: 0 });
+    expect((await assistantState(dir, { ...load, integrity: 'other' })).taskTokens).toBeUndefined();
 });
 
 async function preparePlan() {

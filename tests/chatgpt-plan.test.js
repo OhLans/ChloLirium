@@ -60,7 +60,7 @@ beforeEach(async () => {
         }
         upstream.auth.push(options.headers.Authorization);
         if (url === api + '/models') return Response.json({
-            models: [{ slug: 'no', visibility: 'hide' }, { slug: 'sample', display_name: 'Sample model', visibility: 'list' }],
+            models: [{ slug: 'no', visibility: 'hide' }, { slug: 'sample', display_name: 'Sample model', visibility: 'list', context_window: 200000 }],
         });
         if (url === api + '/responses') {
             upstream.generations.push(JSON.parse(options.body));
@@ -132,7 +132,7 @@ test('local registration validates the callback and binds the grant to the host 
     const mode = (await stat(planFile(user))).mode;
     expect(process.platform === 'win32' || (mode & 0o777) === 0o600).toBe(true);
     const choices = await Promise.all([post('models', { id }), post('models', { id })]);
-    expect(choices[0].models).toEqual([{ id: 'sample', name: 'Sample model' }]);
+    expect(choices[0].models).toEqual([{ id: 'sample', name: 'Sample model', context: 200000 }]);
     expect(upstream.auth).toEqual(['Bearer fresh-secret', 'Bearer fresh-secret']);
     expect(upstream.grants.slice(1)).toEqual([{ client_id: client, resource: api, grant_type: 'refresh_token', refresh_token: 'old-token' }]);
     const logout = await post('logout', { id });
