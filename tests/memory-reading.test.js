@@ -211,3 +211,31 @@ test('a nine-chapter study over half a million tokens retains order, attribution
     expect(calls.at(-1)).toMatchObject({ books, notes: passages.map(p => p.file + ' findings'), evidence: passages.map(({ file, index }) => ({ file, index })) });
     expect(calls.slice(0, -1).flatMap(c => c.passages)).toEqual(passages);
 });
+
+test('resume reuses finished parts and their citations only after revalidating all source material', async () => {
+    const input = reading(['a'.repeat(650), 'b'.repeat(650), 'c'.repeat(650)]);
+    const calls = [];
+    let saved;
+    const run = (data, route = 'first') => readChapters(data, {
+        ...options(calls, 1400),
+        checkpoint: { saved, route, save: async partial => { saved = structuredClone(partial); } },
+        send: async part => {
+            calls.push(part);
+            if (calls.length === 2) throw new Error('Offline');
+            return { answer: 'Finding ' + part.passages?.[0]?.index, citations: [{ file: second, index: part.passages?.[0]?.index }] };
+        },
+    });
+    await expect(run(input)).rejects.toThrow('Offline');
+    expect(saved.steps).toHaveLength(1);
+    expect(JSON.stringify(saved)).not.toContain('a'.repeat(650));
+    const edited = structuredClone(input);
+    edited.passages[0].text = 'e'.repeat(650);
+    await expect(run(edited)).rejects.toThrow(/changed/);
+    await expect(run(input, 'another provider')).rejects.toThrow(/changed/);
+    expect(calls).toHaveLength(2);
+    await run(input);
+    expect(calls.filter(c => c.passages?.[0]?.index === 0)).toHaveLength(1);
+    expect(calls.at(-1)).toMatchObject({ notes: ['Finding 0', 'Finding 1', 'Finding 2'], evidence: [
+        { file: second, index: 0 }, { file: second, index: 1 }, { file: second, index: 2 },
+    ] });
+});

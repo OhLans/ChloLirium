@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import express from 'express';
 import { planFile, readPlan, withPlan } from '../storage/chatgpt-plan.js';
 import { accessToken, accounts, authorization, exchange, models, PlanError, registration, respond, signOut } from './backends/chatgpt-plan.js';
-import { assistantInputLimit, assistantInstructions } from '../../public/shared/story-memory.js';
+import { assistantInputLimit, assistantInstructions, reasoningLevels } from '../../public/shared/story-memory.js';
 
 export const router = express.Router();
 const pending = new Map();
@@ -98,6 +98,8 @@ async function run(action, file, body, signal) {
         || input.length + instructions.length > assistantInputLimit || !input.trim() || !instructions.trim())) {
         throw new PlanError('Check the Memory prompt and input size. Try a smaller selection.');
     }
+    const effort = ['ask', 'test'].includes(action) ? body.effort : undefined;
+    if (effort !== undefined && !reasoningLevels.has(effort)) throw new PlanError('Select a supported reasoning level.');
     const controller = new AbortController();
     const jobs = active.get(key) ?? new Set();
     jobs.add(controller);
@@ -105,25 +107,24 @@ async function run(action, file, body, signal) {
     let stop;
     try {
         const access = await accessToken(file, id);
-        const deadline = AbortSignal.timeout(action === 'models' ? 20_000 : action === 'ask' ? 300_000 : 120_000);
-        stop = AbortSignal.any([signal, controller.signal, deadline]);
+        const signals = [signal, controller.signal];
+        if (action !== 'ask') signals.push(AbortSignal.timeout(action === 'models' ? 20_000 : 120_000));
+        stop = AbortSignal.any(signals);
         stop.throwIfAborted();
         if (action === 'models') return { models: await models(access, stop) };
         if (action === 'test') {
-            await respond(access, model, 'Reply with OK.', 'Connection check', stop);
+            await respond(access, model, 'Reply with OK.', 'Connection check', stop, effort);
             return { connected: true };
         }
         if (action === 'memory') return await respond(access, model, instructions, input, stop);
         let stage;
         try { stage = JSON.parse(input)?.stage; } catch { /* Plain questions use the default. */ }
-        return await respond(access, model, assistantInstructions(stage), input, stop);
+        return await respond(access, model, assistantInstructions(stage), input, stop, effort);
     } catch (error) {
         // Reading an interrupted response body can throw a generic AbortError.
         // The combined signal retains the reason that actually stopped the job.
         if (stop?.reason?.name === 'TimeoutError') {
-            throw new PlanError(action === 'ask'
-                ? 'ChatGPT timed out after 5 minutes. Try asking about one entry or a shorter passage.'
-                : 'The ChatGPT request timed out. Please try again.', 504);
+            throw new PlanError('The ChatGPT request timed out. Please try again.', 504);
         }
         throw error;
     } finally {
@@ -139,16 +140,31 @@ router.post('/:action', async (request, response) => {
     }
     const controller = new AbortController();
     response.once('close', () => controller.abort());
+    // Whitespace before the JSON keeps the local HTTP connection alive.
+    // Once headers are sent, encode errors in the same response body.
+    const keepAlive = request.params.action === 'ask' && setInterval(() => {
+        if (controller.signal.aborted) return;
+        if (!response.headersSent) response.type('application/json');
+        response.write('\n');
+        response.flush?.();
+    }, 20_000);
+    const finish = (status, data) => {
+        if (controller.signal.aborted) return;
+        if (!response.headersSent) return response.status(status).json(data);
+        response.end(JSON.stringify(status === 200 ? data : { ...data, failed: true, status }));
+    };
     try {
         const result = await run(request.params.action, planFile(request.user), request.body, controller.signal);
-        if (!controller.signal.aborted) response.json(result);
+        finish(200, result);
     } catch (error) {
         if (controller.signal.aborted) return;
         if (error instanceof PlanError) {
             const { message, code, requestId, status } = error;
-            return response.status(status).json({ message, code, requestId });
+            return finish(status, { message, code, requestId });
         }
         // Never log upstream responses, URLs, credentials or Assistant input.
-        response.status(502).json({ message: 'Could not complete the ChatGPT request. Check the connection and try again.' });
+        finish(502, { message: 'Could not complete the ChatGPT request. Check the connection and try again.' });
+    } finally {
+        if (keepAlive) clearInterval(keepAlive);
     }
 });

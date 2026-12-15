@@ -30,7 +30,8 @@ The moon and the sliders in the widget open Damon’s settings.
 
 - **General** holds the name, permissions, private conversation history controls, context per request and total task budget.
 - **Connections** lists supported saved profiles and eligible ChatGPT models. You can also click the model in the widget to get here. **Use for this chat** changes only Damon’s connection for this chat.
-  - Damon allows up to five minutes per ChatGPT request. If a reply times out, your draft stays in the widget. Try a smaller request or use **Test connection** to send a short sample without your story.
+  - Choose **Reasoning effort** for supported ChatGPT models and click **Use for this chat**. **Provider default** leaves effort unspecified. **Very High** requests `xhigh`. The selection applies to every Damon request on that connection, including section reads. Higher effort may use more time and tokens. **Test connection** sends a short sample without your story.
+  - Damon waits for ChatGPT to finish until you press **Stop**, disconnect or sign out. The provider can still end a request. Connection tests and Story Memory retain their own time limits.
 - **Appearance** controls the quote, photos, glass, layout and position. Click a thumbnail to change one photo or GIF. On desktop, the widget previews changes alongside the drawer.
 - **Agents** lists the specialists saved for Home or the current chat. Design one with Damon or enter the instructions yourself.
 - **Context** holds the Assistant Lorebook and the character and persona switch.
@@ -59,7 +60,11 @@ Open the current chapter, check the links in Memory and ask in **Ask** mode. For
 
 Damon reads the selected material together when it fits. For larger tasks, Damon takes notes in order, combines them and can recheck up to eight original messages or entries in one extra pass. When a book needs to be split, ask for a specific edit separately after the review. Use the source links to check the original messages yourself.
 
-The widget shows the current part, source, request count and token use. **Stop** cancels the read and restores your question. A retry starts over. Only the final exchange is saved. Calls already sent can still count toward provider usage.
+The widget shows the current part, source, request count and token use. **Stop** cancels the current request and restores your question. Calls already sent can still count toward provider usage.
+
+Damon saves completed parts of one unfinished review per chat in your private assistant data. After a failure, a stop or a reload, open the same chat and expand **parts saved** to inspect the question and findings. Choose **Resume** to continue. Sending the same question also resumes it. Damon checks the original sources and model again before reusing notes. Keep the same sources, context and permission mode. You can raise the total task budget if needed. Completed work still counts toward the task budget.
+
+If only the final answer failed, the model can use the saved findings without reading each chapter again. No retry runs automatically. **Discard** removes the unfinished review. A successful answer replaces its temporary findings with the final exchange. Clearing the private conversation also removes all unfinished reviews.
 
 ## Personal memory
 

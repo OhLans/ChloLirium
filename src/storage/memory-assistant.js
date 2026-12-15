@@ -6,11 +6,24 @@ import { SETTINGS_FILE } from '../constants.js';
 import { withChatFileWrite } from './chat-edit.js';
 import { digest, isRecallFile } from './chat-recall.js';
 import { approvedAgents } from '../../public/shared/damon-specialists.js';
-import { validAssistantContext, validTaskBudget } from '../../public/shared/story-memory.js';
+import { validAssistantContext, validTaskBudget, reasoningLevels } from '../../public/shared/story-memory.js';
 
 function validPlan(plan) {
-    return plan === null || ['id', 'model', 'name'].every(key => typeof plan?.[key] === 'string'
+    if (plan === null) return true;
+    if (plan?.effort !== undefined && !reasoningLevels.has(plan.effort)) return false;
+    return ['id', 'model', 'name'].every(key => typeof plan?.[key] === 'string'
         && plan[key].length > 0 && plan[key].length <= 512);
+}
+
+function validReading(reading) {
+    const { question, stamp, steps, total, usage } = reading ?? {};
+    const count = n => Number.isSafeInteger(n) && n >= 0;
+    return typeof question === 'string' && question.trim() && typeof stamp === 'string' && stamp
+        && count(total) && total > 0 && count(usage?.requests) && count(usage.tokens) && typeof usage.estimated === 'boolean'
+        && Array.isArray(steps) && steps.length > 0 && steps.length < total * 2
+        && steps.every(step => typeof step?.key === 'string' && typeof step.answer === 'string'
+            && Array.isArray(step.citations) && step.citations.length <= 30)
+        && JSON.stringify(reading).length <= 4 * 1024 * 1024;
 }
 
 async function lastClear(file) {
@@ -42,7 +55,7 @@ async function readState(root, file, key, clearedAt) {
 // A unified client shares the existing Home log and revision across all views.
 // Connections, permissions for descriptions, rules and agents stay with their
 // original owner. Never copy a legacy transcript into the shared log.
-export async function assistantState(root, { unified, scope, group, avatar, file, integrity, action, revision, plan, profile, includeDescriptions, contextTokens, taskTokens, reply, consent }) {
+export async function assistantState(root, { unified, scope, group, avatar, file, integrity, action, revision, plan, profile, includeDescriptions, contextTokens, taskTokens, reading, finishedRead, reply, consent }) {
     const frontend = scope === 'frontend';
     if (frontend ? [avatar, file, integrity].some(v => v !== undefined)
         : !isRecallFile(avatar, '.png') || !isRecallFile(file) || typeof integrity !== 'string' || !integrity || integrity.length > 512) return 400;
@@ -59,6 +72,7 @@ export async function assistantState(root, { unified, scope, group, avatar, file
         // checking a stale tab's request, and keep the non-history preferences.
         if (clearedAt > (state.clearedAt ?? 0)) {
             state.thread = [];
+            delete state.readings;
             state.clearedAt = clearedAt;
             state.revision = randomUUID();
             await writeFileAtomic(target, JSON.stringify(state), { mode: 0o600 });
@@ -77,11 +91,14 @@ export async function assistantState(root, { unified, scope, group, avatar, file
                 }
             }
         }
+        const pending = state.readings?.[origin];
         const view = () => {
             const result = options === state ? { ...state } : {
                 ...options, revision: state.revision, thread: state.thread, clearedAt: state.clearedAt,
             };
             delete result.byChat;
+            delete result.readings;
+            if (state.readings?.[origin]) result.reading = state.readings[origin];
             if (frontend && unified !== true) result.thread = result.thread.filter(row => !row.origin || row.origin === 'frontend');
             if (unified === true) Object.assign(result, { origin, archive });
             return result;
@@ -99,6 +116,7 @@ export async function assistantState(root, { unified, scope, group, avatar, file
                 if (profile === undefined) delete options.profile;
                 else options.profile = profile;
                 options.plan = plan && { id: plan.id, model: plan.model, name: plan.name };
+                if (plan?.effort) options.plan.effort = plan.effort;
                 break;
             case 'context':
                 if (!validAssistantContext(contextTokens)) return 400;
@@ -112,7 +130,20 @@ export async function assistantState(root, { unified, scope, group, avatar, file
                 if (frontend || typeof includeDescriptions !== 'boolean') return 400;
                 options.includeDescriptions = includeDescriptions;
                 break;
+            case 'checkpoint':
+                if (!validReading(reading)) return 400;
+                if (pending && pending.stamp !== reading.stamp) return 409;
+                (state.readings ??= {})[origin] = reading;
+                break;
+            case 'discardRead':
+                if (!pending || pending.stamp !== finishedRead) return 409;
+                delete state.readings[origin];
+                break;
             case 'append': {
+                if (finishedRead !== undefined) {
+                    if (!pending || pending.stamp !== finishedRead || reply?.question !== pending.question) return 409;
+                    delete state.readings[origin];
+                }
                 if (typeof reply?.question !== 'string' || typeof reply.answer !== 'string' || !Array.isArray(reply.sources)) return 400;
                 const story = frontend ? undefined : { avatar, identity: 'id:' + digest(integrity) };
                 state.thread = [...state.thread.slice(-29), unified === true
@@ -120,6 +151,7 @@ export async function assistantState(root, { unified, scope, group, avatar, file
                 break;
             }
             case 'clear':
+                delete state.readings;
                 state.thread = [];
                 archive = [];
                 state.clearedAt = Math.max(Date.now(), (state.clearedAt ?? 0) + 1);

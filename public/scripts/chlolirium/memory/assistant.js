@@ -43,7 +43,7 @@ function activeDescriptions() {
 }
 
 function connection(profile, plan) {
-    if (plan) return { provider: 'ChatGPT', requested: plan.name };
+    if (plan) return { provider: 'ChatGPT', requested: plan.name, effort: plan.effort };
     if (profile) {
         const selected = ConnectionManagerRequestService.getProfile(profile);
         if (!ConnectionManagerRequestService.isProfileSupported(selected)) throw new Error('Choose a supported Chat Completion profile.');
@@ -384,7 +384,12 @@ async function answerQuestion(session, question, index, book, signal, progress, 
             link.file === row.location && link.identity === row.story?.identity));
     }).slice(contextTokens ? -30 : -4).map(({ question, answer }) => ({ question, answer }));
     const limits = await limitsFor(plan, profile, receipt, contextTokens, stage, signal);
-    const charge = taskBudget(session.assistant.taskTokens, getTokenCountAsync, signal, progress);
+    const pending = session.assistant.reading;
+    const saved = pending?.question === question ? pending : undefined;
+    if (saved && (stage !== saved.stage || session.access !== saved.access)) {
+        throw new Error('Restore the original tool and permission mode to resume this review.');
+    }
+    const charge = taskBudget(session.assistant.taskTokens, getTokenCountAsync, signal, progress, saved?.usage);
     const send = async data => {
         signal.throwIfAborted();
         await syncAssistant(session, 'check', {}, signal);
@@ -396,7 +401,27 @@ async function answerQuestion(session, question, index, book, signal, progress, 
         const tokens = data.stage === 'section' ? limits.sectionTokens : limits.responseTokens;
         return complete(plan, profile, data, receipt, signal, tokens, charge);
     };
-    const read = data => readChapters(data, { ...limits, count: getTokenCountAsync, progress, signal, send });
+    // Keep only completed notes in private per-chat storage. Commit their
+    // removal and the final reply together under the same revision check.
+    let finishedRead = saved?.stamp;
+    const checkpoint = {
+        saved,
+        route: [receipt.provider, receipt.route, plan?.model ?? receipt.requested],
+        async save(part) {
+            checkAssistant(session);
+            const reading = { ...part, question, stage, access: session.access, usage: receipt.usage };
+            await syncAssistant(session, 'checkpoint', { reading }, signal);
+            finishedRead = part.stamp;
+        },
+    };
+    const read = data => {
+        if (saved) {
+            progress('Restoring findings…', saved.usage);
+            receipt.usage = saved.usage;
+        }
+        return readChapters(data, { ...limits, count: getTokenCountAsync, progress, signal, send, checkpoint,
+            occupied: Boolean(pending && !saved) });
+    };
     if (remote) {
         const { readings, passages, settings: savedSettings } = await readStories(remote, signal);
         const { previous, intent, ...selection } = remote;
@@ -412,7 +437,7 @@ async function answerQuestion(session, question, index, book, signal, progress, 
         const response = await read(data);
         checkAssistant(session);
         const citations = verifiedCitations(response, passages, readings);
-        return syncAssistant(session, 'append', { reply: { question, answer: response.answer, receipt, sources: [],
+        return syncAssistant(session, 'append', { finishedRead, reply: { question, answer: response.answer, receipt, sources: [],
             remote: selection, readings, citations, parts: response.parts, readOnly: true } }, signal);
     }
     if (story && task !== 'prompt') {
@@ -437,7 +462,7 @@ async function answerQuestion(session, question, index, book, signal, progress, 
         checkAssistant(session);
         const general = task === 'frontend' && frontend && !session.group && !target && !rules && !context.personalMemory
             && thread.every(row => row.general || row.localMemory);
-        return syncAssistant(session, 'append', { reply: { question, ...result, receipt, general } }, signal);
+        return syncAssistant(session, 'append', { finishedRead, reply: { question, ...result, receipt, general } }, signal);
     }
     if (stage === 'widget') {
         const before = widget.appearance();
@@ -460,7 +485,7 @@ async function answerQuestion(session, question, index, book, signal, progress, 
         if (!contents.length) throw new Error('The selected Lorebook has no entries.');
         const { answer, parts } = await read({ ...context, question, stage, history, selectedBook: book, contents });
         const reviewed = { book, count: contents.length };
-        return syncAssistant(session, 'append', { reply: { question, answer, reviewed, parts, receipt, sources: [] } }, signal);
+        return syncAssistant(session, 'append', { finishedRead, reply: { question, answer, reviewed, parts, receipt, sources: [] } }, signal);
     }
     if (organize) {
         const result = await planRequest(session, question, book, settings.book, history, signal, single, bookTarget);
@@ -535,7 +560,7 @@ async function answerQuestion(session, question, index, book, signal, progress, 
         profiles: profiles.map(({ source, name }) => ({ source, name })),
         sources: sources.slice(0, input.passages.length), proposal: request.files ? undefined
             : validateProposal(response.proposal, settings, input.entries, book, { settings: before, availableBooks: input.availableBooks }) };
-    await syncAssistant(session, 'append', { reply }, signal);
+    await syncAssistant(session, 'append', { finishedRead, reply }, signal);
 }
 
 // Explicit approval consumes the pending request before either model runs.

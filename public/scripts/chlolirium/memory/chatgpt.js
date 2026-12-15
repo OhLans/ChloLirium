@@ -1,3 +1,4 @@
+import { reasoningLevels } from '../../../shared/story-memory.js';
 import { Popup } from '../../popup.js';
 import { syncAssistant } from './assistant-state.js';
 import { button, field, node } from './controls.js';
@@ -5,8 +6,8 @@ import { choices, modelName } from './connection.js';
 import { requestMemoryCompletion } from '../memory-books/agents.js';
 import { assistantPlan, assistantProfile, planChoices, planFromProfile, request, usageLink } from './plan.js';
 
-export async function askWithPlan({ id, model }, input, signal) {
-    return request('ask', { id, model, input }, signal);
+export async function askWithPlan({ id, model, effort }, input, signal) {
+    return request('ask', { id, model, input, effort }, signal);
 }
 
 export function showAssistantModel(session, details, actions, signal, done) {
@@ -22,6 +23,15 @@ export function showAssistantModel(session, details, actions, signal, done) {
     const active = current ? 'chatgpt-plan:' + current.id + ':' + current.model : assistantProfile(session);
     const profiles = choices();
     const choice = field(panel, 'Assistant connection', 'select', active, profiles);
+    const effort = field(panel, 'Reasoning effort', 'select', '', [['', 'Provider default']]);
+    const hint = node('small', 'Applies to each Damon request. Higher levels can take longer and use more tokens.');
+    panel.append(hint);
+    const levels = new Map();
+    function selectedPlan() {
+        const plan = planFromProfile(choice.value);
+        if (plan && effort.value) plan.effort = effort.value;
+        return plan;
+    }
     const applied = current ? 'ChatGPT · ' + current.name : modelName(active);
     const scope = session.frontend ? 'Frontend' : 'this chat';
     panel.prepend(node('small', 'Active in ' + scope + ' · ' + applied));
@@ -29,13 +39,13 @@ export function showAssistantModel(session, details, actions, signal, done) {
     let working = false;
     const test = button('Test connection', () => run(async () => {
         status.textContent = 'Testing…';
-        const plan = planFromProfile(choice.value);
-        if (plan) await request('test', { id: plan.id, model: plan.model }, signal);
+        const plan = selectedPlan();
+        if (plan) await request('test', { id: plan.id, model: plan.model, effort: plan.effort }, signal);
         else await requestMemoryCompletion(choice.value, [{ role: 'user', content: 'Reply with OK.' }], 32, signal, true);
         status.textContent = 'Connected. The model answered the test message.';
     }));
     const apply = button('Use for ' + scope, () => run(async () => {
-        const plan = planFromProfile(choice.value);
+        const plan = selectedPlan();
         await syncAssistant(session, 'choose', plan ? { plan } : { plan: null, profile: choice.value }, signal);
         if (!signal.aborted) done();
     }), true);
@@ -47,11 +57,27 @@ export function showAssistantModel(session, details, actions, signal, done) {
     function updateChoice() {
         const selected = choice.selectedOptions[0];
         test.disabled = !selected || selected.disabled;
-        apply.disabled = test.disabled || choice.value === active;
-        apply.textContent = (choice.value === active ? 'In use for ' : 'Use for ') + scope;
+        const same = choice.value === active && effort.value === (current?.effort ?? '');
+        apply.disabled = test.disabled || same;
+        apply.textContent = (same ? 'In use for ' : 'Use for ') + scope;
         usage.hidden = !planFromProfile(choice.value);
     }
-    choice.onchange = updateChoice;
+    function updateEfforts() {
+        const plan = planFromProfile(choice.value);
+        // Prefer the signed-in catalog. Older catalogs can omit capabilities.
+        const supported = levels.get(choice.value) ?? (/^gpt-6(?:\.\d+)?-astra(?:-|$)/i.test(plan?.model)
+            ? ['low', 'medium', 'high', 'xhigh', 'max'] : []);
+        const saved = choice.value === active ? current?.effort : undefined;
+        effort.replaceChildren(new Option('Provider default', ''));
+        for (const [value, label] of reasoningLevels) {
+            if (supported.includes(value) || saved === value) effort.add(new Option(label, value));
+        }
+        effort.value = saved ?? '';
+        effort.parentElement.hidden = hint.hidden = !plan || effort.options.length < 2;
+        updateChoice();
+    }
+    choice.onchange = updateEfforts;
+    effort.onchange = updateChoice;
     function populate(items) {
         const value = choice.value;
         choice.replaceChildren(...profiles.map(([id, name]) => new Option(name, id)));
@@ -63,6 +89,7 @@ export function showAssistantModel(session, details, actions, signal, done) {
                 groups.set(item.group, group);
                 choice.append(group);
             }
+            levels.set(item.value, item.efforts);
             groups.get(item.group).append(new Option(item.label, item.value));
         }
         if (![...choice.options].some(option => option.value === active)) {
@@ -71,14 +98,14 @@ export function showAssistantModel(session, details, actions, signal, done) {
             choice.append(missing);
         }
         choice.value = [...choice.options].some(option => option.value === value) ? value : active;
-        updateChoice();
+        updateEfforts();
     }
     populate([]);
 
     async function run(task) {
         if (working || signal.aborted) return;
         working = true;
-        options.inert = choice.inert = test.inert = true;
+        options.inert = choice.inert = effort.inert = test.inert = true;
         actions.inert = true;
         try {
             await task();
@@ -87,7 +114,7 @@ export function showAssistantModel(session, details, actions, signal, done) {
             if (!signal.aborted) status.textContent = error.message;
         } finally {
             working = false;
-            options.inert = choice.inert = test.inert = false;
+            options.inert = choice.inert = effort.inert = test.inert = false;
             if (!signal.aborted) actions.inert = false;
         }
     }

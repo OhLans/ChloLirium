@@ -619,12 +619,19 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             const question = 'Recap this chapter';
             let release;
             const hold = new Promise(resolve => { release = resolve; });
-            await page.route('**/api/chatgpt-plan/models', route => route.fulfill({ json: { models: [{ id: 'example', name: 'Example', context: 200000 }] } }));
+            await page.route('**/api/chatgpt-plan/accounts', route => route.fulfill({ json: {
+                accounts: [{ id: 'trial', signedIn: true, enabled: true, label: 'Reader' }],
+            } }));
+            await page.route('**/api/chatgpt-plan/models', route => route.fulfill({ json: {
+                models: [{ id: 'example', name: 'Example', context: 200000, efforts: ['medium', 'xhigh'] }],
+            } }));
             await page.route('**/api/tokenizers/openai/count*', route => route.fulfill({ json: { token_count: 60000 } }));
             await page.route('**/api/chatgpt-plan/ask', async route => {
                 const data = JSON.parse(route.request().postDataJSON().input);
                 calls.push(data);
+                expect(route.request().postDataJSON().effort).toBe('xhigh');
                 if (calls.length === 2) await hold;
+                if (calls.length === 4) return route.fulfill({ json: { failed: true, status: 502, message: 'Interrupted stream' } });
                 const result = data.stage === 'section'
                     ? { answer: 'Private note', citations: [{ file, index: data.passages[0].index }] }
                     : data.revisited ? { answer: 'Verified result', citations: [{ file, index: 1 }] }
@@ -645,6 +652,15 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             const send = host.getByLabel('Send to assistant');
             const settings = page.locator('#damon-settings');
             const mode = settings.getByLabel('Context per request');
+            await host.locator('[data-mw=assistant-model]').click();
+            const effort = settings.getByLabel('Reasoning effort');
+            await expect(effort).toBeVisible();
+            await expect(effort.locator('option')).toHaveText(['Provider default', 'Medium', 'Very High']);
+            await effort.selectOption('xhigh');
+            await settings.getByText('Use for this chat').click();
+            await host.locator('[data-mw=assistant-model]').click();
+            await expect(effort).toHaveValue('xhigh');
+            await settings.getByLabel('Close assistant settings').click();
             const task = settings.getByLabel('Total task budget');
             const save = async () => {
                 await settings.getByText('Save context').click();
@@ -668,17 +684,26 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await expect(settings.getByLabel('Tokens per task')).toHaveValue('90000');
             await task.selectOption('unlimited');
             await save();
-            await send.click();
-            await expect(host.getByText('Reading part 1 of 2…')).toBeVisible();
+            const resume = host.getByRole('button', { name: 'Resume', exact: true });
+            await resume.click();
+            await expect(host.getByText('Reading part 2 of 2…')).toBeVisible();
             await expect.poll(() => calls.length).toBe(2);
             await expect(host.locator('#damon-progress')).toContainText('Chapter 03');
             await host.getByRole('button', { name: 'Stop', exact: true }).click();
             await expect(input).toHaveValue(question);
             release();
             await expect(host.locator('.mw-answer')).toHaveCount(0);
-            await send.click();
+            await resume.click();
+            await expect(page.getByText('Interrupted stream')).toBeVisible();
+            await host.getByText('2 of 2 parts saved').click();
+            await expect(host.locator('#damon-resume p')).toHaveText(['Private note', 'Private note']);
+            await expect(host.locator('#damon-resume')).toBeInViewport();
+            await expect(resume).toBeInViewport();
+            expect(await host.locator('#damon-resume').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+            await resume.click();
             await expect(host.locator('.mw-answer')).toHaveText('Verified result');
-            expect(calls.map(call => call.stage)).toEqual(['section', 'section', 'section', 'section', 'synthesis', 'synthesis']);
+            await expect(host.locator('.mw-byline')).toContainText('Very High');
+            expect(calls.map(call => call.stage)).toEqual(['section', 'section', 'section', 'synthesis', 'synthesis', 'synthesis']);
             expect(calls.at(-1).revisited).toMatchObject([{ file, index: 1 }]);
             await expect(host.getByRole('button', { name: 'Chapter 03 · #1', exact: true })).toBeVisible();
             await expect(host.getByText('Private note')).toHaveCount(0);
@@ -873,7 +898,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
                     case 'test':
                         return route.fulfill({ json: { connected: true } });
                     case 'ask':
-                        if (calls.ask.length === 3) return route.fulfill({ status: 504, json: { message: 'ChatGPT timed out after 5 minutes.' } });
+                        if (calls.ask.length === 3) return route.fulfill({ status: 504, json: { message: 'ChatGPT stream interrupted.' } });
                         if (calls.ask.length > 1) return route.fulfill({ status: 429, json: {} });
                         return route.fulfill({ json: { text: JSON.stringify({ answer: '**Plan answer**' }), model: 'example-actual' } });
                     case 'logout':
@@ -890,6 +915,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await panel.getByText('Continue with ChatGPT').click();
             await page.getByText('Got it', { exact: true }).click();
             await panel.getByLabel('Assistant connection').selectOption('chatgpt-plan:one:example');
+            await expect(panel.getByLabel('Reasoning effort')).toBeHidden();
             await panel.getByText('Test connection').click();
             await expect(panel.getByText('Connected. The model answered the test message.')).toBeVisible();
             expect(calls.finish).toEqual([{ ticket: 'trial' }]);
@@ -937,7 +963,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             expect(calls.ask).toMatchObject([choice, choice]);
             expect(calls.ask.map(row => JSON.parse(row.input).question)).toEqual([question, question]);
             await panel.getByLabel('Send to assistant').click();
-            await expect(page.getByText(/ChatGPT timed out after 5 minutes/)).toBeVisible();
+            await expect(page.getByText(/ChatGPT stream interrupted/)).toBeVisible();
             await expect(input).toHaveValue(question);
             expect(requests).toHaveLength(0);
             await picker.click();
@@ -2543,6 +2569,7 @@ test('Damon cross-checks nine linked chapters with a named Lorebook and opens a 
     await page.route('**/api/backends/chat-completions/generate', async route => {
         const input = JSON.parse(route.request().postDataJSON().messages.at(-1).content);
         steps.push(input);
+        if (steps.length === 10) return route.abort();
         const ref = { file: input.passages?.[0].file ?? files[1], index: 0 };
         const answer = input.stage === 'section' ? 'Finding from ' + ref.file : 'Checked the orchard';
         const content = JSON.stringify({ answer, citations: [ref] });
@@ -2550,8 +2577,19 @@ test('Damon cross-checks nine linked chapters with a named Lorebook and opens a 
     });
     await panel.getByLabel('Ask Damon').fill('Read all nine chapters and compare the flashbacks against the Orchard lorebook. Give recommendations only.');
     await panel.getByLabel('Send to assistant').click();
+    await expect(panel.getByText('9 of 9 parts saved')).toBeVisible({ timeout: 30000 });
+    await page.reload();
+    await openChat(page, 'Chapter 09');
+    await page.evaluate(async () => {
+        const { oai_settings } = await import('/scripts/openai.js');
+        oai_settings.openai_max_context = 96000;
+    });
+    await openDamon(page);
+    await panel.getByRole('button', { name: 'Resume', exact: true }).click();
     await expect(panel.locator('.mw-answer')).toHaveText('Checked the orchard', { timeout: 30000 });
-    expect(steps.slice(0, -1).map(step => step.passages[0].file)).toEqual(files);
+    expect(steps).toHaveLength(11);
+    expect(steps.slice(0, -2).map(step => step.passages[0].file)).toEqual(files);
+    await expect(panel.locator('#damon-resume')).toHaveCount(0);
     expect(steps.at(-1)).toMatchObject({ stage: 'tool-books', notes: files.map(file => 'Finding from ' + file), books: [{ book: 'Orchard' }] });
     await panel.getByRole('button', { name: 'Chapter 02 · #0', exact: true }).click();
     await expect(page.locator('#mw-details')).toContainText('Scene 2.');

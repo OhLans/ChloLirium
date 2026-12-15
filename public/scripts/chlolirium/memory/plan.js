@@ -9,8 +9,8 @@ export async function request(action, payload, signal) {
     if (response.ok && !Object.keys(data).length && action !== 'cancel') {
         throw new Error('The local server did not return a ChatGPT response. Update ChloLirium and restart the server.');
     }
-    if (!response.ok) {
-        const error = data.code === 'subscription_sharing_usage_limit_exceeded' || response.status === 429
+    if (!response.ok || data.failed === true) {
+        const error = data.code === 'subscription_sharing_usage_limit_exceeded' || response.status === 429 || data.status === 429
             ? 'ChatGPT usage limit reached. Open Connections → Manage usage.'
             : data.message || 'ChatGPT connection failed. Check Connections.';
         throw new Error(error + (data.requestId ? ' (' + data.requestId + ')' : ''));
@@ -71,12 +71,12 @@ export async function planChoices(signal, registered) {
     const results = await Promise.allSettled(accounts.filter(a => a.signedIn && a.enabled).map(async account => {
         const { models } = await request('models', { id: account.id }, signal);
         const number = accounts.indexOf(account) + 1;
-        return models.map(({ id, name, context }) => {
+        return models.map(({ id, name, context, efforts }) => {
             const value = prefix + account.id + ':' + id;
             const label = name + (accounts.length > 1 ? ' · Account ' + number : '');
             names.set(value, label);
             windows.set(value, context);
-            return { value, label: 'ChatGPT · ' + label, group: accounts.length > 1 ? 'ChatGPT · ' + account.label : 'ChatGPT plan' };
+            return { value, efforts, label: 'ChatGPT · ' + label, group: accounts.length > 1 ? 'ChatGPT · ' + account.label : 'ChatGPT plan' };
         });
     }));
     signal?.throwIfAborted();

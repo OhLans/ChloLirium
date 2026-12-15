@@ -2,6 +2,8 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createLocalJWKSet, jwtVerify } from 'jose';
 import { createParser } from 'eventsource-parser';
+import streamFetch from 'node-fetch';
+import { reasoningLevels } from '../../../public/shared/story-memory.js';
 import { withPlan } from '../../storage/chatgpt-plan.js';
 
 const issuer = 'https://auth.openai.com';
@@ -25,6 +27,9 @@ function failure(response, body) {
     const code = body?.error?.code ?? body?.code ?? body?.error;
     const safeCode = typeof code === 'string' && /^[a-z0-9_]{1,100}$/i.test(code) ? code : undefined;
     const status = response.ok ? 502 : response.status;
+    if (status === 400 && /^reasoning(?:\.effort)?$/.test(body?.error?.param)) {
+        return new PlanError('This model rejected the reasoning level. Choose Provider default in Damon’s Connections and try again.', 400);
+    }
     const message = {
         401: 'ChatGPT could not verify this session. Sign in again.',
         403: 'ChatGPT plan usage is unavailable for this account, workspace or region.',
@@ -195,6 +200,8 @@ export async function models(access, signal) {
             const row = { id: model.slug, name: model.display_name || model.slug };
             const size = Number(model.context_window ?? model.context_length ?? model.max_context_window);
             if (Number.isSafeInteger(size) && size > 0) row.context = size;
+            const levels = model.supported_reasoning_levels ?? model.supported_reasoning_efforts;
+            if (Array.isArray(levels)) row.efforts = levels.map(x => x?.effort ?? x).filter(x => reasoningLevels.has(x));
             return row;
         });
     if (!choices?.length) throw new PlanError('No eligible models were returned for this ChatGPT account.', 403);
@@ -203,10 +210,13 @@ export async function models(access, signal) {
 
 // The plan route requires a fresh, stateless Responses stream. Never retry
 // generation or forward a failed request to another billing provider.
-export async function respond(access, model, instructions, text, signal) {
-    const response = await fetch(resource + '/responses', {
+export async function respond(access, model, instructions, text, signal, effort) {
+    // Avoid the native fetch client's implicit five-minute headers/body
+    // timers during long reasoning gaps. The caller still owns cancellation.
+    const response = await streamFetch(resource + '/responses', {
         method: 'POST', headers: headers(access), signal, redirect: 'error',
-        body: JSON.stringify({ model, instructions, input: [{ role: 'user', content: text }], store: false, stream: true }),
+        body: JSON.stringify({ model, instructions, input: [{ role: 'user', content: text }], store: false, stream: true,
+            reasoning: effort ? { effort } : undefined }),
     });
     if (!response.ok) throw failure(response, await response.json().catch(() => null));
     let answer = '', done = false, reportedModel, usage;

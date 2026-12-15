@@ -3,7 +3,7 @@ import { registerDrawer, switchDrawer } from '../drawers.js';
 import { getContext } from '../../extensions.js';
 import { user_avatar } from '../../personas.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
-import { lastStoryTurn, sourceDigest, validAssistantContext, validTaskBudget } from '../../../shared/story-memory.js';
+import { lastStoryTurn, sourceDigest, validAssistantContext, validTaskBudget, reasoningLevels } from '../../../shared/story-memory.js';
 import { memoryReceipt, queueRecall, recallRequest, recallScope, recallSession, sameRecallSession } from '../recall/generation.js';
 import { trackerStory } from '../story-tracker/chronicle.js';
 import { observeConsolidation, observeSummary, openAssistantSummary, openMemory } from '../memory-books/index.js';
@@ -601,7 +601,7 @@ function replyHeader(receipt) {
     const header = node('div', '', 'mw-byline');
     const provider = receipt?.provider === 'openrouter' ? 'OpenRouter' : receipt?.provider;
     const label = receipt?.model || (receipt?.requested && 'Requested ' + receipt.requested);
-    const origin = [provider, label].filter(Boolean).join(' · ');
+    const origin = [provider, label, reasoningLevels.get(receipt?.effort)].filter(Boolean).join(' · ');
     header.append(node('strong', '✧  ' + damon.name(), 'mw-accent'), node('small', origin || 'Model not recorded'));
     return header;
 }
@@ -727,13 +727,13 @@ function showSection(section) {
 }
 
 function hasHistory(session) {
-    return session?.assistant?.thread.length || session?.assistant?.archive?.length;
+    return session?.assistant?.thread.length || session?.assistant?.archive?.length || !!session?.assistant?.reading;
 }
 
 async function clearConversation(session) {
     if (session !== activeAssistant() || busy() || !hasHistory(session)) return;
     checkAssistant(session);
-    if (!confirm(`Clear your private conversation with ${damon.name()} everywhere and hide earlier chapter histories? Your personal memories, roleplay, settings, rules and agents will stay intact.`)) return;
+    if (!confirm(`Clear your private conversation with ${damon.name()} everywhere, remove saved reading notes and hide earlier chapter histories? Your personal memories, roleplay, settings, rules and agents will stay intact.`)) return;
     session.applying = true;
     find('#damon-clear').disabled = true;
     form.querySelector('button').disabled = true;
@@ -899,7 +899,9 @@ function render() {
     personal.render();
     if (!drawer.hidden && !find('[data-settings=connections]').hidden) showSection('connections');
     find('#damon-progress')?.remove();
+    find('#damon-resume')?.remove();
     if (asking) form.before(asking.panel);
+    else if (assistantReady(session) && session.assistant.reading) form.before(resumePanel(session));
     form.hidden = !assistantReady(session);
     const hint = find('[data-damon-status]');
     hint.hidden = !form.hidden;
@@ -909,7 +911,7 @@ function render() {
     provider.disabled = !!asking;
     const plan = !form.hidden && assistantPlan(session);
     provider.textContent = form.hidden ? '' : plan ? 'ChatGPT · ' + plan.name : modelName(assistantProfile(session));
-    provider.title = plan ? 'Using ChatGPT plan · ' + plan.name : 'Connections · ' + provider.textContent;
+    provider.title = plan ? ['Using ChatGPT plan', plan.name, reasoningLevels.get(plan.effort)].filter(Boolean).join(' · ') : 'Connections · ' + provider.textContent;
     const clear = find('#damon-clear');
     clear.hidden = form.hidden || !hasHistory(session);
     clear.disabled = !!asking || !!session?.applying;
@@ -1025,6 +1027,41 @@ function renderManagement(session, section) {
     };
     if (section === 'agents') showAgents(panel, session, () => selectedBook(session), stage, agent.fill);
     else showRules(panel, session, stage);
+}
+
+function resumePanel(session) {
+    const { stamp, question, steps, total, access } = session.assistant.reading;
+    const panel = node('div');
+    panel.id = 'damon-resume';
+    const count = Math.min(steps.length, total);
+    const notes = section(panel, count + ' of ' + total + ' parts saved');
+    const body = node('div');
+    body.append(node('strong', question));
+    for (const [index, step] of steps.slice(0, total).entries()) {
+        body.append(node('small', [index + 1, step.source].filter(Boolean).join(' · ')), node('p', step.answer));
+    }
+    notes.append(body);
+    const available = () => activeAssistant() === session && !busy() && session.assistant.reading?.stamp === stamp;
+    const resume = button('Resume', async () => {
+        if (!available()) return;
+        const input = form.querySelector('textarea');
+        if (input.value.trim() && input.value.trim() !== question) throw new Error('Save or clear your other draft before resuming.');
+        if (session.access !== access) throw new Error('Switch to ' + access + ' mode to resume this review.');
+        input.value = question;
+        form.requestSubmit();
+    }, true);
+    const discard = button('Discard', async () => {
+        if (!available() || !confirm('Discard the saved notes for this review? Your question and chat will stay intact.')) return;
+        session.applying = true;
+        try {
+            await syncAssistant(session, 'discardRead', { finishedRead: stamp });
+        } finally {
+            session.applying = false;
+            if (activeAssistant() === session) render();
+        }
+    });
+    panel.append(resume, discard);
+    return panel;
 }
 
 // Keep progress and Stop reachable even when the conversation is collapsed.

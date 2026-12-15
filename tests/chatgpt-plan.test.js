@@ -5,8 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import { jest } from '@jest/globals';
-import { router } from '../src/endpoints/chatgpt.js';
 import { planFile, readPlan } from '../src/storage/chatgpt-plan.js';
+
+jest.unstable_mockModule('node-fetch', () => ({ default: (...args) => global.fetch(...args) }));
+const { router } = await import('../src/endpoints/chatgpt.js');
 
 const localFetch = global.fetch;
 const issuer = 'https://auth.openai.com';
@@ -60,7 +62,7 @@ beforeEach(async () => {
         }
         upstream.auth.push(options.headers.Authorization);
         if (url === api + '/models') return Response.json({
-            models: [{ slug: 'no', visibility: 'hide' }, { slug: 'sample', display_name: 'Sample model', visibility: 'list', context_window: 200000 }],
+            models: [{ slug: 'no', visibility: 'hide' }, { slug: 'sample', display_name: 'Sample model', visibility: 'list', context_window: 200000, supported_reasoning_levels: [{ effort: 'low' }, 'xhigh', 'unknown'] }],
         });
         if (url === api + '/responses') {
             upstream.generations.push(JSON.parse(options.body));
@@ -132,7 +134,7 @@ test('local registration validates the callback and binds the grant to the host 
     const mode = (await stat(planFile(user))).mode;
     expect(process.platform === 'win32' || (mode & 0o777) === 0o600).toBe(true);
     const choices = await Promise.all([post('models', { id }), post('models', { id })]);
-    expect(choices[0].models).toEqual([{ id: 'sample', name: 'Sample model', context: 200000 }]);
+    expect(choices[0].models).toEqual([{ id: 'sample', name: 'Sample model', context: 200000, efforts: ['low', 'xhigh'] }]);
     expect(upstream.auth).toEqual(['Bearer fresh-secret', 'Bearer fresh-secret']);
     expect(upstream.grants.slice(1)).toEqual([{ client_id: client, resource: api, grant_type: 'refresh_token', refresh_token: 'old-token' }]);
     const logout = await post('logout', { id });
@@ -196,25 +198,49 @@ test('connection test ignores story material and incomplete or limited responses
     expect(upstream.generations).toHaveLength(4);
 });
 
-test('a slow Assistant stream reports its deadline without replaying private input', async () => {
+test('Damon allows a long stream without a deadline, forwards explicit effort and preserves test limits', async () => {
     const { id } = await connect();
-    const body = { id, model: 'sample', input: 'private sample' };
-    await post('models', { id }); // Refresh the access token before simulating a streaming reply.
-    const deadline = new AbortController();
-    const timer = jest.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadline.signal);
-    global.fetch.mockImplementationOnce(async (_url, { signal }) => new Response(new ReadableStream({
-        start(stream) {
-            signal.addEventListener('abort', () => stream.error(new DOMException(body.input, 'AbortError')));
-            deadline.abort(new DOMException(body.input, 'TimeoutError'));
-        },
-    })));
-    const result = await post('ask', body);
-    expect(result).toMatchObject({ status: 504, message: expect.stringMatching(/timed out/i) });
-    expect(result.message).not.toContain(body.input);
-    expect(timer).toHaveBeenCalledWith(300_000);
-    expect(upstream.generations).toHaveLength(0);
+    const body = { id, model: 'sample', input: 'private sample', effort: 'xhigh' };
+    await post('models', { id });
+    const timer = jest.spyOn(AbortSignal, 'timeout');
+    const tick = jest.spyOn(global, 'setInterval').mockImplementationOnce(callback => { queueMicrotask(callback); });
+    expect(await post('ask', body)).toMatchObject({ status: 200, text: 'OK' });
+    expect(tick).toHaveBeenCalledWith(expect.any(Function), 20_000);
+    expect(timer).not.toHaveBeenCalled();
+    expect(upstream.generations[0].reasoning).toEqual({ effort: 'xhigh' });
+    expect((await post('ask', { ...body, effort: 'invalid' })).status).toBe(400);
+    expect(upstream.generations).toHaveLength(1);
     expect(await post('test', body)).toEqual({ status: 200, connected: true });
     expect(timer).toHaveBeenLastCalledWith(120_000);
+    expect(upstream.generations[1].reasoning).toEqual({ effort: 'xhigh' });
+    upstream.result = Response.json({ error: { code: 'rate_limit', message: body.input } }, { status: 429 });
+    tick.mockImplementationOnce(callback => { queueMicrotask(callback); });
+    const interrupted = await post('ask', body);
+    expect(interrupted).toMatchObject({ status: 429, failed: true });
+    expect(interrupted.message).not.toContain(body.input);
+    expect(upstream.generations).toHaveLength(3);
+});
+
+test('closing the local request aborts an unbounded upstream read', async () => {
+    const { id } = await connect();
+    await post('models', { id });
+    const stop = new AbortController();
+    let interrupted = false;
+    global.fetch.mockImplementationOnce(async (_url, { signal }) => new Response(new ReadableStream({
+        start(stream) {
+            signal.addEventListener('abort', () => {
+                interrupted = true;
+                stream.error(new DOMException('cancelled', 'AbortError'));
+            });
+            stop.abort();
+        },
+    })));
+    await expect(localFetch(site + '/ask', {
+        method: 'POST', headers: { Origin: site, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, model: 'sample', input: 'story' }), signal: stop.signal,
+    })).rejects.toMatchObject({ name: 'AbortError' });
+    for (let i = 0; i < 50 && !interrupted; i++) await new Promise(resolve => setTimeout(resolve, 10));
+    expect(interrupted).toBe(true);
 });
 
 test('Memory carries custom instructions and source separately, returns usage and never retries a failed job', async () => {

@@ -425,3 +425,33 @@ test('Damon shares a revision and log, scopes approvals and retains older settin
     expect(reopened.archive).toBeUndefined();
     expect(await assistantState(dir, { ...load, action: 'append', reply, revision: approved.revision })).toMatchObject({ conflict: true, thread: [] });
 });
+
+test('Damon stores effort and partial findings per chat and clears unfinished reads across the profile', async () => {
+    await writeFile(path.join(dir, 'settings.json'), '{}');
+    const chat = { avatar, file, integrity: 'current', unified: true };
+    const plan = { id: 'my-account', name: 'Astra', model: 'gpt-6.3-astra', effort: 'xhigh' };
+    const load = () => assistantState(dir, { ...chat, action: 'load' });
+    const reading = {
+        stamp: 'same-sources', total: 9, steps: [{ key: 'fp', answer: 'First finding', citations: [] }],
+        question: 'Find the memories', usage: { tokens: 321, estimated: false, requests: 1 },
+    };
+    const choose = { ...chat, action: 'choose', revision: null, plan };
+    expect(await assistantState(dir, { ...choose, plan: { ...plan, effort: 'unsupported' } })).toBe(400);
+    const chosen = await assistantState(dir, choose);
+    const save = { ...chat, action: 'checkpoint', revision: chosen.revision, reading };
+    expect(await assistantState(dir, { ...save, reading: { ...reading, steps: [] } })).toBe(400);
+    const saved = await assistantState(dir, save);
+    expect(await load()).toMatchObject({ reading, plan, thread: [] });
+    const home = { unified: true, scope: 'frontend' };
+    expect((await assistantState(dir, { ...home, action: 'load' })).reading).toBeUndefined();
+    expect((await assistantState(dir, { ...chat, action: 'load', file: prior.file })).reading).toBeUndefined();
+    expect(await assistantState(dir, { ...chat, action: 'discardRead', revision: saved.revision, finishedRead: 'wrong' })).toBe(409);
+    const discarded = await assistantState(dir, { ...chat, action: 'discardRead', revision: saved.revision, finishedRead: reading.stamp });
+    expect(discarded.reading).toBeUndefined();
+    const restarted = await assistantState(dir, { ...save, revision: discarded.revision });
+    await assistantState(dir, { ...home, action: 'clear', revision: restarted.revision });
+    expect(await assistantState(dir, { ...save, revision: restarted.revision })).toMatchObject({ conflict: true });
+    const cleared = await load();
+    expect(cleared.plan).toEqual(plan);
+    expect(cleared.reading).toBeUndefined();
+});

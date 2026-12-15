@@ -1,4 +1,4 @@
-import { assistantInputLimit } from '../../../shared/story-memory.js';
+import { assistantInputLimit, sourceDigest } from '../../../shared/story-memory.js';
 
 // Divide at original message boundaries. Even a single unusually long turn
 // can span requests. Preserve its speaker, source index and exact text.
@@ -33,7 +33,7 @@ function bookRows(input) {
 
 // Fit the serialized request, including the final evidence and descriptions,
 // to both the transport and model limits. No partial answer is committed.
-export async function readChapters(input, { budget, sectionBudget = budget, finalBudget = budget, count, send, progress, signal }) {
+export async function readChapters(input, { budget, sectionBudget = budget, finalBudget = budget, count, send, progress, signal, checkpoint, occupied }) {
     const fits = async (data, size) => {
         signal.throwIfAborted();
         const text = JSON.stringify(data);
@@ -49,15 +49,16 @@ export async function readChapters(input, { budget, sectionBudget = budget, fina
         signal.throwIfAborted();
         return result;
     };
-    if (await fits(input, budget)) {
+    if (!checkpoint?.saved && await fits(input, budget)) {
         progress('Reading sources…');
         return request(input);
     }
     if (input.history?.length) {
         input = { ...input, history: [] };
-        if (await fits(input, budget)) return request(input);
+        if (!checkpoint?.saved && await fits(input, budget)) return request(input);
     }
 
+    if (occupied) throw new Error('Resume or discard the saved review before starting a different long read.');
     const { passages = [], ...base } = input;
     const entries = bookRows(input);
     const section = { question: input.question, stage: 'section' };
@@ -92,13 +93,43 @@ export async function readChapters(input, { budget, sectionBudget = budget, fina
     }
     if (!parts.length) throw new Error('This request has too much background context. Try a smaller selection.');
 
+    // A retry builds the source snapshot again locally. Reuse notes only
+    // for the original question, sources, instructions, model and split.
+    const saved = checkpoint?.saved;
+    const stamp = checkpoint && sourceDigest([input, checkpoint.route, parts.map(sourceDigest)]);
+    if (saved && saved.stamp !== stamp) {
+        throw new Error('The sources, model or settings changed. Restore the original selection to resume, or review and discard the saved findings first.');
+    }
+    const steps = saved?.steps.slice() ?? [];
+    let cursor = 0;
+    async function sectionResult(data, source) {
+        const step = steps[cursor++];
+        if (step) {
+            if (step.key !== sourceDigest(data)) throw new Error('The reading order changed. Review the saved findings before starting over.');
+            return step;
+        }
+        const result = await request(data);
+        if (!result.answer?.trim()) throw new Error('The Assistant returned no notes for this part. Try again.');
+        if (checkpoint) {
+            const citations = [];
+            if (Array.isArray(result.citations)) {
+                for (const ref of result.citations.slice(0, 30)) {
+                    const row = original(ref, data.passages ?? [], data.bookEntries ?? []);
+                    if (row) citations.push(row.file ? { file: row.file, index: row.index } : { book: row.book, uid: row.uid });
+                }
+            }
+            steps.push({ key: sourceDigest(data), source, answer: result.answer, citations });
+            await checkpoint.save({ stamp, total: parts.length, steps });
+        }
+        return result;
+    }
+
     let notes = [];
     const evidence = new Set();
     for (const [i, part] of parts.entries()) {
         const source = part.passages?.[0]?.file?.replace(/\.jsonl$/, '') ?? part.bookEntries?.[0]?.book;
-        progress('Reading part ' + (i + 1) + ' of ' + parts.length + '…', { done: i, total: parts.length, source });
-        const result = await request(part);
-        if (!result.answer?.trim()) throw new Error('The Assistant returned no notes for part ' + (i + 1) + '.');
+        if (i >= steps.length) progress('Reading part ' + (i + 1) + ' of ' + parts.length + '…', { done: i, total: parts.length, source });
+        const result = await sectionResult(part, source);
         notes.push(result.answer);
         if (Array.isArray(result.citations)) {
             for (const ref of result.citations.slice(0, 30)) {
@@ -120,8 +151,7 @@ export async function readChapters(input, { budget, sectionBudget = budget, fina
             }
             const pair = { ...section, notes: notes.slice(i, i + 2) };
             if (!await fits(pair, sectionBudget)) throw new Error('These notes need a larger model context. Try fewer messages.');
-            const result = await request(pair);
-            if (!result.answer?.trim()) throw new Error('Could not combine the chapter notes.');
+            const result = await sectionResult(pair, 'Combined notes');
             next.push(result.answer);
         }
         notes = next;

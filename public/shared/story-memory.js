@@ -52,6 +52,11 @@ export function sourceDigest(source) {
 
 export const assistantInputLimit = 512000;
 
+export const reasoningLevels = new Map([
+    ['none', 'None'], ['minimal', 'Minimal'], ['low', 'Low'], ['medium', 'Medium'],
+    ['high', 'High'], ['xhigh', 'Very High'], ['max', 'Max'],
+]);
+
 export function validAssistantContext(value) {
     return value === 'maximum' || value === 0 || (Number.isSafeInteger(value) && value >= 4096 && value <= 128000);
 }

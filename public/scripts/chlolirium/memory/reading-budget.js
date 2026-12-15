@@ -22,9 +22,9 @@ function estimate(text) {
 // One ledger per user task, including section reads, merges and verification.
 // Reserve input and reply space before dispatch. Provider usage, when present,
 // includes tokens that the local tokenizer cannot see (such as reasoning).
-export function taskBudget(limit = 0, count, signal, progress) {
+export function taskBudget(limit = 0, count, signal, progress, previous) {
     if (!validTaskBudget(limit)) throw new Error('Review the task budget in General settings.');
-    const usage = { limit, requests: 0, tokens: 0, estimated: false };
+    const usage = { limit, requests: previous?.requests ?? 0, tokens: previous?.tokens ?? 0, estimated: previous?.estimated ?? false };
     return async (stage, content, reserve) => {
         signal.throwIfAborted();
         const prompt = assistantInstructions(stage) + '\n' + content;
