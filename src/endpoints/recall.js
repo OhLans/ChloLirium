@@ -5,7 +5,7 @@ import { qdrantIndex, qdrantStatus } from '../storage/memory-qdrant.js';
 import { createChapter, snapshotDigest } from '../storage/memory-chapters.js';
 import path from 'node:path';
 import express from 'express';
-import { storyCatalog, isRecallFile, listRecallFiles, MAX_FULL_RECALL_LENGTH, readRecallBatch, readRecallChat, recallDirectory, recallSource, recallWordMatcher, resolveRecallSource } from '../storage/chat-recall.js';
+import { storyCatalog, isRecallFile, listRecallFiles, MAX_FULL_RECALL_LENGTH, readRecallBatch, readRecallChat, recallDirectory, recallMatch, recallSource, recallWordMatcher, resolveRecallSource } from '../storage/chat-recall.js';
 import { recallEmbeddingSearch, recallVectorIndex } from '../storage/recall-vectors.js';
 import { getConfigValue } from '../util.js';
 import { getTransformersBatchVector } from '../vectors/embedding.js';
@@ -133,7 +133,8 @@ async function savedScope(body, directory) {
     for (const ref of scope.links) {
         if (isRecallFile(ref?.file) && ref.file !== body.file && typeof ref.identity === 'string') links.set(ref.file, ref.identity);
     }
-    return { integrity: current.integrity, links, mode: scope.automatic, embedding: scope.embedding, qdrant: scope.qdrant === true };
+    return { integrity: current.integrity, links, mode: scope.automatic, embedding: scope.embedding, qdrant: scope.qdrant === true,
+        sharedMoments: current.memory?.sharedMoments === true };
 }
 
 // A chapter read must use the active chat's saved link and the same chapter
@@ -312,6 +313,9 @@ router.post('/search', handle(async (body, { directory, directories, signal }) =
     const linked = automatic || body.linked === true;
     const scope = linked ? await savedScope(body, directory) : null;
     const mode = automatic ? scope?.mode : body.mode;
+    // Only the opted-in scene selector sees looser matches. Other automatic
+    // callers (including the summary writer) still get the strict results.
+    const shortlist = automatic && body.sharedMoments === true && scope?.sharedMoments === true;
     let files = linked ? [...(scope?.links.keys() ?? [])] : await listRecallFiles(directory);
     if (linked && !automatic && body.chapter) files = files.filter(file => file === body.chapter);
     if (!files.length || (automatic && mode !== 'words' && mode !== 'meaning')) return { results: [] };
@@ -323,7 +327,7 @@ router.post('/search', handle(async (body, { directory, directories, signal }) =
         query: automatic ? query.slice(-2000) : query, automatic, signal: meaningSignal, qdrant: scope?.qdrant,
     });
     let fallback = mode === 'meaning' && !meaning;
-    const scoreWords = recallWordMatcher(query, automatic);
+    const scoreWords = recallWordMatcher(query, automatic, shortlist);
     const best = [];
     const limit = automatic ? 8 : 16;
     let matchedChats = 0;
@@ -342,14 +346,8 @@ router.post('/search', handle(async (body, { directory, directories, signal }) =
         }
 
         for (const passage of snapshot.passages) {
-            const word = scoreWords(passage.words);
-            const similarity = scoreMeaning(passage.key);
-            // Automatic recall is deliberately stricter and can fall back to words.
-            const hasMeaning = automatic
-                ? similarity >= 0.76 || (similarity >= 0.63 && word.matched >= 2)
-                : similarity >= 0.38;
-            const score = Math.max(word.score, hasMeaning ? Math.min(0.95, similarity * 0.88 + word.matched * 0.025) : 0);
-            if (score > 0) addResult(best, { ...recallSource(file, snapshot, passage), score, reason: word.score && hasMeaning ? 'Keywords and meaning' : word.score ? 'Keyword match' : 'Semantic match', key: passage.key }, limit);
+            const match = recallMatch(scoreWords(passage.words), scoreMeaning(passage.key), automatic, shortlist);
+            if (match.score > 0) addResult(best, { ...recallSource(file, snapshot, passage), ...match, key: passage.key }, limit);
         }
         // A request for a chapter recap often contains no distinctive search terms.
         if (linked && !automatic && body.chapter && body.overview && snapshot.passages.length) {

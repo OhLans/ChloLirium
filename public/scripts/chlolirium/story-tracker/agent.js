@@ -72,11 +72,12 @@ export async function retryStoryThought(profile, state, turns, signal, { agentPr
     return { ...update, note: [note, retryThoughtNote].filter(Boolean).join(' ') };
 }
 
-export async function chooseFlashbacks(profile, turns, candidates, signal, agentPrompts) {
+export async function chooseFlashbacks(profile, turns, candidates, signal, agentPrompts, scene) {
     const instructions = buildTrackerAgentPrompt('flashbacks', agentPrompts);
+    const input = { turns, candidates, ...scene };
     const plan = planFromProfile(profile);
-    if (plan) return (await completeMemoryPlan(plan, instructions, JSON.stringify({ turns, candidates }), signal)).text;
-    return ask(profile, instructions, { turns, candidates }, 550, signal);
+    if (plan) return (await completeMemoryPlan(plan, instructions, JSON.stringify(input), signal)).text;
+    return ask(profile, instructions, input, 550, signal);
 }
 
 export function observeBondHistory(profile, cast, bonds, sources, signal, agentPrompts, focusPairs) {

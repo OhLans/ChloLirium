@@ -5,8 +5,9 @@ import { sourceDigest, storyMessages } from '../../../shared/story-memory.js';
 import { memoryEntries } from '../memory-books/book.js';
 import { entryTier } from '../memory-books/model.js';
 import { flashbackTurn, recentFlashbacks } from './flashback-state.js';
-import { selectFlashbacks } from './flashbacks.js';
-import { chatLabel, recallRequest, recallScope } from '../recall/generation.js';
+import { flashbackCandidates, selectSceneMemories } from './flashbacks.js';
+import { momentReason, recentMoments } from './shared-moments.js';
+import { chatLabel, recallRequest, recallScope, sameRecallSession } from '../recall/generation.js';
 import { preferences } from './story.js';
 
 const noise = new Set('about after again also back been before being come could even from have here into just more other over said some than that their them then there they this through what when where which while with would your'.split(' '));
@@ -96,16 +97,39 @@ export async function relevantSceneMemories(change, name, data, signal) {
     return { memories: rows.map(row => ({ title: row.title || 'Memory #' + row.uid, memory: row.text })), notice: scene.notice };
 }
 
-async function flashbacks(session, options, recent, signal) {
-    if (!options.flashbacks || !options.flashbook) return [];
+async function sceneMemories(session, options, active, recent, archive, signal, notes, skipped) {
+    const book = options.flashbacks && options.flashbook;
+    if (!book && !archive) return [];
+    const limit = AbortSignal.any([signal, AbortSignal.timeout(9500)]);
     const turns = recent.map(row => ({ speaker: row.name, role: row.is_user ? 'user' : 'character', text: row.mes.slice(-4200) }));
-    const prompts = options.flashPrompt ? { flashbacks: options.flashPrompt } : {};
-    const recentIds = new Set(recentFlashbacks(session.metadata, chat, options.flashbook)
+    const recentIds = new Set(recentFlashbacks(session.metadata, active, book)
         .filter(row => row.age > 0 && row.age <= options.flashCooldown).map(row => row.uid));
-    const eligible = ({ id }) => !recentIds.has(id) && !options.exclusions.includes(sourceKey({ book: options.flashbook, uid: id }));
-    const entries = await selectFlashbacks(session.metadata, options.flashbook, options.flashRoute ?? options.profile ?? options.flashProfile, prompts, turns, signal,
-        { maximum: options.flashMax, eligible });
-    return entries.map(row => ({ title: row.title, era: row.era, text: row.text, book: options.flashbook, uid: row.id, reason: 'Flashbacks' }));
+    const eligible = ({ id }) => !recentIds.has(id) && !options.exclusions.includes(sourceKey({ book, uid: id }));
+    const [entries, search] = await Promise.all([
+        book ? flashbackCandidates(book, turns, limit, { eligible }).catch(() => { notes.push('Flashbacks unavailable'); return []; }) : [],
+        archive,
+    ]);
+    limit.throwIfAborted();
+    if (!sameRecallSession(session)) return [];
+    const seen = recentMoments(session.metadata, active);
+    const passages = [];
+    for (const row of search?.results ?? []) {
+        const skip = options.exclusions.includes(sourceKey(row)) ? 'Excluded'
+            : seen.has(row.hash) ? 'Recently recalled'
+                : recent.some(turn => normalize(turn.mes).includes(normalize(row.text))) ? 'Already in chat' : '';
+        if (skip) skipped.push({ ...row, skip });
+        else if (passages.length < 6) passages.push(row);
+    }
+    const { flashbacks, moment } = await selectSceneMemories({
+        owner: session.metadata, book, profile: options.flashRoute ?? options.profile ?? options.flashProfile,
+        prompt: options.flashPrompt, turns, signal: limit, entries, maximum: options.flashMax, passages,
+    });
+    const selected = flashbacks.map(row => ({ title: row.title, era: row.era, text: row.text, book, uid: row.id, reason: 'Flashbacks' }));
+    if (moment) selected.push({ ...moment, reason: momentReason });
+    for (const row of passages) {
+        if (row !== moment) skipped.push({ ...row, skip: 'Not selected' });
+    }
+    return selected;
 }
 
 function duplicate(row, previous) {
@@ -134,24 +158,29 @@ export async function collectMemory(session, signal, wrap, type) {
     const cues = terms(query);
     const scope = recallScope(session);
     const auto = scope.automatic !== 'off';
-    const turn = options.flashbacks ? flashbackTurn(active) : null;
+    const shared = auto && scope.links.length > 0 && options.sharedMoments === true;
+    const turn = options.flashbacks || shared ? flashbackTurn(active) : null;
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(1700)]);
-    const notes = [];
+    const notes = [], skipped = [];
+    const search = auto && scope.links.length ? recallRequest(session, 'search', { automatic: true, query, sharedMoments: shared }, deadline)
+        .catch(() => { notes.push('Chapter search unavailable'); return null; }) : null;
     const [archive, scenes, memories] = await Promise.all([
-        auto && scope.links.length ? recallRequest(session, 'search', { automatic: true, query }, deadline)
-            .catch(() => { notes.push('Chapter search unavailable'); return null; }) : null,
+        search,
         auto ? summaries(session, options.book, query, deadline).catch(() => { notes.push('Summary search unavailable'); return []; }) : [],
-        flashbacks(session, options, recent, signal).catch(() => { notes.push('Flashbacks unavailable'); return []; }),
+        sceneMemories(session, options, active, recent, shared ? search : null, signal, notes, skipped)
+            .catch(() => { signal.throwIfAborted(); notes.push(shared ? 'Scene selection unavailable' : 'Flashbacks unavailable'); return []; }),
     ]);
     if (archive?.fallback) notes.push('Using keyword fallback');
     if (archive?.missingLinks) notes.push('Check missing chapter links');
     const threads = auto ? options.threads.filter(row => !row.done && overlap(query, row.text) >= 2)
         .map(row => ({ thread: row.id, title: 'Open storyline', text: row.text, reason: 'Unresolved storyline' })) : [];
-    const sources = [], skipped = [];
+    const sources = [];
     let tokens = 0;
-    for (const candidate of [...memories, ...scenes, ...threads, ...(archive?.results ?? [])]) {
+    // An unselected near match must never slip into the ordinary archive path.
+    const direct = shared ? [] : archive?.results ?? [];
+    for (const candidate of [...memories, ...scenes, ...threads, ...direct]) {
         signal.throwIfAborted();
-        const row = excerpt(candidate, query);
+        const row = candidate.reason === momentReason ? candidate : excerpt(candidate, query);
         if (row.range?.file === session.file && row.range.end >= active.length) continue;
         const skip = options.exclusions.includes(sourceKey(row)) ? 'Excluded'
             : recent.some(turn => normalize(turn.mes).includes(normalize(row.text))) ? 'Already in chat'

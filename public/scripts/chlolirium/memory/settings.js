@@ -23,6 +23,17 @@ export function showSettings({ session, index, details, actions, done, signal },
     if (!selected.length) links.append(node('small', 'No other saved chats yet.'));
     const search = section(details, 'Automatic recall', start === 'settings');
     add(search, 'Retrieve by', 'automatic', 'select', [['off', 'Off'], ['words', 'Keywords'], ['meaning', 'Keywords and meaning']]);
+    add(search, 'Recall shared moments', 'sharedMoments', 'checkbox');
+    const hint = node('small');
+    search.append(hint);
+    function describeRecall() {
+        const off = fields.automatic.value === 'off';
+        fields.sharedMoments.disabled = off;
+        hint.textContent = off ? 'Choose a retrieval method to use shared moments.'
+            : 'The Flashbacks model can pick one personal detail or skip them all. It receives recent turns and up to six excerpts from linked chapters in one request.';
+    }
+    fields.automatic.addEventListener('change', describeRecall);
+    describeRecall();
     add(search, 'Memory budget in tokens', 'budget', 'number', [0, 16000]);
     const provider = field(search, 'Embeddings', 'select', options.embedding.source, [['transformers', 'Local'], ['openai', 'OpenAI'], ['openrouter', 'OpenRouter']]);
     const model = field(search, 'Embedding model', 'text', options.embedding.model);

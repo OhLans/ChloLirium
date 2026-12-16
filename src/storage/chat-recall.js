@@ -228,10 +228,22 @@ export async function resolveRecallSource(directory, source, full) {
     };
 }
 
+// A near match is a candidate for the selector or manual search. Only strong
+// evidence can send a passage directly to a writer without a selection step.
+export function recallMatch(word, similarity, automatic, shortlist) {
+    const hasMeaning = automatic && !shortlist
+        ? similarity >= 0.76 || (similarity >= 0.63 && word.matched >= 2)
+        : similarity >= 0.38;
+    const score = Math.max(word.score, hasMeaning ? Math.min(0.95, similarity * 0.88 + word.matched * 0.025) : 0);
+    const reason = word.score && hasMeaning ? 'Keywords and meaning' : word.score ? 'Keyword match' : 'Semantic match';
+    return { score, reason };
+}
+
 /** Rank literal matches, favoring a phrase or a pair of distinctive words near each other. */
-export function recallWordMatcher(query, automatic = false) {
+export function recallWordMatcher(query, automatic = false, shortlist = false) {
     const terms = tokens(query);
     const wanted = new Set(terms.filter(salient));
+    const latest = shortlist ? new Set(terms.slice(-60)) : null;
     const phrase = terms.length <= 8 && terms.length > 1 ? ' ' + terms.join(' ') + ' ' : '';
     const pairs = new Set();
     if (automatic) {
@@ -257,13 +269,20 @@ export function recallWordMatcher(query, automatic = false) {
         const joined = phrase || (!wanted.size && terms.length === 1) ? ' ' + words.join(' ') + ' ' : '';
         const exact = phrase ? joined.includes(phrase)
             : !wanted.size && terms.length === 1 && joined.includes(' ' + terms[0] + ' ');
-        // On automatic recall a lone word or scattered generic terms do not count.
         const strong = matched.size >= 2 && sharedPair && longest >= 5;
+        if (automatic && !strong && !(exact && matched.size >= 2)) {
+            // Loose matches can only nominate a passage for review. Favor distinct
+            // details in the latest text over a name repeated throughout a scene.
+            if (!shortlist || (matched.size < 2 && longest < 6)) return { exact, matched: matched.size, score: 0 };
+            const recent = [...matched].filter(word => latest.has(word)).length;
+            const score = Math.min(0.44, 0.06 + matched.size * 0.04 + recent * 0.06);
+            return { exact, matched: matched.size, score };
+        }
         const score = exact ? 1 : matched.size
             ? 0.12 + 0.30 * Math.min(1, matched.size / Math.max(2, wanted.size))
                 + 0.03 * Math.min(hits - matched.size, 4) + (strong ? 0.35 : 0)
             : 0;
-        return { exact, matched: matched.size, score: automatic && !strong && !(exact && matched.size >= 2) ? 0 : score };
+        return { exact, matched: matched.size, score };
     };
 }
 

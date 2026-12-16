@@ -2,7 +2,7 @@ import { jest } from '@jest/globals';
 import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { listRecallFiles, readRecallChat, recallDirectory, recallSource, recallWordMatcher, resolveRecallSource, splitRecallPassages } from '../src/storage/chat-recall.js';
+import { listRecallFiles, readRecallChat, recallDirectory, recallMatch, recallSource, recallWordMatcher, resolveRecallSource, splitRecallPassages } from '../src/storage/chat-recall.js';
 import { recallEmbeddingSearch, removeRecallVectors } from '../src/storage/recall-vectors.js';
 
 const file = 'Chapter 01.jsonl';
@@ -19,6 +19,27 @@ beforeEach(async () => {
 
 afterEach(async () => {
     await rm(root, { force: true, recursive: true });
+});
+
+test('only a shared moment shortlist can use a loose automatic match, favoring a recent detail over repetitions', () => {
+    const query = 'The archivist was talking. ' + 'Soon '.repeat(60) + 'Bring the cookies and the teapot.';
+    const direct = recallWordMatcher(query, true);
+    const shortlist = recallWordMatcher(query, true, true);
+    expect(direct(['cookies']).score).toBe(0);
+    expect(shortlist(['cookies']).score).toBeGreaterThan(shortlist(Array(20).fill('archivist')).score);
+    expect(shortlist(['soon']).score).toBe(0);
+    expect(shortlist(['cookies', 'teapot']).score).toBeGreaterThan(shortlist(['cookies']).score);
+    expect(shortlist(['teapot']).score).toBe(shortlist(['teapot', 'teapot']).score);
+});
+
+test('a scene with different wording can nominate a memory by meaning without changing direct injection', () => {
+    const words = recallWordMatcher('I packed a sweet treat for our visitor.', true, true)(['offered', 'him', 'cookies']);
+    expect(words.matched).toBe(0);
+    expect(recallMatch(words, 0.58, true, true)).toEqual({ score: expect.any(Number), reason: 'Semantic match' });
+    expect(recallMatch(words, 0.58, true, true).score).toBeGreaterThan(0);
+    expect(recallMatch(words, 0.58, true, false).score).toBe(0);
+    expect(recallMatch(words, 0.3, true, true).score).toBe(0);
+    expect(recallMatch(words, 0.8, true, false).score).toBeGreaterThan(0);
 });
 
 test('passages keep their exact positions inside a long turn, and files resolve only under a real character', async () => {

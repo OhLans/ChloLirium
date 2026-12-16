@@ -61,7 +61,7 @@ export function memoryModelField(parent, settings, group = false, signal) {
     status.setAttribute('role', 'status');
     parent.append(hint, notice, status);
     if (!group) {
-        const tasks = [['summaryRoute', 'Summaries, consolidation and reviews'], ['flashRoute', 'Flashbacks']];
+        const tasks = [['summaryRoute', 'Summaries, consolidation and reviews'], ['flashRoute', 'Flashbacks and shared moments']];
         const overrides = section(parent, 'Task models', tasks.some(([key]) => settings[key] != null));
         for (const [key, task] of tasks) {
             const override = picker(overrides, task, settings[key] ?? 'inherit', [['inherit', 'Use default']]);
@@ -74,7 +74,7 @@ export function memoryModelField(parent, settings, group = false, signal) {
         hint.textContent = mixed && select.value === 'legacy'
             ? 'Your tasks use different connections. Choose a model to set a shared default.'
             : group ? 'Used for summaries, consolidation and reviews in this group chat.'
-                : 'Default for summaries, consolidation, reviews and flashbacks in this chat and its next chapters.';
+                : 'Default for summaries, consolidation, reviews, flashbacks and shared moments in this chat and its next chapters.';
         const plans = pickers.filter(input => planFromProfile(input.value));
         notice.hidden = !plans.length;
         const missing = catalog && plans.some(input => !catalog.some(item => item.value === input.value));

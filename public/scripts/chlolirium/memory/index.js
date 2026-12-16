@@ -451,7 +451,7 @@ function inspector(owner) {
 
 const toolLabels = {
     summary: 'Story Memory', arc: 'Create arc', chapter: 'Create chapter summary', flashbacks: 'Flashbacks',
-    links: 'Linked chapters', memory: 'Memory settings', recall: 'Recall', storylines: 'Storylines', inspector: 'Inspector',
+    links: 'Linked chapters', memory: 'Memory settings', recall: 'Search history', storylines: 'Storylines', inspector: 'Inspector',
     lorebooks: 'Lorebooks', interface: 'Interface settings', tracker: 'Story Tracker', appearance: 'Widget appearance', model: 'Assistant connections',
 };
 

@@ -65,6 +65,9 @@ function updateEmbeddingNote() {
             : 'Recall prepares the linked chats as you write. It uses ' + (provider || 'a supported embedding provider') + ' for their passages and cues from this chat.'
         : session?.metadata.chloMemory?.configured ? 'Memory applies the automatic token budget to relevant excerpts and summaries.'
             : 'Automatic recall searches only the linked chats. It can add up to two passages to a reply.';
+    if (session?.metadata.chloMemory?.sharedMoments && field('automatic').value !== 'off') {
+        role('auto-note').textContent += ' With shared moments on, the Flashbacks model can pick one detail or skip them all. Change this in Memory settings.';
+    }
 }
 
 function selectSource(source, full, expected) {

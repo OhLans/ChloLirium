@@ -458,7 +458,7 @@ for (const width of [1920, 390]) {
         await expect(drawer).toBeHidden();
         const workspace = page.locator('#chlo-workspace');
         await workspace.getByRole('button', { name: 'Library', exact: true }).click();
-        for (const name of ['Recall', 'Story Memory']) {
+        for (const name of ['Search history', 'Story Memory']) {
             await workspace.getByRole('button', { name, exact: true }).click();
             await expect(workspace.getByRole('dialog', { name, exact: true })).toBeVisible();
             await expect(page.locator('dialog:modal')).toHaveCount(0);

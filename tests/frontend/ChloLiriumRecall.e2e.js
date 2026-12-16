@@ -144,8 +144,8 @@ async function recall(page) {
         await openMemoryIcon(page);
     }
     await workspace.getByRole('button', { name: 'Library', exact: true }).click();
-    await workspace.getByRole('button', { name: 'Recall', exact: true }).click();
-    const drawer = page.getByRole('dialog', { name: 'Recall', exact: true });
+    await workspace.getByRole('button', { name: 'Search history', exact: true }).click();
+    const drawer = page.getByRole('dialog', { name: 'Search history', exact: true });
     await expect(drawer).toBeVisible();
     return drawer;
 }
@@ -788,7 +788,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             });
             const panel = page.locator('#chlo-workspace, #chlo-damon, #damon-settings');
             const main = panel.getByLabel('Memory model', { exact: true });
-            const flash = panel.getByLabel('Flashbacks', { exact: true });
+            const flash = panel.getByLabel('Flashbacks and shared moments', { exact: true });
             const save = async () => {
                 await panel.getByRole('button', { name: 'Save settings', exact: true }).click();
                 await expect(panel.locator('#mw-side')).toBeHidden();
@@ -1120,7 +1120,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await panel.getByText('Library', { exact: true }).click();
             await expectDrawerCard(panel.locator('nav[aria-label="Memory views"]'));
             await expectDrawerCard(panel.locator('#mw-body .mw-row:not([aria-pressed=true])').first());
-            for (const [title, control] of [['Story Memory', '[name=book]'], ['Recall', '[name=query]']]) {
+            for (const [title, control] of [['Story Memory', '[name=book]'], ['Search history', '[name=query]']]) {
                 await panel.getByText(title, { exact: true }).click();
                 const tool = panel.locator('#mw-tool dialog[open]:visible');
                 await expect(tool).toBeVisible();
@@ -1313,7 +1313,92 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await expect(side.getByText('1 turn ago', { exact: true })).toBeVisible();
         });
 
+        test('shared moments select from linked chapters, abstain and share a request with flashbacks', async ({ page }) => {
+            test.setTimeout(145_000);
+            const panel = page.locator('#chlo-workspace');
+            const side = panel.locator('#mw-side');
+            const calls = [];
+            await page.route('**/api/backends/chat-completions/generate', async route => {
+                const { messages, model } = route.request().postDataJSON();
+                if (model !== 'qa/memory') return route.fallback();
+                const data = JSON.parse(messages[1].content);
+                calls.push({ instructions: messages[0].content, ...data });
+                if (calls.length === 5) return route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: 'unusable' } }] } });
+                const ids = calls.length === 2 ? ['m999', '0', 'm0', 'm0', '1'] : calls.length === 4 ? ['m2', 'm1'] : [];
+                await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: JSON.stringify({ ids }) } }] } });
+            });
+            await openMemoryIcon(page);
+            await panel.locator('[data-mw=settings]').click();
+            const check = side.getByLabel('Recall shared moments', { exact: true });
+            await expect(check).not.toBeChecked();
+            await side.getByLabel('Retrieve by').selectOption('off');
+            await expect(check).toBeDisabled();
+            await side.getByLabel('Retrieve by').selectOption('words');
+            await side.getByLabel('Memory model', { exact: true }).selectOption('memory');
+            await check.check();
+            expect(await side.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+            await side.getByText('Save settings', { exact: true }).click();
+            await expect(side).toBeHidden();
+            await panel.locator('[data-mw=close]').click();
+
+            // Only a single matching word, below the ordinary keyword threshold.
+            await reply(page, 'The shelf of cookies was empty.');
+            expect(calls).toHaveLength(1);
+            expect(calls[0].moments).toHaveLength(1);
+            expect(calls[0].moments[0]).toMatchObject({ id: 'm0', chapter: 'Chapter 02', excerpt: expect.stringContaining(line) });
+            expect(calls[0].candidates).toEqual([]);
+            expect(calls[0].instructions).toContain('Normally choose none');
+            expect(JSON.stringify(calls[0])).not.toMatch(/formal ceremony|secret shop|unused alternate/);
+            expect(prompt()).not.toContain('Recall: quoted passages');
+
+            await openMemoryIcon(page);
+            await panel.locator('[data-mw=flashbacks]').click();
+            const flash = panel.locator('[data-page=flashbacks]');
+            await flash.getByLabel('Recall relevant flashbacks').check();
+            await flash.getByLabel('Flashback Lorebook').selectOption('Orchard');
+            await flash.getByText('Recall settings', { exact: true }).click();
+            await flash.getByLabel('Max per reply').fill('1');
+            await flash.getByRole('button', { name: 'Save settings' }).click();
+            await expect(panel.locator('[data-page=library]')).toBeVisible();
+            await panel.locator('[data-mw=close]').click();
+            await reply(page, 'I reach for the blue tin and grin.');
+            expect(calls).toHaveLength(2);
+            expect(calls[1].moments).toHaveLength(1);
+            expect(calls[1].candidates).toHaveLength(2);
+            expect(calls[1].candidates[0]).not.toHaveProperty('text');
+            expect(prompt()).toContain('The blue tin was his first gift.');
+            expect(prompt()).not.toContain('The piano was left behind.');
+            expect(prompt().split(line)).toHaveLength(2);
+            expect(prompt()).toContain('small gesture');
+            expect(prompt()).not.toContain('formal ceremony');
+            await openMemoryIcon(page);
+            await panel.locator('[data-mw=inspector]').click();
+            await expect(panel.locator('[data-page=inspector]')).toContainText('Shared moment');
+            await panel.locator('[data-mw=close]').click();
+            await reply(page, 'I arrange the lingonberry cookies on a plate.');
+            expect(calls).toHaveLength(3);
+            expect(calls[2].moments).toBeUndefined();
+            expect(prompt()).not.toContain(line);
+            expect(requests).toHaveLength(3);
+
+            // Simulate an embedding provider finding matches without shared words.
+            const matches = Array.from({ length: 8 }, (_, index) => ({
+                file: 'Chapter 02.jsonl', index, name: 'Reader', role: 'user', hash: 'past' + index,
+                reason: 'Semantic match', text: 'I always leave the last berry for you. Passage ' + index,
+            }));
+            await page.route('**/api/recall/search', route => route.fulfill({ json: { results: matches } }));
+            await reply(page, 'We split dessert in two.');
+            expect(calls[3].moments).toHaveLength(6);
+            expect(prompt()).toContain(matches[2].text);
+            expect(prompt()).not.toContain(matches[1].text);
+            await reply(page, 'I hold out my fork.');
+            expect(calls).toHaveLength(5);
+            expect(prompt()).not.toContain('last berry');
+            expect(requests).toHaveLength(5);
+        });
+
         test('searches original passages, attaches once, and automatically recalls only linked chapters', async ({ page }) => {
+            test.setTimeout(150_000);
             const panel = await recall(page);
             const box = await panel.boundingBox();
             expect(box.x).toBeGreaterThanOrEqual(0);

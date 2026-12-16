@@ -1,6 +1,44 @@
 import { flashbackCueChanges, flashbackTurn, recentFlashbacks, recordFlashbacks, shortlistFlashbacks } from '../public/scripts/chlolirium/memory/flashback-state.js';
 import { buildTrackerBlocks, flashbackEntries, readFlashbackIds } from '../public/scripts/chlolirium/story-tracker/model.js';
-import { buildTrackerAgentPrompt, flashbackInstructions } from '../public/scripts/chlolirium/story-tracker/prompts.js';
+import { buildTrackerAgentPrompt, flashbackInstructions, sceneSelectionInstructions } from '../public/scripts/chlolirium/story-tracker/prompts.js';
+import { momentCards, momentReason, recentMoments, recordMoment } from '../public/scripts/chlolirium/memory/shared-moments.js';
+
+test('shared moment selection only exposes excerpt cards and accepts one supplied ID independently of flashbacks', () => {
+    const cards = momentCards(['One.', 'Two.'].map((text, index) => ({
+        file: 'Spring.jsonl', index, name: 'Reader', role: 'user', text, identity: 'private', hash: 'private',
+    })));
+    expect(cards[1]).toEqual({ id: 'm1', chapter: 'Spring', speaker: 'Reader', role: 'user', message: 1, excerpt: 'Two.' });
+    const selection = '{"ids":["m9","0","m1","m0"]}';
+    expect(readFlashbackIds(selection, cards, 1)).toEqual([cards[1]]);
+    expect(readFlashbackIds(selection, [{ id: '0' }])).toEqual([{ id: '0' }]);
+    const prompt = sceneSelectionInstructions('Preserve the author’s rule.', 2);
+    expect(prompt).toContain('Preserve the author’s rule.');
+    expect(prompt).toContain('Normally choose none');
+    expect(prompt).toContain('actually experienced or learned');
+});
+
+test('shared moments cool down for four user turns, with swipes replacing and edits invalidating their anchor', () => {
+    const metadata = {};
+    const chat = [{ is_user: true, mes: 'At the bakery.' }];
+    const save = hash => recordMoment(metadata, flashbackTurn(chat), [{ reason: momentReason, hash, text: 'Old chapter' }]);
+    save('first');
+    expect(recentMoments(metadata, chat).size).toBe(0);
+    save('second');
+    expect(metadata.chloMomentHistory).toHaveLength(1);
+    expect(JSON.stringify(metadata)).not.toMatch(/Old chapter|bakery|first/);
+    chat.push({ is_user: true, is_system: true, mes: 'Hidden' }, { mes: 'Hello!' });
+    for (let i = 1; i <= 4; i++) {
+        chat.push({ is_user: true, mes: 'Turn ' + i });
+        expect([...recentMoments(metadata, chat)]).toEqual(['second']);
+    }
+    chat[0].mes = 'Changed.';
+    expect(recentMoments(metadata, chat).size).toBe(0);
+    chat[0].mes = 'At the bakery.';
+    chat.push({ is_user: true, mes: 'Later.' });
+    expect(recentMoments(metadata, chat).size).toBe(0);
+    recordMoment(metadata, flashbackTurn(chat), []);
+    expect(metadata.chloMomentHistory).toEqual([]);
+});
 
 test('direct, implicit and situational matches are optional background for the writer', () => {
     const instructions = flashbackInstructions(1);
