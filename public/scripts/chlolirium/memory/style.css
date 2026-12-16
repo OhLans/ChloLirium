@@ -100,8 +100,15 @@
     padding: 4px;
     gap: 4px;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+/* Two equal tabs above three equal tabs. Both rows fill the same width. */
+#chlo-workspace .mw-pane > nav {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+    align-items: stretch;
+}
+#chlo-workspace .mw-pane > nav button { grid-column: span 2; }
+#chlo-workspace .mw-pane > nav :is([data-mw=library], [data-mw=story]) { grid-column: span 3; }
 #damon-settings .mw-pane > nav { grid-template-columns: .9fr 1.18fr 1.18fr .84fr; }
 /* The scrollbar lives in the same 16px inset as the tab bar. Measure the
    cards against the pane so overlay and classic scrollbars line up alike. */
@@ -120,7 +127,6 @@
 :is(#chlo-workspace, #damon-settings, #chlo-damon) .mw-scroll :is(p, .mw-me, .mw-box) { line-height: 1.48; white-space: pre-wrap; }
 :is(#chlo-workspace, #damon-settings, #chlo-damon) .mw-scroll h4 { font-weight: 600; margin-block: 8px; }
 #chlo-workspace .chlo-recall-results > li + li { margin-top: 8px; }
-#chlo-workspace .chlo-recall-search-options > label:first-child { flex-basis: 12rem; }
 :is(#chlo-workspace, #damon-settings) .mw-scroll .mw-card { margin-bottom: 10px; }
 :is(#chlo-workspace, #damon-settings) .mw-scroll .mw-card > :first-child,
 #chlo-workspace .chlo-memory-scroll [data-role="destination"] > label { margin-top: 0; }
@@ -319,7 +325,6 @@
    longer tab names a little more space while keeping the two rows aligned. */
 @container (max-width: 23em) {
     :is(#chlo-workspace, #damon-settings) .mw-pane > nav { gap: 2px; }
-    #chlo-workspace .mw-pane > nav { grid-template-columns: .92fr 1.16fr .92fr; }
     #damon-settings .mw-pane > nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     :is(#chlo-workspace, #damon-settings) .mw-pane > nav button {
         padding-inline: 1px;

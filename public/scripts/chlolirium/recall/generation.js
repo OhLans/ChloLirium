@@ -39,16 +39,6 @@ export function recallScope(session) {
     return scope?.file === session?.file && scope?.avatar === session?.avatar && Array.isArray(scope?.links) ? scope : { automatic: 'off', links: [] };
 }
 
-export function setRecallScope(session, scope) {
-    const previous = session.metadata[key];
-    session.metadata[key] = scope;
-    return () => {
-        if (session.metadata[key] !== scope) return;
-        if (previous === undefined) delete session.metadata[key];
-        else session.metadata[key] = previous;
-    };
-}
-
 export function recallEmbedding() {
     const settings = extension_settings.vectors ?? {};
     const source = settings.source || 'transformers';

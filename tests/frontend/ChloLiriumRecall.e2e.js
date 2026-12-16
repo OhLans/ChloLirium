@@ -138,11 +138,16 @@ async function openMemoryIcon(page) {
     await (await rail.isVisible() ? rail : page.locator('#chlo-memory-button > button')).click();
 }
 
-async function recall(page) {
+async function ensureMemoryOpen(page) {
     const workspace = page.locator('#chlo-workspace');
     if (!await workspace.isVisible()) {
         await openMemoryIcon(page);
     }
+    return workspace;
+}
+
+async function recall(page) {
+    const workspace = await ensureMemoryOpen(page);
     await workspace.getByRole('button', { name: 'Library', exact: true }).click();
     await workspace.getByRole('button', { name: 'Search history', exact: true }).click();
     const drawer = page.getByRole('dialog', { name: 'Search history', exact: true });
@@ -1119,9 +1124,11 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await expect(panel.locator('[data-mw=assistant]')).toHaveCount(0);
             await panel.getByText('Library', { exact: true }).click();
             await expectDrawerCard(panel.locator('nav[aria-label="Memory views"]'));
+            await expect(panel.locator('nav[aria-label="Memory views"] button')).toHaveCount(5);
+            await expect(panel.locator('nav [data-mw=recall]')).toHaveCount(0);
             await expectDrawerCard(panel.locator('#mw-body .mw-row:not([aria-pressed=true])').first());
             for (const [title, control] of [['Story Memory', '[name=book]'], ['Search history', '[name=query]']]) {
-                await panel.getByText(title, { exact: true }).click();
+                await panel.getByRole('button', { name: title, exact: true }).click();
                 const tool = panel.locator('#mw-tool dialog[open]:visible');
                 await expect(tool).toBeVisible();
                 await expect(tool.locator(control)).toBeVisible();
@@ -1131,7 +1138,13 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await panel.locator('[data-mw=recall]').click();
             const query = panel.locator('[data-page=recall] [name=query]');
             await query.fill('blue tin');
+            await expect(panel.locator('[data-mw=library]')).toHaveAttribute('aria-pressed', 'true');
+            await expect(panel.locator('[data-mw=recall]')).toHaveAttribute('aria-pressed', 'true');
+            await query.press('Escape');
+            await expect(panel.locator('[data-mw=recall]')).toBeFocused();
+            await expect(panel.locator('[data-page=library]')).toBeVisible();
             await panel.locator('[data-mw=storylines]').click();
+            await expect(panel.locator('[data-mw=recall]')).toBeHidden();
             const note = panel.getByLabel('Promise, plan or open question');
             await note.fill('Bring the key');
             await panel.locator('[data-mw=flashbacks]').click();
@@ -1144,6 +1157,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await panel.getByLabel('Flashback Lorebook').selectOption('Orchard');
             await panel.locator('[data-mw=storylines]').click();
             await expect(note).toHaveValue('Bring the key');
+            await panel.locator('[data-mw=library]').click();
             await panel.locator('[data-mw=recall]').click();
             await expect(query).toHaveValue('blue tin');
             await panel.locator('[data-mw=flashbacks]').click();
@@ -1400,6 +1414,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
         test('searches original passages, attaches once, and automatically recalls only linked chapters', async ({ page }) => {
             test.setTimeout(150_000);
             const panel = await recall(page);
+            await expect(panel.locator('[name=automatic], [data-role=linked]')).toHaveCount(0);
             const box = await panel.boundingBox();
             expect(box.x).toBeGreaterThanOrEqual(0);
             expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
@@ -1427,13 +1442,16 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             expect(prompt()).not.toContain('Recall: quoted passages');
             expect(prompt()).not.toContain(line);
 
-            const settings = await recall(page);
-            await settings.getByText('Linked chats & automatic recall').click();
-            await settings.getByRole('checkbox', { name: 'Chapter 02', exact: true }).check();
+            const workspace = await ensureMemoryOpen(page);
+            await workspace.locator('[data-mw=settings]').click();
+            const settings = workspace.locator('#mw-side');
+            await settings.getByText('Linked chapters', { exact: true }).click();
+            await settings.getByRole('checkbox', { name: 'Chapter 02' }).check();
             await expect(settings.getByRole('checkbox', { name: 'Another Character', exact: true })).toHaveCount(0);
-            await settings.getByRole('combobox', { name: 'Automatic recall', exact: true }).selectOption('words');
-            await settings.getByRole('button', { name: 'Save linked chats', exact: true }).click();
-            await expect(settings.getByText('Links saved for this chat.')).toBeVisible();
+            await settings.getByLabel('Retrieve by').selectOption('words');
+            await settings.getByRole('button', { name: 'Save settings', exact: true }).click();
+            await expect(settings).toBeHidden();
+            await expect(workspace.locator('#mw-status')).toHaveText('Settings saved');
             await page.reload();
             await openChat(page);
             await reply(page, 'Do you remember the lingonberry cookies?');
@@ -1457,6 +1475,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
 }
 
 test('Memory and Damon align cards with tabs on short and scrolling pages', async ({ page }) => {
+    test.setTimeout(140_000);
     await page.setViewportSize({ width: 1920, height: 950 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.evaluate(() => document.documentElement.style.setProperty('--sheldWidth', '50dvw', 'important'));
@@ -1486,8 +1505,30 @@ test('Memory and Damon align cards with tabs on short and scrolling pages', asyn
     await checkEdges(memory, card);
     await memory.locator('[data-mw=story]').click();
     await checkEdges(memory, '.chlo-memory-scroll [data-role=destination]');
+    await memory.locator('[data-mw=library]').click();
     await memory.locator('[data-mw=recall]').click();
-    await checkEdges(memory, '.chlo-recall-scroll [data-role=search]');
+    const search = memory.getByRole('dialog', { name: 'Search history' });
+    await search.getByLabel('Search in').selectOption('linked');
+    await search.getByLabel('Match by').selectOption('meaning');
+    for (const width of [1920, 1440, 390, 320]) {
+        await page.setViewportSize({ width, height: 800 });
+        await checkEdges(memory, '.chlo-recall-scroll [data-role=search]');
+        const [library, story, flashbacks, storylines, inspector] = await memory.locator('.mw-pane > nav button')
+            .evaluateAll(nodes => nodes.map(el => el.getBoundingClientRect().toJSON()));
+        expect(Math.abs(library.left - flashbacks.left)).toBeLessThan(1);
+        expect(Math.abs(story.right - inspector.right)).toBeLessThan(1);
+        expect(Math.abs(library.width - story.width)).toBeLessThan(1);
+        expect(Math.abs(flashbacks.width - storylines.width)).toBeLessThan(1);
+        expect(Math.abs(storylines.width - inspector.width)).toBeLessThan(1);
+        const [scope, match] = await search.locator('select').evaluateAll(nodes => nodes.map(el => el.getBoundingClientRect().toJSON()));
+        expect(Math.abs(scope.width - match.width)).toBeLessThan(1);
+        expect(scope.height).toBe(match.height);
+        expect(scope.top === match.top || scope.left === match.left).toBe(true);
+        expect(await search.locator('.chlo-recall-scroll').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    await memory.locator('[data-mw=recall]').click();
+    await expect(search).toBeHidden();
+    await expect(memory.locator('[data-page=library]')).toBeVisible();
     await memory.locator('[data-mw=close]').click();
 
     await page.setViewportSize({ width: 1920, height: 950 });

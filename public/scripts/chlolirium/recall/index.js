@@ -1,6 +1,6 @@
-import { eventSource, event_types, isGenerating, saveChatConditional } from '../../../script.js';
+import { eventSource, event_types } from '../../../script.js';
 import { showExtensionTool } from '../extensions/drawer.js';
-import { chatLabel, clearQueuedRecall, prepareRecallArchive, queueRecall, queuedRecall, recallEmbedding, recallLastReply, recallRequest, recallScope, recallSession, sameRecallSession, setRecallScope, sourceLabel, sourcePointer } from './generation.js';
+import { clearQueuedRecall, queueRecall, queuedRecall, recallEmbedding, recallLastReply, recallRequest, recallScope, recallSession, sameRecallSession, sourceLabel, sourcePointer } from './generation.js';
 
 let drawer, mounting, session, opened, searchJob;
 const role = name => drawer.querySelector('[data-role="' + name + '"]');
@@ -56,18 +56,6 @@ function updateEmbeddingNote() {
         : provider
             ? 'The first search by meaning sends passages from the selected chats and your search to ' + provider + '. Later searches reuse unchanged passages.'
             : 'Choose Local, OpenAI, or OpenRouter in Memory settings under Automatic recall to search by meaning. Words and phrases still work.';
-    const savedProvider = recallScope(session).embedding;
-    const savedLabel = savedProvider && providerLabel(savedProvider);
-    const changed = savedLabel && (savedProvider.source !== selectedProvider().source || savedProvider.model !== selectedProvider().model);
-    role('auto-note').textContent = field('automatic').value === 'meaning'
-        ? changed
-            ? 'Currently uses ' + savedLabel + '. Saving these settings again will use ' + (provider || 'your new embedding settings') + ' instead.'
-            : 'Recall prepares the linked chats as you write. It uses ' + (provider || 'a supported embedding provider') + ' for their passages and cues from this chat.'
-        : session?.metadata.chloMemory?.configured ? 'Memory applies the automatic token budget to relevant excerpts and summaries.'
-            : 'Automatic recall searches only the linked chats. It can add up to two passages to a reply.';
-    if (session?.metadata.chloMemory?.sharedMoments && field('automatic').value !== 'off') {
-        role('auto-note').textContent += ' With shared moments on, the Flashbacks model can pick one detail or skip them all. Change this in Memory settings.';
-    }
 }
 
 function selectSource(source, full, expected) {
@@ -143,93 +131,12 @@ async function search(event) {
         state.textContent = [
             results.length === 0 ? 'No matching passages.' : '',
             fallback ? 'Search by meaning was unavailable. Showing word matches.' : '',
-            missingLinks ? 'Some linked chats are no longer available. Review your links below.' : '',
+            missingLinks ? 'Some linked chats are no longer available. Check Linked chapters in Memory settings.' : '',
         ].filter(Boolean).join(' ');
     } catch (error) {
         if (openFor(expected) && !signal.aborted) state.textContent = error.message;
     } finally {
         if (job === searchJob) action('cancel').hidden = true;
-    }
-}
-
-async function listChats(expected) {
-    const state = role('link-status');
-    const saved = recallScope(expected);
-    const list = role('chats');
-    list.replaceChildren();
-    field('automatic').value = saved.automatic || 'off';
-    updateEmbeddingNote();
-    action('save-links').disabled = true;
-    state.textContent = 'Loading saved chats…';
-    try {
-        const signal = opened.signal;
-        const { chats } = await recallRequest(expected, 'chats', {}, signal);
-        if (!openFor(expected) || signal.aborted) return;
-        let found = 0;
-        const rows = chats.filter(row => row.file !== expected.file).map(row => {
-            const checkbox = create('input');
-            checkbox.type = 'checkbox';
-            checkbox.value = row.file;
-            checkbox.dataset.identity = row.identity;
-            const existing = saved.links.find(link => link.file === row.file && row.matches.includes(link.identity));
-            checkbox.checked = !!existing;
-            if (existing) found++;
-            const label = create('label');
-            label.append(checkbox, create('span', chatLabel(row.file)));
-            return label;
-        });
-        list.replaceChildren(...rows);
-        action('save-links').disabled = false;
-        state.textContent = saved.links.length > found ? 'A linked chat changed, moved, or was deleted. Choose the chats you want to keep linked.'
-            : rows.length ? '' : 'There are no other saved chats for this character yet.';
-    } catch (error) {
-        if (openFor(expected) && !opened.signal.aborted) state.textContent = error.message;
-    }
-}
-
-async function saveLinks() {
-    const expected = recallSession();
-    if (!openFor(expected)) return;
-    const state = role('link-status');
-    if (isGenerating()) {
-        state.textContent = 'Wait for the current reply to finish, then save.';
-        return;
-    }
-
-    const links = Array.from(role('chats').querySelectorAll('input:checked'), input => ({ file: input.value, identity: input.dataset.identity }));
-    const automatic = field('automatic').value;
-    if (automatic !== 'off' && !links.length) {
-        state.textContent = 'Link at least one chat to turn on automatic recall.';
-        return;
-    }
-
-    if (automatic === 'meaning' && !providerLabel()) {
-        state.textContent = 'Choose a supported embedding provider or turn on word matches only.';
-        return;
-    }
-
-    const scope = { ...recallScope(expected), avatar: expected.avatar, file: expected.file, automatic, links };
-    if (automatic === 'meaning') scope.embedding = selectedProvider();
-    const restore = setRecallScope(expected, scope);
-    const button = action('save-links');
-    const options = [button, field('automatic'), ...role('chats').querySelectorAll('input')];
-    for (const option of options) option.disabled = true;
-    state.textContent = 'Saving links…';
-    try {
-        await saveChatConditional(() => sameRecallSession(expected) && !isGenerating());
-        if (!sameRecallSession(expected)) return;
-        const { saved } = await recallRequest(expected, 'chats', { scopeOnly: true });
-        if (JSON.stringify(saved) !== JSON.stringify(scope)) throw new Error('Links weren’t saved. Try again.');
-        prepareRecallArchive(true);
-        if (openFor(expected)) {
-            state.textContent = 'Links saved for this chat.';
-            drawer.dispatchEvent(new Event('chlo-recall-links-saved'));
-        }
-    } catch (error) {
-        restore();
-        if (openFor(expected)) state.textContent = error.message;
-    } finally {
-        for (const option of options) option.disabled = false;
     }
 }
 
@@ -249,14 +156,12 @@ async function mount() {
         document.body.append(drawer);
         role('search').addEventListener('submit', event => void search(event));
         field('match').addEventListener('change', updateEmbeddingNote);
-        field('automatic').addEventListener('change', updateEmbeddingNote);
         action('close').addEventListener('click', () => drawer.close());
         action('remove').addEventListener('click', () => {
             clearQueuedRecall();
             showQueued();
             field('query').focus();
         });
-        action('save-links').addEventListener('click', () => void saveLinks());
         action('cancel').addEventListener('click', () => {
             searchJob?.abort();
             role('search-status').textContent = 'Search canceled.';
@@ -287,10 +192,9 @@ export async function openRecall(showInDrawer) {
     role('search-status').textContent = '';
     action('cancel').hidden = true;
     role('search').reset();
-    role('linked').open = false;
     showQueued();
     if (session) {
         field('query').focus();
-        void listChats(session);
+        updateEmbeddingNote();
     }
 }

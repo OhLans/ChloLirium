@@ -166,9 +166,6 @@ async function openTool(name, mount) {
         if (dialog.parentNode !== container) container.append(dialog);
         const controller = new AbortController();
         pages.set(key, { controller });
-        if (key === 'recall') dialog.addEventListener('chlo-recall-links-saved', () => {
-            if (owner?.session && owner === current) void refreshIndex(owner).catch(report);
-        }, { signal: controller.signal });
         dialog.addEventListener('close', () => {
             if (owner !== current || dialog.open || dialog.hasAttribute('data-parked')) return;
             releaseTool(dialog);
@@ -181,9 +178,13 @@ async function openTool(name, mount) {
 }
 
 async function navigate(name) {
-    if (name !== 'story' && name !== 'recall' || pages.has(name)) return selectPage(name);
-    if (name === 'story') return openTool('Story Memory', openMemory);
-    return openTool('Recall', async mount => (await import('../recall/index.js')).openRecall(mount));
+    if (!pages.has(name)) {
+        if (name === 'story') return openTool('Story Memory', openMemory);
+        if (name === 'recall') return openTool('Recall', async mount => (await import('../recall/index.js')).openRecall(mount));
+    }
+    const selected = await selectPage(name);
+    if (selected && name === 'recall') pageFor(name).querySelector('[name=query]')?.focus();
+    return selected;
 }
 
 function showEditor(name) {
@@ -981,8 +982,13 @@ function render() {
 function renderMemory() {
     const session = current?.session;
     const index = current?.index;
+    const activeTab = view === 'recall' ? 'library' : view;
+    const search = find('[data-mw=recall]');
+    search.hidden = activeTab !== 'library';
+    search.setAttribute('aria-pressed', String(view === 'recall'));
+    search.title = view === 'recall' ? 'Back to chapters' : 'Search history';
     for (const tab of root.querySelectorAll('.mw-pane > nav button')) {
-        tab.setAttribute('aria-pressed', String(tab.dataset.mw === view));
+        tab.setAttribute('aria-pressed', String(tab.dataset.mw === activeTab));
         tab.disabled = !index && ['flashbacks', 'storylines'].includes(tab.dataset.mw);
     }
     for (const el of root.querySelectorAll('[data-page]')) el.hidden = el.dataset.page !== view;
@@ -1256,6 +1262,7 @@ function bind() {
         if (action === 'pin') target.setAttribute('aria-pressed', String(target.getAttribute('aria-pressed') !== 'true'));
         else if (action === 'close') close();
         else if (action === 'back') closeDetails();
+        else if (action === 'recall' && view === 'recall') void navigate('library').catch(report);
         else if (action === 'settings' || action === 'links') settings(action);
         else if (action === 'assistant-model') damon.settings('connections');
         else void navigate(action).catch(report);
@@ -1265,7 +1272,10 @@ function bind() {
         event.preventDefault();
         event.stopPropagation();
         if (!side.hidden) closeDetails();
-        else close();
+        else if (view === 'recall') {
+            void navigate('library').catch(report);
+            find('[data-mw=recall]').focus();
+        } else close();
     });
 }
 
