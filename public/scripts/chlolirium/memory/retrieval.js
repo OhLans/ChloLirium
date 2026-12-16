@@ -21,7 +21,8 @@ function overlap(a, b) {
 }
 
 export function sourceKey(row) {
-    return JSON.stringify([row.file, row.index, row.hash, row.book, row.uid, row.thread]);
+    // Keep the sixth slot so exclusions saved by earlier versions still match.
+    return JSON.stringify([row.file, row.index, row.hash, row.book, row.uid, null]);
 }
 
 export async function summaries(session, name, query, signal, { chapter, data, review = false, scene } = {}) {
@@ -172,13 +173,11 @@ export async function collectMemory(session, signal, wrap, type) {
     ]);
     if (archive?.fallback) notes.push('Using keyword fallback');
     if (archive?.missingLinks) notes.push('Check missing chapter links');
-    const threads = auto ? options.threads.filter(row => !row.done && overlap(query, row.text) >= 2)
-        .map(row => ({ thread: row.id, title: 'Open storyline', text: row.text, reason: 'Unresolved storyline' })) : [];
     const sources = [];
     let tokens = 0;
     // An unselected near match must never slip into the ordinary archive path.
     const direct = shared ? [] : archive?.results ?? [];
-    for (const candidate of [...memories, ...scenes, ...threads, ...direct]) {
+    for (const candidate of [...memories, ...scenes, ...direct]) {
         signal.throwIfAborted();
         const row = candidate.reason === momentReason ? candidate : excerpt(candidate, query);
         if (row.range?.file === session.file && row.range.end >= active.length) continue;

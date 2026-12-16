@@ -95,6 +95,7 @@ function chapterSettings(meta = {}) {
     const workspace = { ...meta.chloMemory };
     delete workspace.snooze;
     delete workspace.dismissed;
+    delete workspace.threads; // Leave retired storyline notes in their original chat.
     return { persona: meta.persona, world_info: meta.world_info, chloMemory: workspace,
         chloMemoryBooks: { book, auto, remind, summaryContext, referenceEntries, interval, tokenWarningThreshold } };
 }

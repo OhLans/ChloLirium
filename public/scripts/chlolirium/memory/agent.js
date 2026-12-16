@@ -141,7 +141,7 @@ async function diagnose({ session, settings, signal, linked, book }, input, prep
         catalog.push({ name, entries: Object.values(data.entries).map(({ uid, comment, key, constant, disable, content }) =>
             ({ uid, comment, key, constant, disable, content: prepare && name === (character || book) ? content : undefined })) });
     }
-    Object.assign(input, { catalog, consolidation, progress, storylines: settings.threads, tracker: trackerStory() && storySnapshot(trackerStory()),
+    Object.assign(input, { catalog, consolidation, progress, tracker: trackerStory() && storySnapshot(trackerStory()),
         linked: linked.map(row => row.file), archive: scope, currentIsLive: true, retrieval: settings.automatic, qdrant: settings.qdrant,
         prompts: promptEvidence(session.metadata), recent: storyMessages(chat).slice(prepare ? -8 : -2) });
     const next = progress.next;

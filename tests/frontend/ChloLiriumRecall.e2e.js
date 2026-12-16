@@ -1058,6 +1058,9 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
         });
 
         test('Memory docks independently and continues the selected reply in the next chapter', async ({ page }) => {
+            await page.evaluate(() => {
+                SillyTavern.getContext().chatMetadata.chloMemory = { threads: [{ id: 'legacy', text: 'Old plan', done: false }] };
+            });
             await openMemoryIcon(page);
             const panel = page.locator('#chlo-workspace');
             await expect(panel.locator('[data-mw=assistant]')).toHaveCount(0);
@@ -1106,6 +1109,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             }
             await panel.getByText('Create & open chat').click();
             await expect.poll(() => page.evaluate(() => SillyTavern.getContext().chatId)).toBe('Chapter 04');
+            expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemory.threads)).toBeUndefined();
             expect(await page.evaluate(() => SillyTavern.getContext().chat.map(row => row.mes))).toEqual(['A new morning. What should we cook?']);
             expect(requests).toHaveLength(2);
             await reply(page, 'Do you remember the lingonberry cookies?');
@@ -1124,7 +1128,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await expect(panel.locator('[data-mw=assistant]')).toHaveCount(0);
             await panel.getByText('Library', { exact: true }).click();
             await expectDrawerCard(panel.locator('nav[aria-label="Memory views"]'));
-            await expect(panel.locator('nav[aria-label="Memory views"] button')).toHaveCount(5);
+            await expect(panel.locator('nav[aria-label="Memory views"] button')).toHaveText(['Library', 'Story Memory', 'Flashbacks', 'Inspector']);
             await expect(panel.locator('nav [data-mw=recall]')).toHaveCount(0);
             await expectDrawerCard(panel.locator('#mw-body .mw-row:not([aria-pressed=true])').first());
             for (const [title, control] of [['Story Memory', '[name=book]'], ['Search history', '[name=query]']]) {
@@ -1143,10 +1147,8 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await query.press('Escape');
             await expect(panel.locator('[data-mw=recall]')).toBeFocused();
             await expect(panel.locator('[data-page=library]')).toBeVisible();
-            await panel.locator('[data-mw=storylines]').click();
+            await panel.locator('[data-mw=inspector]').click();
             await expect(panel.locator('[data-mw=recall]')).toBeHidden();
-            const note = panel.getByLabel('Promise, plan or open question');
-            await note.fill('Bring the key');
             await panel.locator('[data-mw=flashbacks]').click();
             const bounds = await panel.boundingBox();
             await expect(panel.locator('#mw-side')).toBeHidden();
@@ -1155,8 +1157,6 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await expect(panel.locator('#mw-details')).not.toContainText('Messages per summary');
             await panel.getByLabel('Recall relevant flashbacks').check();
             await panel.getByLabel('Flashback Lorebook').selectOption('Orchard');
-            await panel.locator('[data-mw=storylines]').click();
-            await expect(note).toHaveValue('Bring the key');
             await panel.locator('[data-mw=library]').click();
             await panel.locator('[data-mw=recall]').click();
             await expect(query).toHaveValue('blue tin');
@@ -1442,6 +1442,11 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             expect(prompt()).not.toContain('Recall: quoted passages');
             expect(prompt()).not.toContain(line);
 
+            // Legacy notes must survive a settings save without being sent to the model.
+            const oldNote = 'Buy lingonberry cookies for the winter fair';
+            await page.evaluate(text => {
+                SillyTavern.getContext().chatMetadata.chloMemory = { threads: [{ id: 'legacy', text, done: false }] };
+            }, oldNote);
             const workspace = await ensureMemoryOpen(page);
             await workspace.locator('[data-mw=settings]').click();
             const settings = workspace.locator('#mw-side');
@@ -1454,7 +1459,9 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await expect(workspace.locator('#mw-status')).toHaveText('Settings saved');
             await page.reload();
             await openChat(page);
+            expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemory.threads[0].text)).toBe(oldNote);
             await reply(page, 'Do you remember the lingonberry cookies?');
+            expect(prompt()).not.toContain(oldNote);
             expect(prompt()).toContain('Recall: quoted passages');
             expect(prompt()).toContain(line);
             expect(prompt()).not.toContain(opening);
@@ -1490,18 +1497,12 @@ test('Memory and Damon align cards with tabs on short and scrolling pages', asyn
         expect(Math.abs(box.x + box.width - tabs.x - tabs.width)).toBeLessThan(1);
     }
     await openMemoryIcon(page);
-    await memory.locator('[data-mw=storylines]').click();
-    const card = '[data-page=storylines] .mw-card';
+    await memory.locator('[data-mw=flashbacks]').click();
+    const card = '[data-page=flashbacks] .mw-card';
     await checkEdges(memory, card);
-    const save = memory.getByRole('button', { name: 'Save storylines' });
-    const first = await memory.locator(card).boundingBox();
-    expect((await save.boundingBox()).y - first.y - first.height).toBeLessThan(24);
     await page.setViewportSize({ width: 390, height: 700 });
-    for (let i = 1; i <= 4; i++) {
-        await memory.getByLabel('Promise, plan or open question').fill('Storyline ' + i);
-        await memory.getByRole('button', { name: 'Add storyline' }).click();
-    }
-    await expect(save).toBeInViewport({ ratio: 1 });
+    await memory.getByText('Recall settings', { exact: true }).click();
+    await expect(memory.getByRole('button', { name: 'Save settings', exact: true })).toBeInViewport({ ratio: 1 });
     await checkEdges(memory, card);
     await memory.locator('[data-mw=story]').click();
     await checkEdges(memory, '.chlo-memory-scroll [data-role=destination]');
@@ -1513,13 +1514,17 @@ test('Memory and Damon align cards with tabs on short and scrolling pages', asyn
     for (const width of [1920, 1440, 390, 320]) {
         await page.setViewportSize({ width, height: 800 });
         await checkEdges(memory, '.chlo-recall-scroll [data-role=search]');
-        const [library, story, flashbacks, storylines, inspector] = await memory.locator('.mw-pane > nav button')
+        const [library, story, flashbacks, inspector] = await memory.locator('.mw-pane > nav button')
             .evaluateAll(nodes => nodes.map(el => el.getBoundingClientRect().toJSON()));
         expect(Math.abs(library.left - flashbacks.left)).toBeLessThan(1);
         expect(Math.abs(story.right - inspector.right)).toBeLessThan(1);
         expect(Math.abs(library.width - story.width)).toBeLessThan(1);
-        expect(Math.abs(flashbacks.width - storylines.width)).toBeLessThan(1);
-        expect(Math.abs(storylines.width - inspector.width)).toBeLessThan(1);
+        expect(Math.abs(flashbacks.width - inspector.width)).toBeLessThan(1);
+        expect(Math.abs(flashbacks.width - library.width)).toBeLessThan(1);
+        expect(Math.abs(flashbacks.height - library.height)).toBeLessThan(1);
+        expect(story.top).toBe(library.top);
+        expect(inspector.top).toBe(flashbacks.top);
+        expect(flashbacks.top).toBeGreaterThanOrEqual(library.bottom);
         const [scope, match] = await search.locator('select').evaluateAll(nodes => nodes.map(el => el.getBoundingClientRect().toJSON()));
         expect(Math.abs(scope.width - match.width)).toBeLessThan(1);
         expect(scope.height).toBe(match.height);
@@ -2064,6 +2069,7 @@ test('Damon tools review book changes, retain the roleplay model and run a named
     await page.evaluate(async () => {
         const { chat_metadata, saveChatConditional } = await import('/script.js');
         chat_metadata.chloMemoryBooks = { book: 'Orchard' };
+        chat_metadata.chloMemory = { threads: [{ id: 'legacy', text: 'Old plan', done: false }] };
         await saveChatConditional();
     });
     const { ask, panel } = await agentFixture(page, input => {
@@ -2097,10 +2103,10 @@ test('Damon tools review book changes, retain the roleplay model and run a named
     await panel.getByLabel('Ask Damon').fill('Evening');
     await panel.getByLabel('Send to assistant').click();
     await expect(panel.getByLabel('Ask Damon')).toHaveValue('Check everything.');
-    await ask('Check everything.');
+    expect(await ask('Check everything.')).not.toHaveProperty('storylines');
     await panel.getByText('Next · Prepare next chapter.').click();
     await expect(panel.getByLabel('Ask Damon')).toHaveValue('Prepare next chapter.');
-    await ask('Prepare next chapter.');
+    expect(await ask('Prepare next chapter.')).not.toHaveProperty('storylines');
     await expect(panel.getByText('Review next chapter')).toBeVisible();
     await ask('Set reminders to every 35 messages.');
     await expect(panel.getByText('Changes applied')).toHaveCount(4);

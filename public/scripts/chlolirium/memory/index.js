@@ -7,7 +7,7 @@ import { lastStoryTurn, sourceDigest, validAssistantContext, validTaskBudget, re
 import { memoryReceipt, queueRecall, recallRequest, recallScope, recallSession, sameRecallSession } from '../recall/generation.js';
 import { trackerStory } from '../story-tracker/chronicle.js';
 import { observeConsolidation, observeSummary, openAssistantSummary, openMemory } from '../memory-books/index.js';
-import { chatLabel, checkSession, nextChapter, observeChapter, preferences, saveStory, storyIndex } from './story.js';
+import { chatLabel, checkSession, nextChapter, observeChapter, preferences, storyIndex } from './story.js';
 import { settingLabels } from './assistant-settings.js';
 import { ask, applyProposal, chapterTurns, delegate } from './assistant.js';
 import { mountPersonal } from './personal-panel.js';
@@ -187,7 +187,8 @@ async function navigate(name) {
     return selected;
 }
 
-function showEditor(name) {
+function showFlashbackPage() {
+    const name = 'flashbacks';
     if (pages.has(name)) return;
     const container = pageFor(name);
     const page = { controller: new AbortController() };
@@ -209,8 +210,7 @@ function showEditor(name) {
         }
         if (saved) refreshNotice();
     }
-    if (name === 'storylines') storylines(current.session, details, actions, done);
-    else page.refresh = showFlashbacks({ ...current, details, actions, signal: page.controller.signal, done });
+    page.refresh = showFlashbacks({ ...current, details, actions, signal: page.controller.signal, done });
 }
 
 async function settings(start) {
@@ -316,40 +316,6 @@ function library({ session, index }) {
     else body.append(node('p', session ? 'Reading chapters…' : 'Open a character chat to manage chapters. Story Memory is also available for groups.'));
 }
 
-function storylines(session, details, actions, done) {
-    const options = preferences(session);
-    options.threads = options.threads.map(item => ({ ...item }));
-    const add = settingsCard(details);
-    const input = field(add, 'Promise, plan or open question', 'text', '');
-    input.maxLength = 500;
-    const list = node('div');
-    function draw() {
-        list.replaceChildren();
-        for (const item of options.threads) {
-            const entry = settingsCard(list);
-            const check = field(entry, item.text, 'checkbox', item.done);
-            check.onchange = () => { item.done = check.checked; };
-            entry.append(button('Remove', () => {
-                options.threads = options.threads.filter(other => other !== item);
-                draw();
-            }));
-        }
-    }
-    add.append(button('Add storyline', () => {
-        if (!input.value.trim()) return;
-        options.threads = [...options.threads, { text: input.value.trim(), id: crypto.randomUUID(), done: false }];
-        input.value = '';
-        draw();
-    }), node('small', 'Check completed storylines to stop recalling them.'));
-    details.append(list);
-    draw();
-    actions.append(button('Save storylines', async () => {
-        checkSession(session);
-        await saveStory(session, current.index, { ...preferences(session), threads: options.threads });
-        if (sameRecallSession(session)) done(true);
-    }, true));
-}
-
 async function source(session, ref) {
     if (!await show('Original message')) return;
     const request = panel;
@@ -395,7 +361,6 @@ async function inspect(session, item) {
     if (item.matches?.length) details.append(node('small', item.matches.join(' · ')));
     details.append(node('hr'), node('h4', 'Source'));
     if (item.hash) details.append(node('small', chatLabel(item.file) + ' · ' + item.name + ' · #' + item.index));
-    if (item.thread) details.append(node('small', 'Storylines'));
     if (item.book) details.append(node('small', item.book + ' · Entry ' + item.uid));
     if (item.range) details.append(node('small', chatLabel(item.file) + ' · Messages ' + item.range.start + '–' + item.range.end));
     const key = sourceKey(item);
@@ -452,7 +417,7 @@ function inspector(owner) {
 
 const toolLabels = {
     summary: 'Story Memory', arc: 'Create arc', chapter: 'Create chapter summary', flashbacks: 'Flashbacks',
-    links: 'Linked chapters', memory: 'Memory settings', recall: 'Search history', storylines: 'Storylines', inspector: 'Inspector',
+    links: 'Linked chapters', memory: 'Memory settings', recall: 'Search history', inspector: 'Inspector',
     lorebooks: 'Lorebooks', interface: 'Interface settings', tracker: 'Story Tracker', appearance: 'Widget appearance', model: 'Assistant connections',
 };
 
@@ -471,7 +436,6 @@ async function openSuggestion(session, toolName) {
         case 'links':
         case 'memory': return settings(toolName);
         case 'recall': return navigate('recall');
-        case 'storylines':
         case 'inspector': return selectPage(toolName);
         case 'tracker': return (await import('../story-tracker/index.js')).openTracker();
         case 'lorebooks':
@@ -563,7 +527,10 @@ function proposalCard(session, item) {
             if (window.innerWidth <= 760) damon.minimize();
         }, true));
     } else if (proposal.open) {
-        card.append(button(toolLabels[proposal.open], () => openSuggestion(session, proposal.open)));
+        // Older conversations may refer to a retired tool.
+        card.append(Object.hasOwn(toolLabels, proposal.open)
+            ? button(toolLabels[proposal.open], () => openSuggestion(session, proposal.open))
+            : node('small', 'This tool is no longer available.'));
     } else if (proposal.changes) {
         card.append(node('strong', 'Review settings for this chat'));
         for (const [key, value] of Object.entries(proposal.changes)) {
@@ -989,7 +956,7 @@ function renderMemory() {
     search.title = view === 'recall' ? 'Back to chapters' : 'Search history';
     for (const tab of root.querySelectorAll('.mw-pane > nav button')) {
         tab.setAttribute('aria-pressed', String(tab.dataset.mw === activeTab));
-        tab.disabled = !index && ['flashbacks', 'storylines'].includes(tab.dataset.mw);
+        tab.disabled = !index && tab.dataset.mw === 'flashbacks';
     }
     for (const el of root.querySelectorAll('[data-page]')) el.hidden = el.dataset.page !== view;
     tool.hidden = view !== 'story' && view !== 'recall';
@@ -1000,8 +967,8 @@ function renderMemory() {
     find('#mw-status').textContent = index ? (recallScope(session).file ? index.links.length + ' linked' : 'Review links') : '';
     if (!visible() || root.classList.contains('mw-solo')) return;
     if (view === 'story' || view === 'recall') return;
-    if (view === 'flashbacks' || view === 'storylines') {
-        if (index) showEditor(view);
+    if (view === 'flashbacks') {
+        if (index) showFlashbackPage();
         return;
     }
     body = pageFor(view);

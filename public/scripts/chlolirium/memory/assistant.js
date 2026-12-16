@@ -78,7 +78,7 @@ function validateProposal(change, settings, entries, book, input) {
         if (change.book && change.book !== settings.book) patch.book = change.book;
         return settingProposal(patch, input.settings, input.availableBooks);
     }
-    if (['summary', 'arc', 'chapter', 'flashbacks', 'links', 'memory', 'recall', 'storylines', 'inspector',
+    if (['summary', 'arc', 'chapter', 'flashbacks', 'links', 'memory', 'recall', 'inspector',
         'lorebooks', 'interface', 'tracker', 'appearance', 'model'].includes(change.open)) return { open: change.open };
     if (typeof change.draft === 'string' && change.draft.trim() && change.draft.length <= 24000) return { draft: change.draft.trim() };
     const original = entries.find(entry => entry.uid === change.uid);
