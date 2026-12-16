@@ -25,6 +25,7 @@
           <div class="convo-tools">
             <button data-damon="history" aria-expanded="false" aria-controls="damon-log"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i> Conversation</button>
             <button data-mw="assistant-model" aria-controls="damon-settings" hidden>Connections</button>
+            <button type="button" class="icon" id="damon-review" aria-label="Check chapter continuity" title="Check chapter continuity" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 6 2 2 4-5M2 16l2 2 4-5M12 6h10M12 16h10"/></svg></button>
             <button type="button" class="icon" id="damon-clear" aria-label="Clear conversation" title="Clear conversation" aria-controls="damon-log" hidden>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 14q0 1 1 1h10q1 0 1-1l1-14M10 10v7m4-7v7"/></svg>
             </button>
@@ -33,6 +34,7 @@
         </div>
       </div>
       <div class="widget-foot">
+        <div id="damon-suggestion" role="status" hidden></div>
         <nav class="tasks" aria-label="Assistant shortcuts">
           <button data-manage="agents" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v2m1-17a4 4 0 0 1 0 8m1 2q4 1 4 7"/></svg>Agents</button>
           <button data-task="recall"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>Recall</button><span class="bar"></span>

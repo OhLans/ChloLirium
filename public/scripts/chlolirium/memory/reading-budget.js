@@ -5,7 +5,7 @@ export function readingLimits(requested, advertised, fallback, stage, plan = fal
     const maximum = requested === 'maximum';
     const target = maximum ? (known ? advertised : plan ? 128000 : fallback) : requested || fallback;
     const context = known ? Math.min(target, advertised) : target;
-    const detailed = ['tool-books', 'tool-preset', 'tool-tracker', 'tool-writing', 'tool-extension', 'tool-specialist', 'tool-rules'].includes(stage);
+    const detailed = ['continuity', 'tool-books', 'tool-preset', 'tool-tracker', 'tool-writing', 'tool-extension', 'tool-specialist', 'tool-rules'].includes(stage);
     const responseTokens = Math.min(detailed ? 8192 : 2048, Math.floor(context / 7));
     const capacity = (name, reserve) => Math.floor((context - reserve - Math.ceil(assistantInstructions(name).length / 3) - 80) * 0.95);
     const sectionTokens = Math.min(768, responseTokens);

@@ -49,6 +49,28 @@ The moon and the sliders in the widget open Damon’s settings.
 
 Only the most recent proposal can be applied. Review the changes before sending another question. A bulk deletion needs a check in that review. Damon creates no extra backups. If the source changed, ask again.
 
+## Reviewing continuity
+
+In a character chat, open **General → Continuity** to check the book assignments. Damon uses the character card’s Lorebook by default. You can choose a different main book for this chapter. Select the other two destinations in **Memory → Story Memory** and **Memory → Flashbacks**.
+
+1. Choose **Review** in the widget. Click the checklist beside the connection name, then send the prepared question. You can also start a review from the next chapter preview.
+2. Damon compares the current chapter with the main book and the configured flashback book. A long chapter can take several requests. A report based on condensed book entries stays read-only.
+3. Expand a suggestion to see the source message number, the reason and the exact passage. Edit the wording, choose **Later** to keep a draft, **Reject** to decline, or **Apply this change** to save that one change. Even in Act mode, every continuity edit needs a click. If the evidence changes, run a fresh review.
+
+Type “Check this chapter for a new flashback.” to focus on earlier events. Review the timeline and the situations that should bring the scene to mind. To merge a saved recap, send “Fold the latest saved summary into Story so far.” Damon needs one enabled **Story so far** entry in the main book and a scene summary for this chat. The saved recap remains intact.
+
+## Suggestions and voice
+
+**General → Personality & replies** changes Damon’s tone and answer length across chats. A shorter answer leaves reasoning effort and roleplay settings alone.
+
+**General → Suggestions** lets you silence individual prompts or use Quiet mode. A dot on the minimized portrait means a suggestion is waiting. The widget uses the existing Memory reminders for enrolled chapters. When hidden, the usual Memory notices remain available. Automatic summary settings stay in effect.
+
+- Story Memory normally offers a review after 25 unsummarized messages. The default chapter reminder is 50,000 story tokens. You can postpone it to 70,000. Existing custom thresholds stay in place.
+- A saved scene summary of at least 1,000 tokens can trigger a merge suggestion. You can adjust that threshold. A long passage with clear signs of a recollection can prompt a flashback check. These suggestions prepare questions for you to send.
+- **General → Continuity → Check new scenes with AI in this chapter** is off by default. Enabling it allows one classification request per new turn while the widget is open or minimized. It can send up to three recent messages and four excerpts from the main book to the selected assistant connection. It can miss details. Use the chapter review for a full check. Changing the connection or book selection can require enabling it again.
+
+Ask “Which chapter are we in?” or “Did you finish reading Chapters 6–8?” to check locally. The answer refers to one saved run. Select **Review details → Ask about this review** to check a particular run. A complete submission records the story messages available at the time, including in an unfinished chapter.
+
 ## Reading long stories
 
 In **General**, choose both limits and click **Save context**. These settings apply to Damon in this chat. Roleplay and Story Memory have their own settings.

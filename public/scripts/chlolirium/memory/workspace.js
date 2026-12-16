@@ -61,7 +61,7 @@ export function bindWorkspace(host, active) {
         const count = session?.metadata?.chloRecall?.links?.length;
         const available = [view.character, view.persona, view.story, view.group, count && count + ' linked', view.panel, view.section, view.book,
             view.uid != null && 'Entry #' + view.uid, view.preset, view.tracker && 'Story Tracker'].filter(Boolean);
-        const last = session?.assistant?.thread.at(-1);
+        const last = session?.assistant?.thread.findLast(row => (row.origin ?? 'frontend') === session.assistant.origin);
         const used = last?.receipt?.consulted;
         const sources = used?.length ? used.join(' · ') : used ? 'Question only' : last?.receipt?.provider;
         info.textContent = 'Available here · ' + (available.join(' · ') || label)

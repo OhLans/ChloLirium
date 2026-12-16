@@ -6,7 +6,7 @@ import { getTokenCountAsync } from '../../tokenizers.js';
 import { lastStoryTurn, sourceDigest, validAssistantContext, validTaskBudget, reasoningLevels } from '../../../shared/story-memory.js';
 import { memoryReceipt, queueRecall, recallRequest, recallScope, recallSession, sameRecallSession } from '../recall/generation.js';
 import { trackerStory } from '../story-tracker/chronicle.js';
-import { observeConsolidation, observeSummary, openAssistantSummary, openMemory } from '../memory-books/index.js';
+import { observeConsolidation, observeSavedSummary, observeSummary, openAssistantSummary, openMemory } from '../memory-books/index.js';
 import { chatLabel, checkSession, nextChapter, observeChapter, preferences, storyIndex } from './story.js';
 import { settingLabels } from './assistant-settings.js';
 import { ask, applyProposal, chapterTurns, delegate } from './assistant.js';
@@ -32,7 +32,12 @@ let root, body, side, details, actions, tool, form, notice, refreshNotice;
 import { bindAgent, diff, toolCard } from './agent-ui.js';
 import { findRoutine } from './agent.js';
 
-let host, damon, agent, drawer, awareness;
+import { renderFindings } from './continuity-books.js';
+import { continuityQuestion } from './continuity.js';
+import { companionSettings, suggestions } from './suggestions.js';
+import { companion } from './companion.js';
+
+let host, damon, agent, drawer, awareness, prompts;
 const activeAssistant = () => current?.damonSession;
 const selectedBook = session => session.selectedBook ?? (session.frontend ? '' : preferences(session).book);
 const assistantReady = session => !!session?.assistant && (session.frontend || !!current?.index);
@@ -270,6 +275,7 @@ async function chapter() {
     const prefs = preferences(session);
     const summarize = prefs.book ? field(details, 'Save remaining messages to ' + prefs.book, 'checkbox', prefs.auto) : null;
     const status = node('small');
+    if (companion().continuity && !companion().quiet) details.append(button('Review chapter continuity', () => prepareReview(continuityQuestion)));
     details.append(status);
     actions.append(button('Cancel', closeDetails), button('Create & open chat', async el => {
         status.textContent = summarize?.checked ? 'Finishing the summary…' : 'Saving chapter…';
@@ -748,6 +754,7 @@ async function clearConversation(session) {
     try {
         // The confirmed write belongs to this revision even if the user leaves the chapter.
         await syncAssistant(session, 'clear');
+        session.findingDrafts?.clear();
         if (activeAssistant() === session && agent.context().target?.kind === 'review') agent.clear();
         if (activeAssistant() === session) toastr.success('Private conversation cleared.');
     } finally {
@@ -767,6 +774,10 @@ function assistantOptions(session) {
     }
     general.replaceChildren();
     options.replaceChildren();
+    companionSettings(general, session, () => {
+        prompts.cancel();
+        prompts.refresh();
+    });
     contextControl(session, general);
     if (hasHistory(session) && !asking) general.append(button('Clear conversation', () => clearConversation(session)));
     const books = settingsCard(options);
@@ -810,6 +821,11 @@ function assistant({ session, index }, body) {
         previous = item.location;
         body.append(node('div', item.question, 'mw-me'), replyHeader(item.receipt), renderAnswer(item));
         if (!sameOrigin(session, item) && !item.remote) continue;
+        if (item.continuity && sameOrigin(session, item)) {
+            renderFindings(body, session, item, () => !busy() && activeAssistant() === session, () => {
+                if (activeAssistant() === session) render();
+            });
+        }
         if (item.guide && item === history.at(-1)) body.append(button('Show me where', () => guideSetting(session, item.guide)));
         if (item.issues?.length) {
             const list = section(body, 'Suggested fixes · ' + item.issues.length);
@@ -937,6 +953,10 @@ function render() {
     provider.textContent = form.hidden ? '' : plan ? 'ChatGPT · ' + plan.name : modelName(assistantProfile(session));
     provider.title = plan ? ['Using ChatGPT plan', plan.name, reasoningLevels.get(plan.effort)].filter(Boolean).join(' · ') : 'Connections · ' + provider.textContent;
     const clear = find('#damon-clear');
+    const review = find('#damon-review');
+    review.hidden = form.hidden || session.frontend;
+    review.disabled = busy();
+    prompts?.refresh();
     clear.hidden = form.hidden || !hasHistory(session);
     clear.disabled = !!asking || !!session?.applying;
     find('.tasks').hidden = form.hidden;
@@ -1153,6 +1173,7 @@ async function send(event) {
     const { index, controller } = owner;
     const options = workspaceOptions(awareness.snapshot(), question, agent.context());
     checkAssistant(session);
+    prompts.cancel();
     const job = assistantJob(session.frontend ? 'Asking ' + damon.name() + '…' : 'Checking story sources…');
     asking = job;
     input.value = '';
@@ -1183,6 +1204,14 @@ async function send(event) {
             agent.advance(session.assistant.thread.at(-1));
         }
     }
+}
+
+function prepareReview(question) {
+    if (busy() || !assistantReady(activeAssistant())) throw new Error('Wait for Damon to finish loading.');
+    if (form.querySelector('textarea').value.trim()) throw new Error('Finish your current question first.');
+    agent.clear();
+    if (visible()) close();
+    agent.fill(question);
 }
 
 function bind() {
@@ -1216,6 +1245,15 @@ function bind() {
     find('[data-damon=history]').addEventListener('click', event => {
         if (event.currentTarget.getAttribute('aria-expanded') === 'false') void refreshHistory().catch(report);
     });
+    prompts = suggestions(host, activeAssistant, busy, prepareReview);
+    observeSavedSummary((...args) => void prompts.summary(...args).catch(report));
+    find('#damon-review').onclick = () => {
+        try {
+            prepareReview(continuityQuestion);
+        } catch (error) {
+            report(error);
+        }
+    };
     awareness = bindWorkspace(host, activeAssistant);
     for (const control of host.querySelectorAll('[data-manage]')) control.onclick = () => damon.settings(control.dataset.manage);
     agent = bindAgent(host, damon, { refresh: render, active: activeAssistant,
@@ -1272,15 +1310,21 @@ async function toggle(preview = false) {
 
 function reminder(session, options, total) {
     notice.hidden = !session;
-    if (!session) return;
+    if (!session) return prompts?.notice('chapter', notice, null);
+    const next = total < 70000 ? 70000 : total + 20000;
     async function dismiss(later) {
         checkSession(session);
         const config = session.metadata.chloMemory ??= {};
-        if (later) config.snooze = total + 5000;
+        if (later) config.snooze = next;
         else config.dismissed = true;
         notice.hidden = true;
+        prompts?.notice('chapter', notice, null);
         await saveChatConditional(() => sameRecallSession(session));
     }
+    prompts?.notice('chapter', notice, { metadata: session.metadata, id: String(options.snooze || options.threshold),
+        text: 'We’re at ' + total.toLocaleString('en-US') + ' story tokens. Start a new chapter?',
+        label: 'Next chapter', action: () => toggle(true),
+        later: { label: 'At ' + next.toLocaleString('en-US'), action: () => dismiss(true) } });
     const close = button('×', () => dismiss(false));
     close.setAttribute('aria-label', 'Dismiss chapter reminder');
     const info = node('span');
@@ -1305,15 +1349,23 @@ export function initWorkspace() {
         if (!item) return;
         const info = node('span');
         info.append(node('strong', item.title ?? item.level + ' ready to create'), node('small', item.sources));
-        ready.replaceChildren(icon('book-open'), info, button('Later', item.later),
-            button('Review', () => item.review(async mount => {
-                if (!visible() && !await toggle()) return;
-                view = 'library';
-                render();
-                await openTool('Story Memory', mount);
-            }), true));
+        const review = () => item.review(async mount => {
+            if (!visible() && !await toggle()) return;
+            view = 'library';
+            render();
+            await openTool('Story Memory', mount);
+        });
+        ready.replaceChildren(icon('book-open'), info, button('Later', item.later), button('Review', review, true));
+        return review;
     }
-    observeSummary(item => displayNotice(document.getElementById('chlo-summary-notice'), item));
+    observeSummary(item => {
+        const element = document.getElementById('chlo-summary-notice');
+        const review = displayNotice(element, item);
+        prompts?.notice('summary', element, item && !item.warning && { metadata: item.metadata,
+            id: item.range.start + '-' + item.range.end,
+            text: 'We have ' + item.count + ' unsummarized story messages. Summarize them?',
+            label: 'Review range', action: review });
+    });
     observeConsolidation(item => displayNotice(document.getElementById('chlo-consolidation-notice'), item));
     for (const file of ['./style.css', './damon.css']) {
         const css = node('link');

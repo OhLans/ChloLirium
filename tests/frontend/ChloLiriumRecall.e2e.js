@@ -370,6 +370,167 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
         test.use({ viewport, hasTouch: device === 'phone', isMobile: device === 'phone' });
         const activate = device === 'phone' ? button => button.tap() : button => button.click();
 
+        test('Damon continuity proposes exact edits and keeps reading questions local', async ({ page }) => {
+            test.setTimeout(135_000);
+            const calls = [];
+            const file = path.join(dataRoot, 'default-user', 'worlds', 'Orchard.json');
+            const data = async () => JSON.parse(await readFile(file, 'utf8')).entries;
+            const { panel } = await agentFixture(page, input => {
+                calls.push(input);
+                return { findings: [
+                    { kind: 'edit', target: 'main', uid: '0', index: 0, before: 'his first gift', after: 'the first gift', why: 'Verify the gift.' },
+                    { kind: 'edit', target: 'main', uid: '1', index: 0, before: 'left behind', after: 'moved', why: 'Verify the piano.' },
+                ] };
+            });
+            await panel.locator('[data-damon=options]').click();
+            const general = page.locator('#damon-general');
+            await general.getByText('Personality & replies').click();
+            await general.getByLabel('Reply length').selectOption('Brief');
+            await general.getByText('Continuity', { exact: true }).click();
+            await general.getByLabel('Main Lorebook for this chapter').selectOption('Orchard');
+            await page.getByLabel('Close assistant settings').click();
+            await panel.locator('[data-access=review]').click();
+            await panel.getByLabel('Check chapter continuity').click();
+            const send = panel.getByLabel('Send to assistant');
+            await send.click();
+            await expect(panel.getByText('Verify the gift.')).toHaveCount(1, { timeout: 15000 });
+            expect(calls).toHaveLength(1);
+            expect(calls[0].stage).toBe('continuity');
+            expect(calls[0].replyStyle.length).toContain('sentence');
+            expect(calls[0].passages).toHaveLength(1);
+            expect((await data())[0].content).toContain('his first gift');
+            await panel.locator('.damon-finding summary').first().click();
+            await panel.getByLabel('Proposed wording').first().fill('her first gift');
+            await panel.getByText('Apply this change').first().click();
+            await expect(panel.locator('.damon-finding summary').first()).toContainText('Applied');
+            expect((await data())[0].content).toBe('The blue tin was her first gift.');
+            await panel.locator('.damon-finding summary').last().click();
+            await panel.getByText('Reject', { exact: true }).last().click();
+            await expect(panel.locator('.damon-finding summary').last()).toContainText('Rejected');
+            expect((await data())[1].content).toBe('The piano was left behind.');
+            const input = panel.getByLabel('Ask Damon');
+            await input.fill('Which chapter are we in?');
+            await send.click();
+            await expect(panel.locator('#damon-log')).toContainText('Main — Orchard');
+            await input.fill('Did you finish reading all chapters?');
+            await send.click();
+            await expect(panel.locator('#damon-log')).toContainText('1 full chapter');
+            expect(calls).toHaveLength(1);
+        });
+
+        test('Damon sends quiet local prompts and checks new turns only with consent', async ({ page }) => {
+            test.setTimeout(140_000);
+            const calls = [];
+            const { panel } = await agentFixture(page, input => {
+                calls.push(input);
+                return { findings: [{ kind: 'event', why: 'The orchard reopened.' }] };
+            });
+            const slot = panel.locator('#damon-suggestion');
+            await page.evaluate(async () => {
+                const ctx = SillyTavern.getContext();
+                ctx.chatMetadata.chloMemoryBooks = { book: 'Orchard', interval: 1, remind: true };
+                (await import('/scripts/chlolirium/memory-books/index.js')).scheduleSummaries();
+            });
+            await expect(slot).toContainText('unsummarized');
+            await expect(page.locator('#chlo-summary-notice')).toBeHidden();
+            await slot.getByText('Dismiss').click();
+            await expect(slot).toBeHidden();
+            await page.evaluate(async () => {
+                const ctx = SillyTavern.getContext();
+                ctx.chatMetadata.chloMemoryBooks = { book: '', remind: false };
+                ctx.chatMetadata.chloMemory = { threshold: 1 };
+                await ctx.eventSource.emit(ctx.eventTypes.GENERATION_ENDED);
+            });
+            await expect(slot).toContainText('story tokens');
+            await slot.getByText('At 70,000').click();
+            await expect(slot).toBeHidden();
+            expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chloMemory.snooze)).toBe(70000);
+            const turn = async text => page.evaluate(async text => {
+                const ctx = SillyTavern.getContext();
+                ctx.chat.push({ name: 'Author', is_user: true, mes: text });
+                await ctx.eventSource.emit(ctx.eventTypes.GENERATION_ENDED);
+            }, text);
+            await page.evaluate(() => { SillyTavern.getContext().chatMetadata.chloMemory.flashbook = 'Orchard'; });
+            await turn('I flashed back to the day we met. ' + 'We went picking apples. '.repeat(15));
+            await expect(slot).toContainText('scene from the past');
+            await panel.getByLabel('Minimize assistant').click();
+            await expect(panel).toHaveAttribute('data-suggestion', '');
+            await panel.getByLabel('Restore assistant').click();
+            await slot.getByText('Dismiss').click();
+            expect(calls).toHaveLength(0);
+            await page.evaluate(() => { SillyTavern.getContext().chatMetadata.chloMemory.flashbook = ''; });
+            await panel.locator('[data-damon=options]').click();
+            const general = page.locator('#damon-general');
+            await general.getByText('Continuity', { exact: true }).click();
+            await general.getByLabel('Main Lorebook for this chapter').selectOption('Orchard');
+            await general.getByLabel('Check new scenes with AI in this chapter').check();
+            await page.getByLabel('Close assistant settings').click();
+            await turn('The orchard reopened!');
+            await expect(slot).toContainText('The orchard reopened.');
+            expect(calls.map(c => c.stage)).toEqual(['watch']);
+            expect(calls[0].recent.length).toBeLessThanOrEqual(3);
+            await slot.getByText('Review chapter').click();
+            await expect(panel.getByLabel('Ask Damon')).toHaveValue('Check this chapter for lorebook continuity.');
+            expect(calls).toHaveLength(1);
+        });
+
+        test('Damon separates scene summaries and flashbacks and refuses stale evidence', async ({ page }) => {
+            test.setTimeout(140_000);
+            const file = name => path.join(dataRoot, 'default-user', 'worlds', name + '.json');
+            const load = async name => JSON.parse(await readFile(file(name), 'utf8')).entries;
+            const save = (name, entries) => writeFile(file(name), JSON.stringify({ entries }));
+            const original = 'The orchard opened.';
+            await save('Main', { 0: { uid: 0, comment: 'Story so far', content: original, key: [] } });
+            await save('Recaps', { 0: { uid: 0, comment: 'A new morning', content: 'They picked apples.', key: [], disable: true,
+                stmemorybooks: true, STMB_chatId: 'Chapter 03', STMB_start: 0, STMB_end: 0 } });
+            await page.evaluate(async () => {
+                await (await import('/scripts/world-info.js')).updateWorldInfoList();
+                const ctx = SillyTavern.getContext();
+                ctx.chatMetadata.chloMemoryBooks = { book: 'Recaps' };
+                ctx.chatMetadata.chloMemory = { flashbook: 'Orchard' };
+                ctx.characters[ctx.characterId].data.extensions.world = 'Main';
+            });
+            const calls = [];
+            const { panel } = await agentFixture(page, input => {
+                calls.push(input);
+                return { findings: input.intent === 'merge'
+                    ? [{ kind: 'edit', target: 'main', uid: '0', index: 'summary', before: original, after: original + ' They picked apples.', why: 'Completed.' }]
+                    : [{ kind: 'flashback', title: 'The key', era: 'Last spring', when: 'A brass key', index: 0, why: 'Earlier visit.', after: 'Last spring. They lost a key.' }] };
+            });
+            await panel.locator('[data-access=act]').click();
+            const request = async question => {
+                await panel.getByLabel('Ask Damon').fill(question);
+                await panel.getByLabel('Send to assistant').click();
+            };
+            await request('Fold the latest saved summary into Story so far.');
+            await expect(panel.locator('.damon-finding summary').last()).toContainText('Story so far');
+            expect(calls[0].passages).toEqual([]);
+            expect(calls[0].summary.content).toBe('They picked apples.');
+            expect((await load('Main'))[0].content).toBe(original);
+            await panel.locator('.damon-finding summary').last().click();
+            await panel.getByText('Apply this change').last().click();
+            await expect(panel.locator('.damon-finding summary').last()).toContainText('Applied');
+            expect((await load('Main'))[0].content).toContain('picked apples');
+            expect((await load('Recaps'))[0].disable).toBe(true);
+            const check = () => request('Check this chapter for a new flashback.');
+            await check();
+            await expect(panel.locator('.damon-finding summary').last()).toContainText('The key');
+            expect(calls[1].books.map(b => b.book)).toEqual(['Orchard']);
+            await panel.locator('.damon-finding summary').last().click();
+            await page.evaluate(() => { SillyTavern.getContext().chat[0].mes += ' Changed.'; });
+            await panel.getByText('Apply this change').last().click();
+            await expect(page.getByText(/Review again before applying/)).toBeVisible();
+            expect(Object.keys(await load('Orchard'))).toHaveLength(2);
+            await check();
+            await expect(panel.locator('.damon-finding summary')).toHaveCount(3);
+            await panel.locator('.damon-finding summary').last().click();
+            await panel.getByText('Apply this change').last().click();
+            await expect(panel.locator('.damon-finding summary').last()).toContainText('Applied');
+            const added = Object.values(await load('Orchard')).find(e => e.comment === 'The key');
+            expect(added.chloFlashback).toMatchObject({ era: 'Last spring', when: 'A brass key' });
+            expect(added.constant).toBe(false);
+        });
+
         test('minimized Damon moves without reopening and remembers its own position', async ({ page }) => {
             const host = await openDamon(page, false);
             const minimize = host.getByLabel('Minimize assistant');

@@ -23,7 +23,7 @@ export function preferences(session) {
     const defaults = recallEmbedding();
     const embedding = ['openai', 'openrouter', 'transformers'].includes(defaults.source) ? defaults : { source: 'transformers', model: '' };
     return {
-        ...flashbackDefaults, budget: 800, threshold: 60000, assistant: '', exclusions: [],
+        ...flashbackDefaults, budget: 800, threshold: 50000, assistant: '', exclusions: [],
         flashbacks: Boolean(tracker?.book && trackerOptions().enabled && trackerOptions().features.flashbacks),
         flashbook: tracker?.book || '', flashProfile: tracker?.profile ?? '', flashPrompt: trackerOptions().agentPrompts.flashbacks ?? '',
         ...settings, book: book.book ?? meta.STMemoryBooks?.manualLorebook ?? meta.world_info ?? '',

@@ -106,9 +106,10 @@ export async function assistantState(root, { unified, scope, group, avatar, file
             // The unified conversation is visible across views. Detailed notes and
             // source logs are only available in the view that produced them.
             result.thread = result.thread.map(row => {
-                if (!row.origin || row.origin === origin || (!row.researchNotes && !row.receipt?.activity)) return row;
+                if (!row.origin || row.origin === origin || (!row.researchNotes && !row.receipt?.activity && !row.continuity)) return row;
                 const copy = { ...row, receipt: { ...row.receipt } };
                 delete copy.researchNotes;
+                delete copy.continuity;
                 delete copy.receipt.activity;
                 return copy;
             });
@@ -171,6 +172,27 @@ export async function assistantState(root, { unified, scope, group, avatar, file
                 const story = frontend ? undefined : { avatar, identity: 'id:' + digest(integrity) };
                 state.thread = [...state.thread.slice(-29), unified === true
                     ? { ...completed, origin, story, location: group || (frontend ? 'Home' : file) } : completed];
+                break;
+            }
+            case 'decision': {
+                const { reviewId, index, status, stamp, draft } = consent ?? {};
+                const review = state.thread.find(row => row.origin === origin && row.reviewId === reviewId);
+                const row = review?.continuity?.rows?.[index];
+                if (frontend || !revision || !reviewId || !Number.isInteger(index) || !row || review.readOnly
+                    || !['Applied', 'Rejected', 'Deferred'].includes(status) || !['flashback', 'edit'].includes(row.kind)) return 400;
+                if (row.status && row.status !== 'Deferred') return 409;
+                if (status === 'Applied') {
+                    const target = review.continuity.stamps.find(s => s.book === row.book);
+                    if (!target || typeof stamp !== 'string' || !stamp || stamp.length > 100) return 400;
+                    target.stamp = stamp;
+                }
+                if (draft && status !== 'Rejected') {
+                    for (const key of row.kind === 'edit' ? ['after'] : ['after', 'title', 'when', 'era']) {
+                        if (typeof draft[key] !== 'string' || draft[key].length > 12000) return 400;
+                        row[key] = draft[key];
+                    }
+                }
+                row.status = status;
                 break;
             }
             case 'clear':

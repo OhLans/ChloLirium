@@ -11,7 +11,20 @@ const referenceField = /\b(?:additional references?|summary (?:references?|conte
 const referenceAction = /\b(?:pin|unpin|include|exclude|incorporate|add|remove|use|check|uncheck|select|deselect|tick|untick)\b|добавь|закрепи|убери|используй|отметь/iu;
 const futureSummaries = /\b(?:every|each|all|future|subsequent|new) (?:new |future )?summar(?:y|ies)\b|\bas additional context for (?:my |the )?summaries\b|\balways\b.*\b(?:summari[sz]ing|summaries)\b|(?:кажд|будущ|нов)\p{L}* (?:сводк|резюме|саммари)/iu;
 
-function chapterNumber(file) {
+export function mentionedChapters(question) {
+    const requested = new Set();
+    for (const [, list] of question.matchAll(chapterList)) {
+        const numbers = list.match(/\d+/g).map(Number);
+        if (/[-–—]|through|to/i.test(list) && numbers.length === 2 && numbers[1] - numbers[0] <= 100) {
+            for (let i = numbers[0]; Number.isSafeInteger(i) && i <= numbers[1]; i++) requested.add(i);
+        } else {
+            for (const n of numbers) requested.add(n);
+        }
+    }
+    return [...requested];
+}
+
+export function chapterNumber(file) {
     const title = file.replace(/\.jsonl$/, '');
     return Number((title.match(/\bchapter\s*#?\s*(\d+)/i) ?? title.match(/(\d+)\D*$/))?.[1]);
 }

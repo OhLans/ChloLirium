@@ -102,6 +102,7 @@ export async function readChapters(input, { budget, sectionBudget = budget, fina
     const { passages = [], ...base } = input;
     const entries = bookRows(input);
     const section = { question: input.question, stage: 'section' };
+    if (input.stage === 'continuity') section.question += ' Keep exact message indices, changes to plans and knowledge, and concrete past scenes distinct from current events. Preserve unique original wording for possible continuity fixes.';
     const synthesis = { ...base, stage: base.stage === 'originals' ? 'synthesis' : base.stage };
     // Small books stay intact for comparison. Oversized books are read in
     // order, including disabled entries, but cannot authorize a partial edit.

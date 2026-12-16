@@ -6,7 +6,7 @@ import { uuidv4 } from '../../utils.js';
 import { Popup, POPUP_RESULT } from '../../popup.js';
 import { METADATA_KEY, readWorldInfoRevision, world_names } from '../../world-info.js';
 import { runMemoryJob, sourceEntries } from './agents.js';
-import { contextForScene, isMemoryEntry, memoryEntries, recoverSavedCoverage, saveDraft, savedSource, sourceDigest } from './book.js';
+import { belongsToSession, contextForScene, isMemoryEntry, memoryEntries, recoverSavedCoverage, saveDraft, savedSource, sourceDigest } from './book.js';
 import { createCollection } from './collection.js';
 import { cleanKeywords, consolidationIndex, LEVELS, levelSettings, PLURALS, sourceIds, DEFAULT_SCENE_TITLE_FORMAT, entryKeywords, entryMode, entryTier, MAX_PREVIOUS_SUMMARIES, nextSummaryRange, summarySchedule, orderMemoryEntries, sceneContextOptions, storyMessages, uniqueReferences } from './model.js';
 import { createPromptEditor, loadMemoryPrompts, resolveMemoryPrompt } from './prompts.js';
@@ -101,6 +101,26 @@ function bookName(session) {
     if (!session) return '';
     const name = state(session).book ?? session.metadata.STMemoryBooks?.manualLorebook ?? session.metadata[METADATA_KEY];
     return world_names?.includes(name) ? name : '';
+}
+
+// Only expose a scene belonging to the active chat, never a consolidation or another timeline.
+export async function latestSummary(metadata, signal) {
+    const session = currentSession();
+    const book = bookName(session);
+    if (!book || session.metadata !== metadata) throw new Error('Choose a Story Memory destination for this chapter first.');
+    const { data } = await readWorldInfoRevision(book, signal);
+    if (!ownsSession(session) || book !== bookName(session)) throw new Error('The active chapter or memory book changed.');
+    const entries = memoryEntries(data).filter(e => !entryTier(e) && belongsToSession(e, session) && Number.isInteger(e.STMB_end))
+        .sort((a, b) => b.STMB_end - a.STMB_end);
+    const entry = entries[0];
+    if (!entry || entries[1]?.STMB_end === entry.STMB_end) throw new Error('I couldn’t identify a unique latest summary for this chapter.');
+    savedSource(entry, data, session, chat);
+    return { book, uid: String(entry.uid), title: entry.comment, content: entry.content };
+}
+
+let onSceneSaved;
+export function observeSavedSummary(callback) {
+    onSceneSaved = callback;
 }
 
 function rangeOf(session) {
@@ -626,6 +646,7 @@ async function action(name, node) {
             const saved = await saveDraft(target, result, change, () => ownsChange(change, target));
             if (!ownsSession(session)) return;
             book = saved;
+            if (result && !change.tier) onSceneSaved?.(session.metadata, result.content, target);
             collection?.clear();
             showDraft(null);
             void referencePicker.refresh();
@@ -690,6 +711,7 @@ function summaryNotice(session, target, range, key, total) {
         notifySummary(null);
     }
     notifySummary?.({
+        range, warning, count: storyMessages(chat, range.start, range.end).length, metadata: session.metadata,
         title: warning ? 'Automatic summary paused' : 'Summary ready to create',
         sources: warning || 'Messages ' + range.start + '–' + range.end + ' · Review before generating',
         later,
@@ -827,6 +849,7 @@ async function runScheduled(finish = false) {
         const saved = await saveDraft(target, result, change, () => ownsChange(change, target));
         if (!ownsSession(session)) return;
         book = saved;
+        if (result && !change.tier) onSceneSaved?.(session.metadata, result.content, target);
         renderBook();
         void referencePicker?.refresh();
         if (change.contextNotice) toastr.warning(change.contextNotice, 'Story Memory');

@@ -1,3 +1,4 @@
+import { chapterNumber, mentionedChapters } from './chapter-request.js';
 import { sourceDigest } from '../../../shared/story-memory.js';
 
 // The caller restricts this list to the active origin. Older replies already
@@ -10,6 +11,7 @@ export function reviewKey(item) {
 }
 
 const coverage = [
+    /\b(?:reading (?:log|history|coverage)|review coverage|chapter coverage|what (?:have|did) you (?:already )?(?:read|review|cover|process)(?:ed)?(?: so far| last time)?(?=[?.! ]*$)|(?:did|have) you (?:finish(?:ed)?|manage(?:d)? to) (?:reading|reviewing|read|review|checking|analy[sz]ing|processing))\b/i,
     /\b(?:did|have|had) you (?:really |actually |already |fully |previously )*(?:read|review(?:ed)?|cover(?:ed)?|process(?:ed)?|check(?:ed)?|skip(?:ped)?|miss(?:ed)?|look(?:ed)? at|go through|analy[sz]ed?)\b[^.?!]{0,80}\b(?:all|every\w*|each|everything|it|them|chapters?|messages?|sources?|lorebooks?|entries|files?|whole|entire|full|last time)\b/i,
     /\b(?:which|what|how many) (?:\w+ ){0,3}(?:chapters?|messages?|sources?|lorebooks?|entries|files?|citations?)\b.{0,30}\b(?:(?:did|have) you|were|was) (?:\w+ ){0,3}(?:review|read|cover|check|process|includ|us|consult|skip|miss|list|analy[sz])\w*\b/i,
     /\b(?:were|was) (?:chapters?|messages?|sources?|lorebooks?|entries|files?)\b.{0,50}\b(?:reviewed|read|included|processed|covered|skipped|missed)\b/i,
@@ -34,7 +36,7 @@ export function researchRequest(question, thread, options = {}) {
     const restricted = noRead.some(pattern => pattern.test(question));
     const status = coverage.some(pattern => pattern.test(question))
         || /\bhow many (?:model )?(?:requests|tokens) (?:were (?:used|made)|did (?:you|that|it|the review) (?:make|use|take|cost))\b/i.test(question);
-    if (!restricted && !target && (options.target || options.force || options.share || options.routine)) return;
+    if (!status && !restricted && !target && (options.target || options.force || options.share || options.routine)) return;
     if (!target && !restricted && fresh.test(question) && !status) return;
     const last = thread.at(-1);
     const key = target?.key || last?.followUpTo;
@@ -42,10 +44,14 @@ export function researchRequest(question, thread, options = {}) {
     if (!key && !item && (restricted || status || /\b(?:previous|earlier|saved|prior)\b/i.test(question))) {
         item = thread.findLast(row => reviewKey(row));
     }
+    if (status && !target && /\b(?:chapters?|story|reading (?:log|history|coverage))\b/i.test(question)
+        && !item?.readings?.length && !item?.sources?.some(row => row.file)) {
+        item = thread.findLast(row => row.readings?.length || row.sources?.some(ref => ref.file)) || item;
+    }
     if (!target && !restricted && !status && item?.bookFocus && !item.parts && !item.readings?.length) return;
     if (!target && !restricted && !status && (!item || !follow.test(question))) return;
     if (!item) return { answer: 'I can’t find a saved review here. No sources were opened. Select a review in its original chat to ask about it.' };
-    if (status) return { item, answer: coverageAnswer(item, question) };
+    if (status) return { item, answer: coverageAnswer(item, question, options.expectedFiles) };
     return { item };
 }
 
@@ -80,6 +86,7 @@ export function recordActivity(input) {
     for (const row of input.recent ?? []) message(row, true);
     for (const { book, entries } of input.books ?? []) for (const row of entries) entry(book, row);
     for (const row of input.bookEntries ?? []) entry(row.book, row);
+    if (input.summary?.book && input.summary.uid != null) entry(input.summary.book, input.summary);
     for (const row of input.entries ?? input.contents ?? []) entry(input.selectedBook, row);
     for (const row of input.revisited ?? []) {
         if (row.file) message(row);
@@ -96,12 +103,15 @@ export function recordActivity(input) {
 
 export function reviewScope(item) {
     const full = [], partial = [];
+    const entire = new Set();
     for (const { file, kind, count, start, end } of item.readings ?? []) {
         const label = file.replace(/\.jsonl$/, '');
-        if (kind === 'chapter') full.push(label + ' (' + count + (count === 1 ? ' message)' : ' messages)'));
-        else partial.push(label + ' #' + start + '–#' + end);
+        if (kind === 'chapter' && Number.isSafeInteger(count) && count > 0) {
+            if (!entire.has(file)) full.push(label + ' (' + count + (count === 1 ? ' message)' : ' messages)'));
+            entire.add(file);
+        } else partial.push(label + ' #' + start + '–#' + end);
     }
-    for (const { file, index } of item.sources ?? []) if (file) partial.push(file.replace(/\.jsonl$/, '') + ' #' + index);
+    for (const { file, index } of item.sources ?? []) if (file && !entire.has(file)) partial.push(file.replace(/\.jsonl$/, '') + ' #' + index);
     const books = new Set(item.books ?? []);
     if (item.reviewed) books.add(item.reviewed.book);
     for (const step of item.receipt?.activity ?? []) {
@@ -115,10 +125,25 @@ export function reviewScope(item) {
     return { full, partial, books: [...books] };
 }
 
-function coverageAnswer(item, question) {
+function coverageAnswer(item, question, expectedFiles = []) {
     const { full, partial, books } = reviewScope(item);
-    const lines = ['I checked the saved record for “' + item.question.slice(0, 100) + (item.question.length > 100 ? '…' : '') + '”. No new reading or model request was needed.'];
+    const lines = ['Saved review · “' + item.question.slice(0, 65) + (item.question.length > 65 ? '…' : '') + '”. No new reading or model request was needed.'];
     if (full.length) lines.push('The review covered ' + full.length + ' full ' + (full.length === 1 ? 'chapter' : 'chapters') + ', counting story messages only.\n' + full.join(', ') + '.');
+    const covered = new Set((item.readings ?? []).filter(row => row.kind === 'chapter' && Number.isSafeInteger(row.count) && row.count > 0).map(row => row.file));
+    const requested = mentionedChapters(question);
+    if (requested.length) {
+        const files = [...new Set([...expectedFiles, ...covered])];
+        const missing = requested.filter(n => {
+            const matches = files.filter(file => chapterNumber(file) === n);
+            return matches.length !== 1 || !covered.has(matches[0]);
+        });
+        lines.unshift(missing.length ? 'I can’t confirm full coverage of ' + missing.map(n => 'Chapter ' + n).join(', ') + '.'
+            : 'Confirmed in full — ' + requested.map(n => 'Chapter ' + n).join(', ') + '.');
+    } else if (expectedFiles.length && !item.remote && /chapters?|all|entire|everything|reading (?:log|history|coverage)/i.test(question)) {
+        const missing = expectedFiles.filter(file => !covered.has(file)).map(file => file.replace(/\.jsonl$/, ''));
+        if (missing.length) lines.unshift('No full coverage recorded for ' + missing.join(', ') + '.');
+        else if (expectedFiles.length > 1) lines.unshift('This run included the current chapter and all ' + (expectedFiles.length - 1) + ' verified links as they were then.');
+    }
     if (partial.length) lines.push('Selected messages or excerpts only — ' + partial.join(', ') + '.');
     if (!full.length && !partial.length) lines.push('This record does not confirm any full chapters.');
     if (books.length) lines.push('Lorebooks consulted — ' + books.join(', ') + '.');
@@ -134,6 +159,6 @@ function coverageAnswer(item, question) {
         if (sources.size) lines.push([...sources].join('\n'));
     }
     if (item.citations?.length === 30 && !item.receipt?.activity) lines.push('The older version kept at most 30 citations. This answer reached that limit.');
-    if (full.length || partial.length) lines.push('Source links point to individual citations. The recorded coverage shows what was submitted, without guaranteeing that every detail made it into the answer.');
+    if (full.length || partial.length) lines.push('Coverage records what was submitted then. Citations show only selected references.');
     return lines.join('\n\n');
 }

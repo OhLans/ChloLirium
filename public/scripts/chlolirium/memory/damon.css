@@ -301,3 +301,39 @@ body.reduced-motion #chlo-damon * { animation: none !important; transition: none
 #damon-progress .damon-reading-source:empty { display: none; }
 #damon-progress progress { grid-area: 4 / 1 / 5 / -1; width: 100%; height: 5px; margin-top: 4px; accent-color: var(--mw-accent); }
 #damon-general small + label { margin-top: 14px; }
+
+#chlo-damon[data-suggestion] .mini::before {
+    content: "";
+    position: absolute;
+    top: 4px;
+    right: 7px;
+    width: 10px;
+    height: 10px;
+    background: var(--pearl);
+    border-radius: 50%;
+    box-shadow: 0 0 6px var(--pearl);
+}
+#chlo-damon #damon-suggestion:not([hidden]) {
+    display: grid;
+    gap: 7px;
+    padding: 9px;
+    border: 1px solid var(--mw-line);
+    border-radius: 12px;
+    background: rgb(var(--tonal) / .48);
+    overflow: auto;
+    max-height: 24dvh;
+    overflow-wrap: anywhere;
+    font-size: .92em;
+}
+#chlo-damon :is(#damon-suggestion, .damon-finding) .mw-flex {
+    display: flex;
+    align-items: stretch;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+#chlo-damon #damon-suggestion .mw-btn { flex: 1 0 auto; padding: 5px; }
+#chlo-damon .damon-finding { overflow-wrap: anywhere; min-width: 0; }
+#chlo-damon .damon-finding label { display: grid; gap: 4px; margin-block: 7px; }
+#chlo-damon .damon-finding :is(textarea, input) { min-width: 0; width: 100%; }
+#chlo-damon .damon-finding p, #damon-general details small { white-space: pre-wrap; }
+#damon-general details[open] > * + * { margin-top: 8px; }
