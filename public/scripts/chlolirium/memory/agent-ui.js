@@ -1,6 +1,6 @@
 import { accountStorage } from '../../util/AccountStorage.js';
 import { bindTargets } from './targets.js';
-import { node, button, field, row, section, settingsCard } from './controls.js';
+import { node, button, field, section, settingsCard } from './controls.js';
 import { routines, findRoutine, editRoutine } from './agent.js';
 import { promptEvidence } from './evidence.js';
 import { replayPanel } from './replay.js';
@@ -14,7 +14,7 @@ export function diff(card, before, patch) {
     }
 }
 
-export function toolCard(card, p, { apply, session, read, signal, controls, guide }) {
+export function toolCard(card, p, { apply, session, read, signal, controls, refine, guide }) {
     if (p.tool === 'guide') return card.append(button('Show me where', () => guide(p.guide)));
     if (p.tool === 'run') return card.append(button('Review routine', () => controls.start(p.name)));
     card.append(node('strong', p.title));
@@ -38,7 +38,7 @@ export function toolCard(card, p, { apply, session, read, signal, controls, guid
         for (const [name, before, after] of p.diff) diff(card, { [name]: before }, { [name]: after });
     } else if (p.tool === 'routine') diff(card, { steps: p.before }, p.patch);
     else diff(card, p.before, p.patch);
-    if (p.tool === 'flashback') replayPanel(card, session, p, read, signal, controls.fill);
+    if (p.tool === 'flashback') replayPanel(card, session, p, read, signal, refine);
     card.append(button('Apply changes', () => apply(), true));
 }
 
@@ -126,9 +126,6 @@ export function bindAgent(host, damon, { refresh, closePanel, busy, active }) {
             const shareBox = field(inspection, 'Share latest prompt, matching entries and preset with next inspection', 'checkbox', !!share);
             shareBox.onchange = () => { share = shareBox.checked && recent[0].messages; force = share ? 'prompt' : null; override.value = force || ''; sync(); };
         } else inspection.append(node('small', 'Generate a roleplay reply to inspect the accepted prompt in this tab.'));
-        panel.append(row('Inspect last prompt', 'magnifying-glass', () => fill('Inspect the last prompt. What was injected, and why?')),
-            row('Investigate memory', 'brain', () => fill('Check everything in my memory system. Give me numbered findings.')),
-            row('Prepare next chapter', 'book-open', () => fill('Prepare next chapter.')));
     }
     let displayedRoutines;
     function listRoutines(panel) {
@@ -144,8 +141,7 @@ export function bindAgent(host, damon, { refresh, closePanel, busy, active }) {
             listRoutines(panel);
         }
         panel.replaceChildren();
-        settingsCard(panel).append(node('small', 'Start loads the first step into your private composer. Run remaining pauses for review. Each step may use model requests.'),
-            button('Teach a routine', () => fill('Remember a routine named ')));
+        settingsCard(panel).append(node('small', 'Start loads the first step into your private composer. Run remaining pauses for review. Each step may use model requests.'));
         function editor(part, row) {
             const name = field(part, 'Routine name', 'text', row?.name ?? '');
             name.maxLength = 80;
@@ -192,7 +188,7 @@ export function bindAgent(host, damon, { refresh, closePanel, busy, active }) {
         input.focus();
     });
     sync();
-    return { sync, fill, start, options, listRoutines, mode: () => mode, context: () => ({ target, share, force, routine: !!queue?.length }),
+    return { sync, start, options, listRoutines, mode: () => mode, context: () => ({ target, share, force, routine: !!queue?.length }),
         useReview(key, question) {
             if (busy() || queue?.length) throw new Error('Finish the current task before selecting a review.');
             target = { kind: 'review', key, label: 'Saved review only · ' + question };

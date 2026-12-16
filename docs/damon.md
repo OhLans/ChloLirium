@@ -2,7 +2,7 @@
 
 Select the moon and choose **Open widget**. Type a request below the photos. Sending opens **Conversation**. Collapse it to keep the gallery on screen. Expand **Sources** under an answer to see the material used.
 
-For long conversations, use the **up arrow** beside Minimize. It opens the conversation and slides the photos and quote away. The **down arrow** brings them back. This updates **Appearance → Keep gallery above replies** in this browser. Collapsing **Conversation** always reveals the full gallery.
+For long conversations, use the **up arrow** to the left of Damon’s name. It opens the conversation and slides the photos and quote away. The **down arrow** brings them back. This updates **Appearance → Keep gallery above replies** in this browser. Collapsing **Conversation** always reveals the full gallery.
 
 Drag the minimized button by the portrait or name to park it anywhere on screen. Click or tap it to reopen Damon. With the button focused, use the arrow keys to move it or press Enter to reopen it. This browser remembers the minimized and open positions separately. Changing **Appearance → Placement** resets both positions.
 
@@ -26,18 +26,26 @@ The visible log is broader than the history sent to the model. Damon can carry g
 
 To start fresh, expand **Conversation** and click the trash icon beside the model name. Confirm to clear the shared log everywhere and hide earlier chapter histories. Wait for confirmation before stopping the server. Your unsent draft, personal memories, roleplay, settings, rules and agents stay intact.
 
-The moon and the sliders in the widget open Damon’s settings.
+Use the moon in the sidebar to open Damon’s settings. The minus button on the right minimizes the widget.
 
 - **General** holds the name, permissions, private conversation history controls, context per request and total task budget.
 - **Connections** lists supported saved profiles and eligible ChatGPT models. You can also click the model in the widget to get here. **Use for this chat** changes only Damon’s connection for this chat.
   - Choose **Reasoning effort** for supported ChatGPT models and click **Use for this chat**. **Provider default** leaves effort unspecified. **Very High** requests `xhigh`. The selection applies to every Damon request on that connection, including section reads. Higher effort may use more time and tokens. **Test connection** sends a short sample without your story.
   - Damon waits for ChatGPT to finish until you press **Stop**, disconnect or sign out. The provider can still end a request. Connection tests and Story Memory retain their own time limits.
-- **Appearance** controls the quote, photos, glass, layout and position. Click a thumbnail to change one photo or GIF. On desktop, the widget previews changes alongside the drawer.
+- **Appearance** controls the quote, photos, message portraits, glass, layout and position. Click a thumbnail to change one photo or GIF. On desktop, the widget previews changes alongside the drawer.
 - **Agents** lists the specialists saved for Home or the current chat. Design one with Damon or enter the instructions yourself.
 - **Context** holds the Assistant Lorebook and the character and persona switch.
-- **Tools** lets you choose a tool, inspect a prompt or start a question from a shortcut. Shortcuts fill your private composer and wait for you to send.
+- **Tools** lets you choose a tool for your own question, inspect a prompt or manage saved routines.
 - **Memory** holds Damon’s personal memory. You can also open it from the widget. Find saved routines under **Tools → Routines**.
 - **Rules** holds private preferences for Home or the current chat and, when available, rules for the linked tracker timeline.
+
+### Personalizing the widget
+
+In **Appearance**, choose **Glimmer**, **Rosewood**, **Celadon** or **Olive** to change the glass, text and accent colors together. You can still edit each color. The widget keeps its own opacity, frost, wear and lighting when you switch palettes or change the main theme.
+
+Choose **Mint**, **Olive**, **Gold** or **Rose** for your messages, or upload a custom portrait. The assistant has a separate upload and a built-in portrait. You can hide either portrait. Your choices also apply to earlier messages and stay in this browser for your account. Changing a gallery photo leaves both message portraits alone.
+
+### Choosing tools
 
 **Tools → Tool for next question** lets you choose a tool explicitly when a short follow-up could mean several things. Automatic tool selection works best with English requests.
 
@@ -53,7 +61,7 @@ Only the most recent proposal can be applied. Review the changes before sending 
 
 In a character chat, open **General → Continuity** to check the book assignments. Damon uses the character card’s Lorebook by default. You can choose a different main book for this chapter. Select the other two destinations in **Memory → Story Memory** and **Memory → Flashbacks**.
 
-1. Choose **Review** in the widget. Click the checklist beside the connection name, then send the prepared question. You can also start a review from the next chapter preview.
+1. Choose **Review** in the widget. Ask “Check this chapter for lorebook continuity.” You can also start a review from the next chapter preview.
 2. Damon compares the current chapter with the main book and the configured flashback book. A long chapter can take several requests. A report based on condensed book entries stays read-only.
 3. Expand a suggestion to see the source message number, the reason and the exact passage. Edit the wording, choose **Later** to keep a draft, **Reject** to decline, or **Apply this change** to save that one change. Even in Act mode, every continuity edit needs a click. If the evidence changes, run a fresh review.
 
@@ -63,10 +71,10 @@ Type “Check this chapter for a new flashback.” to focus on earlier events. R
 
 **General → Personality & replies** changes Damon’s tone and answer length across chats. A shorter answer leaves reasoning effort and roleplay settings alone.
 
-**General → Suggestions** lets you silence individual prompts or use Quiet mode. A dot on the minimized portrait means a suggestion is waiting. The widget uses the existing Memory reminders for enrolled chapters. When hidden, the usual Memory notices remain available. Automatic summary settings stay in effect.
+**General → Suggestions** lets you silence individual prompts or use Quiet mode. An envelope on the minimized widget or beside the connection shows the number of unread reminders for this chapter. Click the envelope or restore the minimized widget to jump to the first unread reminder and mark the group as read. Reading uses no model tokens. The cards remain until you act, postpone or dismiss them. Damon remembers which ones you’ve seen across reloads. The widget uses the existing Memory reminders for enrolled chapters. When hidden, the usual Memory notices remain available. Automatic summary settings stay in effect.
 
 - Story Memory normally offers a review after 25 unsummarized messages. The default chapter reminder is 50,000 story tokens. You can postpone it to 70,000. Existing custom thresholds stay in place.
-- A saved scene summary of at least 1,000 tokens can trigger a merge suggestion. You can adjust that threshold. A long passage with clear signs of a recollection can prompt a flashback check. These suggestions prepare questions for you to send.
+- A saved scene summary of at least 1,000 tokens can trigger a merge suggestion. You can adjust that threshold. A long passage with clear signs of a recollection can prompt a flashback check. The review buttons show the request for confirmation before sending. Canceling keeps the suggestion available.
 - **General → Continuity → Check new scenes with AI in this chapter** is off by default. Enabling it allows one classification request per new turn while the widget is open or minimized. It can send up to three recent messages and four excerpts from the main book to the selected assistant connection. It can miss details. Use the chapter review for a full check. Changing the connection or book selection can require enabling it again.
 
 Ask “Which chapter are we in?” or “Did you finish reading Chapters 6–8?” to check locally. The answer refers to one saved run. Select **Review details → Ask about this review** to check a particular run. A complete submission records the story messages available at the time, including in an unfinished chapter.
@@ -148,7 +156,7 @@ Right-click works on supported messages, entries, summaries, preset blocks, trac
 
 - A request goes to the selected Assistant provider and can include recent chat, Assistant history, descriptions if enabled, and material needed for the tool. A named book review may include all entry text. Specify up to eight books. Named preset comparisons can include the active preset and three others. Full chapter reads and large Lorebook reviews can use multiple requests.
 - The accepted Chat Completion text is available for inspection in this tab after a new foreground generation. Review it locally under **Tools → Prompt inspection**. The **Share latest prompt** checkbox includes that text, matching entries and preset with one inspection. Without it, prompt inspection can still send recent messages, settings and diagnostic details. An answer or proposal may quote what you shared and stays in the private Assistant conversation. Token estimates and text matches are clues. Formatting changes can also explain missing text.
-- The flashback test samples up to eight scenes and may make a selection request per scene. It ignores cooldown and runs without saving the draft or sending a roleplay reply. Adjust the estimated labels before running. **Refine cues** prepares a follow-up using the same scenes.
+- The flashback test samples up to eight scenes and may make a selection request per scene. It ignores cooldown and runs without saving the draft or sending a roleplay reply. Adjust the estimated labels before running. **Refine cues** asks for confirmation before sending a follow-up using the same scenes.
 - Moving an entry preserves this chat’s checked summary references. Consolidation links can only connect entries in the same book. Check other chats separately. Merging deletes the source entries after review.
 - **Run remaining** advances through read-only routine steps and pauses for proposals. A routine holds up to 20 steps. Each may use model requests. **End routine** clears the remaining queue. Use **Stop** for an active request.
 - **Prepare next chapter** checks summary coverage, consolidation, timeline, linked chapters and indexing, and offers the regular summary and chapter reviews. Review drafts with the existing Story Memory prompt. The open chapter is read live. Saved earlier chapters use the archive index.

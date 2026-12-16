@@ -4,7 +4,7 @@
 
 #chlo-damon {
     --ww: min(var(--width, 380px), var(--room, 100dvw), 100dvw - 20px);
-    --height: calc(100dvh - var(--topBarBlockSize, 40px) - 24px);
+    --height: calc(100dvh - max(36px, var(--topBarBlockSize, 40px)) - 24px);
     --mw-accent: var(--pearl);
     --mw-line: color-mix(in srgb, var(--ink) 21%, transparent);
     --mw-soft: color-mix(in srgb, var(--pearl) 12%, transparent);
@@ -23,7 +23,6 @@
     min-width: 0; min-height: 0; cursor: pointer; margin: 0;
 }
 #chlo-damon button:not(.mw-btn, .mw-row):hover { color: white; text-shadow: 0 0 10px #ffe4e4aa; }
-#chlo-damon .widget .bar { width: 1px; height: 16px; background: var(--mw-line); }
 
 #chlo-damon.open :focus-visible { outline:2px solid var(--pearl); outline-offset:3px; }
 #chlo-damon.open svg { display:block; width:1.25em; height:1.25em; overflow:visible; }
@@ -35,10 +34,9 @@
 #chlo-damon.open .widget::after, #chlo-damon.open .mini::after { inset:-1px; border-radius:inherit; border:none; padding:1.5px; background:linear-gradient(136deg,#fffcfac4 5%,#f8e2ff30 24%,#ffb4bc72 34%,transparent 54%,#b2d8ff7a 71%,#fffcfa99 86%,#edd5ff42); mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); mask-composite:exclude; }
 #chlo-damon.open .scroll, #chlo-damon.open .mw-scroll { scrollbar-width:thin; scrollbar-color:#f8d7e036 transparent; overflow:auto; overscroll-behavior:contain; }
 #chlo-damon.open .scroll { margin-inline:-10px; padding-inline:10px; }
-#chlo-damon.open .widget-head { position:relative; display:grid; grid-template-columns:64px minmax(0,1fr) 64px; align-items:center; margin-bottom:20px; gap:3px; }
+#chlo-damon.open .widget-head { position:relative; display:grid; grid-template-columns:36px minmax(0,1fr) 36px; align-items:center; margin-bottom:20px; gap:3px; }
 #chlo-damon.open .widget-head button { color:var(--ink); opacity:.85; }
-#chlo-damon.open .widget-actions { display:flex; }
-#chlo-damon.open .widget-actions .icon { width:32px; }
+#chlo-damon.open .widget-head [data-damon=min] { justify-self: end; }
 #chlo-damon.open .widget-head .icon svg { width:19px; }
 #chlo-damon.open .sign, #chlo-damon.open .ornament, #chlo-damon.open .privacy { display:flex; align-items:center; justify-content:center; }
 #chlo-damon.open .sign { min-width:0; gap:12px; container-type:inline-size; }
@@ -85,9 +83,6 @@
 #chlo-damon.open .ornament { gap:10px; color:var(--pearl); margin-bottom:4px; }
 #chlo-damon.open .ornament span { max-width:none; opacity:.64; }
 #chlo-damon.open .ornament svg { width:54px; height:25px; }
-#chlo-damon.open .tasks { display:flex; align-items:center; justify-content:space-evenly; gap:8px; margin:6px -4px 12px; color:var(--ink); }
-#chlo-damon.open .tasks button { gap:7px; font-size:.91em; min-height:36px; }
-#chlo-damon.open .tasks svg { width:17px; color:var(--pearl); }
 #chlo-damon.open .compose { display:flex; gap:10px; align-items:center; padding:8px 9px 8px 17px; border-radius:18px; border:1px solid #fff4f045; background:#130f1a61; box-shadow:inset 0 1px 6px #150b1e36,0 1px 1px #fff4fc30; transition:border-color .2s; }
 #chlo-damon.open .compose:focus-within { border-color:var(--pearl); }
 #chlo-damon.open textarea { resize:none; scrollbar-width:thin; }
@@ -100,9 +95,9 @@
 #chlo-damon.open .mini .mini-image { width:46px; height:46px; aspect-ratio:1; border-radius:50%; background:url(film.webp) 10% top/300% 200%; }
 #chlo-damon.open .mini i { color:var(--pearl); }
 #chlo-damon.open .mini svg { width:16px; }
-#chlo-damon.open .chatting { height:min(940px,var(--height)); }
-#chlo-damon.open .chatting .scroll { display:flex; flex:1; flex-direction:column; }
-#chlo-damon.open .chatting .widget-head { margin-bottom:10px; }
+#chlo-damon.open .chatting { max-height:min(940px,var(--height)); }
+#chlo-damon.open .chatting .scroll { display:flex; flex:1 1 auto; flex-direction:column; }
+#chlo-damon.open :is(.chatting, .with-reminders) .widget-head { margin-bottom:10px; }
 #chlo-damon.open .convo-tools { color:var(--ink); font-size:.875em; gap:10px; justify-content:space-between; border-block:1px solid var(--mw-line); margin-top:7px; padding:2px 0; }
 #chlo-damon.open .convo-tools svg { width:16px; }
 #chlo-damon.open .widget-head, #chlo-damon.open [data-action=move], #chlo-damon.open .mini { cursor: grab; touch-action: none; user-select: none; }
@@ -115,21 +110,18 @@
 #chlo-damon.open .mini [data-name] { font: italic 1.65em DamonGaramond, Georgia, serif; }
 #chlo-damon .mini-image { flex: none; }
 #chlo-damon .scroll { min-height: 0; overscroll-behavior: contain; }
-#chlo-damon .conversation { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-#chlo-damon .mw-scroll { padding: 10px 6px 4px; margin-inline: -6px; }
+#chlo-damon .conversation { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+#chlo-damon .mw-scroll { flex: 1 1 auto; padding: 10px 6px 4px; margin-inline: -6px; }
 #chlo-damon .mw-scroll > * { margin: 0 0 12px; }
-#chlo-damon .mw-scroll .mw-answer { margin-bottom: 20px; }
 #chlo-damon .mw-scroll .mw-btn { margin-block: 4px; }
 #chlo-damon .mw-scroll .mw-box { background: rgb(var(--tonal) / 82%); }
 #chlo-damon .mw-box .mw-flex { gap: 7px; margin-top: 6px; }
 #damon-settings #damon-agents .damon-diff { overflow-wrap: anywhere; }
-#chlo-damon .mw-scroll .mw-me { margin-top: 16px; }
-#chlo-damon .mw-scroll .mw-me:first-child { margin-top: 4px; }
 #chlo-damon .convo-tools { display: flex; align-items: center; border-block: 1px solid var(--mw-line); min-height: 40px; }
 #chlo-damon .convo-tools button { gap: 6px; padding: 5px 0; }
 #chlo-damon .convo-tools [data-mw] { margin-left: auto; }
 #damon-settings .choices, #damon-settings .colors { display: flex; justify-content: space-between; gap: 6px; }
-#damon-settings .choices .mw-btn { border-radius: 14px; padding-inline: 4px; flex: 1; font-size: .88em; }
+#damon-settings .choices .mw-btn { border-radius: 14px; padding-inline: 2px; flex: 1; min-width: 0; font-size: clamp(11px, 3.3vw, 13px); }
 #damon-settings .tailor .colors label { display: flex; align-items: center; gap: 6px; }
 #damon-settings .tailor .colors input { margin: 0; width: 26px; height: 26px; border: none; padding: 0; cursor: pointer; border-radius: 50%; overflow: hidden; }
 #damon-settings .colors input::-webkit-color-swatch-wrapper { padding: 0; }
@@ -167,17 +159,18 @@ body:not(.no-blur) #damon-blur-note { display: none; }
 #chlo-damon.open .compact .sign [data-action=move] {
     font-size: 2em; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-#chlo-damon .chatting .conversation { min-height: 150px; }
+#chlo-damon .chatting .conversation:has(#damon-log > *) { min-height: 150px; }
+#chlo-damon #damon-log:empty { min-height: 1px; padding-block: 0; }
 #chlo-damon .convo-tools [data-damon=history] { flex: none; }
 #chlo-damon .widget:not(.chatting) #damon-clear { display: none; }
 #chlo-damon #damon-clear { flex: none; width: 32px; height: 32px; color: var(--ink); }
 #chlo-damon #damon-clear:disabled { opacity: .45; cursor: default; }
 #chlo-damon .convo-tools [aria-expanded=true] i { transform: rotate(90deg); }
-#chlo-damon.open .convo-tools [data-mw] { display: block; min-width: 0; }
+#chlo-damon.open .convo-tools [data-mw] { display: block; min-width: 0; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 #chlo-damon.open .chatting .gallery .frame { max-height: 10dvh; width: 100%; }
 #chlo-damon.open .chatting.strip .gallery .frame { max-height: 5dvh; }
 #chlo-damon.open .chatting.banner .gallery .frame { max-height: 20dvh; }
-#chlo-damon.open .chatting .poem { margin: 10px auto 5px; }
+#chlo-damon.open :is(.chatting, .with-reminders) .poem { margin: 10px auto 5px; }
 #damon-settings .damon-photos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 #damon-settings .damon-photos .frame { padding: 3px; border-color: var(--mw-line); border-radius: 12px; }
 #damon-settings .damon-photos .photo { display: block; aspect-ratio: 1.4; background: url(film.webp) left top/202% 202%; border-radius: 9px; overflow: hidden; }
@@ -188,22 +181,27 @@ body:not(.no-blur) #damon-blur-note { display: none; }
 #damon-settings .mw-scroll .mw-btn { margin-block: 5px; }
 #damon-settings .tailor .colors input[type=color] { width: 26px; }
 #chlo-damon .still .glow { display: none; }
+/* A reminder stack shares space with the gallery. Keep the inbox in view. */
+#chlo-damon.open .with-reminders:not(.banner) .gallery { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+#chlo-damon.open .with-reminders:not(.banner) .gallery .frame { aspect-ratio: 1.55; border-radius: 12px; max-height: 9dvh; }
+#chlo-damon.open .with-reminders.banner .gallery .frame { max-height: 11dvh; }
+#chlo-damon .with-reminders .gallery .frame span { border-radius: 9px; }
 @media (max-width: 460px), (max-height: 770px) {
     #chlo-damon.open .chatting:not(.banner) .gallery { grid-template-columns: repeat(4, 1fr); gap: 6px; }
     #chlo-damon.open .chatting:not(.banner) .gallery .frame { aspect-ratio: 1.55; border-radius: 12px; max-height: 9dvh; }
     #chlo-damon.open .chatting.banner .gallery .frame { max-height: 11dvh; }
     #chlo-damon .chatting .gallery .frame span { border-radius: 9px; }
     #chlo-damon.open .widget { padding: 12px 16px 17px; }
-    #chlo-damon.open .tasks { gap: 3px; margin: 3px -4px 7px; }
-    #chlo-damon.open .tasks button { min-height: 38px; gap: 4px; font-size: .87em; }
     #chlo-damon.open .widget-head { margin-bottom: 12px; }
     #chlo-damon.open [data-action=move] { font-size: min(3em, 27cqi); }
     #chlo-damon.open .poem { margin: 14px auto 8px; }
 }
 @media (max-height: 580px) {
-    #chlo-damon .chatting .privacy { display: none; }
+    #chlo-damon :is(.chatting, .with-reminders) .privacy { display: none; }
     #chlo-damon.open .chatting .sign [data-action=move] { font-size: 1.6em; }
-    #chlo-damon.open .chatting .widget-head { margin-bottom: 0; }
+    #chlo-damon.open :is(.chatting, .with-reminders) .widget-head { margin-bottom: 0; }
+    #chlo-damon .with-reminders .poem, #chlo-damon .with-reminders .ornament { display: none; }
+    #chlo-damon.open .with-reminders #damon-suggestion { max-height: 24dvh; }
 }
 @media (prefers-reduced-motion: reduce) {
     #chlo-damon * { animation: none !important; transition: none !important; }
@@ -302,29 +300,56 @@ body.reduced-motion #chlo-damon * { animation: none !important; transition: none
 #damon-progress progress { grid-area: 4 / 1 / 5 / -1; width: 100%; height: 5px; margin-top: 4px; accent-color: var(--mw-accent); }
 #damon-general small + label { margin-top: 14px; }
 
-#chlo-damon[data-suggestion] .mini::before {
-    content: "";
-    position: absolute;
-    top: 4px;
-    right: 7px;
-    width: 10px;
-    height: 10px;
-    background: var(--pearl);
-    border-radius: 50%;
-    box-shadow: 0 0 6px var(--pearl);
+#damon-settings .choices .mw-btn[aria-pressed=true] { box-shadow: inset 0 0 0 1px var(--tone); }
+#damon-settings .portrait-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+#damon-settings .portrait-row button {
+    display: grid; justify-items: center; gap: 5px; padding: 4px 0;
+    border: none; background: transparent; color: inherit; font: inherit; cursor: pointer;
 }
+#damon-settings .portrait-row button::before {
+    content: ""; width: min(100%, 62px); aspect-ratio: 1; border-radius: 50%;
+    background: var(--portrait) center / cover;
+}
+#damon-settings .portrait-row button[aria-pressed=true]::before,
+#damon-settings [data-user=custom][aria-pressed=true] {
+    box-shadow: 0 0 0 2px var(--mw-accent), 0 0 10px color-mix(in srgb, var(--mw-accent) 50%, transparent);
+}
+#damon-settings .portraits .mw-flex { align-items: center; flex-wrap: wrap; }
+#damon-settings .portraits .mw-flex + label { padding-top: 10px; border-top: 1px solid var(--mw-line); }
+#chlo-damon .damon-message { display: flex; gap: 8px; align-items: flex-start; overflow-wrap: anywhere; }
+#chlo-damon .from-user { flex-direction: row-reverse; padding-left: 6%; }
+#chlo-damon .damon-message .mw-me, #chlo-damon .damon-bubble {
+    min-width: 0; padding: 10px 12px; border: 1px solid var(--mw-line); margin: 0;
+    background: var(--mw-soft); border-radius: 16px 4px 16px 16px;
+}
+#chlo-damon .damon-message .damon-bubble {
+    background: rgb(var(--tonal) / .42); border-radius: 4px 16px 16px 16px;
+}
+#chlo-damon[data-user-face] .from-user::before,
+#chlo-damon[data-assistant-face] .from-assistant::before,
+#damon-settings .assistant-face {
+    content: ""; flex: none; width: 36px; height: 36px; border-radius: 50%;
+    background: var(--assistant-face, url(film.webp) 10% top / 300% 200%);
+    box-shadow: 0 0 0 1px var(--mw-line);
+}
+#chlo-damon[data-user-face] .from-user::before { background: var(--user-face) center / cover; }
+#chlo-damon .mail { position: relative; width: 30px; height: 32px; flex: none; }
+#chlo-damon .mini .mail { display: grid; place-items: center; }
+#chlo-damon .mini .mail:not([hidden]) + svg { display: none; }
+#chlo-damon.open .mail svg { width: 20px; height: 20px; }
+#chlo-damon .mail .unread-count {
+    position: absolute; top: 0; right: -3px; border-radius: 12px; padding: 0 4px;
+    font: 700 11px/16px system-ui, sans-serif; min-width: 16px;
+    color: #201b21; background: var(--pearl); box-shadow: 0 0 0 1px var(--glass); text-shadow: none;
+}
+@keyframes damon-arrival { from { transform: scale(.75); opacity: .45; } }
+#chlo-damon .mail:not([hidden]) .unread-count { animation: damon-arrival .23s ease-out; }
 #chlo-damon #damon-suggestion:not([hidden]) {
-    display: grid;
-    gap: 7px;
-    padding: 9px;
-    border: 1px solid var(--mw-line);
-    border-radius: 12px;
-    background: rgb(var(--tonal) / .48);
-    overflow: auto;
-    max-height: 24dvh;
-    overflow-wrap: anywhere;
-    font-size: .92em;
+    display: grid; gap: 8px; padding: 8px 3px; scrollbar-width: thin;
+    overflow: auto; max-height: min(310px, 36dvh); overscroll-behavior: contain; font-size: .92em;
 }
+#chlo-damon #damon-suggestion .damon-bubble { display: grid; gap: 5px; width: 100%; }
+#chlo-damon #damon-suggestion [data-unread] .damon-bubble { border-color: var(--pearl); }
 #chlo-damon :is(#damon-suggestion, .damon-finding) .mw-flex {
     display: flex;
     align-items: stretch;

@@ -1,12 +1,9 @@
 <div class="widget">
       <div class="scroll">
         <header class="widget-head">
-          <button class="icon" data-damon="options" aria-controls="damon-settings" title="Assistant settings" aria-label="Assistant settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg></button>
+          <button type="button" class="icon" data-damon="gallery" aria-controls="damon-gallery" aria-expanded="true" title="Hide gallery" aria-label="Hide gallery"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 15 7-7 7 7"/></svg></button>
           <div class="sign"><span class="flourish"></span><button data-action="move" title="Drag or use arrow keys to move" data-name>Damon</button><span class="flourish"></span></div>
-          <div class="widget-actions">
-            <button type="button" class="icon" data-damon="gallery" aria-controls="damon-gallery" aria-expanded="true" title="Hide gallery" aria-label="Hide gallery"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 15 7-7 7 7"/></svg></button>
-            <button class="icon" data-damon="min" title="Minimize assistant" aria-label="Minimize assistant"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
-          </div>
+          <button class="icon" data-damon="min" title="Minimize assistant" aria-label="Minimize assistant"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
           <div class="privacy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>Private assistant</div>
         </header>
         <div id="damon-gallery">
@@ -25,7 +22,7 @@
           <div class="convo-tools">
             <button data-damon="history" aria-expanded="false" aria-controls="damon-log"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i> Conversation</button>
             <button data-mw="assistant-model" aria-controls="damon-settings" hidden>Connections</button>
-            <button type="button" class="icon" id="damon-review" aria-label="Check chapter continuity" title="Check chapter continuity" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 6 2 2 4-5M2 16l2 2 4-5M12 6h10M12 16h10"/></svg></button>
+            <button type="button" id="damon-inbox" class="mail" aria-label="Unread reminders" aria-controls="damon-suggestion" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 6 9-6"/></svg><span class="unread-count"></span></button>
             <button type="button" class="icon" id="damon-clear" aria-label="Clear conversation" title="Clear conversation" aria-controls="damon-log" hidden>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 14q0 1 1 1h10q1 0 1-1l1-14M10 10v7m4-7v7"/></svg>
             </button>
@@ -35,13 +32,6 @@
       </div>
       <div class="widget-foot">
         <div id="damon-suggestion" role="status" hidden></div>
-        <nav class="tasks" aria-label="Assistant shortcuts">
-          <button data-manage="agents" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v2m1-17a4 4 0 0 1 0 8m1 2q4 1 4 7"/></svg>Agents</button>
-          <button data-task="recall"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>Recall</button><span class="bar"></span>
-          <button data-task="books"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15"/></svg>Lorebooks</button><span class="bar"></span>
-          <button data-task="draft"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21 15 9M6.5 17.5 8 9l5.2-5.2a5 5 0 0 1 7 7L19 12h-4l1.5 2-2 2z"/></svg>Draft</button>
-          <button data-manage="rules" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 6 2 2 4-4M11 6h11M2 13l2 2 4-4m3 2h11M2 20l2 2 4-4m3 2h11"/></svg>Rules</button>
-        </nav>
         <div class="damon-tools">
           <div role="group" aria-label="Assistant permissions">
             <button type="button" data-access="ask" title="Read and explain only">Ask</button>
@@ -60,4 +50,4 @@
         </form>
       </div>
     </div>
-<button type="button" class="mini" aria-label="Restore assistant" title="Click to restore · Drag or use arrow keys to move" hidden><span class="mini-image f0"></span><span data-name>Damon</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3Q10 12 2 13Q10 14 10 22Q11 14 18 13Q11 12 10 3ZM19 2Q19 6 16 6Q19 6 19 10Q19 6 22 6Q19 6 19 2Z"/></svg></button>
+<button type="button" class="mini" aria-label="Restore assistant" title="Click to restore · Drag or use arrow keys to move" hidden><span class="mini-image f0"></span><span data-name>Damon</span><span class="mail" aria-hidden="true" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 6 9-6"/></svg><span class="unread-count"></span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3Q10 12 2 13Q10 14 10 22Q11 14 18 13Q11 12 10 3ZM19 2Q19 6 16 6Q19 6 19 10Q19 6 22 6Q19 6 19 2Z"/></svg></button>

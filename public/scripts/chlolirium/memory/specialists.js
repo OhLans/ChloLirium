@@ -43,7 +43,7 @@ export function approvalCard(card, session, { tool, change }, decide) {
 }
 
 // Both local forms and natural-language requests reach the same review card.
-export function showAgents(panel, session, book, stage, fill) {
+export function showAgents(panel, session, book, stage) {
     panel.replaceChildren();
     const settings = session.assistant;
     const rows = settings.agents ?? [];
@@ -52,7 +52,6 @@ export function showAgents(panel, session, book, stage, fill) {
     intro.append(node('strong', 'Agents · ' + scope), node('small', 'Only you can approve creation and each run. Agents work on demand, without tools or background access.'));
     const locked = session.access === 'ask';
     if (locked) intro.append(node('small', 'Switch to Review to manage agents and delegate tasks.'));
-    else intro.append(button('Ask Damon to design one', () => fill('Propose an agent for ')));
     const choices = Object.entries(sources).filter(([id]) => !session.frontend || !['recent', 'tracker'].includes(id));
     const review = draft => {
         const change = specialistChange({ ...draft, book: book() }, rows, session.frontend);

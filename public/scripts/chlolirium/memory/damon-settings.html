@@ -54,6 +54,27 @@
             <label class="mw-check"><input name="glow" type="checkbox">Candlelight and reflections</label>
             <label class="mw-check"><input name="ribbon" type="checkbox">Keep gallery above replies</label>
         </div>
+        <div class="mw-card portraits">
+            <label class="mw-check"><input type="checkbox" name="showUser">Show my portrait</label>
+            <div class="portrait-row" role="group" aria-label="My portrait">
+                <button type="button" data-user="mint">Mint</button>
+                <button type="button" data-user="olive">Olive</button>
+                <button type="button" data-user="gold">Gold</button>
+                <button type="button" data-user="rose">Rose</button>
+            </div>
+            <div class="mw-flex">
+                <button type="button" class="mw-btn" data-upload="user">Upload mine</button>
+                <button type="button" class="mw-btn" data-user="custom" hidden>Use custom</button>
+                <button type="button" class="mw-btn" data-remove="user" hidden>Remove</button>
+            </div>
+            <label class="mw-check"><input type="checkbox" name="showAssistant">Show assistant portrait</label>
+            <div class="mw-flex">
+                <span class="assistant-face" aria-hidden="true"></span>
+                <button type="button" class="mw-btn" data-upload="assistant">Upload assistant portrait</button>
+                <button type="button" class="mw-btn" data-remove="assistant" hidden>Restore</button>
+            </div>
+            <small>Portraits stay in this browser. They’re separate from gallery photos and chat personas.</small>
+        </div>
         <div class="mw-card">
             <div class="damon-photos">
                 <button type="button" class="frame f0" data-slot="0" aria-label="Replace first image" title="Choose image or GIF"><span class="photo"></span><span class="wear"></span><span class="glow"></span></button>

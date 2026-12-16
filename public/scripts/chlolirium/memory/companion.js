@@ -1,5 +1,6 @@
 import { characters, this_chid } from '../../../script.js';
 import { defaultVoice, sourceDigest } from '../../../shared/story-memory.js';
+import { getCurrentUserHandle } from '../../user.js';
 import { accountStorage } from '../../util/AccountStorage.js';
 import { preferences } from './story.js';
 
@@ -34,8 +35,24 @@ export function replyStyle() {
     return { voice, length: lengths[length] || lengths.Conversational };
 }
 
+function chapterKey(session) {
+    return 'damon:chapter:' + sourceDigest([session.group || session.avatar, session.file, session.metadata.integrity]);
+}
+
+// Account settings save on a debounce. Keep the widget inbox synchronous so
+// reloading immediately after opening a notification cannot mark it unread.
+export function reminderState(session, records) {
+    const key = chapterKey(session) + ':inbox:' + getCurrentUserHandle();
+    try {
+        if (records) localStorage.setItem(key, JSON.stringify(records));
+        else return JSON.parse(localStorage.getItem(key)) || {};
+    } catch {
+        return localOptions(session, records ? { reminders: records } : undefined).reminders || {};
+    }
+}
+
 export function localOptions(session, change) {
-    const key = 'damon:chapter:' + sourceDigest([session.group || session.avatar, session.file, session.metadata.integrity]);
+    const key = chapterKey(session);
     const options = read(key);
     if (change) accountStorage.setItem(key, JSON.stringify(Object.assign(options, change)));
     return options;

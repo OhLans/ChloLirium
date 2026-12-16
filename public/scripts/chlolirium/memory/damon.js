@@ -2,18 +2,19 @@ import { localforage } from '../../../lib.js';
 import { getCurrentUserHandle } from '../../user.js';
 import { bindFloatingPanelDrag } from '../../util/floating-panel.js';
 import { switchDrawer } from '../drawers.js';
-import { button, report } from './controls.js';
+import { button, node, report } from './controls.js';
 
 const tints = {
-    Opal: ['#362c3b', '#ffefeb', '#f2d4d1'],
-    Rose: ['#5b2939', '#ffe5ef', '#ffc1cf'],
-    Dusk: ['#1b3152', '#e7f3ff', '#c3dafa'],
-    Honey: ['#52361c', '#fff0d9', '#fbdaa8'],
+    Glimmer: ['#1e1e1e', '#c6c6c6', '#c1a9a9'],
+    Rosewood: ['#2a2523', '#f4eae1', '#cf948d'],
+    Celadon: ['#202c2b', '#e1efeb', '#a6cec1'],
+    Olive: ['#292b24', '#eeeede', '#adb28a'],
 };
 const defaults = {
     name: 'Damon', quote: 'I kept a place for you\nbetween the lines.',
     layout: 'grid', side: 'left', width: 380, opacity: 65, blur: 26, wear: 65,
-    glass: tints.Opal[0], ink: tints.Opal[1], pearl: tints.Opal[2],
+    glass: tints.Glimmer[0], ink: tints.Glimmer[1], pearl: tints.Glimmer[2],
+    showUser: true, showAssistant: true, userPortrait: 'rose',
     glow: true, ribbon: true, point: null, miniPoint: null,
 };
 // These are the only browser preferences exposed to the assistant.
@@ -23,11 +24,13 @@ export const widgetLabels = {
     blur: 'Frost', opacity: 'Opacity', wear: 'Dust and scratches', glow: 'Candlelight', ribbon: 'Photo strip',
 };
 
-const prompts = {
-    recall: 'Find the original scene where ',
-    books: 'Review my entire selected Lorebook for duplicates and suggest what to tidy up.',
-    draft: 'Draft my next reply in my persona’s voice. ',
-};
+export function messageBubble(user, ...contents) {
+    const row = node('div', '', 'damon-message ' + (user ? 'from-user' : 'from-assistant'));
+    const bubble = node('div', '', user ? 'mw-me' : 'damon-bubble');
+    bubble.append(...contents);
+    row.append(bubble);
+    return row;
+}
 
 export function mountDamon(host, drawer, onOpen, onSection) {
     const find = selector => host.querySelector(selector) ?? drawer.querySelector(selector);
@@ -38,6 +41,14 @@ export function mountDamon(host, drawer, onOpen, onSection) {
     const log = find('#damon-log');
     const galleryToggle = find('[data-damon=gallery]');
     const picker = find('[type=file]');
+    const portraits = new Map();
+    const urls = new Map();
+    for (const choice of drawer.querySelectorAll('.portrait-row [data-user]')) {
+        const id = choice.dataset.user;
+        const src = new URL('./portraits/' + id + '.webp', import.meta.url);
+        portraits.set(id, 'url("' + src + '")');
+        choice.style.setProperty('--portrait', portraits.get(id));
+    }
     const account = getCurrentUserHandle();
     const store = localforage.createInstance({ name: 'ChloLirium_Damon', storeName: 'photos' });
     const key = 'chlo-damon:' + account;
@@ -83,7 +94,10 @@ export function mountDamon(host, drawer, onOpen, onSection) {
     const miniDrag = bindFloatingPanelDrag(mini, {
         move: place,
         commit(point) { state.miniPoint = point; save(); },
-        activate: () => open(),
+        activate: () => {
+            open();
+            if (!find('#damon-inbox').hidden) find('#damon-inbox').click();
+        },
     });
     function fit() {
         const toggle = find('[data-damon=toggle]');
@@ -121,6 +135,21 @@ export function mountDamon(host, drawer, onOpen, onSection) {
         input.placeholder = 'Ask ' + name() + '…';
         widget.classList.toggle('still', !state.glow);
         for (const mode of ['banner', 'strip']) widget.classList.toggle(mode, state.layout === mode);
+        const face = state.userPortrait === 'custom' && urls.get(':user')
+            ? 'url("' + urls.get(':user') + '")' : portraits.get(state.userPortrait) || portraits.get(defaults.userPortrait);
+        host.style.setProperty('--user-face', face);
+        host.toggleAttribute('data-user-face', state.showUser);
+        host.toggleAttribute('data-assistant-face', state.showAssistant);
+        for (const el of [host, drawer]) {
+            if (urls.get(':assistant')) el.style.setProperty('--assistant-face', 'url("' + urls.get(':assistant') + '") center / cover');
+            else el.style.removeProperty('--assistant-face');
+        }
+        for (const el of drawer.querySelectorAll('[data-user]')) el.setAttribute('aria-pressed', String(state.userPortrait === el.dataset.user));
+        for (const el of drawer.querySelectorAll('[data-remove]')) el.hidden = !urls.get(':' + el.dataset.remove);
+        find('[data-user=custom]').hidden = !urls.get(':user');
+        for (const el of drawer.querySelectorAll('[data-tint]')) {
+            el.setAttribute('aria-pressed', String(tints[el.dataset.tint].every((value, i) => value === [state.glass, state.ink, state.pearl][i])));
+        }
         const compact = expanded && !state.ribbon;
         widget.classList.toggle('compact', compact);
         galleryToggle.title = compact ? 'Show gallery' : 'Hide gallery';
@@ -197,7 +226,6 @@ export function mountDamon(host, drawer, onOpen, onSection) {
             if (!expanded) show('history');
             customize({ ribbon });
         },
-        options: () => settings('general'),
         close: closeSettings,
         toggle: () => {
             if (host.hidden || state.minimized || window.innerWidth <= 1000) open();
@@ -217,6 +245,8 @@ export function mountDamon(host, drawer, onOpen, onSection) {
             paint();
             save();
         });
+        choice.dataset.tint = title;
+        choice.style.setProperty('--tone', pearl);
         choice.style.background = glass;
         choice.style.color = ink;
         find('.choices').append(choice);
@@ -263,10 +293,10 @@ export function mountDamon(host, drawer, onOpen, onSection) {
         const value = target.type === 'checkbox' ? target.checked : target.type === 'range' ? target.valueAsNumber : target.value;
         customize({ [target.name]: value });
     });
-    const urls = [];
     function photo(i, file) {
-        if (urls[i]) URL.revokeObjectURL(urls[i]);
-        urls[i] = file ? URL.createObjectURL(file) : '';
+        if (urls.get(i)) URL.revokeObjectURL(urls.get(i));
+        urls.set(i, file ? URL.createObjectURL(file) : '');
+        if (typeof i === 'string') return paint();
         const slots = [host, drawer].map(el => el.querySelector('.f' + i + ' .photo'));
         if (i === 0) slots.push(find('.mini-image'));
         for (const frame of slots) {
@@ -275,7 +305,7 @@ export function mountDamon(host, drawer, onOpen, onSection) {
             if (file) {
                 const image = new Image();
                 image.alt = '';
-                image.src = urls[i];
+                image.src = urls.get(i);
                 frame.append(image);
             }
         }
@@ -289,16 +319,17 @@ export function mountDamon(host, drawer, onOpen, onSection) {
             await store.setItem(key + i, file.slice(0, file.size, file.type));
         } else await store.removeItem(key + i);
         photo(i, file);
+        if (i === ':user' && (file || state.userPortrait === 'custom')) customize({ userPortrait: file ? 'custom' : defaults.userPortrait });
     }
-    for (let i = 0; i < 4; i++) {
-        store.getItem(key + i).then(file => { if (file && urls[i] === undefined) photo(i, file); }).catch(report);
+    for (const i of [0, 1, 2, 3, ':user', ':assistant']) {
+        store.getItem(key + i).then(file => { if (file && !urls.has(i)) photo(i, file); }).catch(report);
     }
     function choose(first, several) {
         picker.value = '';
         picker.multiple = several;
         picker.onchange = async () => {
             try {
-                for (const [offset, file] of [...picker.files].slice(0, 4).entries()) await replace(first + offset, file);
+                for (const [offset, file] of [...picker.files].slice(0, 4).entries()) await replace(several ? first + offset : first, file);
             } catch (error) { report(error); }
         };
         picker.click();
@@ -306,17 +337,13 @@ export function mountDamon(host, drawer, onOpen, onSection) {
     for (const el of [host, drawer]) el.addEventListener('click', event => {
         const target = event.target.closest('button');
         if (!target) return;
-        const { slot, task, damon } = target.dataset;
+        const { slot, user, upload, remove, damon } = target.dataset;
         if (target.dataset.section) settings(target.dataset.section);
         if (slot !== undefined) choose(Number(slot), false);
         if (damon) Promise.resolve(actions[damon]()).catch(report);
-        if (task) {
-            show('history');
-            if (!input.value.trim()) input.value = prompts[task];
-            input.dispatchEvent(new Event('input'));
-            if (task === 'books') settings('context');
-            else input.focus();
-        }
+        if (user) customize({ userPortrait: user });
+        if (upload) choose(':' + upload, false);
+        if (remove) replace(':' + remove, null).catch(report);
     });
     input.oninput = () => {
         input.style.height = 'auto';

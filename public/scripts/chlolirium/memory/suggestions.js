@@ -2,10 +2,11 @@ import { chat, eventSource, event_types, isGenerating } from '../../../script.js
 import { sourceDigest, storyMessages } from '../../../shared/story-memory.js';
 import { recallSession, sameRecallSession } from '../recall/generation.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
-import { companion, setCompanion, lengths, localOptions, destinations } from './companion.js';
+import { companion, setCompanion, lengths, localOptions, reminderState, destinations } from './companion.js';
 import { continuityQuestion, flashQuestion, mergeQuestion } from './continuity.js';
 import { bookChoices } from './settings.js';
 import { button, node, field, section } from './controls.js';
+import { messageBubble } from './damon.js';
 import { watchRoute, watchScene } from './assistant.js';
 
 export function companionSettings(parent, session, update) {
@@ -68,73 +69,163 @@ export function companionSettings(parent, session, update) {
     sync();
 }
 
-// Only short-lived display text lives in memory. Persist dismissal keys,
-// never passages or model suggestions, in account settings.
-export function suggestions(host, active, busy, prepare) {
+// Save only reminder IDs, counts and fingerprints in the chapter’s local
+// inbox. The scene text and any model-generated explanation stay in memory.
+export function suggestions(host, active, busy, prepare, name) {
     const slot = host.querySelector('#damon-suggestion');
+    const inbox = host.querySelector('#damon-inbox');
+    const mini = host.querySelector('.mini');
     const queue = new Map();
     let timer, controller;
     function cancel() {
         clearTimeout(timer);
         controller?.abort();
     }
+    function remember(session, kind, record) {
+        const reminders = reminderState(session);
+        if (record) reminders[kind] = record;
+        else delete reminders[kind];
+        reminderState(session, reminders);
+    }
+    function review(kind, metadata, id, text) {
+        const [label, question] = {
+            merge: ['Preview merge', mergeQuestion],
+            flash: ['Check flashback', flashQuestion],
+            continuity: ['Review chapter', continuityQuestion],
+        }[kind];
+        return { metadata, id, text, label, action: () => prepare(question) };
+    }
+    const mergeText = size => 'That summary is about ' + size.toLocaleString() + ' tokens. Fold the essentials into Story so far?';
+    const flashText = 'That sounds like a scene from the past. Check it against your flashbacks?';
+    function restore(session, records) {
+        // Memory rebuilds chapter and range notices from current counts itself.
+        for (const kind of ['merge', 'flash', 'continuity']) {
+            const saved = records[kind];
+            if (!saved) continue;
+            const { main, memory, flash } = destinations(session);
+            const book = kind === 'merge' ? memory : kind === 'flash' ? flash : main;
+            if (!book || saved.book !== sourceDigest(book)) {
+                queue.delete(kind);
+                continue;
+            }
+            if (queue.get(kind)?.id === saved.id && queue.get(kind).metadata === session.metadata) continue;
+            if (kind !== 'merge' && saved.id !== turnKey(saved.start, saved.end)) continue;
+            const text = kind === 'merge' ? mergeText(saved.size) : kind === 'flash' ? flashText
+                : 'There’s a continuity check waiting for this chapter. Review the Lorebook?';
+            queue.set(kind, review(kind, session.metadata, saved.id, text));
+        }
+    }
+    function countUnread() {
+        const count = slot.querySelectorAll('[data-unread]').length;
+        const label = count + ' unread reminder' + (count === 1 ? '' : 's');
+        for (const el of host.querySelectorAll('.mail')) {
+            el.hidden = !count;
+            el.querySelector('.unread-count').textContent = String(count);
+        }
+        inbox.title = label;
+        inbox.setAttribute('aria-label', label);
+        mini.setAttribute('aria-label', count ? 'Restore assistant · ' + label : 'Restore assistant');
+        host.toggleAttribute('data-suggestion', !!count);
+    }
+    inbox.onclick = () => {
+        const session = active();
+        const first = slot.querySelector('[data-unread]');
+        if (!first || !sameRecallSession(session)) return;
+        first.scrollIntoView({ block: 'nearest' });
+        first.focus({ preventScroll: true });
+        // Opening the inbox acknowledges the group, without resolving any action.
+        for (const card of slot.querySelectorAll('[data-unread]')) card.removeAttribute('data-unread');
+        const reminders = reminderState(session);
+        for (const card of slot.children) {
+            const record = reminders[card.dataset.kind];
+            if (record) record.read = true;
+        }
+        reminderState(session, reminders);
+        countUnread();
+    };
     function refresh() {
         const session = active();
         const prefs = companion();
         const visible = !host.hidden && session?.assistant && !session.frontend && sameRecallSession(session);
-        const available = visible && !prefs.quiet;
         const states = visible ? localOptions(session) : {};
-        let pending;
+        const records = visible ? reminderState(session) : {};
+        if (visible) restore(session, records);
+        const pending = [];
         for (const [kind, proposal] of queue) {
             const { notice, metadata, id } = proposal;
             const connected = visible && metadata === session.metadata;
             if (notice) notice.hidden = !!connected;
-            if (!available || !connected || !prefs[kind] || pending || busy()) continue;
-            const stopped = states[kind];
+            if (!connected || prefs.quiet || !prefs[kind]) continue;
+            const stopped = records[kind]?.resume !== undefined ? records[kind] : states[kind];
             if (stopped?.id === id && !stopped.resume) continue;
             if (stopped?.resume && storyMessages(chat).length < stopped.resume) continue;
-            pending = { kind, ...proposal };
+            let record = records[kind];
+            if (record?.id !== id || stopped?.resume) {
+                record = { ...(record?.id === id ? record : {}), id, time: Date.now(), read: false, resume: undefined };
+                remember(session, kind, record);
+                if (stopped?.resume) localOptions(session, { [kind]: null });
+            }
+            pending.push({ kind, ...proposal, record });
         }
-        host.toggleAttribute('data-suggestion', !!pending);
-        slot.hidden = !pending;
+        const top = slot.scrollTop;
+        host.querySelector('.widget').classList.toggle('with-reminders', pending.length > 0);
+        slot.hidden = !pending.length;
         slot.replaceChildren();
-        if (!pending) return;
-        const { kind, text, label, action, id, later } = pending;
-        function defer(resume = 0) {
-            if (active() !== session || !sameRecallSession(session)) return;
-            localOptions(session, { [kind]: { id, resume } });
-            refresh();
+        for (const item of pending.sort((a, b) => a.record.time - b.record.time)) {
+            const { kind, text, label, action, id, later, record } = item;
+            function defer(resume = 0) {
+                if (active() !== session || !sameRecallSession(session) || queue.get(kind)?.id !== id) return;
+                remember(session, kind, { ...record, read: true, resume });
+                localOptions(session, { [kind]: { id, resume } });
+                refresh();
+            }
+            const controls = node('div', '', 'mw-flex');
+            const run = button(label, async () => {
+                if (active() !== session || busy() || !sameRecallSession(session)) return;
+                if (await action() !== false) defer();
+            }, true);
+            run.disabled = busy();
+            controls.append(run, button(later?.label || 'Later', later?.action || (() => defer(storyMessages(chat).length + prefs.snooze))),
+                button('Dismiss', () => defer()));
+            const author = node('strong', name(), 'mw-accent');
+            author.dataset.name = '';
+            const card = messageBubble(false, author, node('span', text), controls);
+            card.tabIndex = -1;
+            card.dataset.kind = kind;
+            card.toggleAttribute('data-unread', !record.read);
+            slot.append(card);
         }
-        const controls = node('div', '', 'mw-flex');
-        controls.append(button(label, async () => {
-            if (active() !== session || busy() || !sameRecallSession(session)) return;
-            await action();
-            defer();
-        }, true), button(later?.label || 'Later', later?.action || (() => defer(storyMessages(chat).length + prefs.snooze))),
-        button('Dismiss', () => defer()));
-        slot.append(node('span', text), controls);
+        slot.scrollTop = top;
+        countUnread();
     }
-
-    function offer(kind, proposal) {
-        if (proposal) queue.set(kind, proposal);
+    function notice(kind, element, proposal) {
+        if (proposal) queue.set(kind, { ...proposal, notice: element });
         else queue.delete(kind);
         refresh();
     }
-    function notice(kind, element, proposal) {
-        offer(kind, proposal && { ...proposal, notice: element });
+    function suggest(session, kind, id, text, details) {
+        const proposal = review(kind, session.metadata, id, text);
+        queue.set(kind, proposal);
+        if (reminderState(session)[kind]?.id !== id) {
+            remember(session, kind, { ...details, id, time: Date.now() });
+        }
+        refresh();
     }
     let summaryVersion = 0;
     async function summary(metadata, content, book) {
         const session = recallSession();
-        summaryVersion++;
-        offer('merge', null);
-        if (!content || !session || session.metadata !== metadata || !companion().merge || companion().quiet) return;
-        const key = sourceDigest(content);
-        const snapshot = summaryVersion;
+        if (!session || session.metadata !== metadata) return;
+        const snapshot = ++summaryVersion;
+        queue.delete('merge');
+        remember(session, 'merge', null);
+        refresh();
+        if (!content || !companion().merge || companion().quiet) return;
         const size = await getTokenCountAsync(content);
         if (snapshot !== summaryVersion || !sameRecallSession(session) || destinations(session).memory !== book || size < companion().summarySize) return;
-        offer('merge', { metadata, id: key, text: 'That summary is about ' + size.toLocaleString() + ' tokens. Fold the essentials into Story so far?',
-            label: 'Preview merge', action: () => prepare(mergeQuestion) });
+        suggest(session, 'merge', sourceDigest(content), mergeText(size), { size, book: sourceDigest(book) });
+    }
+    function turnKey(start, end) {
+        return sourceDigest([start, chat.slice(start, end).map(t => t.mes)]);
     }
     function scene() {
         cancel();
@@ -151,14 +242,13 @@ export function suggestions(host, active, busy, prepare) {
         const user = recent.findLast(t => t.user);
         if (!user || (Number.isInteger(options.lastTurn) && options.lastTurn >= user.index)) return;
         const fresh = recent.filter(t => t.index >= user.index);
-        const id = String(user.index);
-        const suggest = (kind, text) => offer(kind, { metadata: session.metadata, id, text,
-            label: kind === 'flash' ? 'Check flashback' : 'Review chapter',
-            action: () => prepare(kind === 'flash' ? flashQuestion : continuityQuestion) });
+        const start = user.index, end = chat.length;
+        const id = turnKey(start, end);
+        const suggestTurn = (kind, text) => suggest(session, kind, id, text, { start, end, book: sourceDigest(kind === 'flash' ? flash : main) });
         if (flash && prefs.flash && fresh.some(t => t.text.length >= 280
             && /\b(?:flashed back to|remember(?:ed)? (?:the (?:day|time|night|first)|when|how)|years ago|back when|back to (?:the|that) (?:day|night)|came out of (?:the|that) memory)\b/i.test(t.text))) {
             localOptions(session, { lastTurn: user.index });
-            return suggest('flash', 'That sounds like a scene from the past. Check it against your flashbacks?');
+            return suggestTurn('flash', flashText);
         }
         if (!options.watch || !main || !(prefs.continuity || prefs.flash)) return;
         timer = setTimeout(async () => {
@@ -172,10 +262,10 @@ export function suggestions(host, active, busy, prepare) {
                 const flag = await watchScene(session, options.watch, recent.map(t => ({ ...t, new: t.index >= user.index })), signal);
                 if (signal.aborted || !flag || host.hidden || session !== active() || options.watch !== watchRoute(session)) return;
                 if (flag.kind === 'flashback') {
-                    if (flash && prefs.flash) suggest('flash', flag.why + ' Save it as a flashback?');
-                } else if (prefs.continuity) suggest('continuity', flag.why + ' Check the Lorebook?');
+                    if (flash && prefs.flash) suggestTurn('flash', flag.why + ' Save it as a flashback?');
+                } else if (prefs.continuity) suggestTurn('continuity', flag.why + ' Check the Lorebook?');
             } catch {
-                if (!signal.aborted && active() === session) suggest('continuity', 'I couldn’t check the latest turn. Run a chapter review instead?');
+                if (!signal.aborted && active() === session) suggestTurn('continuity', 'I couldn’t check the latest turn. Run a chapter review instead?');
             }
         }, 1200);
     }
@@ -185,18 +275,23 @@ export function suggestions(host, active, busy, prepare) {
     }).observe(host, { attributes: true, attributeFilter: ['hidden'] });
     eventSource.on(event_types.CHAT_CHANGED, () => {
         cancel();
-        for (const item of queue.values()) if (item.notice) item.notice.hidden = true;
-        queue.clear();
+        // Other chat-change listeners can finish the new chapter's token
+        // count before this listener runs. Only retire the previous chat.
+        const metadata = recallSession()?.metadata;
+        for (const [kind, item] of queue) {
+            if (metadata && item.metadata === metadata) continue;
+            if (item.notice) item.notice.hidden = true;
+            queue.delete(kind);
+        }
         refresh();
     });
     for (const type of ['MESSAGE_EDITED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'MESSAGE_SENT', 'GENERATION_STARTED']) {
         eventSource.on(event_types[type], () => {
             cancel();
             if (type !== 'GENERATION_STARTED') {
-                const session = active();
-                const saved = session && !session.frontend ? localOptions(session) : {};
-                for (const kind of ['flash', 'continuity']) {
-                    if (type !== 'MESSAGE_SENT' || !saved[kind]?.resume) queue.delete(kind);
+                if (type !== 'MESSAGE_SENT') {
+                    queue.delete('flash');
+                    queue.delete('continuity');
                 }
                 refresh();
             }
