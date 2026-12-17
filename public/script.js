@@ -257,7 +257,7 @@ import {
     updatePersonaConnectionsAvatarList,
     isPersonaPanelOpen,
 } from './scripts/personas.js';
-import { getBackgrounds, initBackgrounds, loadBackgroundSettings } from './scripts/backgrounds.js';
+import { fetchBackgroundList, getBackgrounds, initBackgrounds, loadBackgroundSettings } from './scripts/backgrounds.js';
 import { loader } from './scripts/action-loader.js';
 import { BulkEditOverlay } from './scripts/BulkEditOverlay.js';
 import { initTextGenModels } from './scripts/textgen-models.js';
@@ -285,6 +285,7 @@ import { initBulkEdit } from './scripts/bulk-edit.js';
 import { getContext } from './scripts/st-context.js';
 import { extractReasoningFromData, extractReasoningSignatureFromData, initReasoning, parseReasoningInSwipes, PromptReasoning, ReasoningHandler, removeReasoningFromString, updateReasoningUI } from './scripts/reasoning.js';
 import { accountStorage } from './scripts/util/AccountStorage.js';
+import { preloadHomeArtwork } from './scripts/chlolirium/home/index.js';
 import { withJournalTransition } from './scripts/chlolirium/home/transition.js';
 import { initWelcomeScreen, openPermanentAssistantChat, openPermanentAssistantCard, getPermanentAssistantAvatar } from './scripts/welcome-screen.js';
 import { initDataMaid } from './scripts/data-maid.js';
@@ -744,7 +745,15 @@ async function firstLoadInit() {
     ToolManager.initToolSlashCommands();
     await initPresetManager();
     await initSystemMessages();
-    await getSettings(initLoaderHandle);
+    // The catalog request can spend time indexing new wallpapers. Only
+    // fetch it here. Apply the result after settings and characters as before.
+    const [, backgroundList] = await Promise.all([
+        getSettings(initLoaderHandle),
+        fetchBackgroundList(),
+    ]);
+    if (!power_user.auto_load_chat || (!active_character && active_group == null)) {
+        preloadHomeArtwork();
+    }
     await checkOpenRouterAuth();
     initKeyboard();
     initDynamicStyles();
@@ -752,7 +761,7 @@ async function firstLoadInit() {
     initBookmarks();
     await getUserAvatars(true, user_avatar);
     await getCharacters();
-    await getBackgrounds();
+    await getBackgrounds(backgroundList);
     await initTokenizers();
     initBackgrounds();
     initAuthorsNote();
@@ -781,14 +790,7 @@ async function firstLoadInit() {
     doDailyExtensionUpdatesCheck();
     await eventSource.emit(event_types.APP_INITIALIZED);
     await initLoaderHandle.hide();
-    await fixViewport();
     await eventSource.emit(event_types.APP_READY);
-}
-
-async function fixViewport() {
-    document.body.style.position = 'absolute';
-    await delay(1);
-    document.body.style.position = '';
 }
 
 function initStandaloneMode() {

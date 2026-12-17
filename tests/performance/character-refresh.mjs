@@ -1,4 +1,5 @@
 // Time the public refresh, including its real list rendering, on a disposable varied library.
+import { measureStartup } from './startup.mjs';
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -61,8 +62,7 @@ try {
     }
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-    await page.goto(url);
-    await page.waitForFunction(async () => !document.querySelector('#preloader') && (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
+    const startup = await measureStartup(page, url);
     await page.evaluate(async () => {
         performance.setResourceTimingBufferSize(5000);
         performance.clearResourceTimings();
@@ -155,7 +155,7 @@ try {
             return rows;
         }, { count, shallow });
     }
-    console.log(JSON.stringify({ count, shallow, results }));
+    console.log(JSON.stringify({ count, shallow, ...startup, results }));
 } finally {
     if (browser) await browser.close();
     if (server && server.exitCode === null) { const stopped = once(server, 'exit'); server.kill(); await stopped; }

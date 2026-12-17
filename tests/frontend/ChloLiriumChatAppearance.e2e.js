@@ -69,7 +69,9 @@ test.afterAll(async () => {
 });
 
 async function waitReady(page) {
-    await page.waitForFunction(async () => (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
+    const events = await page.evaluateHandle(async () => (await import('/scripts/events.js')).eventSource.autoFireLastArgs);
+    await page.waitForFunction(emitted => emitted.has('app_ready'), events);
+    await events.dispose();
     await page.evaluate(() => document.querySelectorAll('dialog[open] .popup-button-ok').forEach(button => button.click()));
     await expect(page.locator('#chlo-settings-heading')).toBeAttached();
     await page.locator('#preloader').waitFor({ state: 'detached' });
@@ -1110,6 +1112,34 @@ test('Journal advances on wheel up and returns on wheel down only over the scene
     await expect(home.locator('.homeGuide')).toContainText('Scroll up');
 });
 
+async function watchOpeningArt(page) {
+    const requested = [];
+    await page.route('**/chlolirium/home/art/*.webp', route => {
+        requested.push(route.request().url().split('/').pop());
+        return route.continue();
+    });
+    return requested;
+}
+
+test('opening a restored chat skips Home artwork', async ({ page }) => {
+    const requested = await watchOpeningArt(page);
+    await page.route('**/api/settings/get', async route => {
+        const response = await route.fetch();
+        const json = await response.json();
+        const settings = JSON.parse(json.settings);
+        settings.power_user.auto_load_chat = true;
+        settings.active_character = 'qa-card.png';
+        settings.active_group = null;
+        json.settings = JSON.stringify(settings);
+        await route.fulfill({ response, json });
+    });
+    await page.reload();
+    await waitReady(page);
+    await expect(page.locator('#chat > .mes').first()).toBeVisible();
+    await expect(page.locator('#chat > .welcomePanel')).toHaveCount(0);
+    expect(requested).toEqual([]);
+});
+
 test('Journal keeps the selected scene, widgets and shortcuts across reload and phone width', async ({ page }) => {
     test.setTimeout(60_000);
     const home = page.locator('#chat > .welcomePanel');
@@ -1131,8 +1161,10 @@ test('Journal keeps the selected scene, widgets and shortcuts across reload and 
     await home.getByRole('button', { name: 'Save widget' }).click();
     await expect(home.locator('.homeQuote').first()).toContainText('A light in the window.');
     await page.evaluate(async () => (await import('/script.js')).saveSettings());
+    const requested = await watchOpeningArt(page);
     await page.reload();
     await waitReady(page);
+    expect(requested).toEqual(['The-Last-Bookshop.webp']);
     await expect(home.locator('.homeJournal')).toBeVisible();
     await expect(scene).toHaveText('The Last Bookshop');
     await expect(home.locator('.homeQuote').first()).toContainText('A light in the window.');
@@ -1360,6 +1392,81 @@ test('Journal keeps both manager portraits operable and Hotswap scroll intact wh
     await top.press('Enter');
     await expect(page.locator('#rn-home')).toBeVisible();
     await expect(left).toHaveAttribute('aria-expanded', 'true');
+});
+
+for (const compact of [false, true]) {
+    test(`opening covers every frame on ${compact ? 'compact with reduced motion' : 'desktop'}`, async ({ page }) => {
+        test.setTimeout(75_000);
+        if (compact) {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await page.emulateMedia({ reducedMotion: 'reduce' });
+        }
+        await page.addInitScript(() => {
+            const audit = window.openingAudit = { samples: 0, gap: null, artAtReveal: null };
+            function sample() {
+                const loader = document.getElementById('preloader');
+                if (loader) {
+                    const { x, y, width, height } = loader.getBoundingClientRect();
+                    audit.samples++;
+                    if (x > 1 || y > 1 || x + width < innerWidth - 1 || y + height < innerHeight - 1) {
+                        audit.gap ??= { x, y, width, height, position: document.body.style.position };
+                    }
+                } else if (audit.samples) {
+                    audit.artAtReveal = !!document.querySelector('.homeArt img')?.naturalWidth;
+                    return;
+                }
+                requestAnimationFrame(sample);
+            }
+            requestAnimationFrame(sample);
+        });
+        await page.reload();
+        await waitReady(page);
+        await page.waitForFunction(() => window.openingAudit.artAtReveal !== null);
+        const audit = await page.evaluate(() => window.openingAudit);
+        expect(audit.samples).toBeGreaterThan(0);
+        expect(audit.gap).toBeNull();
+        expect(audit.artAtReveal).toBe(true);
+
+        // Hold the read open through a resize, even when fades are disabled.
+        let release;
+        const held = new Promise(resolve => { release = resolve; });
+        await page.route('**/api/chats/get', async route => {
+            await held;
+            await route.continue();
+        });
+        const cover = page.locator('.chlo-transition');
+        try {
+            await page.locator('.homeOpen').first().evaluate(button => button.click());
+            await expect(cover).toHaveCSS('opacity', '1');
+            const sizes = compact ? [[390, 844], [844, 390], [390, 410], [390, 844]] : [[1440, 900]];
+            for (const [width, height] of sizes) {
+                await page.setViewportSize({ width, height });
+                await expect.poll(() => cover.boundingBox()).toEqual({ x: 0, y: 0, width, height });
+            }
+        } finally {
+            release();
+        }
+        await expect(page.locator('#chat > .mes').first()).toBeVisible();
+        await expect(cover).toHaveCount(0);
+        await expect(page.locator('#send_textarea')).toBeVisible();
+    });
+}
+
+test('first opening hands focus to setup and can finish without a covering layer', async ({ page }) => {
+    await page.route('**/api/settings/get', async route => {
+        const response = await route.fetch();
+        const json = await response.json();
+        json.settings = JSON.stringify({ ...JSON.parse(json.settings), firstRun: true });
+        await route.fulfill({ response, json });
+    });
+    await page.reload();
+    const setup = page.locator('dialog[open]').filter({ has: page.locator('.onboarding') });
+    await expect(setup).toBeVisible({ timeout: 30000 });
+    await expect(page.locator('#preloader')).toHaveCount(0);
+    await expect.poll(() => setup.evaluate(el => el.contains(document.activeElement))).toBe(true);
+    await setup.locator('.popup-button-ok').click();
+    await expect(setup).toHaveCount(0);
+    await expect(page.locator('.homeArt img').first()).toBeVisible();
 });
 
 test('Journal covers slow chat loads and returns to fully rendered artwork without flashing the composer', async ({ page }) => {

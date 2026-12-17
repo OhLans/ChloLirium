@@ -10,6 +10,17 @@ Set `CHROMIUM_PATH` to an installed Chromium binary or install Playwright's brow
 
 The script starts a loopback server with a fresh temporary data root and an isolated copy of the checkout's default configuration. It creates its own cards, personas, lorebooks and transcripts; the streaming provider is synthetic. It checks list sizes, that the deliberately missing search word has no results, and that decoding the resulting portrait gives a real 96 × 144 thumbnail. It never uses an existing user profile.
 
+Both benchmarks use [the same startup measurement](startup.mjs). Each value is in milliseconds from navigation start, sampled with the page's animation frame clock.
+
+| Field | First observed condition |
+| --- | --- |
+| `appReadyMs` | The application finished dispatching `APP_READY`. |
+| `artMs` | Home inserted its decoded image. Omitted on paths without Home artwork. |
+| `revealMs` | The opening cover is absent. |
+| `startupMs` | App readiness, cover removal and any required Home image are all present in the sample. |
+
+Use the same harness on both revisions. Earlier startup values taken with the asynchronous wait could stop while the cover was still on screen. These samples indicate browser readiness and do not measure display scanout. The disposable profiles skip onboarding.
+
 The JSON includes app startup, unique avatar thumbnail URLs requested before the first chat opens, six samples per list/search route, five real chat switches, ten drawer open/close cycles, scroll frame intervals and post-GC heap. Library measurements start after client hydration. The character-list measurement follows the revision's actual native request method. `firstRequestTiming` separates browser queueing, time to headers, transfer and remaining client time where available. `steadyCharacters` repeats the native request after background traffic settles and records body sizes. Within each set, report the first value separately and the median of the next five as warm.
 
 The mixed workload opens the 800-message chat and delivers **80 synthetic SSE chunks** (6,168 characters total) at a nominal 25 ms cadence. The producer does not wait for a paint before enqueueing the next chunk. `chunkToFrameMs` measures browser enqueue to the first animation frame at which the marker is present in the DOM. JavaScript timers and sampling share the browser's main thread; this is neither provider latency nor physical display timing. The saved reply must match the complete source string. While this runs, a separate client fetches 20 unseen fixture portraits, six at a time, and times small loopback HTTP requests on another connection (`coldPortraits.probeMs`). These measure server availability, separately from browser rendering. Use the nearest-rank p95 for each independent run. The older 12-chunk, paint-gated results in the first-pass report are not directly comparable.

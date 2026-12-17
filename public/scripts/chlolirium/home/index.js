@@ -1,6 +1,6 @@
 import { characters, getPastCharacterChats, getThumbnailUrl, selectCharacterById } from '../../../script.js';
 import { accountStorage } from '../../util/AccountStorage.js';
-import { mountJourney } from './journey.js';
+import { mountJourney, preloadScene } from './journey.js';
 import { bindWidget, resetWidget } from './widgets.js';
 
 const key = 'ChloLirium_Home';
@@ -11,6 +11,11 @@ function read() {
         if (data && typeof data === 'object' && !Array.isArray(data)) return data;
     } catch { /* Use defaults if settings were damaged. */ }
     return {};
+}
+
+// Account storage is ready before the character and background lists.
+export function preloadHomeArtwork() {
+    preloadScene(read().scene);
 }
 
 // Keep widget links in sync even if a chat is renamed while Home is unmounted.

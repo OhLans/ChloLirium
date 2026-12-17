@@ -1,4 +1,5 @@
 // Opt-in benchmark. Only a temporary data root, local fixture images and a synthetic stream are used.
+import { measureStartup } from './startup.mjs';
 import { chromium } from '@playwright/test';
 import { imageSize } from 'image-size';
 import { spawn } from 'node:child_process';
@@ -64,9 +65,7 @@ try {
         if (resource.pathname === '/api/characters/all') listMethod = request.method();
         if (resource.pathname === '/thumbnail' && resource.searchParams.get('type') === 'avatar') startupPortraits.add(resource.searchParams.get('file'));
     });
-    await page.goto(url);
-    await page.waitForFunction(async () => !document.querySelector('#preloader') && (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
-    const startupMs = Math.round(await page.evaluate(() => performance.now()));
+    const startup = await measureStartup(page, url);
     await page.evaluate(() => document.querySelectorAll('dialog[open] .popup-button-ok').forEach(button => button.click()));
     const cdp = await page.context().newCDPSession(page);
     const heap = async () => { await cdp.send('HeapProfiler.collectGarbage'); return Math.round((await cdp.send('Runtime.getHeapUsage')).usedSize / 1048576 * 10) / 10; };
@@ -306,7 +305,7 @@ try {
         return size;
     });
     if (thumbnailPixels[0] !== 96 || thumbnailPixels[1] !== 144) throw Error('Expected the default 96 × 144 thumbnail; received ' + thumbnailPixels.join(' × ') + '. Install dependencies inside the selected checkout.');
-    console.log(JSON.stringify({ viewport, phoneEmulation: phone, sizes, chromium: browser.version(), node: process.version, thumbnailPixels, startupMs, listMethod, portraitsBeforeOpeningChat, steadyCharacters, libraries, firstRequestTiming, chatMs, ui, beforeMiB, afterMiB, coldPortraits, streamCharacters: stream.characters, chunkToFrameMs: stream.ms, interaction: stream.interaction }));
+    console.log(JSON.stringify({ viewport, phoneEmulation: phone, sizes, chromium: browser.version(), node: process.version, thumbnailPixels, ...startup, listMethod, portraitsBeforeOpeningChat, steadyCharacters, libraries, firstRequestTiming, chatMs, ui, beforeMiB, afterMiB, coldPortraits, streamCharacters: stream.characters, chunkToFrameMs: stream.ms, interaction: stream.interaction }));
 } catch (error) {
     console.error(serverLog);
     throw error;

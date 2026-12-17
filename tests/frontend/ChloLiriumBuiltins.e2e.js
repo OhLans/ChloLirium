@@ -1682,6 +1682,11 @@ test('Composer Glass stays clear of wide chats and the phone keyboard', async ({
     await page.setViewportSize({ width: 1920, height: 900 });
     await page.evaluate(() => document.body.classList.remove('no-blur'));
     await page.addStyleTag({ content: 'em-emoji-picker{position:fixed!important;bottom:3px!important;right:124px!important;transform:none!important;}' });
+    // The full-width Journal has no space for a picker beside the composer.
+    await page.evaluate(async () => {
+        const ctx = SillyTavern.getContext();
+        await ctx.selectCharacterById(ctx.characters.findIndex(c => c.name === 'Seraphina'), { switchMenu: false });
+    });
     await showMessageBar(page);
     await page.locator('#addEmojiButton').click();
     const picker = page.getByRole('dialog', { name: 'Emoji', exact: true });

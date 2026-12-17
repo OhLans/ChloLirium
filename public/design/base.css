@@ -141,6 +141,11 @@
 }
 
 html {
+    /* This transform anchors fixed overlays to the root. Keep it as tall
+       as the viewport even when compact mode takes the body out of flow. */
+    min-height: 100vh;
+    min-height: 100dvh;
+
     /*fix for chrome flickering on blurred divs*/
     -webkit-transform: translateZ(0);
     -webkit-backface-visibility: hidden;

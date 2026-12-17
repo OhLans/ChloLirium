@@ -27,6 +27,25 @@ const scenes = worlds.flatMap(([title, ...files], world) =>
 );
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 
+function sceneIndex(file) {
+    return Math.max(0, scenes.findIndex(scene => scene.file === file));
+}
+
+function artworkUrl(file) {
+    return new URL('./art/' + file + '.webp', import.meta.url).href;
+}
+
+// Warm only the saved scene. The normal navigation path still owns decode,
+// the visible image and any failure notice.
+export function preloadScene(file) {
+    const link = document.createElement('link');
+    link.rel = 'preload';
+    link.as = 'image';
+    link.href = artworkUrl(scenes[sceneIndex(file)].file);
+    link.onload = link.onerror = () => link.remove();
+    document.head.append(link);
+}
+
 export function mountJourney(panel, state, save, signal, journal) {
     const find = (selector) => panel.querySelector(selector);
     const vista = find('.homeVista');
@@ -41,10 +60,7 @@ export function mountJourney(panel, state, save, signal, journal) {
     const guideHint = touch ? 'Swipe to follow the butterflies' : guideLabel.textContent;
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     let paused = state.paused ?? reduce.matches;
-    let index = Math.max(
-        0,
-        scenes.findIndex((scene) => scene.file === state.scene),
-    );
+    let index = sceneIndex(state.scene);
     let target = index;
     let frame, lastTime, release, travel;
     let width,
@@ -97,7 +113,7 @@ export function mountJourney(panel, state, save, signal, journal) {
         const { file, title, world } = scenes[target];
         const image = new Image();
         image.alt = '';
-        image.src = new URL('./art/' + file + '.webp', import.meta.url).href;
+        image.src = artworkUrl(file);
         try {
             await image.decode();
         } catch {
@@ -392,8 +408,8 @@ export function mountJourney(panel, state, save, signal, journal) {
         pause.title = paused ? 'Resume motion' : 'Pause motion';
         pause.setAttribute('aria-label', pause.title);
         pause.firstElementChild.className = 'fa-solid fa-' + (paused ? 'play' : 'pause');
-        for (const animation of art.getAnimations({ subtree: true })) {
-            if (paused) animation.finish();
+        if (paused && art.childElementCount) {
+            for (const animation of art.getAnimations({ subtree: true })) animation.finish();
         }
     }
     function setMotion(value) {

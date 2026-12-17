@@ -688,12 +688,17 @@ function renderChatBackgrounds(backgrounds) {
     activateLazyLoader();
 }
 
-export async function getBackgrounds() {
-    const response = await fetch('/api/backgrounds/all', {
+export function fetchBackgroundList() {
+    return fetch('/api/backgrounds/all', {
         method: 'POST',
         headers: getRequestHeaders(),
         body: JSON.stringify({}),
     });
+}
+
+/** @param {Response} [prefetched] The startup catalog, if already requested. */
+export async function getBackgrounds(prefetched) {
+    const response = prefetched ?? await fetchBackgroundList();
     if (response.ok) {
         const { images, config } = await response.json();
         Object.assign(THUMBNAIL_CONFIG, config);

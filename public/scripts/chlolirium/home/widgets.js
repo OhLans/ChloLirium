@@ -24,7 +24,8 @@ export function bindWidget(widget, owner, handle, save) {
     // Percentages of the remaining space keep widgets on screen as the viewport
     // or list height changes. With no override, CSS owns the responsive layout.
     function place() {
-        const point = owner[key()] ?? {};
+        // Default widgets need no layout read while the Journal is mounting.
+        const point = owner.position || owner.compactPosition ? owner[key()] ?? {} : {};
         const style = widget.style;
         style.width = point.width ? point.width + 'px' : '';
         style.height = point.height ? point.height + 'px' : '';
