@@ -35,6 +35,10 @@ export function mountJourney(panel, state, save, signal, journal) {
     const canvas = find('canvas');
     const ctx = canvas.getContext('2d');
     const pause = find('.homePause');
+    const guide = find('.homeGuide');
+    const guideLabel = guide.querySelector('span');
+    const touch = matchMedia('(pointer: coarse)').matches;
+    const guideHint = touch ? 'Swipe to follow the butterflies' : guideLabel.textContent;
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     let paused = state.paused ?? reduce.matches;
     let index = Math.max(
@@ -137,6 +141,9 @@ export function mountJourney(panel, state, save, signal, journal) {
         vista.classList.remove('homeRose', 'homeWarm');
         interact(file);
         find('.homeScene span').textContent = title;
+        const returnHome = !touch && index === scenes.length - 1;
+        guideLabel.textContent = returnHome ? 'Return to the attic' : guideHint;
+        guide.querySelector('i').className = returnHome ? 'fa-solid fa-rotate-left' : 'fa-solid fa-arrow-up';
         stops.forEach((button, i) => button.setAttribute('aria-current', String(world === i)));
         draw();
     }
@@ -146,8 +153,7 @@ export function mountJourney(panel, state, save, signal, journal) {
     }
 
     find('.homePrev').onclick = () => step(-1);
-    find('.homeNext').onclick = find('.homeGuide').onclick = () => step(1);
-    if (matchMedia('(pointer: coarse)').matches) find('.homeGuide span').textContent = 'Swipe to follow the butterflies';
+    find('.homeNext').onclick = guide.onclick = () => step(1);
     let lastWheel = -Infinity,
         delta = 0;
     panel.addEventListener(
@@ -155,6 +161,11 @@ export function mountJourney(panel, state, save, signal, journal) {
         (event) => {
             if (event.ctrlKey || event.target.closest('.homePopover,.homeJournal,.homeCards')) return;
             event.preventDefault();
+            // Ignore outward wheel input before it can accumulate or start a cooldown.
+            if ((target === 0 && event.deltaY > 0) || (target === scenes.length - 1 && event.deltaY < 0)) {
+                delta = 0;
+                return;
+            }
             if (event.timeStamp - lastWheel < 580) return;
             delta += event.deltaY * (event.deltaMode ? 30 : 1);
             if (Math.abs(delta) < 38) return;

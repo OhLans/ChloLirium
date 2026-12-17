@@ -1085,11 +1085,24 @@ test('Journal advances on wheel up and returns on wheel down only over the scene
         panel.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true })));
     expect(scrollAllowed).toBe(true);
     await home.locator('.homeVista').hover();
-    await page.mouse.wheel(0, -120);
+    await page.mouse.wheel(0, 120);
+    await page.mouse.wheel(0, 20);
+    await page.mouse.wheel(0, -42);
     await expect(scene).toHaveText('Autumn Treetops');
     await delay(600); // Separate the two wheel gestures past the scene change cooldown.
     await page.mouse.wheel(0, 120);
     await expect(scene).toHaveText('The Writer’s Attic');
+
+    await home.locator('.homePrev').click();
+    await expect(scene).toHaveText('Willow Promenade');
+    await expect(home.locator('.homeGuide')).toHaveText('Return to the attic');
+    await home.locator('.homeVista').hover();
+    await delay(600);
+    await page.mouse.wheel(0, -120);
+    await page.mouse.wheel(0, -20);
+    await page.mouse.wheel(0, 42);
+    await expect(scene).toHaveText('Hydrangea Steps');
+    await expect(home.locator('.homeGuide')).toContainText('Scroll up');
 });
 
 test('Journal keeps the selected scene, widgets and shortcuts across reload and phone width', async ({ page }) => {
