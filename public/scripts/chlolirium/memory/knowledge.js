@@ -4,7 +4,7 @@ const topics = [
     ['Conversation', /memory|history|home page|chlolirium|remember|forget|context|conversation|previous|access|front[ -]?end|памят|контекст|истори/iu,
         'One connection, reasoning level and context budget apply in Home and every chat. The divider records a view switch. The saved conversation continues until cleared. Your dialogue continues in order across topics, models, providers and accounts. Switching connections sends earlier conversation to the newly selected model within the context budget. Context per request leaves room for instructions and the reply. Older exchanges stay in the log. Personal memory is managed separately. Current screen labels show what is open, not the contents of files.'],
     ['Visibility', /memory|history|messages?|divider|see|sent|miss|access|conversation|front[ -]?end|remember|контекст|сообщени|видишь/iu,
-        'The log numbers exchanges from 1, oldest first. historyPositions identifies the pairs supplied this time. Ranges are inclusive. historyOmissions reports the context limit, private memory settings and focused reviews. A connection change never removes exchanges. since compares this request with the last completed one. Entered and left refer to context, not deletion. Expand the token count for Conversation selection. No live monitoring between requests.'],
+        'The log numbers exchanges from 1, oldest first. historyPositions identifies the pairs supplied this time. Ranges are inclusive. historyOmissions.budget lists older turns that did not fit. Saved note sharing controls separate background notes. Dialogue includes memory commands, reminders and reviews. A connection change never removes exchanges. since compares this request with the last completed one. Entered and left refer to context, not deletion. Expand the token count for Conversation selection. No live monitoring between requests.'],
     ['Recall', /recall|retriev|search|chapter|passage|source|front[ -]?end|memory|глав|поиск|памят/iu,
         'Memory → Library manages linked chapters. An ordinary story search ranks passages by words or meaning and takes up to six excerpts. A link alone supplies no chapter text. Explicit reads of a chapter or range can use multiple requests. Review details → Reading history lists consulted messages and books. Ask about this review uses saved findings.'],
     ['Flashbacks', /flashback|past scene|memories|recollection|фл[еэ]шб/iu,
@@ -15,6 +15,8 @@ const topics = [
         'Extensions → Story Tracker configures features and agents. Timeline is separate from cast, thoughts and bonds. Check the active chat link, enabled features and Tracker status. Saved swipe history can restore a prior state. Thought sharing and updating are separate choices.'],
     ['Generation', /prompt|preset|lorebook|activat|inject|generat|пресет|лорбук/iu,
         'Lorebooks → Library and Entries manages keys and entries. Presets controls prompt order. Memory → Inspector shows accepted recall. Prompt inspection uses the last captured chat request in this tab. The prompt for a story reply is separate from Damon’s private conversation.'],
+    ['Navigation', /agent|specialist|extensions?|expansions?|plugins?|installed|saved chat|групп|агент|расширени/iu,
+        'Ask for saved titles, read a named chat or group, or combine a chat with a Lorebook edit. Extensions lists installed features. Inspect supported defaults for Story Tracker, Story Memory and Guided Generations. Agents are shared across views. Review creates a saved agent or runs a one-time task after approval. Its source is shown on the card. Damon combines the findings with the conversation.'],
     ['Controls', /setting|theme|interface|widget|front[ -]?end|tool|permission|mode|connection|subscription|token|budget|настрой|интерфейс|токен/iu,
         'The moon opens Damon settings. General controls access, per-request context and total task budget. Connections selects the model and reasoning effort. Appearance changes the widget. Context and Tools expose inspections and routines. Ask is read-only. Review requires approval. Act can apply explicit widget or reminder changes. A usage total measures tokens, not the remaining subscription allowance.'],
 ];
@@ -107,4 +109,21 @@ export function describeRequest(input) {
 
 export function knowledgeTopic(question) {
     return /\b(?:how (?:does|do|can|is|are)|explain|where (?:is|are|can)|what (?:is|are))\b.*\b(?:the tracker|the story tracker|flashbacks?|chapter retrieval|swipes?|memory|lorebooks?|story memory|personal memory|prompt assembly|presets?|chlolirium)\b.*\b(?:work|works|configured|chosen|retrieved|stored|selected|activated|sent|used|triggered|mean|saved|retrieval)\b/i.test(question);
+}
+
+// Fit whole exchanges after accounting for the actual evidence, instructions
+// and receipt. Retry from the full transcript when the evidence changes.
+export async function fitDialogue(data, history, fits) {
+    if (!history?.length) return fits(data);
+    data.history = history;
+    if (await fits(data)) return true;
+    let low = 1, high = history.length;
+    while (low < high) {
+        const middle = Math.floor((low + high) / 2);
+        data.history = history.slice(middle);
+        if (await fits(data)) high = middle;
+        else low = middle + 1;
+    }
+    data.history = history.slice(low);
+    return fits(data);
 }

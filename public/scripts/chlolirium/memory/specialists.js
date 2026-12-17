@@ -13,7 +13,7 @@ function description(card, agent) {
 
 export function approvalCard(card, session, { tool, change }, decide) {
     const controls = node('div', '', 'mw-flex');
-    const scope = session.frontend ? 'Frontend' : 'This chat';
+    const scope = tool === 'specialist' ? 'All views' : session.frontend ? 'Frontend' : 'This chat';
     let approve;
     if (tool === 'rules') {
         card.append(node('strong', scope + ' · Private rules'), node('small', 'Before'), node('p', change.before || 'None', 'damon-diff'),
@@ -31,7 +31,7 @@ export function approvalCard(card, session, { tool, change }, decide) {
             const destination = plan ? 'ChatGPT · ' + plan.name : modelName(assistantProfile(session));
             if (book) card.append(node('strong', 'All entries · ' + book));
             card.append(node('p', task, 'damon-diff mw-accent'), node('small', 'Two private requests. The specialist reads this task and the listed source. Damon (' +
-                destination + ') receives the task and findings. No edits or follow-up actions.'));
+                destination + ') uses your conversation and the findings to answer. Neither step makes edits.'));
             if (action === 'once') card.append(node('small', 'No agent will be saved.'));
         } else if (action !== 'delete') card.append(node('small', 'Saved agents only run after you approve a task.'));
         approve = button(label, () => {
@@ -47,12 +47,11 @@ export function showAgents(panel, session, book, stage) {
     panel.replaceChildren();
     const settings = session.assistant;
     const rows = settings.agents ?? [];
-    const scope = session.frontend ? 'Frontend' : 'this chat';
     const intro = settingsCard(panel);
-    intro.append(node('strong', 'Agents · ' + scope), node('small', 'Only you can approve creation and each run. Agents work on demand, without tools or background access.'));
+    intro.append(node('strong', 'Agents · All views'), node('small', 'Only you can approve creation and each run. Agents work on demand, without tools or background access.'));
     const locked = session.access === 'ask';
     if (locked) intro.append(node('small', 'Switch to Review to manage agents and delegate tasks.'));
-    const choices = Object.entries(sources).filter(([id]) => !session.frontend || !['recent', 'tracker'].includes(id));
+    const choices = Object.entries(sources);
     const review = draft => {
         const change = specialistChange({ ...draft, book: book() }, rows, session.frontend);
         return stage(labels[change.action] + ' · ' + (change.agent ?? change.before).name, { tool: 'specialist', change });

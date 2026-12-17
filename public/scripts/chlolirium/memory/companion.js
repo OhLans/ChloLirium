@@ -123,8 +123,7 @@ export function localAnswer(question, session, view, thread, dialogue = thread) 
     }
     if (/^(?:who are you|what (?:can you do|tools (?:can you use|do you have)|do you have access to|are you doing))(?: here| right now| in this chat)?[?!. ]*$/i.test(question)) {
         const mode = session.access === 'ask' ? 'Ask mode is read-only.' : 'I’ll show you each continuity edit before saving it.';
-        return session.frontend ? 'I’m your private assistant. I can check settings, discuss saved stories and help with Lorebooks. Open a character chat to review its continuity.'
-            : 'I’m your private story editor for ' + session.file.replace(/\.jsonl$/, '') + '. I can find passages, check continuity, and draft flashbacks or summary updates. ' + mode;
+        return 'I’m your private assistant in ChloLirium. I can inspect open panels, find and read saved chats, expand a draft, check continuity, edit Lorebooks, help with extensions and create or run agents. ' + mode;
     }
     if (/^(?:hey,? damon[,! ]+)?(?:where are (?:we|you|we at)(?: right now)?|(?:what|which) (?:character|chat|chapter|story|panel|lorebooks?|books?|mode) (?:am i|are (?:we|you)|is (?:open|active|linked)|are (?:linked|connected|active))(?: (?:in|on|using|working on|looking at|with|for this (?:story|chat)|right now|currently|now))*|what(?:'s| is) (?:my |the )?(?:current|active) (?:chat|story|chapter|character|mode|workspace))[?!. ]*$/i.test(question)) {
         const { character, panel, chapter, lorebooks, access } = whereabouts(session, view);

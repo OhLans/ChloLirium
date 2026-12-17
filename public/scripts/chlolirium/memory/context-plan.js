@@ -12,10 +12,10 @@ const memorySettings = [
     /настройк\p{L}* (?:памят|саммари|резюме)|напоминани|автоматич\p{L}* (?:саммари|резюме)/iu,
 ];
 const app = /\b(?:front[ -]?end|chlolirium|sillytavern|interface|settings?|theme|fonts?|widgets?|sidebar|buttons?|panels?|menus?|css|api|extensions?|how (?:can|do) I (?:open|find|enable|disable)|help me (?:get started|with the app))\b|интерфейс|настройк|виджет/iu;
-const prose = /\b(?:translate|grammar|polish|proofread|punctuation|spellings?|paraphrase|synonyms?|sound natural|(?:edit|shorten|rewrite) (?:this|my|a) (?:text|paragraph|passage|sentence|line))\b|переведи|грамматик/iu;
+const prose = /\b(?:translate|grammar|polish|proofread|punctuation|spellings?|paraphrase|synonyms?|sound natural|(?:expand|extend|edit|shorten|rewrite) (?:this|my|a) (?:text|paragraph|passage|sentence|line))\b|переведи|грамматик/iu;
 const storyCues = [
     /\b(?:story|storylines?|scenes?|roleplay|timeline|plot|backstory|characters?|persona|speakers?|inconsisten\w*|contradict\w*|recap|retell|summari[zs]e|summary|summaries|flashbacks?|promis\w*|unresolved commitments)\b/i,
-    /\b(?:(?:this|current|previous|last) (?:chat|messages?|repl(?:y|ies))|draft (?:me )?(?:(?:my|a|the|next) )*reply|what happens|when did (?:I first mention|he|she|they)|remember (?:when|the))\b/i,
+    /\b(?:(?:this|current|previous|last|open|my) (?:chat|messages?|repl(?:y|ies))|draft (?:me )?(?:(?:my|a|the|next) )*reply|what happens|when did (?:I first mention|he|she|they)|remember (?:when|the))\b/i,
     /\b(?:what|where|why|how|who|when) (?:did|will|are|were|should|do) (?:they|he|she)\b/i,
     /\b(?:he|she|they) (?:said|did|told|asked|knows?|knew|learn\w*|remembers?)\b/i,
     /\b(?:does|did|would|could|has) (?!you\b)(?:[\p{L}'-]+ ){1,3}(?:know|find out|learn\w*|tell|say|meet|hear|see|remember|believe)\b/iu,
@@ -120,31 +120,25 @@ export function recallQuestion(text) {
 // The selected connection only determines where the next request goes.
 // Carry the dialogue across providers, including exchanges predating receipts.
 // Never copy receipts, attached files, proposals, hidden prompts or source data.
-export function selectHistory(rows, { origin, restrict }) {
-    const history = [], historyPositions = [], historyOmissions = {}, viewChanges = [];
+export function visibleReminders(reminders) {
+    return reminders?.length ? reminders.map(({ text, preview }) => ({ text, preview })) : undefined;
+}
+
+export function selectHistory(rows) {
+    const history = [], historyPositions = [], viewChanges = [];
     for (const [i, row] of rows.entries()) {
         const position = i + 1;
         if (!i || row.origin !== rows[i - 1].origin) {
             const view = !row.origin || row.origin === 'frontend' ? 'Home' : row.origin.startsWith('group:') ? 'Group' : 'Character chat';
             viewChanges.push({ from: position, view });
         }
-        let reason;
-        // Older versions marked normal on-device answers localOnly and
-        // story title questions localMemory. Both are visible dialogue.
-        const memoryCommand = row.localMemory && !row.clarification;
-        if (memoryCommand || (row.receipt?.privateToView && row.origin !== origin)) reason = 'scoped';
-        else if (restrict && !restrict(row)) reason = 'review';
-        if (reason) {
-            (historyOmissions[reason] ??= []).push(position);
-        } else {
-            history.push({ question: row.question, answer: row.answer });
-            historyPositions.push(position);
-        }
+        const reminders = visibleReminders(row.reminders);
+        history.push({ ...(reminders && { reminders }), question: row.question, answer: row.answer });
+        historyPositions.push(position);
     }
     return {
         history,
-        scope: { retainedExchanges: rows.length, compatibleExchanges: history.length, historyPositions, historyOmissions,
-            viewChanges: viewChanges.slice(-16) },
+        scope: { retainedExchanges: rows.length, compatibleExchanges: history.length, historyPositions, historyOmissions: {}, viewChanges },
     };
 }
 

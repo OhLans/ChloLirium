@@ -1,8 +1,8 @@
 // Resolve only explicit chapter references against the open chat and verified
 // links. Numbers in dates, message citations and summary schedules are unrelated.
 const chapterList = /(?:\b(?:chapters?|ch\.)|глав[аыуе]?)\s*#?\s*(\d+(?:\s*(?:,\s*(?:and\s+)?|and|&|vs\.?|versus|with|и|с|[-–—]|through|to)\s*\d+)*)/giu;
-const currentChapter = /\b(?:this|current|active) (?:chapter|chat)\b|(?:этой|эту|текущую|текущей) глав/iu;
-const recap = /\b(?:summari[sz]e|summary|summaries|recap|retell|overview|synopsis|events?|timeline|compare|comparison|differences?|review|reread|read|reconstruct|whole|entire|full|what happened|what happens|tell me about|walk me through)\b|перескаж|резюме|что (?:произошло|случилось|было)|сравни|событи|прочита/iu;
+const currentChapter = /\b(?:this|current|active|open|whole|entire|full|my) (?:whole |entire |full )?(?:chapter|chat)\b|(?:этой|эту|текущую|текущей) глав/iu;
+const recap = /\b(?:summari[sz]e|summary|summaries|recap|retell|overview|synopsis|events?|timeline|compare|comparison|differences?|review|reread|read|look through|go through|check|search|reconstruct|whole|entire|full|what happened|what happens|tell me about|walk me through)\b|перескаж|резюме|что (?:произошло|случилось|было)|сравни|событи|прочита/iu;
 const messageRange = /(?:\b(?:messages?|msgs?\.?)|сообщени(?:ях|я|е|й))\s*(?:(?:from|с)\s*)?#?\s*(\d+)(?:\s*(?:[-–—]|to|through|thru|and|по|до)\s*(?:message\s*)?#?\s*(\d+))?|#(\d+)\s*[-–—]\s*#?(\d+)/giu;
 
 // Chapter titles in Additional references belong to the Lorebook. Resolving

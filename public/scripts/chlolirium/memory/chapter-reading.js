@@ -1,4 +1,4 @@
-import { describeRequest } from './knowledge.js';
+import { describeRequest, fitDialogue } from './knowledge.js';
 import { assistantInputLimit, sourceDigest } from '../../../shared/story-memory.js';
 
 // Divide at original message boundaries. Even a single unusually long turn
@@ -92,26 +92,20 @@ export async function readChapters(input, { budget, sectionBudget = budget, fina
         signal.throwIfAborted();
         return result;
     };
-    if (!checkpoint?.saved && await fits(input, budget)) {
+    const history = input.history;
+    if (!checkpoint?.saved && await fitDialogue(input, history, data => fits(data, budget))) {
         progress('Reading sources…');
         return request(input);
     }
-    if (input.history?.length) {
-        const history = input.history;
-        input = { ...input, history: [] };
-        if (!checkpoint?.saved && await fits(input, budget)) {
-            let start = 1, end = history.length;
-            while (start < end) {
-                const mid = Math.floor((start + end) / 2);
-                input.history = history.slice(mid);
-                if (await fits(input, budget)) end = mid;
-                else start = mid + 1;
-            }
-            input.history = history.slice(start);
-            return request(input);
+    // Intermediate notes cover source material. Restore the conversation
+    // when Damon answers, including after a resumed or revisited read.
+    if (history?.length) input = { ...input, history: [] };
+    const respond = async data => {
+        if (!await fitDialogue(data, history, candidate => fits(candidate, finalBudget))) {
+            throw new Error('The review exceeds the current context. Increase the Assistant context and resume.');
         }
-        describeRequest(input);
-    }
+        return request(data);
+    };
 
     if (occupied) throw new Error('Resume or discard the saved review before starting a different long read.');
     const { passages = [], ...base } = input;
@@ -210,7 +204,7 @@ export async function readChapters(input, { budget, sectionBudget = budget, fina
     const references = [...evidence.values()];
     if (references.length && await fits({ ...final, evidence: references }, finalBudget)) final.evidence = references;
     progress('Writing the answer…');
-    let result = await request(final);
+    let result = await respond({ ...final });
     // One bounded verification pass. A model cannot start an open-ended
     // sequence of lookups or pass a provisional proposal to the editor.
     if (Array.isArray(result.revisit) && result.revisit.length) {
@@ -238,7 +232,7 @@ export async function readChapters(input, { budget, sectionBudget = budget, fina
         }
         if (revisited.length) {
             progress('Checking original sources…');
-            result = await request({ ...final, revisited });
+            result = await respond({ ...final, revisited });
         }
     }
     if (splitBooks) result = { ...result, proposal: undefined, reviewOnly: true };

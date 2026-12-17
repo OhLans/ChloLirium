@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import express from 'express';
 import { planFile, readPlan, withPlan } from '../storage/chatgpt-plan.js';
 import { accessToken, accounts, authorization, exchange, models, PlanError, registration, respond, signOut } from './backends/chatgpt-plan.js';
-import { assistantInputLimit, assistantInstructions, reasoningLevels } from '../../public/shared/story-memory.js';
+import { assistantInputLimit, memoryInputLimit, assistantInstructions, reasoningLevels } from '../../public/shared/story-memory.js';
 
 export const router = express.Router();
 const pending = new Map();
@@ -95,7 +95,7 @@ async function run(action, file, body, signal) {
     if (action !== 'models' && (typeof model !== 'string' || !model || model.length > 200)) throw new PlanError('Select a ChatGPT model.');
     if (action === 'ask' && (typeof input !== 'string' || !input || input.length > assistantInputLimit)) throw new PlanError('Invalid Assistant input.');
     if (action === 'memory' && (typeof input !== 'string' || typeof instructions !== 'string'
-        || input.length + instructions.length > assistantInputLimit || !input.trim() || !instructions.trim())) {
+        || input.length + instructions.length > memoryInputLimit || !input.trim() || !instructions.trim())) {
         throw new PlanError('Check the Memory prompt and input size. Try a smaller selection.');
     }
     const effort = ['ask', 'test'].includes(action) ? body.effort : undefined;

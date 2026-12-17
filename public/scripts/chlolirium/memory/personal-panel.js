@@ -10,7 +10,7 @@ function settingsPanel(group, settings, save) {
     const share = field(group, 'Remember preferences across conversations', 'checkbox', settings.share);
     const corrections = field(group, 'Learn from repeated corrections', 'checkbox', settings.corrections);
     const budget = field(group, 'Maximum memory context in tokens', 'number', settings.budget, [64, 4096]);
-    group.append(node('small', 'Applies to all Damon conversations. Saved preferences survive Clear conversation. Relevant entries go to your chosen assistant model, never directly into roleplay.'),
+    group.append(node('small', 'These settings control saved notes, which survive Clear conversation. What you and Damon say stays in your shared conversation and can go to the selected model, even if you decline to save a note.'),
         button('Save memory settings', async () => {
             if (!budget.reportValidity()) return;
             await save({ action: 'settings', settings: {

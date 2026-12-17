@@ -2,6 +2,7 @@
 // No callbacks, event subscriptions, tool grants or executable fields.
 export const sources = {
     task: 'Task text only', book: 'One Lorebook', preset: 'Active preset',
+    interface: 'Open panels and extension inventory', conversation: 'Damon conversation within context budget',
     recent: 'Last 8 story messages', tracker: 'Current tracker snapshot',
 };
 
@@ -15,13 +16,13 @@ export function specialistChange(candidate, agents = [], frontend = false) {
     }
     const before = agents.find(row => key(row.name) === key(name));
     if (action === 'create' && before) throw new Error('That name is taken. Edit the existing agent instead.');
-    if (['edit', 'delete', 'run'].includes(action) && !before) throw new Error('Choose an existing agent in this conversation.');
+    if (['edit', 'delete', 'run'].includes(action) && !before) throw new Error('Choose an existing saved agent.');
     if (action === 'delete') return { action, before };
     const agent = action === 'run' ? before : { name: before?.name ?? name.trim(), instructions, source, connection };
     if (!text(agent.instructions, 6000) || typeof agent.connection !== 'string' || agent.connection.length > 512
-        || !Object.hasOwn(sources, agent.source) || typeof agent.source !== 'string'
-        || (frontend && ['tracker', 'recent'].includes(agent.source))) throw new Error('Check the instructions, connection and data source.');
+        || !Object.hasOwn(sources, agent.source) || typeof agent.source !== 'string') throw new Error('Check the instructions, connection and data source.');
     if (['once', 'run'].includes(action)) {
+        if (frontend && ['recent', 'tracker'].includes(agent.source)) throw new Error('Open the character chat to run this agent with its story data.');
         if (!text(task, 4000)) throw new Error('Give the agent one specific task.');
         if (agent.source === 'book' && !text(book, 512)) throw new Error('Select one Lorebook under Context first.');
         return { action, agent, task, ...(agent.source === 'book' && { book }) };

@@ -1,4 +1,6 @@
 import { characters, chat, name1, this_chid } from '../../../script.js';
+import { extensionNames, extension_settings, getExtensionManifest } from '../../extensions.js';
+import { world_names } from '../../world-info.js';
 import { oai_settings } from '../../openai.js';
 import { assistantQuestion } from './context-plan.js';
 import { activeLorebook } from '../lorebooks/drawer.js';
@@ -10,13 +12,91 @@ const panels = {
     'chlo-regex-drawer': 'Regex',
 };
 
-// Never scrape a drawer's text, form fields or credentials. Capture identifiers
-// only, and resolve contents through the existing tools when requested.
+// Navigation resolves only to the same drawer launchers the author uses.
+export function destinationFor(question) {
+    if (!/\b(?:take me to|navigate to|open|show me where|where (?:do i|can i|is|are)|how (?:do|can) i (?:open|find|access))\b/i.test(question)) return;
+    if (/\b(?:entry|entries|chapter|chat|reading|review|messages?)\b/i.test(question)) return;
+    if (/\bagents?\b/i.test(question)) return 'agents';
+    return Object.entries(panels).find(([, name]) => question.toLowerCase().includes(name.toLowerCase()))?.[0];
+}
+
+export function navigationButton(item, widget) {
+    const id = item.destination;
+    if (!id || (id !== 'agents' && !Object.hasOwn(panels, id))) return;
+    const label = id === 'agents' ? 'Agents' : panels[id];
+    return { label: 'Open ' + label, open() {
+        if (id === 'agents') return widget.show('agents');
+        const panel = document.getElementById(id);
+        const toggle = panel?.closest('.drawer')?.querySelector('.drawer-toggle');
+        if (!toggle) throw new Error('This panel is unavailable here.');
+        if (!panel.classList.contains('openDrawer')) toggle.click();
+    } };
+}
+
+// Use the live application registry and the accessible labels of controls.
+// Never serialize raw settings, text fields, chat DOM or authentication forms.
+export function extensionInventory() {
+    return {
+        editable: ['Story Tracker', 'Story Memory', 'Guided Generations'],
+        installed: extensionNames.map(id => {
+            const info = getExtensionManifest(id);
+            return { name: info?.display_name || id, version: info?.version, enabled: !extension_settings.disabledExtensions?.includes(id) };
+        }),
+    };
+}
+
+const visible = node => node.getClientRects().length && getComputedStyle(node).visibility === 'visible';
+const label = node => (node.getAttribute('aria-label') || node.title || '').trim().slice(0, 100);
+const drawerSelector = '.openDrawer, dialog[open], [role="dialog"], #chlo-workspace.open, #chlo-tracker:not([hidden]), #damon-settings:not([hidden])';
+function openPanels() {
+    return [...document.querySelectorAll(drawerSelector)].filter(visible);
+}
+
+export function inspectFrontend(session) {
+    const drawers = openPanels().map(panel => {
+        const name = panels[panel.id] || label(panel) || panel.id || 'Dialog';
+        const controls = [];
+        const seen = new Set();
+        for (const node of panel.querySelectorAll('button, [role=button], [role=tab], [role=switch], input[type=checkbox], input[type=radio], input[type=range], select')) {
+            if (node.closest(drawerSelector) !== panel || !visible(node)) continue;
+            const title = label(node) || node.labels?.[0]?.firstChild?.nodeValue?.trim().slice(0, 80)
+                || (node.matches('button, [role=tab]') && !node.childElementCount && node.textContent.length <= 60 ? node.textContent.trim() : '');
+            if (!title || /password|secret|api.?key|bearer |credential|access token/i.test(title)) continue;
+            const state = node.matches('input[type=checkbox],input[type=radio]') ? node.checked
+                : node.matches('input[type=range]') ? node.valueAsNumber
+                    : node.getAttribute('aria-pressed') ?? node.getAttribute('aria-selected') ?? node.getAttribute('aria-checked') ?? node.getAttribute('aria-expanded') ?? undefined;
+            const control = { title, state, disabled: node.disabled || undefined };
+            const key = JSON.stringify(control);
+            if (!seen.has(key)) controls.push(control);
+            seen.add(key);
+        }
+        return { name, controls };
+    });
+    return { drawers, extensions: extensionInventory(), agents: session.assistant.agents?.map(agent => agent.name) ?? [] };
+}
+
+export function frontendContext(session, question = '') {
+    const frontend = {
+        capabilities: ['Read chats', 'UI and extensions', 'Edit Lorebooks and presets', 'Tracker', 'Writing', 'Memory', 'Prompts', 'Agents', 'Routines'],
+        characters: characters.length, lorebooks: world_names.length, agents: session.assistant.agents?.map(agent => agent.name) ?? [],
+    };
+    if (/\b(?:extensions?|expansions?|plugins?|add-ons?)\b|расширени|плагин/iu.test(question)) frontend.extensions = extensionInventory();
+    if (/\b(?:on (?:my |the )?screen|looking at|open (?:panels?|drawers?)|controls?|switches|which (?:tab|panel|drawer)|what (?:do you|can you) see)\b|на экране/iu.test(question)) {
+        Object.assign(frontend, inspectFrontend(session));
+    }
+    if (/\b(?:list|which|what|show)\b.*\blorebooks\b/i.test(question)) frontend.books = [...world_names];
+    return frontend;
+}
+
 export function workspace(session) {
     const drawer = Object.keys(panels).find(id => document.getElementById(id)?.classList.contains('openDrawer'));
     const panel = panels[drawer] ?? (document.querySelector('#chlo-workspace.open') ? 'Memory' : undefined);
     const story = session?.file?.replace(/\.jsonl$/, '');
     const view = { panel, story, preset: oai_settings.preset_settings_openai };
+    if (document.getElementById('rn-left-rail')) {
+        view.navigator = document.body.classList.contains('rn-collapsed') ? 'collapsed' : 'open';
+        view.topBar = document.body.classList.contains('rn-top-collapsed') ? 'collapsed' : 'open';
+    }
     if (story) Object.assign(view, { character: characters[this_chid]?.name, persona: name1 });
     if (session?.group) view.group = session.group;
     if (panel === 'Lorebooks') Object.assign(view, activeLorebook());
@@ -41,11 +121,17 @@ export function workspace(session) {
 export function screenContext(view, session, target) {
     const screen = { view: session.group ? 'Group' : session.frontend ? 'Home' : 'Character chat' };
     for (const key of ['panel', 'section', 'book', 'uid', 'story', 'scene', 'group', 'character', 'persona',
-        'preset', 'tracker', 'messageCount', 'lastSwipe', 'selectedMessage', 'damonSettings']) {
+        'navigator', 'topBar', 'preset', 'tracker', 'messageCount', 'lastSwipe', 'selectedMessage', 'damonSettings']) {
         const value = view?.[key];
         if (typeof value === 'string' && value) screen[key] = value.slice(0, 100);
         else if (typeof value === 'number' || typeof value === 'boolean') screen[key] = value;
     }
+    const open = openPanels();
+    const names = open.map(node => panels[node.id] || label(node) || node.id || 'Dialog');
+    if (names.length) screen.openPanels = names.join(' · ');
+    const tabs = open.flatMap(node => [...node.querySelectorAll('[role=tab][aria-selected=true]')].filter(visible)
+        .map(tab => label(tab) || tab.textContent.trim().slice(0, 60)));
+    if (tabs.length) screen.tabs = tabs.join(' · ');
     if (target) {
         screen.selection = target.kind;
         if (target.kind === 'book') {
@@ -80,11 +166,9 @@ export function workspaceOptions(view, question, options) {
 export function bindWorkspace(host, active) {
     const button = host.querySelector('#damon-view');
     const info = host.querySelector('#damon-view-info');
-    let captured;
     function snapshot() {
         const session = active();
-        const view = workspace(session);
-        return !view.panel && captured?.session === session && captured?.view.panel ? captured.view : view;
+        return workspace(session);
     }
     function update() {
         if (host.hidden) return;
@@ -108,10 +192,6 @@ export function bindWorkspace(host, active) {
         button.setAttribute('aria-expanded', String(!info.hidden));
         update();
     };
-    document.addEventListener('pointerdown', event => {
-        if (!host.contains(event.target)) captured = null;
-        else captured = { session: active(), view: snapshot() };
-    }, true);
     const observer = new MutationObserver(update);
     for (const id of [...Object.keys(panels), 'chlo-workspace', 'chlo-tracker', 'chlo-lore-entries', 'chlo-lore-editor']) {
         const node = document.getElementById(id);

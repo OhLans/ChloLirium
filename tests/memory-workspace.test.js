@@ -357,7 +357,8 @@ test('specialist changes require separate matching consent on the exact revision
     expect(await approve('create')).toHaveLength(1);
     expect(await state('approve', revision, { consent: 'create' })).toMatchObject({ conflict: true });
     expect(() => specialistChange(create, current.agents)).toThrow();
-    expect(() => specialistChange({ ...create, source: 'recent' }, [], true)).toThrow();
+    expect(specialistChange({ ...create, source: 'recent' }, [], true).agent.source).toBe('recent');
+    expect(() => specialistChange({ ...create, source: 'recent', action: 'once', task: 'Check the scene.' }, [], true)).toThrow(/Open the character chat/);
     expect(() => specialistChange({ ...create, source: 'all' })).toThrow();
     await stage({ ...create, action: 'edit', instructions: 'Check the timeline.' });
     expect((await approve('edit'))[0].instructions).toEqual('Check the timeline.');
@@ -403,13 +404,15 @@ test('Damon shares a revision and log, scopes approvals and retains older settin
     const load = { ...chat, action: 'load', unified: true };
     const home = { scope: 'frontend', action: 'load', unified: true };
     const initial = await assistantState(dir, load);
-    expect(initial).toMatchObject({ thread: [], archive: [old], plan });
+    expect(initial).toMatchObject({ thread: [{ ...old, readOnly: true, origin: initial.origin }], plan });
+    expect((await assistantState(dir, load)).thread).toEqual(initial.thread);
+    expect((await assistantState(dir, home)).thread).toEqual(initial.thread);
     const reply = { question: 'Update rules', answer: 'Review', sources: [], origin: 'frontend',
         proposal: { tool: 'rules', change: { before: '', rules: 'Check the timeline' } } };
     const saved = await assistantState(dir, { ...load, action: 'append', revision: initial.revision, reply });
     const shared = await assistantState(dir, home);
     expect(shared.thread).toEqual(saved.thread);
-    expect(shared.thread[0].origin).toBe(initial.origin);
+    expect(shared.thread[1].origin).toBe(initial.origin);
     expect(shared).not.toHaveProperty('byChat');
     expect(shared.plan).toEqual(plan);
     const approve = { action: 'approve', revision: shared.revision, consent: 'rules' };
@@ -482,8 +485,8 @@ test('completed research belongs to its original review and clears with the priv
     for (const other of [home, { ...chat, file: prior.file }, { ...chat, integrity: 'different' }]) {
         const [visible] = (await assistantState(dir, { ...other, action: 'load' })).thread;
         expect(visible.answer).toBe('The report');
-        expect(visible.researchNotes).toBeUndefined();
-        expect(visible.receipt.activity).toBeUndefined();
+        expect(visible.researchNotes).toEqual(report.researchNotes);
+        expect(visible.receipt.activity).toEqual(report.receipt.activity);
     }
     await assistantState(dir, { ...home, action: 'clear', revision: saved.revision });
     expect((await load()).thread).toEqual([]);
@@ -510,4 +513,26 @@ test('Damon retains the whole transcript, shares budgets and connection everywhe
     expect(await assistantState(dir, { ...home, action: 'load' })).toMatchObject({ profile: 'saved', plan: null });
     await assistantState(dir, { ...home, action: 'clear', revision: state.revision });
     expect(await assistantState(dir, { ...chat, action: 'load' })).toMatchObject({ thread: [], contextTokens: 32000, profile: 'saved' });
+});
+
+test('a saved agent and its approved input choice follow Damon from chat to Home', async () => {
+    const { specialistChange } = await import('../public/shared/damon-specialists.js');
+    await writeFile(path.join(dir, 'settings.json'), '{}');
+    const chat = { avatar, file, integrity: 'current', unified: true };
+    const home = { scope: 'frontend', unified: true };
+    const initial = await assistantState(dir, { ...chat, action: 'load' });
+    const create = { name: 'Ada', source: 'interface', action: 'create', instructions: 'Explain visible controls.' };
+    const change = specialistChange(create);
+    const proposal = { tool: 'specialist', change };
+    const saved = await assistantState(dir, { ...chat, action: 'append', revision: initial.revision,
+        reply: { question: 'Create Ada', answer: 'Review', sources: [], proposal } });
+    const approved = await assistantState(dir, { ...chat, action: 'approve', revision: saved.revision, consent: 'create' });
+    expect(approved.agents).toEqual([change.agent]);
+    const loaded = await assistantState(dir, { ...home, action: 'load' });
+    expect(loaded.agents).toEqual(approved.agents);
+    const remove = { tool: 'specialist', change: specialistChange({ action: 'delete', name: 'Ada' }, loaded.agents) };
+    const next = await assistantState(dir, { ...home, action: 'append', revision: loaded.revision,
+        reply: { question: 'Remove Ada', answer: 'Review', sources: [], proposal: remove } });
+    await assistantState(dir, { ...home, action: 'approve', revision: next.revision, consent: 'delete' });
+    expect((await assistantState(dir, { ...chat, action: 'load' })).agents).toEqual([]);
 });

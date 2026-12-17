@@ -53,7 +53,10 @@ export function taskFor(question, target, previous) {
     const request = question.replace(/\btracker agent prompts?\b/ig, 'tracker prompt');
     if (/\b(?:delegate|delegation|one[- ]time (?:agent|specialist)|saved (?:agents?|specialists?))\b/i.test(request)
         || /\b(?:create|design|use|make|propose|run|need|list|edit|update|change|remove|delete|manage|save|add|ask|build|show|start)\b.*\b(?:agents?|specialists?)\b/i.test(request)) return 'specialist';
-    if (/\b(?:guided generations?|extension settings|tracker (?:settings|prompts?|instructions)|(?:cast|thoughts?|timeline|bonds?|summary|consolidation) prompts?|story memory (?:settings|defaults|response limit|prompts?))\b/i.test(request)) return 'extension';
+    if (/\b(?:extensions?|expansions?|plugins?|add-ons?)\b/i.test(request)
+        && !/\b(?:lorebooks?|entries|entry)\b/i.test(request)) return extensionFor(request) ? 'extension' : 'frontend';
+    if (/\b(?:configure|edit|adjust|change|set up|customize|turn on|turn off)\b.*\bstory (?:memory|tracker)\b/i.test(request)) return 'extension';
+    if (/\b(?:guided generations?|tracker (?:settings|prompts?|instructions)|(?:cast|thoughts?|timeline|bonds?|summary|consolidation) prompts?|story memory (?:settings|defaults|response limit|prompts?))\b/i.test(request)) return 'extension';
     if (/\b(?:lavender milk|story tracker)\b/i.test(question) && /\b(?:investigat\w*|resurrect\w*|cast|duplicate\w*|relationship\w*|bonds?|thoughts?|gojo lee)\b/i.test(question)) return 'tracker';
     if (previous === 'tracker' && /\b(?:permanent(?:ly)?|future updates|from now on)\b/i.test(question)) return 'tracker';
     if (/\b(?:private|damon|assistant|behavio[u]?ral) rules?\b/i.test(question)) return 'rules';
@@ -82,7 +85,7 @@ export function taskFor(question, target, previous) {
     if (/\b(?:tracker|active cast|reconstruct (?:the )?timeline|relationship values|everyone.s thoughts|bonds?|missing NPCs?|sparks?)\b/i.test(question) && !/\bopen (?:the )?tracker\b/i.test(question)) return 'tracker';
     if (/\b(?:presets?|temperature|top[_ -]?p|frequency penalty|presence penalty|prompt block|writing.style instructions|repetitive|instructions? that (?:encourage|make)|model.+dialogue for my persona)\b/i.test(question)) return 'preset';
     if (/\b(?:lorebooks|entries|entry|lorebook|keywords?|dividers?)\b/i.test(question)
-        && /\b(?:merge|compare|deduplicate|rewrite|outdated|constant|conditional|organize|organise|activation|dividers?|keywords?|shorten|condense|correct|compress|modify|edit|reorder)\b/i.test(question)
+        && /\b(?:merge|compare|deduplicate|expand|extend|update|rewrite|outdated|constant|conditional|organize|organise|activation|dividers?|keywords?|shorten|condense|correct|compress|modify|edit|reorder)\b/i.test(question)
         && !/\b(?:which|could we|can we)\b.*\bshorten\b/i.test(question)) return 'books';
     if (/\blorebooks\b.*\b(?:duplicates?|contradict\w*|inconsistent)\b/i.test(question)) return 'books';
     if (/\bcompare\b/i.test(question) && world_names.filter(n => namedBook(question, n)).length >= 2) return 'books';
@@ -167,7 +170,7 @@ function sampleWindows(chapters) {
 export async function runTask(ctx) {
     const { task, session, question, target, book, settings, single, history, linked, signal, story, mode, read, previous } = ctx;
     const input = { question, stage: 'tool-' + task, history, target, mode, selectedMessage: messageTarget(target) };
-    if (story) input.current = session.file;
+    if (story && !ctx.requestedStory) input.current = session.file;
     const result = { task, sources: [] };
     if (task === 'frontend' && session.group && story) {
         input.current = session.group;
@@ -236,7 +239,13 @@ export async function runTask(ctx) {
         input.trackerRules = trackerStory()?.reviewRules ?? '';
         if (/\b(?:investigat\w*|resurrect\w*|why|diagnos\w*|troubleshoot\w*|updating|stopped|broken|fail\w*)\b/i.test(question)) input.extensionSettings = await extensionSnapshot('tracker', question);
     }
-    if (!session.frontend && story && ['books', 'writing', 'tracker', 'flashback'].includes(task)) {
+    if (ctx.requestedStory) {
+        const { readings, passages, settings } = ctx.requestedStory;
+        result.readings = readings;
+        input.reading = readings.map(({ file, count, kind, start, end }) => ({ file, count, kind, start, end }));
+        input.passages = passages;
+        if (settings.length) input.savedSettings = settings;
+    } else if (!session.frontend && story && ['books', 'writing', 'tracker', 'flashback'].includes(task)) {
         const replay = task === 'flashback' && previous?.proposal?.tool === 'flashback' && /^Refine this flashback from the replay\./i.test(question)
             ? previous.proposal : undefined;
         const scope = task === 'books' ? bookStoryRequest(question) : question;

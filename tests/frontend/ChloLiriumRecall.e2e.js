@@ -294,6 +294,7 @@ test('assistant edits and summarization require approval, and stale summaries st
     await page.locator('#chlo-damon [data-mw=assistant-model]').click();
     await panel.getByLabel('Assistant connection').selectOption('memory');
     await panel.getByText('Use for all Damon conversations').click();
+    await expect(page.locator('#damon-settings')).toBeHidden();
     await openDamonSettings(page);
     await page.locator('#damon-settings [data-section=context]').click();
     await page.getByLabel('Assistant Lorebook').selectOption('Orchard');
@@ -799,14 +800,14 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
                 accounts: [{ id: 'trial', signedIn: true, enabled: true, label: 'Reader' }],
             } }));
             await page.route('**/api/chatgpt-plan/models', route => route.fulfill({ json: {
-                models: [{ id: 'example', name: 'Example', context: 200000, efforts: ['medium', 'xhigh'] }],
+                models: [{ id: 'example', name: 'Example', context: 100000, efforts: ['medium', 'xhigh'] }],
             } }));
-            // Only the two synthetic long messages are 60k tokens. Inflating
-            // unrelated UI prompts can cover the phone controls with a warning.
+            // Each long turn fits on its own. Together they exceed the model window.
             await page.route('**/api/tokenizers/openai/count*', route => {
                 const body = route.request().postData() ?? '';
-                if (!body.includes('a'.repeat(1000)) && !body.includes('b'.repeat(1000))) return route.continue();
-                return route.fulfill({ json: { token_count: 60000 } });
+                const turns = ['a', 'b'].filter(c => body.includes(c.repeat(1000))).length;
+                if (!turns) return route.continue();
+                return route.fulfill({ json: { token_count: turns * 60000 } });
             });
             await page.route('**/api/chatgpt-plan/ask', async route => {
                 const data = JSON.parse(route.request().postDataJSON().input);
@@ -895,7 +896,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await expect(host.getByRole('button', { name: 'Chapter 03 · #1', exact: true })).toBeVisible();
             await expect(host.getByText('Private note')).toHaveCount(0);
             await host.getByText(/4 requests ·/).click();
-            await expect(host.getByText(/Context per request · 200.000/)).toBeVisible();
+            await expect(host.getByText(/Context per request · 100.000/)).toBeVisible();
             await expect(host.getByText('Task budget · Unlimited')).toBeVisible();
             expect(requests).toHaveLength(0);
         });
@@ -910,7 +911,13 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
                 const answer = data.stage === 'section' ? 'Section ' + calls.length : 'Combined answer';
                 await route.fulfill({ json: { text: JSON.stringify({ answer }), model } });
             });
-            await page.route('**/api/tokenizers/openai/count*', route => route.fulfill({ json: { token_count: 60000 } }));
+            // Each long turn fits on its own. Together they exceed the model window.
+            await page.route('**/api/tokenizers/openai/count*', route => {
+                const body = route.request().postData() ?? '';
+                const turns = ['a', 'z'].filter(c => body.includes(c.repeat(1000))).length;
+                if (!turns) return route.continue();
+                return route.fulfill({ json: { token_count: turns * 60000 } });
+            });
             await page.evaluate(async () => {
                 const { recallSession } = await import('/scripts/chlolirium/recall/generation.js');
                 const { syncAssistant } = await import('/scripts/chlolirium/memory/assistant-state.js');
@@ -2318,7 +2325,10 @@ for (const width of [1440, 390]) {
         await expect(messages.last()).toContainText('Here is my reply.');
         await expect(panel.getByText('Check flashback')).toHaveCount(0);
         expect(calls).toHaveLength(1);
-        expect(JSON.stringify(calls)).not.toContain('three small boxes');
+        const payload = JSON.parse(calls[0].messages.at(-1).content);
+        expect(payload.awareness.reminders[0].preview).toContain('three small boxes');
+        expect(payload.awareness.reminders[0].key).toBeUndefined();
+        expect(payload.passages).toBeUndefined();
     });
 
     test('Damon clears the shared private conversation at ' + width, async ({ page }) => {
@@ -2731,10 +2741,12 @@ test('Frontend Damon reads a named story from Home with evidence and keeps the o
     expect(JSON.stringify(local)).not.toContain('ceremony');
     const remote = await ask('Read Another Character chat. What happened?');
     expect(remote.passages[0].text).toContain('secret shop');
-    expect(JSON.stringify(remote)).not.toMatch(/ceremony|should we cook|unused alternate/);
+    expect(remote.history.map(row => row.question)).toContain(local.question);
+    expect(JSON.stringify({ ...remote, history: [] })).not.toMatch(/ceremony|should we cook|unused alternate/);
     const settings = await ask('Read the summary settings in Another Character chat.');
     expect(settings.savedSettings[0].file).toBe('Another Character.jsonl');
-    expect(JSON.stringify(settings)).not.toMatch(/secret shop|ceremony|cook/);
+    expect(settings.history.at(-1).question).toEqual(remote.question);
+    expect(JSON.stringify({ ...settings, history: [] })).not.toMatch(/secret shop|ceremony|cook/);
     expect(await page.evaluate(() => SillyTavern.getContext().chat[0].mes)).toBe('A new morning. What should we cook?');
 });
 
@@ -2961,6 +2973,8 @@ test('Damon approvals gate saved and one-time agents even in Act mode and refuse
     await panel.getByRole('button', { name: 'Run once' }).click();
     await expect(panel.getByText('Agent result 6')).toBeVisible();
     expect(calls.slice(4).map(x => x.stage)).toEqual(['tool-worker', 'tool-combine']);
+    expect(calls[5].history.at(-1).question).toBe('Delegate once to an agent.');
+    expect(calls[5].awareness.screen.view).toBe('Character chat');
     expect(calls[4]).toEqual({ stage: 'tool-worker', mode: 'ask', instructions: create.instructions, question: 'Review just this sentence.' });
     await expect(approve).toHaveCount(0);
     await openDamonSettings(page);
@@ -3057,7 +3071,7 @@ for (const width of [1440, 390]) {
         await panel.getByLabel('Send to assistant').click();
         await expect(shortcut).toHaveAttribute('data-pending', '');
         const before = await ask('Any advice?');
-        expect(before.history).toEqual([]);
+        expect(before.history).toEqual([{ question: request, answer: 'Review this suggestion in Memory before I use it.' }]);
         expect(before.personalMemory).toBeUndefined();
         await shortcut.click();
         await expect(drawer.locator('[data-section=personal]')).toHaveAttribute('aria-pressed', 'true');
@@ -3244,6 +3258,8 @@ async function checkReview(page) {
     await expect(panel.locator('.mw-answer')).toHaveCount(4);
     expect(steps).toHaveLength(13);
     expect(steps.at(-1).stage).toBe('followup');
+    expect(steps.at(-1).history.map(row => row.question)).toContain('Which findings matter most in Chapters 6–8?');
+    expect(steps.at(-1).history[0].question).toContain('Read all nine chapters');
     expect(reads).toEqual([]);
     await panel.getByText('Citations · 36', { exact: true }).click();
     await expect(panel.locator('.damon-cites button')).toHaveCount(36);
@@ -3320,6 +3336,8 @@ for (const width of [1440, 390]) {
         await expect(log.getByText('Check flashback')).toHaveCount(0);
         await expect(log.locator('.damon-reminder')).toHaveCount(1);
         expect(inputs.at(-1).passages).toHaveLength(1);
+        expect(inputs.at(-1).history.at(-1).question).toBe('what scene?');
+        expect(inputs.at(-1).history.at(-1).reminders[0].preview).toContain('three small boxes');
         expect(JSON.stringify(inputs.at(-1))).not.toMatch(/rice ball|Private chapter/);
         await send('Do you remember what happened with the blue tin?');
         await expect(log).toContainText('Verified.');
@@ -3575,4 +3593,88 @@ test('Frontend Damon can display and send more than thirty exchanges and trim on
     expect(trimmed.awareness.exchangesIncluded).toEqual(trimmed.history.length);
     expect(trimmed.history.at(-1).question).toBe(input.question);
     await expect(panel.getByText('Saved #1', { exact: true })).toBeVisible();
+});
+
+for (const width of [1440, 390]) {
+    test('Frontend Damon discovers controls, extensions and chats from conversation at ' + width, async ({ page }) => {
+        test.setTimeout(155_000);
+        await page.setViewportSize({ width, height: 860 });
+        const { ask, inputs, panel } = await agentFixture(page, input => {
+            if (input.question === 'Check the one about the ceremony.' && !input.readResult) return { lookup: 'read chat', title: 'Alternate Timeline' };
+            if (input.question === 'Find the alternate version and check it for me.') {
+                if (!input.readResult) return { lookup: 'saved chat titles' };
+                if (input.readResult === 'saved chat titles') return { lookup: 'read chat', title: 'Alternate Timeline' };
+            }
+            return {};
+        });
+        await page.evaluate(() => {
+            const panel = document.createElement('section');
+            panel.setAttribute('role', 'dialog');
+            panel.setAttribute('aria-label', 'Expansion preferences');
+            panel.style.cssText = 'position:fixed;top:50px;left:5px;width:50px;pointer-events:none';
+            panel.innerHTML = '<input aria-label="Status lights" type="checkbox" checked><input aria-label="Password" type="password" value="TESTSECRET"><textarea>MYDRAFT</textarea>';
+            document.body.append(panel);
+        });
+        const ui = await ask('Which controls are on my screen?');
+        expect(ui.awareness.screen.openPanels).toContain('Expansion preferences');
+        const drawer = ui.awareness.frontend.drawers.find(row => row.name === 'Expansion preferences');
+        expect(drawer.controls).toContainEqual({ title: 'Status lights', state: true });
+        expect(JSON.stringify(ui)).not.toMatch(/TESTSECRET|MYDRAFT/);
+        await page.locator('[aria-label="Expansion preferences"]').evaluate(node => node.remove());
+        const ext = await ask('Which expansions do I have?');
+        expect(ext.awareness.frontend.extensions.editable).toContain('Guided Generations');
+        expect(ext.awareness.since.changed.openPanels[0]).toContain('Expansion preferences');
+        const list = await ask('List my saved chats.');
+        expect(list.savedChats.characters.flatMap(row => row.titles)).toContain('Alternate Timeline');
+        expect(JSON.stringify(list)).not.toContain('formal ceremony');
+        await panel.getByLabel('Ask Damon').fill('Check the one about the ceremony.');
+        await panel.getByLabel('Send to assistant').click();
+        await expect(panel.getByText('Agent result 5', { exact: true })).toBeVisible();
+        expect(inputs[4].history).toHaveLength(3);
+        expect(inputs[4].passages.map(row => row.text)).toEqual(['The lingonberry cookies were part of a formal ceremony.']);
+        await openChat(page);
+        const live = await ask('Read this entire chat.');
+        expect(live.passages[0].text).toContain('should we cook');
+        expect(live.history).toHaveLength(4);
+        const expanded = await ask('Expand the Orchard lorebook entry with more detail.');
+        expect(expanded.stage).toBe('tool-books');
+        expect(expanded.books[0].book).toBe('Orchard');
+        expect(expanded.history).toHaveLength(5);
+        const mixed = await ask('Read the Alternate Timeline chat and expand the Orchard lorebook entry.');
+        expect(mixed.books[0].book).toBe('Orchard');
+        expect(mixed.passages[0].text).toContain('formal ceremony');
+        expect(mixed.recent).toBeUndefined();
+        expect(mixed.profiles).toBeUndefined();
+        const before = inputs.length;
+        await panel.getByLabel('Ask Damon').fill('Find the alternate version and check it for me.');
+        await panel.getByLabel('Send to assistant').click();
+        await expect(panel.getByText('Agent result ' + (before + 3), { exact: true })).toBeVisible();
+        const [start, catalog, read] = inputs.slice(before);
+        expect(catalog.availableReads).toEqual(['read chat']);
+        expect(catalog.savedChats.characters.flatMap(row => row.titles)).toContain('Alternate Timeline');
+        expect(read.passages[0].text).toContain('formal ceremony');
+        expect(read.savedChats).toBeUndefined();
+        expect(read.availableReads).toBeUndefined();
+        expect(read.history).toEqual(start.history);
+        await ask('Where can I find Extensions?');
+        await panel.getByRole('button', { name: 'Open Extensions', exact: true }).click();
+        await expect(page.locator('#rm_extensions_block')).toBeVisible();
+    });
+}
+
+test('Frontend Damon can read saved group chats without changing the open view', async ({ page }) => {
+    const { ask } = await agentFixture(page, () => ({}));
+    await page.evaluate(async () => {
+        const { groups } = await import('/scripts/group-chats.js');
+        groups.push({ id: 'group-one', name: 'Study Club', chats: ['Club Diary'], chat_id: 'Club Diary', members: [] });
+    });
+    await page.route('**/api/chats/group/get', route => route.fulfill({ json: [
+        { chat_metadata: { private: 'group metadata' } },
+        { name: 'Author', is_user: true, mes: 'The first group message.' },
+        { name: 'Guest', mes: 'The last group message.' },
+    ] }));
+    const saved = await ask('Read the Study Club group chat.');
+    expect(saved.awareness.screen.view).toBe('Home');
+    expect(saved.passages.map(row => row.text)).toEqual(['The first group message.', 'The last group message.']);
+    expect(JSON.stringify(saved)).not.toContain('group metadata');
 });

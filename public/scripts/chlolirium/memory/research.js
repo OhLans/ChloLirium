@@ -2,8 +2,8 @@ import { dialogueQuestion } from './context-plan.js';
 import { chapterNumber, mentionedChapters } from './chapter-request.js';
 import { sourceDigest } from '../../../shared/story-memory.js';
 
-// The caller restricts this list to the active origin. Older replies already
-// stored message ranges, even though they have no saved section notes.
+// Follow a completed review across views. Older replies may have a source
+// range but no review ID or saved section notes.
 export function reviewKey(item) {
     if (item?.reviewId) return item.reviewId;
     if (item?.readings?.length || item?.books?.length || item?.reviewed || item?.sources?.length) {
@@ -52,7 +52,7 @@ export function researchRequest(question, thread, options = {}) {
     }
     if (!target && !restricted && !status && item?.bookFocus && !item.parts && !item.readings?.length) return;
     if (!target && !restricted && !status && (!item || !follow.test(question))) return;
-    if (!item) return { answer: 'I can’t find a saved review here. No sources were opened. Select a review in its original chat to ask about it.' };
+    if (!item) return { answer: 'I can’t find a saved review. No sources were opened. Select Ask about this review under a report to discuss it.' };
     if (status) return { item, answer: coverageAnswer(item, question, options.expectedFiles) };
     return { item };
 }

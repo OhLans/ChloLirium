@@ -1,7 +1,7 @@
 import { recallRequest } from '../recall/generation.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
 import { memoryContext, preferenceCandidate } from '../../../shared/damon-memory.js';
-import { conversation, checkAssistant, syncAssistant } from './assistant-state.js';
+import { checkAssistant, syncAssistant } from './assistant-state.js';
 
 export async function requestPersonal(session, changes = {}, signal = session.signal) {
     const scope = session.frontend ? 'frontend' : undefined;
@@ -31,7 +31,7 @@ export async function withPersonalMemory(session, question, options, signal, sen
     const { target, share, force, routine } = options;
     const direct = !target && !share && !force && !routine;
     const { settings, revision } = state;
-    const candidate = direct && preferenceCandidate(question, conversation(session), settings);
+    const candidate = direct && preferenceCandidate(question, session.assistant.thread, settings);
     if (direct && !settings.enabled && preferenceCandidate(question, [], { enabled: true, mode: 'explicit' })?.explicit) {
         throw new Error('Personal memory is off. Enable it under Memory to save a preference.');
     }
@@ -46,7 +46,7 @@ export async function withPersonalMemory(session, question, options, signal, sen
     if (candidate?.explicit) {
         const answer = await learn();
         checkAssistant(session);
-        return syncAssistant(session, 'append', { reply: { question, answer, localMemory: true, receipt: { provider: 'Personal memory' }, sources: [] } }, signal);
+        return syncAssistant(session, 'append', { reply: { question, answer, receipt: { provider: 'Personal memory' }, sources: [] } }, signal);
     }
     // Apply scope before ranking. A pinned story preference must not crowd
     // unrelated personal preferences out of a small context.

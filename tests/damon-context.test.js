@@ -116,10 +116,9 @@ test('one conversation spans providers, accounts, legacy records, views and topi
         exchange('frontend', 'Before routes', { receipt: { provider: 'ChatGPT' } }),
     ];
     const { scope, history } = selectHistory(rows, dialogue);
-    expect(history.map(row => row.question)).toEqual(['First', 'Second', 'Tool conversation', 'Different model', 'Other account',
-        'Third', 'Claude', 'Before receipts', 'Before routes']);
-    expect(scope.historyPositions).toEqual([1, 2, 3, 5, 6, 7, 9, 10, 11]);
-    expect(scope.historyOmissions).toEqual({ scoped: [4, 8] });
+    expect(history).toEqual(rows.map(({ question, answer }) => ({ question, answer })));
+    expect(scope.historyPositions).toEqual(rows.map((_, i) => i + 1));
+    expect(scope.historyOmissions).toEqual({});
     expect(JSON.stringify({ scope, history })).not.toMatch(/chat-x|chat-y|private-account|saved-profile|Reader|hidden/);
     expect(selectHistory(rows, { ...dialogue, origin: 'frontend' }).history).toEqual(history);
 });
@@ -134,6 +133,12 @@ test('visible local replies and story clarifications are dialogue, including on 
     expect(history).toEqual(rows.map(({ question, answer }) => ({ question, answer })));
     expect(scope.historyOmissions).toEqual({});
     expect(scope.viewChanges.at(-1)).toEqual({ from: 3, view: 'Group' });
+});
+
+test('conversation contains the visible reminder, never its hidden source key or tool state', () => {
+    const row = exchange('chat-x', 'What scene?', { reminders: [{ key: 'secret', text: 'Check the scene', preview: 'The park' }] });
+    const { history } = selectHistory([row]);
+    expect(history).toEqual([{ question: 'What scene?', answer: 'OK', reminders: [{ text: 'Check the scene', preview: 'The park' }] }]);
 });
 
 test('history follows actual budget, with reversible context probes and no turn or character cap', async () => {

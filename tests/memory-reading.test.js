@@ -71,9 +71,9 @@ test('small chapters go to the model once with every original message', async ()
 });
 
 test('even one message larger than the plan route limit is read exactly once in order', async () => {
-    const input = reading(['🍏'.repeat(260001)]);
+    const input = reading(['🍏'.repeat(assistantInputLimit / 2 + 1)]);
     const calls = [];
-    const result = await readChapters(input, options(calls, 1000000));
+    const result = await readChapters(input, options(calls, assistantInputLimit * 2));
     const parts = calls.slice(0, -1);
     expect(result.parts).toBe(2);
     expect(parts.map(part => part.passages[0].text).join('')).toBe(input.passages[0].text);
@@ -316,4 +316,19 @@ test('receipts separate provider totals from estimated shares and store counts o
     expect(next.split.input + next.split.output).toBe(21757);
     expect(next.split.estimated).toBe(true);
     expect(usage.split.input).toBe(20200);
+});
+
+test('multi-pass synthesis restores the full conversation after reading source sections', async () => {
+    const calls = [];
+    const input = reading(['A'.repeat(750), 'B'.repeat(750)]);
+    const history = [{ question: 'From Home', answer: 'First' }, { question: 'After a switch', answer: 'Second' }];
+    await readChapters({ ...input, history }, options(calls, 1100));
+    expect(calls.at(-1)).toMatchObject({ stage: 'synthesis', history });
+});
+
+test('the previous transport ceiling cannot silently remove in-budget conversation', async () => {
+    const calls = [];
+    const history = [{ question: 'Large but within budget', answer: 'a'.repeat(530000) }];
+    await readChapters({ ...reading(['short']), history }, { ...options(calls, 120000), count: text => Math.ceil(text.length / 6) });
+    expect(calls[0].history).toEqual(history);
 });

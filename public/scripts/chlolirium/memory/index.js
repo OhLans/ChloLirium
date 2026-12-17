@@ -16,7 +16,7 @@ import { reviewKey } from './research.js';
 import { renderAnswer } from './answer.js';
 import { approvalCard, showAgents, showRules } from './specialists.js';
 import { savedTurns } from './story-access.js';
-import { bindWorkspace, workspaceOptions } from './workspace.js';
+import { bindWorkspace, workspaceOptions, navigationButton } from './workspace.js';
 import { checkAssistant, sameOrigin, historyWasCleared, syncAssistant } from './assistant-state.js';
 import { sourceKey, sourceTitle } from './retrieval.js';
 import { showAssistantModel } from './chatgpt.js';
@@ -741,7 +741,7 @@ function showSection(section) {
 }
 
 function hasHistory(session) {
-    return session?.assistant?.thread.length || session?.assistant?.archive?.length || !!session?.assistant?.reading;
+    return session?.assistant?.thread.length || !!session?.assistant?.reading;
 }
 
 async function clearConversation(session) {
@@ -807,10 +807,6 @@ function assistant({ session, index }, body) {
     if (!session.assistant) return body.append(node('small', session.loading ? 'Loading the assistant…' : 'Could not load the assistant. Reopen the widget to try again.'));
     const history = session.assistant.thread;
     session.access = agent.mode();
-    if (session.assistant.archive?.length) {
-        const archive = section(body, 'Earlier conversation · ' + chatLabel(session.file));
-        for (const item of session.assistant.archive) archive.append(messageBubble(true, item.question), messageBubble(false, renderAnswer(item)));
-    }
     const count = session.visibleExchanges ?? 40;
     const visible = history.slice(-count);
     if (visible.length < history.length) body.append(button('Show earlier exchanges', () => {
@@ -851,8 +847,7 @@ function assistant({ session, index }, body) {
             }
             const scope = item.receipt.awareness;
             if (scope) {
-                info.append(node('small', 'Private exchanges · ' + scope.exchangesIncluded + ' included, ' + scope.compatibleExchanges
-                    + ' eligible, ' + scope.retainedExchanges + ' retained'));
+                info.append(node('small', 'Private exchanges · ' + scope.exchangesIncluded + ' included, ' + scope.retainedExchanges + ' retained'));
                 if (scope.since) {
                     const change = section(info, 'Since the previous request');
                     const { changed, entered, left, baseline, rulesChanged, connectionChanged } = scope.since;
@@ -874,8 +869,8 @@ function assistant({ session, index }, body) {
                     trace.append(node('small', 'Numbered from the oldest exchange in the private log when you asked. Each number covers one question and answer.'));
                     for (const change of scope.viewChanges ?? []) trace.append(node('small', change.view + ' from #' + change.from));
                     trace.append(node('small', 'Included · ' + (positions(scope.historyPositions) || 'None')));
-                    const reasons = { scoped: 'Local or private', connection: 'Previous version’s connection filter',
-                        review: 'Focused source review', topic: 'Different topic', window: 'History window', budget: 'Context limit' };
+                    const reasons = { scoped: 'Earlier memory setting', connection: 'Earlier connection filter',
+                        review: 'Earlier review filter', topic: 'Earlier topic filter', window: 'Earlier history limit', budget: 'Context limit' };
                     for (const [reason, numbers] of Object.entries(scope.historyOmissions)) {
                         trace.append(node('small', (reasons[reason] ?? reason) + ' · ' + positions(numbers)));
                     }
@@ -886,12 +881,15 @@ function assistant({ session, index }, body) {
             }
             if (item.parts && !item.readings?.length) info.append(node('small', 'Read in ' + item.parts + ' parts.'));
         }
+        reviewDetails(body, item);
         if (!local && !item.remote) continue;
         if (item.continuity && local) {
             renderFindings(body, session, item, () => !busy() && activeAssistant() === session, () => {
                 if (activeAssistant() === session) render();
             });
         }
+        const navigation = item === history.at(-1) && navigationButton(item, damon);
+        if (navigation) body.append(button(navigation.label, navigation.open));
         if (item.guide && item === history.at(-1)) body.append(button('Show me where', () => guideSetting(session, item.guide)));
         if (item.issues?.length) {
             const list = section(body, 'Suggested fixes · ' + item.issues.length);
@@ -918,7 +916,6 @@ function assistant({ session, index }, body) {
                 list.addEventListener('toggle', () => showLinks(list), { once: true });
             } else showLinks(body);
         }
-        if (sameOrigin(session, item)) reviewDetails(body, item);
         if (item.followUpTo) body.append(node('small', 'Saved review only · No new source reads'));
         if (item.checklist && item === history.at(-1)) {
             const { progress, consolidation, draft, indexed, linked } = item.checklist;
@@ -1206,7 +1203,7 @@ async function decide(session, item, consent) {
     try {
         await syncAssistant(session, consent ? 'approve' : 'dismiss', { consent }, signal);
         if (consent && change.task) {
-            await delegate(session, change, signal, job.progress);
+            await delegate(session, change, signal, job.progress, damon, awareness.snapshot());
         }
     } finally {
         if (asking === job) { asking = false; render(); }

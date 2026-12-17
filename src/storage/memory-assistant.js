@@ -56,7 +56,7 @@ async function readState(root, file, key, clearedAt) {
 
 // A unified client shares the existing Home log and revision across all views.
 // One destination and budget for the private conversation. Rules, description
-// permissions, actions, agents and unfinished readings remain with their owner.
+// permissions, actions and unfinished readings remain with their owner.
 export async function assistantState(root, { unified, scope, group, avatar, file, integrity, action, revision, plan, profile, includeDescriptions, contextTokens, taskTokens, reading, finishedRead, reply, consent }) {
     const frontend = scope === 'frontend';
     if (frontend ? [avatar, file, integrity].some(v => v !== undefined)
@@ -80,23 +80,50 @@ export async function assistantState(root, { unified, scope, group, avatar, file
             await writeFileAtomic(target, JSON.stringify(state), { mode: 0o600 });
         }
         let options = state;
-        let archive;
+        let migrated = false;
         if (key !== owner) {
             options = state.byChat?.[origin];
-            if (!options || (action === 'load' && !state.clearedAt)) {
+            if (!options || (action === 'load' && !state.clearedAt && !options.historyImported)) {
                 const prior = await assistantState(root, { avatar, file, integrity, action: 'load' });
-                if (!state.clearedAt) archive = prior.thread;
                 if (!options) {
                     const fields = ['plan', 'profile', 'contextTokens', 'taskTokens', 'includeDescriptions', 'rules', 'agents'];
                     options = Object.fromEntries(fields.filter(k => Object.hasOwn(prior, k)).map(k => [k, prior[k]]));
                     (state.byChat ??= {})[origin] = options;
                 }
+                // Import only the visible exchanges. Old approvals and review
+                // actions cannot be replayed as current requests.
+                if (action === 'load' && !state.clearedAt && !options.historyImported && prior.thread.length) {
+                    const older = prior.thread.map(({ question, answer, reminders }) => ({
+                        question, answer, reminders, origin, location: file, sources: [], readOnly: true,
+                    }));
+                    state.thread = older.concat(state.thread);
+                    options.historyImported = true;
+                    migrated = true;
+                }
             }
         }
         // Prefer Home's explicit choices on upgrade. If Home was never set up,
         // adopt the most recently used configured chat. Keep legacy data intact.
-        const shared = ['plan', 'profile', 'contextTokens', 'taskTokens'];
-        let migrated = false;
+        const shared = ['plan', 'profile', 'contextTokens', 'taskTokens', 'agents'];
+        // Merge older per-chat rosters once. Keep both definitions on name
+        // collisions without silently changing an approved agent.
+        if (unified) {
+            for (const saved of Object.values(state.byChat ?? {})) {
+                if (!saved.agents || saved.agentsImported) continue;
+                for (const agent of saved.agents) {
+                    const roster = state.agents ??= [];
+                    if (roster.some(row => JSON.stringify(row) === JSON.stringify(agent))) continue;
+                    let name = agent.name;
+                    for (let i = 2; roster.some(row => row.name.toLowerCase() === name.toLowerCase()); i++) {
+                        const suffix = ' (' + i + ')';
+                        name = agent.name.slice(0, 64 - suffix.length) + suffix;
+                    }
+                    roster.push({ ...agent, name });
+                }
+                saved.agentsImported = true;
+                migrated = true;
+            }
+        }
         if (unified && !state.sharedSettings) {
             const saved = state.byChat ?? {};
             const recent = [...new Set(state.thread.map(row => row.origin).reverse())].map(id => saved[id]);
@@ -125,22 +152,16 @@ export async function assistantState(root, { unified, scope, group, avatar, file
                     else delete result[field];
                 }
             }
+            delete result.historyImported;
+            delete result.agentsImported;
             delete result.sharedSettings;
             delete result.byChat;
             delete result.readings;
             if (state.readings?.[origin]) result.reading = state.readings[origin];
             if (frontend && unified !== true) result.thread = result.thread.filter(row => !row.origin || row.origin === 'frontend');
-            if (unified === true) Object.assign(result, { origin, archive });
-            // The unified conversation is visible across views. Detailed notes and
-            // source logs are only available in the view that produced them.
-            result.thread = result.thread.map(row => {
-                if (!row.origin || row.origin === origin || (!row.researchNotes && !row.receipt?.activity && !row.continuity)) return row;
-                const copy = { ...row, receipt: { ...row.receipt } };
-                delete copy.researchNotes;
-                delete copy.continuity;
-                delete copy.receipt.activity;
-                return copy;
-            });
+            if (unified === true) result.origin = origin;
+            // Saved findings travel with the report. Source mutations still
+            // validate the original chat, current revision and explicit action.
             return result;
         };
         if (action !== 'load' && state.revision !== revision) return { ...view(), conflict: true };
@@ -229,7 +250,6 @@ export async function assistantState(root, { unified, scope, group, avatar, file
             case 'clear':
                 delete state.readings;
                 state.thread = [];
-                archive = [];
                 state.clearedAt = Math.max(Date.now(), (state.clearedAt ?? 0) + 1);
                 break;
             case 'dismiss':
@@ -247,7 +267,7 @@ export async function assistantState(root, { unified, scope, group, avatar, file
                     if (action !== 'approve' || last.readOnly || !revision || !change || consent !== (change.action ?? tool)) return 400;
                     if (tool === 'specialist') {
                         try {
-                            options.agents = approvedAgents(change, options.agents, frontend);
+                            state.agents = approvedAgents(change, state.agents, frontend);
                         } catch { return 400; }
                         if (change.task) last.delegated = change.agent.name;
                     } else {

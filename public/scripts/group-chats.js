@@ -261,10 +261,12 @@ async function regenerateGroup() {
 /**
  * Loads group chat messages from the server.
  * @param {string} chatId Chat ID
+ * @param {AbortSignal} [signal] Cancel a read without switching the active chat
  * @returns {Promise<ChatFile>} Array of chat messages
  */
-async function loadGroupChat(chatId) {
+export async function loadGroupChat(chatId, signal) {
     const response = await fetch('/api/chats/group/get', {
+        signal,
         method: 'POST',
         headers: getRequestHeaders(),
         body: JSON.stringify({ id: chatId }),

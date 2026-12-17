@@ -38,7 +38,6 @@ export async function syncAssistant(session, action, changes = {}, signal) {
     signal?.throwIfAborted();
     if (state.unchanged) return;
     if (!Array.isArray(state.thread) || !Object.hasOwn(state, 'plan')) throw new Error('Reopen the assistant widget to load the conversation.');
-    if (!state.archive && !state.clearedAt) state.archive = session.assistant?.archive;
     session.assistant = state;
     if (action === 'load' && state.revision && !session.frontend) {
         const key = JSON.stringify([session.avatar, session.file, integrity]);
@@ -58,8 +57,4 @@ export async function syncAssistant(session, action, changes = {}, signal) {
 // from the matching story when preparing a request or enabling controls.
 export function sameOrigin(session, item) {
     return (item.origin ?? 'frontend') === session.assistant.origin;
-}
-
-export function conversation(session) {
-    return session.assistant.thread.filter(item => sameOrigin(session, item) && !item.remote);
 }
