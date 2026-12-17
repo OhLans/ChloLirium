@@ -302,3 +302,18 @@ test('the reading record preserves gaps, rechecks and book entry IDs without sav
     expect(log).toEqual({ label: 'Checked originals', chapters: [{ file: second, messages: '#2–#3, #5', excerpt: false }],
         books: [{ book: 'Orchard', entries: ['#3 · Key'] }] });
 });
+
+test('receipts separate provider totals from estimated shares and store counts only', async () => {
+    const charge = taskBudget(0, () => 1, new AbortController().signal, () => {});
+    const content = JSON.stringify({ history: [{ question: 'Private question'.repeat(10) }], profiles: ['private'.repeat(150)], passages: ['text'.repeat(100)] });
+    const usage = (await charge('search', content, 256))({ usage: { prompt_tokens: 20200, completion_tokens: 1357, total_tokens: 21557 } }, 'ok');
+    expect(usage).toMatchObject({ tokens: 21557, split: { input: 20200, output: 1357, estimated: false } });
+    expect(usage.split.shares['Chapter passages']).toBeGreaterThan(0);
+    expect(usage.split.shares['Persona and character']).toBeGreaterThan(0);
+    expect(Object.values(usage.split.shares).reduce((a, b) => a + b)).toBe(20200);
+    expect(JSON.stringify(usage)).not.toContain('Private question');
+    const next = (await charge('search', content, 256))({ usage: { total_tokens: 200 } }, 'ok');
+    expect(next.split.input + next.split.output).toBe(21757);
+    expect(next.split.estimated).toBe(true);
+    expect(usage.split.input).toBe(20200);
+});

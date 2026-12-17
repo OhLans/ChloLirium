@@ -52,3 +52,34 @@ export function shortlistFlashbacks(entries, turns) {
     return entries.map(entry => ({ entry, rank: score([entry.title, entry.when, entry.era, ...entry.cues].join(' ')) * 3 + score(entry.text.slice(0, 240)) }))
         .sort((a, b) => b.rank - a.rank).slice(0, 72).map(row => row.entry);
 }
+
+// Notifications are deliberately conservative. A reference can be a good
+// retrieval cue without introducing a distinct scene worth recording.
+const marker = /\b(?:flashed back to|remember(?:ed)? (?:the (?:day|time|night|first)|when|how)|(?:years?|months?) (?:ago|earlier)|back when|back to (?:the|that) (?:day|night)|flashback\b)|фл[еэ]шб[еэ]к|(?:лет|года?|месяц(?:а|ев)?) назад|вспомнил[аи]?,? как/giu;
+const action = /\b(?:went|ran|took|brought|gave|saw|met|wrote|came|sent|broke|hid|fell|found|bought|left|put|got|made|began|caught|held|lost|threw|said|told|asked|stood|drove|ate|heard|built|drew|cut|let|[a-z]{3,}ed)\b|[\p{L}]{3,}л(?:а|и|о)?(?:сь|ся)?(?=\s|[.,!?])/iu;
+const reflection = /\b(?:wondered|feared|thought|worried|imagined|wished|dreamed|felt|believed|guessed|hoped|supposed|remembered|realized|seemed|wanted|could have|might have|what if|would have)\b/iu;
+
+export function narratedEvent(text) {
+    // Limit assessment to a continuous passage. Present-day padding before a
+    // short callback, a rhetorical question and repeated introspection don't count.
+    if (text.length < 140) return false;
+    const sentences = text.split(/(?<=[.!?…])["”’]*\s+|\n+/u).map(s => s.trim()).filter(Boolean);
+    const events = sentences.filter(s => action.test(s) && !reflection.test(s) && !s.endsWith('?'));
+    return new Set(events).size >= 2 && events.join(' ').length >= 90;
+}
+
+export function pastScene(turns) {
+    for (const row of turns.slice().reverse()) {
+        for (const match of row.text.matchAll(marker)) {
+            const offset = match.index;
+            const sample = row.text.slice(offset, offset + 3600);
+            const passage = sample.split(/\n\s*\n\s*(?:back (?:in|to) the present|now\b|today\b)|\b(?:back in the present|came out of (?:the|that) memory)\b/iu)[0];
+            // "Remember when ...?" in dialogue often returns directly to
+            // the current scene. Require an actual narrated recollection.
+            if (/^remember /i.test(passage) && /^[^.!?]{0,500}\?/.test(passage)) continue;
+            const endQuote = passage.search(/[”"](?=\s|$)/u);
+            const text = endQuote >= 0 && /^remember /i.test(passage) ? passage.slice(0, endQuote) : passage;
+            if (narratedEvent(text)) return { index: row.index, offset, length: text.length };
+        }
+    }
+}

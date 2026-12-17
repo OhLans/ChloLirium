@@ -70,3 +70,49 @@ test('common question words cannot make an unrelated lorebook entry relevant', (
     expect([...keywords('The piano was left behind.')].some(word => query.has(word))).toBe(false);
     expect([...query]).toEqual(['blue', 'tin']);
 });
+
+test.each(['front end', 'frontend', 'front-end'])('a question about Damon and the %s needs no story evidence', term => {
+    const question = 'Damon, is there anything about the chat or the ' + term + ' that you don’t understand? Is there something you’re missing, failing to grasp, unable to remember, or perhaps something whose inner workings you don’t quite understand?';
+    const topic = questionTopic(question, { previous: 'story', hasBook: true });
+    expect(topic).toBe('general');
+    expect(sourcePlan('tool-frontend', question, topic, 'Group')).toMatchObject({ story: false, appHelp: true });
+});
+
+test('technical help and story recall stay separate, including after trimming', async () => {
+    const { rankMemories, recallQuestion, assistantQuestion } = await import('../public/scripts/chlolirium/memory/context-plan.js');
+    const { describeRequest, guideFor } = await import('../public/scripts/chlolirium/memory/knowledge.js');
+    const question = 'Do you remember what happened with those cookies?';
+    expect(assistantQuestion(question)).toBe(false);
+    expect(recallQuestion(question)).toBe(true);
+    expect(questionTopic(question)).toBe('story');
+    expect(questionTopic('How does your memory work in this chat?')).toBe('general');
+    expect(guideFor('How does chapter retrieval work?')).toHaveProperty('Recall');
+    const match = { title: 'The kitchen', text: 'She brought lingonberry cookies.' };
+    expect(rankMemories([{ title: 'Remember', text: 'That incident happened before.' }, match], question)).toEqual([match]);
+    const input = { awareness: { retainedExchanges: 24 }, history: [{}, {}], recent: [{}], profiles: [{}] };
+    describeRequest(input);
+    expect(input.awareness).toMatchObject({ exchangesIncluded: 2, recentMessages: 1, profiles: 1, excerpts: 0 });
+    input.history = [];
+    describeRequest(input);
+    expect(input.awareness).toMatchObject({ retainedExchanges: 24, exchangesIncluded: 0 });
+});
+
+test('reminders count a narrated incident, never padding, a question or private speculation', async () => {
+    const { pastScene } = await import('../public/scripts/chlolirium/memory/flashback-state.js');
+    const padding = 'This is a very long present-day passage. '.repeat(15);
+    const line = 'Remember when you wouldn’t eat? Remember me chasing you around the kitchen with a rice ball?';
+    expect(pastScene([{ text: padding + line + padding }])).toBeUndefined();
+    expect(pastScene([{ text: padding + 'Years ago I wondered about him. I feared the winter would last forever. I wished I could make things right. I hoped he would take my side.' }])).toBeUndefined();
+    const scene = 'Years ago she bought a silver umbrella at the station and took it home to her brother. He broke the handle opening the door. They laughed at their terrible luck.';
+    expect(pastScene([{ text: padding + scene, index: 8 }])).toEqual({ index: 8, offset: padding.length, length: scene.length });
+});
+
+test('older private preferences can be found within the eligible history without replaying the story', async () => {
+    const { historyWindow, privateQuestion } = await import('../public/scripts/chlolirium/memory/context-plan.js');
+    const question = 'Do you remember what I told you about ivory?';
+    const rows = ['I like ivory.', 'one', 'two', 'three', 'four', 'five'].map(question => ({ question, answer: 'OK' }));
+    expect(privateQuestion(question)).toBe(true);
+    expect(questionTopic(question)).toBe('general');
+    expect(historyWindow(rows, question, 4)).toEqual([rows[0], ...rows.slice(-3)]);
+    expect(historyWindow(rows, 'Hello', 4)).toEqual(rows.slice(-4));
+});

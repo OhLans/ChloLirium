@@ -2,11 +2,12 @@ import { chat, eventSource, event_types, isGenerating } from '../../../script.js
 import { sourceDigest, storyMessages } from '../../../shared/story-memory.js';
 import { recallSession, sameRecallSession } from '../recall/generation.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
-import { companion, setCompanion, lengths, localOptions, reminderState, destinations } from './companion.js';
+import { companion, setCompanion, lengths, localOptions, reminderState, reminderSource, destinations } from './companion.js';
 import { continuityQuestion, flashQuestion, mergeQuestion } from './continuity.js';
 import { bookChoices } from './settings.js';
 import { button, node, field, section } from './controls.js';
 import { messageBubble } from './damon.js';
+import { pastScene } from './flashback-state.js';
 import { watchRoute, watchScene } from './assistant.js';
 
 export function companionSettings(parent, session, update) {
@@ -38,6 +39,10 @@ export function companionSettings(parent, session, update) {
         };
     }
     prompts.append(node('small', 'These switches control Damon’s prompts. Set summary frequency and the chapter token threshold in Memory. Quiet mode keeps automatic saves and error warnings.'));
+    const verification = section(parent, 'Recall verification');
+    const verify = field(verification, 'Verify recalled scenes against linked chapters', 'checkbox', values.verifyRecall);
+    verify.onchange = () => setCompanion({ verifyRecall: verify.checked });
+    verification.append(node('small', 'When you ask about a saved flashback, Damon may request one extra read-only pass with up to three matching excerpts. The same task budget applies.'));
     if (session.frontend) return;
     const review = section(parent, 'Continuity');
     const options = localOptions(session);
@@ -93,10 +98,10 @@ export function suggestions(host, active, busy, prepare, name) {
             flash: ['Check flashback', flashQuestion],
             continuity: ['Review chapter', continuityQuestion],
         }[kind];
-        return { metadata, id, text, label, action: () => prepare(question) };
+        return { metadata, id, text, label, action: () => prepare(question, kind === 'flash' ? id : undefined) };
     }
     const mergeText = size => 'That summary is about ' + size.toLocaleString() + ' tokens. Fold the essentials into Story so far?';
-    const flashText = 'That sounds like a scene from the past. Check it against your flashbacks?';
+    const flashText = 'Possible scene from the past. Compare with similar flashbacks?';
     function restore(session, records) {
         // Memory rebuilds chapter and range notices from current counts itself.
         for (const kind of ['merge', 'flash', 'continuity']) {
@@ -105,6 +110,10 @@ export function suggestions(host, active, busy, prepare, name) {
             const { main, memory, flash } = destinations(session);
             const book = kind === 'merge' ? memory : kind === 'flash' ? flash : main;
             if (!book || saved.book !== sourceDigest(book)) {
+                queue.delete(kind);
+                continue;
+            }
+            if (kind === 'flash' && !reminderSource(session, kind, saved.id, true)) {
                 queue.delete(kind);
                 continue;
             }
@@ -189,7 +198,10 @@ export function suggestions(host, active, busy, prepare, name) {
                 button('Dismiss', () => defer()));
             const author = node('strong', name(), 'mw-accent');
             author.dataset.name = '';
-            const card = messageBubble(false, author, node('span', text), controls);
+            const source = ['flash', 'continuity'].includes(kind) && reminderSource(session, kind, id);
+            const summary = node('span', text);
+            if (source) summary.append(node('small', ' #' + source.index + ' · “' + source.preview + '”'));
+            const card = messageBubble(false, author, summary, controls);
             card.tabIndex = -1;
             card.dataset.kind = kind;
             card.toggleAttribute('data-unread', !record.read);
@@ -244,11 +256,11 @@ export function suggestions(host, active, busy, prepare, name) {
         const fresh = recent.filter(t => t.index >= user.index);
         const start = user.index, end = chat.length;
         const id = turnKey(start, end);
-        const suggestTurn = (kind, text) => suggest(session, kind, id, text, { start, end, book: sourceDigest(kind === 'flash' ? flash : main) });
-        if (flash && prefs.flash && fresh.some(t => t.text.length >= 280
-            && /\b(?:flashed back to|remember(?:ed)? (?:the (?:day|time|night|first)|when|how)|years ago|back when|back to (?:the|that) (?:day|night)|came out of (?:the|that) memory)\b/i.test(t.text))) {
+        const suggestTurn = (kind, text, source) => suggest(session, kind, id, text, { start, end, ...source, book: sourceDigest(kind === 'flash' ? flash : main) });
+        const passage = flash && prefs.flash && pastScene(fresh);
+        if (passage) {
             localOptions(session, { lastTurn: user.index });
-            return suggestTurn('flash', flashText);
+            return suggestTurn('flash', flashText, passage);
         }
         if (!options.watch || !main || !(prefs.continuity || prefs.flash)) return;
         timer = setTimeout(async () => {
@@ -262,8 +274,8 @@ export function suggestions(host, active, busy, prepare, name) {
                 const flag = await watchScene(session, options.watch, recent.map(t => ({ ...t, new: t.index >= user.index })), signal);
                 if (signal.aborted || !flag || host.hidden || session !== active() || options.watch !== watchRoute(session)) return;
                 if (flag.kind === 'flashback') {
-                    if (flash && prefs.flash) suggestTurn('flash', flag.why + ' Save it as a flashback?');
-                } else if (prefs.continuity) suggestTurn('continuity', flag.why + ' Check the Lorebook?');
+                    if (flash && prefs.flash) suggestTurn('flash', flag.why + ' Save it as a flashback?', flag.source);
+                } else if (prefs.continuity) suggestTurn('continuity', flag.why + ' Check the Lorebook?', flag.source);
             } catch {
                 if (!signal.aborted && active() === session) suggestTurn('continuity', 'I couldn’t check the latest turn. Run a chapter review instead?');
             }

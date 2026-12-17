@@ -6,6 +6,14 @@ For long conversations, use the **up arrow** to the left of Damon’s name. It o
 
 Drag the minimized button by the portrait or name to park it anywhere on screen. Click or tap it to reopen Damon. With the button focused, use the arrow keys to move it or press Enter to reopen it. This browser remembers the minimized and open positions separately. Changing **Appearance → Placement** resets both positions.
 
+## What Damon can see
+
+Ask “How does your memory work?” or “How does the front end choose passages?” to use the built-in guide. These questions can include counts of linked chapters, retained and eligible exchanges, the access mode and relevant technical help. They skip biographies and chapter text. A direct question about your private discussion can bring a matching older exchange into the usual history window. Only exchanges eligible for that conversation are considered.
+
+Expand the token count below a reply to see input, output and **Estimated input by source**. Estimates allocate input by serialized size. The total uses provider usage when available. A leading ≈ marks an estimate. A token count cannot tell you how much subscription capacity remains. Ask “How many tokens did you use?” for the last recorded task in this location.
+
+Ask “Do you remember what happened with those cookies?” to look for an eligible saved scene. Damon checks matching titles, cues and text first. If those leave a gap, **General → Recall verification** allows up to one more model request using up to three excerpts from linked chapters for the same subject. This option starts enabled. The original task budget applies across both requests. Switching it off keeps the saved scene lookup. A search with no matching saved scene can still use the ordinary chapter search.
+
 ## One conversation
 
 Damon follows you between Home, character chats and drawers. The button between **Act** and **Memory** shows where you are. Click it to see the available context and the sources used for the last reply. **Sources** under an answer opens the original evidence.
@@ -74,7 +82,7 @@ Type “Check this chapter for a new flashback.” to focus on earlier events. R
 **General → Suggestions** lets you silence individual prompts or use Quiet mode. An envelope on the minimized widget or beside the connection shows the number of unread reminders for this chapter. Click the envelope or restore the minimized widget to jump to the first unread reminder and mark the group as read. Reading uses no model tokens. The cards remain until you act, postpone or dismiss them. Damon remembers which ones you’ve seen across reloads. The widget uses the existing Memory reminders for enrolled chapters. When hidden, the usual Memory notices remain available. Automatic summary settings stay in effect.
 
 - Story Memory normally offers a review after 25 unsummarized messages. The default chapter reminder is 50,000 story tokens. You can postpone it to 70,000. Existing custom thresholds stay in place.
-- A saved scene summary of at least 1,000 tokens can trigger a merge suggestion. You can adjust that threshold. A long passage with clear signs of a recollection can prompt a flashback check. The review buttons show the request for confirmation before sending. Canceling keeps the suggestion available.
+- A saved scene summary of at least 1,000 tokens can trigger a merge suggestion. You can adjust that threshold. A narrated past event can prompt a flashback check. The card includes a message number and preview. Ask “What scene?” to identify a pending reminder locally. **Check flashback** compares that excerpt with the flashback book. The explicit chapter command above still reviews the whole chapter. The review buttons show the request for confirmation before sending. Canceling keeps the suggestion available.
 - **General → Continuity → Check new scenes with AI in this chapter** is off by default. Enabling it allows one classification request per new turn while the widget is open or minimized. It can send up to three recent messages and four excerpts from the main book to the selected assistant connection. It can miss details. Use the chapter review for a full check. Changing the connection or book selection can require enabling it again.
 
 Ask “Which chapter are we in?” or “Did you finish reading Chapters 6–8?” to check locally. The answer refers to one saved run. Select **Review details → Ask about this review** to check a particular run. A complete submission records the story messages available at the time, including in an unfinished chapter.

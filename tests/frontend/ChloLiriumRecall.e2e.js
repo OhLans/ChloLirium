@@ -834,11 +834,14 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await host.locator('[data-mw=assistant-model]').click();
             await expect(effort).toHaveValue('xhigh');
             await settings.getByLabel('Close assistant settings').click();
+            // The outgoing Connections drawer is still visible during its exit transition.
+            await expect(settings).toBeHidden();
             const task = settings.getByLabel('Total task budget');
             const save = async () => {
                 await settings.getByText('Save context').click();
                 await expect(settings.getByText('Context saved')).toBeVisible();
                 await settings.getByLabel('Close assistant settings').click();
+                await expect(settings).toBeHidden();
             };
             await openDamonSettings(page);
             await expect(mode).toHaveValue('auto');
@@ -3125,3 +3128,128 @@ async function checkReview(page) {
     await panel.getByRole('button', { name: 'Chapter 09 · #0', exact: true }).click();
     await expect(page.locator('#mw-details')).toContainText('Scene 9.');
 }
+
+for (const width of [1440, 390]) {
+    test('Damon separates self questions, reminder evidence and bounded verification at ' + width, async ({ page }) => {
+        test.setTimeout(155_000);
+        await page.setViewportSize({ width, height: 860 });
+        const archive = path.join(dataRoot, 'default-user', 'chats', 'archivist');
+        const scope = { file: 'Chapter 09.jsonl', avatar: 'archivist.png', automatic: 'words', links: [] };
+        for (let n = 1; n <= 9; n++) {
+            const file = 'Chapter 0' + n + '.jsonl';
+            const chat_metadata = { integrity: 'recollection-' + n };
+            if (n === 9) chat_metadata.chloRecall = scope;
+            const rows = [{ user_name: 'Reader', character_name: 'Archivist', chat_metadata },
+                { name: 'Archivist', mes: 'Private chapter ' + n + '. The blue tin belonged to an old friend.' }];
+            await writeFile(path.join(archive, file), rows.map(row => JSON.stringify(row)).join('\n'));
+            if (n < 9) scope.links.push({ file, identity: (await readRecallChat(archive, file)).ids[0] });
+        }
+        await openChat(page, 'Chapter 09');
+        await page.evaluate(async () => {
+            const { characters, this_chid, chat_metadata } = await import('/script.js');
+            const { power_user } = await import('/scripts/power-user.js');
+            power_user.persona_description = 'Private persona biography';
+            characters[this_chid].description = 'Private character biography';
+            chat_metadata.chloMemory = { flashbook: 'Orchard' };
+        });
+        const { panel, ask, inputs } = await agentFixture(page, input => {
+            if (input.memoryKind) return { lookup: 'linked excerpts', answer: input.availableLookup ? 'Saved finding' : 'Verified.' };
+            return { findings: [] };
+        });
+        const reads = [];
+        page.on('request', request => {
+            if (/\/(?:worldinfo\/get|recall\/(?:search|story-catalog|story-read|transcript))$/.test(request.url())) reads.push(request.url());
+        });
+        const info = await ask('Damon, is there anything about the chat or the front end that you don’t understand? Is there something you’re missing, failing to grasp, unable to remember, or perhaps something whose inner workings you don’t quite understand?');
+        expect(info.stage).toBe('tool-frontend');
+        expect(info.awareness).toMatchObject({ linkedChapters: 8, excerpts: 0, recentMessages: 0, profiles: 0 });
+        expect(info.guide.Conversation).toContain('30 private exchanges');
+        expect(JSON.stringify(info)).not.toMatch(/Private (?:persona|character|chapter)|Chapter 0|Orchard/);
+        expect(reads).toEqual([]);
+        const log = panel.locator('#damon-log');
+        await log.getByText(/1 request ·/).first().click();
+        await log.getByText('Estimated input by source').click();
+        await expect(log).toContainText('Technical guidance');
+        const send = async text => {
+            await panel.getByLabel('Ask Damon').fill(text);
+            await panel.getByLabel('Send to assistant').click();
+        };
+        await send('How many tokens did you use?');
+        await expect(log).toContainText('tokens across 1 call');
+        expect(inputs).toHaveLength(1);
+        const turn = async text => page.evaluate(async text => {
+            const ctx = SillyTavern.getContext();
+            ctx.chat.push({ name: 'Author', is_user: true, mes: text });
+            await ctx.eventSource.emit(ctx.eventTypes.GENERATION_ENDED);
+        }, text);
+        const slot = panel.locator('#damon-suggestion');
+        await turn('Ordinary present action. '.repeat(24) + 'Remember when you wouldn’t eat? Remember me chasing you around the kitchen with a rice ball?');
+        await expect(slot).toBeHidden();
+        await turn('I flashed back to the day of the storm. She opened the locked kitchen door and found three small boxes. I ran for the telephone and called my father. He arrived with the key just as the first window broke.');
+        await expect(slot).toContainText('three small boxes');
+        await send('what scene?');
+        await expect(log).toContainText('three small boxes');
+        expect(inputs).toHaveLength(1);
+        page.once('dialog', dialog => dialog.accept());
+        await slot.getByText('Check flashback').click();
+        await expect(log).toContainText('Excerpt from #');
+        expect(inputs.at(-1).passages).toHaveLength(1);
+        expect(JSON.stringify(inputs.at(-1))).not.toMatch(/rice ball|Private chapter/);
+        await send('Do you remember what happened with the blue tin?');
+        await expect(log).toContainText('Verified.');
+        expect(inputs).toHaveLength(4);
+        expect(inputs[2].entries.map(row => row.title)).toEqual(['Gift']);
+        expect(inputs[2].passages).toEqual([]);
+        expect(inputs[3].passages.length).toBeGreaterThan(0);
+        expect(inputs[3].passages.length).toBeLessThanOrEqual(3);
+        expect(inputs[3].availableLookup).toBeUndefined();
+        expect(inputs[3].profiles).toEqual([]);
+        await expect(log).toContainText('2 requests');
+        await page.evaluate(async () => {
+            (await import('/scripts/chlolirium/memory/companion.js')).setCompanion({ verifyRecall: false });
+        });
+        await send('Do you remember the blue tin?');
+        await expect.poll(() => inputs.length).toBe(5);
+        expect(inputs[4].availableLookup).toBeUndefined();
+        await expect(log.getByText('Verified.', { exact: true })).toHaveCount(2);
+        await turn('Years ago we opened the door of an empty bakery and found a tray of warm cakes on a bench. He took the sign off the window. We left before the owner arrived.');
+        await expect(slot).toContainText('bakery');
+        await page.evaluate(async () => {
+            const ctx = SillyTavern.getContext();
+            ctx.chat.at(-1).mes = 'A different swipe.';
+            await ctx.eventSource.emit(ctx.eventTypes.MESSAGE_SWIPED, ctx.chat.length - 1);
+        });
+        await expect(slot).toBeHidden();
+        await send('What scene?');
+        await expect(log).toContainText('don’t have an active scene reminder');
+        expect(inputs).toHaveLength(5);
+    });
+}
+
+test('Damon answers technical questions over the plan without exposing the active roleplay', async ({ page }) => {
+    const calls = [];
+    await page.route('**/api/chatgpt-plan/models', route => route.fulfill({ json: { models: [{ id: 'example', name: 'Example', context: 64000 }] } }));
+    await page.route('**/api/chatgpt-plan/ask', async route => {
+        calls.push(JSON.parse(route.request().postDataJSON().input));
+        await route.fulfill({ json: { text: JSON.stringify({ answer: 'Guide response' }),
+            usage: { prompt_tokens: 1211, completion_tokens: 44, total_tokens: 1255 } } });
+    });
+    await page.evaluate(async () => {
+        const { recallSession } = await import('/scripts/chlolirium/recall/generation.js');
+        const { syncAssistant } = await import('/scripts/chlolirium/memory/assistant-state.js');
+        const session = recallSession();
+        await syncAssistant(session, 'load');
+        await syncAssistant(session, 'choose', { plan: { id: 'trial', model: 'example', name: 'Example' } });
+    });
+    const panel = await openDamon(page);
+    await panel.getByLabel('Ask Damon').fill('How does your memory work in this chat?');
+    await panel.getByLabel('Send to assistant').click();
+    await expect(panel.locator('.mw-answer')).toHaveText('Guide response');
+    expect(calls).toHaveLength(1);
+    expect(calls[0].awareness).toMatchObject({ recentMessages: 0, profiles: 0, excerpts: 0 });
+    expect(calls[0].guide).toHaveProperty('Conversation');
+    expect(JSON.stringify(calls[0])).not.toContain('should we cook');
+    await panel.getByText(/1 request · 1.255 tokens/).click();
+    await expect(panel.getByText(/Input · 1.211 .*Output · 44/)).toBeVisible();
+    expect(requests).toHaveLength(0);
+});

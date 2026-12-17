@@ -40,10 +40,11 @@ export async function reviewBooks(session, intent, signal) {
 
 async function commit(session, item, row, draft) {
     const { intent, stamps, summaryDigest, targets } = item.continuity;
+    const range = item.readings?.[0];
     const updated = () => {
         checkAssistant(session);
         if (session.access === 'ask' || sourceDigest(destinations(session)) !== targets
-            || (intent !== 'merge' && sourceDigest(storyMessages(chat)) !== item.readings[0].digest)) {
+            || (intent !== 'merge' && sourceDigest(range.kind === 'range' ? storyMessages(chat, range.start, range.end) : storyMessages(chat)) !== range.digest)) {
             throw new Error('The chapter, permissions or selected books changed. Review again before applying.');
         }
     };

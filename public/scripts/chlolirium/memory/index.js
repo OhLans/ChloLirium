@@ -866,12 +866,31 @@ function assistant({ session, index }, body) {
             }
         }
         const usage = item.receipt?.usage;
-        if (usage && (usage.requests > 1 || item.followUpTo || usage.limit || item.receipt.fallback || item.receipt.maximum)) {
+        if (usage) {
             const info = section(body, usage.requests + (usage.requests === 1 ? ' request' : ' requests') + ' · ' +
                 (usage.estimated ? '≈' : '') + usage.tokens.toLocaleString() + ' tokens');
             info.append(node('small', 'Context per request · ' + item.receipt.context.toLocaleString() +
                 (item.receipt.fallback ? ' (fallback)' : '')), node('small', 'Task budget · ' +
                 (usage.limit ? usage.limit.toLocaleString() : 'Unlimited')));
+            const { split } = usage;
+            if (split) {
+                const approx = split.estimated ? '≈' : '';
+                info.append(node('small', 'Input · ' + approx + split.input.toLocaleString()
+                    + '  /  Output · ' + approx + split.output.toLocaleString()));
+                const breakdown = section(info, 'Estimated input by source');
+                for (const [label, tokens] of Object.entries(split.shares)) {
+                    breakdown.append(node('small', label + ' · ≈' + tokens.toLocaleString()));
+                }
+                breakdown.append(node('small', 'Estimates use the size of each part of the request. Output includes reasoning when counted by the provider.'));
+            }
+            const scope = item.receipt.awareness;
+            if (scope) {
+                info.append(node('small', 'Private exchanges · ' + scope.exchangesIncluded + ' included, ' + scope.compatibleExchanges
+                    + ' eligible, ' + scope.retainedExchanges + ' retained'));
+                if (item.receipt.matches?.length) info.append(node('small', 'Search matches · ' + item.receipt.matches.join(' · ')));
+                info.append(node('small', 'Linked chapters · ' + scope.linkedChapters + ' available. ' + scope.excerpts
+                    + ' excerpts and ' + scope.recentMessages + ' recent messages included.'));
+            }
             if (item.parts && !item.readings?.length) info.append(node('small', 'Read in ' + item.parts + ' parts.'));
         }
         if (item.reviewOnly) body.append(node('small', 'The Lorebook was read in parts. To edit an entry, open it and ask about it separately.'));
@@ -1143,19 +1162,20 @@ async function decide(session, item, consent) {
     }
 }
 
-async function send(event, request) {
+async function send(event, request, reminderId) {
     event?.preventDefault();
     const input = form.querySelector('textarea');
     const question = request ?? input.value.trim();
     const session = activeAssistant();
     if (!question || busy() || !assistantReady(session)) return;
-    if (findRoutine(question) && !agent.context().target) {
+    if (!reminderId && findRoutine(question) && !agent.context().target) {
         input.value = '';
         return agent.start(question);
     }
     const owner = current;
     const { index, controller } = owner;
     const options = workspaceOptions(awareness.snapshot(), question, agent.context());
+    if (reminderId) options.reminderId = reminderId;
     checkAssistant(session);
     prompts.cancel();
     const job = assistantJob(session.frontend ? 'Asking ' + damon.name() + '…' : 'Checking story sources…');
@@ -1190,14 +1210,15 @@ async function send(event, request) {
     }
 }
 
-function prepareReview(question) {
+function prepareReview(question, reminderId) {
     if (busy() || !assistantReady(activeAssistant())) throw new Error('Wait for Damon to finish loading.');
     if (form.querySelector('textarea').value.trim()) throw new Error('Finish your current question first.');
-    if (!confirm(question + '\n\nSend this request to ' + damon.name() + '? This may use model tokens.')) return false;
+    const prompt = reminderId ? 'Check only this passage against the Flashback Lorebook?' : question;
+    if (!confirm(prompt + '\n\nSend this request to ' + damon.name() + '? This may use model tokens.')) return false;
     agent.clear();
     if (visible()) close();
     if (host.hidden || host.querySelector('.widget').hidden) damon.open('history');
-    return send(null, question);
+    return send(null, question, reminderId);
 }
 
 function bind() {

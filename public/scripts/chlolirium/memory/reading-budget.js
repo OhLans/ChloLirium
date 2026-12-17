@@ -19,12 +19,45 @@ function estimate(text) {
     return Math.ceil(new TextEncoder().encode(text).length / 3);
 }
 
+// Keep only aggregated counts in the receipt. Allocate the input count by
+// serialized byte weight. These shares are estimates even for a metered call.
+const categories = {
+    'Private conversation': ['history'],
+    'Preferences and rules': ['personalMemory', 'privateRules', 'replyStyle'],
+    'Persona and character': ['profiles'],
+    'Current scene': ['recent', 'selectedMessage'],
+    'Chapter passages': ['passages', 'reading', 'chapters', 'revisited', 'notes'],
+    'Lorebooks': ['entries', 'contents', 'bookEntries', 'books', 'summary', 'referenceOptions', 'excerpts'],
+    'Technical guidance': ['guide', 'awareness', 'tools'],
+};
+
+function inputShares(content, prompt, tokens) {
+    let payload;
+    try { payload = JSON.parse(content); } catch { return {}; }
+    if (!payload || typeof payload !== 'object') return {};
+    const shares = {};
+    let remainder = tokens;
+    const weight = estimate(prompt);
+    for (const [label, keys] of Object.entries(categories)) {
+        const size = keys.reduce((sum, key) => {
+            const value = payload[key];
+            return value && (!Array.isArray(value) || value.length) ? sum + estimate(JSON.stringify(value)) : sum;
+        }, 0);
+        const count = Math.min(remainder, Math.round(size / weight * tokens));
+        if (count > 0) shares[label] = count;
+        remainder -= count;
+    }
+    shares['Instructions, question and other input'] = remainder;
+    return shares;
+}
+
 // One ledger per user task, including section reads, merges and verification.
 // Reserve input and reply space before dispatch. Provider usage, when present,
 // includes tokens that the local tokenizer cannot see (such as reasoning).
 export function taskBudget(limit = 0, count, signal, progress, previous) {
     if (!validTaskBudget(limit)) throw new Error('Review the task budget in General settings.');
     const usage = { limit, requests: previous?.requests ?? 0, tokens: previous?.tokens ?? 0, estimated: previous?.estimated ?? false };
+    const split = { ...previous?.split };
     return async (stage, content, reserve) => {
         signal.throwIfAborted();
         const prompt = assistantInstructions(stage) + '\n' + content;
@@ -45,6 +78,19 @@ export function taskBudget(limit = 0, count, signal, progress, previous) {
                 usage.tokens += input + estimate(text);
                 usage.estimated = true;
             }
+            const valid = n => Number.isSafeInteger(n) && n >= 0;
+            const metered = valid(reported?.prompt_tokens) && valid(reported?.completion_tokens)
+                && reported.prompt_tokens + reported.completion_tokens === total && total > 0;
+            const measuredTotal = valid(total) && total ? total : input + estimate(text);
+            const sent = metered ? reported.prompt_tokens : Math.round(measuredTotal * input / (input + estimate(text)));
+            split.input = (split.input || 0) + sent;
+            split.output = (split.output || 0) + measuredTotal - sent;
+            split.estimated = !!split.estimated || !metered;
+            split.shares = { ...split.shares };
+            for (const [key, count] of Object.entries(inputShares(content, prompt, sent))) {
+                split.shares[key] = (split.shares[key] || 0) + count;
+            }
+            if (!previous?.requests || previous.split) usage.split = { ...split };
             progress(undefined, usage);
             return { ...usage };
         };
