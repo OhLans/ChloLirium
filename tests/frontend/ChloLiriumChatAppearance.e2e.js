@@ -1075,6 +1075,23 @@ test('message badges share a saved tint and reveal from the header or keyboard f
     }
 });
 
+test('Journal advances on wheel up and returns on wheel down only over the scenery', async ({ page }) => {
+    const home = page.locator('#chat > .welcomePanel');
+    const scene = home.locator('.homeScene span');
+    await expect(scene).toHaveText('The Writer’s Attic');
+    await expect(home.locator('.homeGuide')).toContainText('Scroll up');
+    await home.locator('.homePause').click();
+    const scrollAllowed = await home.locator('.homeJournal').evaluate(panel =>
+        panel.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true })));
+    expect(scrollAllowed).toBe(true);
+    await home.locator('.homeVista').hover();
+    await page.mouse.wheel(0, -120);
+    await expect(scene).toHaveText('Autumn Treetops');
+    await delay(600); // Separate the two wheel gestures past the scene change cooldown.
+    await page.mouse.wheel(0, 120);
+    await expect(scene).toHaveText('The Writer’s Attic');
+});
+
 test('Journal keeps the selected scene, widgets and shortcuts across reload and phone width', async ({ page }) => {
     test.setTimeout(60_000);
     const home = page.locator('#chat > .welcomePanel');

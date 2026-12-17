@@ -158,7 +158,7 @@ export function mountJourney(panel, state, save, signal, journal) {
             if (event.timeStamp - lastWheel < 580) return;
             delta += event.deltaY * (event.deltaMode ? 30 : 1);
             if (Math.abs(delta) < 38) return;
-            step(Math.sign(delta));
+            step(-Math.sign(delta));
             lastWheel = event.timeStamp;
             delta = 0;
         },
