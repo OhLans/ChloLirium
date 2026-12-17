@@ -39,7 +39,7 @@ body #sheld:has(> #chat > .welcomePanel) {
     overflow: clip !important;
     resize: none !important;
     isolation: isolate;
-    background: var(--chlo-panel-tint, #252221) !important;
+    background: var(--chlo-panel-tint, #1e1e1ecc) !important;
 
     &::before { background: transparent; backdrop-filter: none; }
     #sheldheader, #extensionTopBar { display: none !important; }
@@ -83,21 +83,22 @@ body #sheld:has(> #chat > .welcomePanel) {
 #chat > .welcomePanel {
     --edge: clamp(20px, 3.2vw, 75px);
     --top: clamp(16px, 3.5vh, 56px);
-    --ivory: var(--SmartThemeBodyColor, #f4eae1);
-    --home-accent: var(--customThemeColor, var(--SmartThemeQuoteColor, #cf948d));
-    --pearl: color-mix(in srgb, var(--customThemeColor2, #e2b27e) 55%, var(--ivory));
-    --home-base: var(--chlo-panel-tint, var(--SmartThemeBlurTintColor, #252221));
-    --home-line: color-mix(in srgb, var(--SmartThemeBorderColor, #a38a8057) 68%, var(--ivory));
-    --home-shadow: var(--SmartThemeShadowColor, #100b0a5c);
+    --home-ink: var(--SmartThemeBodyColor, #c6c6c6);
+    --home-accent: var(--customThemeColor, var(--SmartThemeQuoteColor, #c1a9a9));
+    --home-secondary: var(--customThemeColor2, #fff);
+    --home-base: var(--chlo-panel-tint, var(--SmartThemeBlurTintColor, #1e1e1ecc));
+    --home-line: var(--SmartThemeBorderColor, rgba(198, 198, 198, .1));
+    --home-highlight: var(--customBgColor1, rgba(255, 255, 255, .1));
+    --home-soft: var(--customBgColor2, rgba(255, 255, 255, .05));
+    --home-shadow: color-mix(in srgb, var(--SmartThemeShadowColor, #1e1e1e) 40%, transparent);
     --home-hover: color-mix(in srgb, var(--home-accent) 15%, transparent);
-    --veil: rgb(from var(--home-base) r g b / .72);
     --serif: ChloCormorant, Georgia, serif;
     position: absolute;
     inset: 0;
     display: block;
     padding: 0;
     width: 100%;
-    color: var(--ivory);
+    color: var(--home-ink);
     font: 14px/1.35 ChloDM, sans-serif;
     isolation: isolate;
     text-align: left;
@@ -122,17 +123,17 @@ body #sheld:has(> #chat > .welcomePanel) {
         text-shadow: inherit;
         min-width: 0;
     }
-    button:focus-visible { outline: 2px solid var(--pearl); outline-offset: 2px; }
+    button:focus-visible { outline: 2px solid var(--home-secondary); outline-offset: 2px; }
     button:not(.homeGlass, .homeOpen, .homeBrand, .recentChatInfo, .recentChatsTitle, .welcomeAssistant *):hover { background-color: var(--home-hover); }
     .homeGlass, button.homeGlass {
         border: 1px solid var(--home-line);
-        background: linear-gradient(150deg, #fff2 0%, transparent 57%, #fff1), var(--veil);
-        backdrop-filter: blur(22px) saturate(.72);
-        -webkit-backdrop-filter: blur(22px) saturate(.72);
-        box-shadow: inset 0 1px #fff3, inset 0 -2px 6px #fff1, 0 5px 22px var(--home-shadow);
+        background: linear-gradient(150deg, var(--home-highlight), transparent 57%, var(--home-soft)), var(--home-base);
+        backdrop-filter: var(--chlo-panel-filter);
+        -webkit-backdrop-filter: var(--chlo-panel-filter);
+        box-shadow: inset 0 1px var(--home-highlight), inset 0 -2px 6px var(--home-soft), 0 5px 22px var(--home-shadow);
         border-radius: 50px;
     }
-    button.homeGlass:hover { background-color: color-mix(in srgb, var(--home-accent) 22%, var(--veil)); }
+    button.homeGlass:hover { background-color: color-mix(in srgb, var(--home-accent) 22%, var(--home-base)); }
     .homeVista {
         position: absolute;
         inset: -7px -7px auto;
@@ -195,7 +196,7 @@ body #sheld:has(> #chat > .welcomePanel) {
         font: clamp(32px, 3.1vw, 54px)/1 var(--serif);
         letter-spacing: -.045em;
         filter: drop-shadow(0 2px 10px #100b0ac9);
-        img { width: 1.02em; filter: drop-shadow(0 0 9px #ffd2937d); }
+        img { width: 1.02em; filter: drop-shadow(0 0 9px color-mix(in srgb, var(--home-accent) 50%, transparent)); }
         .fa-chevron-down { font-size: 12px; }
     }
     .homeTools { display: flex; padding: 4px; }
@@ -244,7 +245,7 @@ body #sheld:has(> #chat > .welcomePanel) {
         height: 32px;
         flex: none;
         font-size: 13px;
-        color: var(--pearl);
+        color: var(--Drawer-iconColor, var(--home-ink));
     }
     .welcomeRecent { min-height: 0; }
     .welcomeRecent, .homePopover { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
@@ -283,7 +284,7 @@ body #sheld:has(> #chat > .welcomePanel) {
         max-width: 100%;
     }
     .characterName { font-size: 15px; }
-    .chatName { color: color-mix(in srgb, var(--ivory) 85%, transparent); font-size: 13px; margin-top: 2px; }
+    .chatName { color: color-mix(in srgb, var(--home-ink) 85%, transparent); font-size: 13px; margin-top: 2px; }
     .chatActions {
         position: absolute;
         right: 38px;
@@ -292,11 +293,11 @@ body #sheld:has(> #chat > .welcomePanel) {
         background: var(--home-base);
         border: 1px solid var(--home-line);
         box-shadow: 0 3px 8px #0005;
-        [aria-pressed=true] { background: #ffffff20; }
+        [aria-pressed=true] { background: var(--home-highlight); }
     }
     .showMoreChats { height: 26px; }
     .showMoreChats.rotated { transform: rotate(180deg); }
-    .noRecentChat { margin: 17px auto 10px; color: color-mix(in srgb, var(--ivory) 80%, transparent); }
+    .noRecentChat { margin: 17px auto 10px; color: color-mix(in srgb, var(--home-ink) 80%, transparent); }
     .openTemporaryChat { padding: 9px; }
     button.showRecentChats { z-index: 3; pointer-events: auto; position: absolute; top: 50%; }
     &:not(.recentHidden) button.showRecentChats, &.recentHidden .homeJournal { display: none; }
@@ -305,7 +306,7 @@ body #sheld:has(> #chat > .welcomePanel) {
     .homeCard, .homeJournal {
         max-width: 100%;
         &:hover, &:focus-within, &.homeMoving {
-            border-color: var(--pearl);
+            border-color: var(--home-accent);
             z-index: 2;
             .homeResize { opacity: 1; }
         }
@@ -317,11 +318,10 @@ body #sheld:has(> #chat > .welcomePanel) {
         position: absolute;
         touch-action: none;
         user-select: none;
-        background: linear-gradient(145deg, #fff3, transparent 58%), var(--veil);
+        background: linear-gradient(145deg, var(--home-highlight), transparent 58%), var(--home-base);
         border-radius: 21px;
         padding: 8px;
-        border-color: var(--home-line);
-        box-shadow: inset 1px 1px 2px #fff6, inset 0 0 0 3px #ffffff0c, inset -1px -1px 3px #fff4, 0 12px 45px var(--home-shadow);
+        box-shadow: inset 1px 1px 2px var(--home-highlight), inset 0 0 0 3px var(--home-soft), inset -1px -1px 3px var(--home-highlight), 0 12px 45px var(--home-shadow);
         width: max(116px, min(clamp(142px, 13.1cqw, 193px), 33cqh));
         max-height: 100%;
         right: 0;
@@ -359,6 +359,7 @@ body #sheld:has(> #chat > .welcomePanel) {
     }
     .homeCardName { font: clamp(16px, 13cqw, 26px)/1.1 var(--serif); margin: 8px 0 4px; letter-spacing: -.025em; }
     .homeQuote {
+        color: var(--SmartThemeQuoteColor, var(--home-accent));
         display: -webkit-box;
         -webkit-line-clamp: 3;
         -webkit-box-orient: vertical;
@@ -370,9 +371,9 @@ body #sheld:has(> #chat > .welcomePanel) {
             content: "✦";
             display: block;
             margin: 0 auto 4px;
-            color: var(--pearl);
+            color: var(--home-accent);
             font: 11px/1 ChloDM, sans-serif;
-            background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--pearl) 45%, transparent) 37%, transparent 37% 63%, color-mix(in srgb, var(--pearl) 45%, transparent) 63%, transparent) center / 84% 1px no-repeat;
+            background: linear-gradient(90deg, transparent, currentColor 37%, transparent 37% 63%, currentColor 63%, transparent) center / 84% 1px no-repeat;
         }
     }
     button.homeEdit {
@@ -382,8 +383,9 @@ body #sheld:has(> #chat > .welcomePanel) {
         height: 27px;
         width: 27px;
         font-size: 11px;
-        background: var(--veil);
-        backdrop-filter: blur(10px);
+        background: var(--home-base);
+        backdrop-filter: var(--chlo-panel-filter);
+        -webkit-backdrop-filter: var(--chlo-panel-filter);
         border: 1px solid var(--home-line);
     }
     button.homeResize {
@@ -395,7 +397,7 @@ body #sheld:has(> #chat > .welcomePanel) {
         height: 26px;
         opacity: 0;
         touch-action: none;
-        &::after { content: ""; height: 8px; width: 8px; border: solid var(--pearl); border-width: 0 0 1px 1px; border-radius: 0 0 0 4px; }
+        &::after { content: ""; height: 8px; width: 8px; border: solid var(--home-secondary); border-width: 0 0 1px 1px; border-radius: 0 0 0 4px; }
     }
     .homeJournal button.homeResize {
         left: auto;
@@ -437,7 +439,7 @@ body #sheld:has(> #chat > .welcomePanel) {
         gap: 3px;
         font: clamp(28px, 2.5vw, 39px)/1 var(--serif);
         letter-spacing: -.025em;
-        span::before, span::after { content: "✦"; color: var(--pearl); font-size: .46em; vertical-align: middle; margin: 0 .65em; }
+        span::before, span::after { content: "✦"; color: var(--home-secondary); font-size: .46em; vertical-align: middle; margin: 0 .65em; }
         button { opacity: .7; }
     }
     .homeRoute {
@@ -449,7 +451,7 @@ body #sheld:has(> #chat > .welcomePanel) {
             position: absolute;
             height: 1px;
             inset: 50% 15px auto;
-            background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--pearl) 60%, transparent) 12% 88%, transparent);
+            background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--home-secondary) 60%, transparent) 12% 88%, transparent);
         }
         button {
             width: 31px;
@@ -460,11 +462,11 @@ body #sheld:has(> #chat > .welcomePanel) {
                 width: 7px;
                 height: 7px;
                 background-color: var(--home-base);
-                border: 1px solid var(--pearl);
+                border: 1px solid var(--home-secondary);
             }
             &[aria-current=true]::before {
-                background: var(--pearl);
-                outline: 1px solid var(--pearl);
+                background: var(--home-accent);
+                outline: 1px solid var(--home-secondary);
                 outline-offset: 3px;
                 box-shadow: 0 0 13px var(--home-accent);
             }
@@ -486,7 +488,6 @@ body #sheld:has(> #chat > .welcomePanel) {
         z-index: 4;
         padding: 13px;
         border-radius: 21px;
-        --veil: rgb(from var(--home-base) r g b / .94);
         small { margin: 11px 12px 4px; display: block; opacity: .76; }
     }
     .homeSheet {
@@ -499,7 +500,7 @@ body #sheld:has(> #chat > .welcomePanel) {
         &.homeWide { width: min(92%, 625px); }
         > .homeRow { margin-bottom: 12px; }
         label { display: block; margin: 14px 0; }
-        .text_pole { width: 100%; margin-top: 6px; color: var(--ivory); background-color: var(--customBgColor1, var(--home-base)); border: 1px solid var(--home-line); border-radius: 10px; padding: 10px; }
+        .text_pole { width: 100%; margin-top: 6px; color: var(--home-ink); background-color: var(--home-highlight); border: 1px solid var(--home-line); border-radius: 10px; padding: 10px; }
         textarea { min-height: 80px; resize: vertical; }
     }
     button.homeSave { padding: 9px 22px; }
@@ -512,7 +513,7 @@ body #sheld:has(> #chat > .welcomePanel) {
         .homePortrait { width: 39px; height: 39px; border-radius: 50%; }
         span:last-child { margin-left: auto; }
     }
-    .homeWorld { color: var(--pearl); }
+    .homeWorld { color: var(--home-secondary); }
 
     @container (height < 415px) {
         .homeCard:not(.homeSized) .homePortrait { max-height: 18cqh; }

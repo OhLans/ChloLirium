@@ -1124,28 +1124,25 @@ test('Journal follows theme colors and restores only the movable assistant', asy
     const home = page.locator('#chat > .welcomePanel');
     const mini = page.locator('#chlo-damon .mini');
     await home.locator('.homePause').click();
-    const tint = async (rgb) => {
-        await page.evaluate(value => {
-            document.documentElement.style.setProperty('--SmartThemeBlurTintColor', 'rgb(' + value + ')');
-        }, rgb);
-        const colors = await home.locator('.homeJournal, .homeCard, .homeTools').evaluateAll(elements => {
-            const ctx = document.createElement('canvas').getContext('2d');
-            return elements.map(el => {
-                ctx.clearRect(0, 0, 1, 1);
-                ctx.fillStyle = getComputedStyle(el).backgroundColor;
-                ctx.fillRect(0, 0, 1, 1);
-                return Array.from(ctx.getImageData(0, 0, 1, 1).data);
-            });
-        });
-        expect(colors.length).toBeGreaterThanOrEqual(3);
-        for (const color of colors) {
-            rgb.forEach((value, i) => expect(Math.abs(color[i] - value)).toBeLessThanOrEqual(1));
-            expect(color[3]).toBeGreaterThan(0);
-            expect(color[3]).toBeLessThan(255);
+    const panels = home.locator('.homeJournal, .homeCard, .homeTools');
+    await expect(panels).toHaveCount(4);
+    // Use the theme's opacity, border and blur, including changes while Home is open.
+    for (const [tint, border, blur] of [
+        ['rgba(30, 30, 30, 0.8)', 'rgba(198, 198, 198, 0.1)', '8px'],
+        ['rgba(29, 48, 41, 0.6)', 'rgba(153, 183, 166, 0.3)', '12px'],
+    ]) {
+        await page.evaluate(({ tint, border, blur }) => {
+            const style = document.documentElement.style;
+            style.setProperty('--SmartThemeBlurTintColor', tint);
+            style.setProperty('--SmartThemeBorderColor', border);
+            style.setProperty('--SmartThemeBlurStrength', blur);
+        }, { tint, border, blur });
+        for (const panel of await panels.all()) {
+            await expect(panel).toHaveCSS('background-color', tint);
+            await expect(panel).toHaveCSS('border-top-color', border);
+            await expect(panel).toHaveCSS('backdrop-filter', 'blur(' + blur + ')');
         }
-    };
-    await tint([42, 37, 35]);
-    await tint([29, 48, 41]);
+    }
     await home.locator('.homeBrand').click();
     await home.getByRole('button', { name: 'Open private assistant' }).click();
     await page.locator('#chlo-damon [data-damon=min]').click();
