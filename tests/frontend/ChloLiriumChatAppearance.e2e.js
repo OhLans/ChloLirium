@@ -161,7 +161,10 @@ test('composer separates chat actions, media and wand shortcuts at desktop and p
     const mediaMenu = page.getByRole('group', { name: 'Chat media', exact: true });
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
         await page.setViewportSize(viewport);
-        const [wandBox, mediaBox] = await Promise.all([wand.boundingBox(), mediaButton.boundingBox()]);
+        // Measure both buttons in one frame while the composer is settling after resize.
+        const [wandBox, mediaBox] = await mediaButton.evaluate(media =>
+            [document.getElementById('extensionsMenuButton'), media].map(button => button.getBoundingClientRect().toJSON()),
+        );
         expect(mediaBox.x - (wandBox.x + wandBox.width)).toBeGreaterThanOrEqual(5);
         expect(mediaBox.width).toBeCloseTo(wandBox.width, 0);
         expect(mediaBox.height).toBeCloseTo(wandBox.height, 0);
@@ -199,7 +202,8 @@ test('composer separates chat actions, media and wand shortcuts at desktop and p
     await mediaButton.click();
     const picker = page.waitForEvent('filechooser');
     await mediaMenu.getByRole('button', { name: 'Attach a File' }).click();
-    expect(await (await picker).element().getAttribute('id')).toBe('file_form_input');
+    const fileInput = (await picker).element();
+    await expect.poll(() => fileInput.getAttribute('id')).toBe('file_form_input');
     await expect(mediaMenu).toBeHidden();
     await mediaButton.click();
     await mediaMenu.getByRole('button', { name: 'Show Gallery' }).click();
@@ -678,7 +682,13 @@ test('Echo, Whisper and Ripple remember their surfaces and retain artwork and in
     await expect(hide).not.toBeChecked();
 });
 
+async function openHomeShortcuts(page) {
+    await page.getByRole('button', { name: 'ChloLirium menu' }).click();
+    await page.getByRole('button', { name: 'Assistant & shortcuts' }).click();
+}
+
 test('Welcome keeps the same greeting, artwork and shortcuts when chat surfaces change', async ({ page }) => {
+    await openHomeShortcuts(page);
     const drawer = await openAppearance(page);
     const style = drawer.getByRole('combobox', { name: 'Chat style', exact: true });
     const surface = drawer.getByRole('group', { name: 'Chat surface' });
@@ -719,6 +729,7 @@ test('Echo puts compact counts above both senders and keeps the welcome card cle
     await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
 
     const welcome = page.locator('#chat > .welcomePanel');
+    await openHomeShortcuts(page);
     await expect(welcome.getByRole('heading', { name: 'Assistant' })).toBeVisible();
     await expect(welcome.locator('.mesIDDisplay, .swipes-counter')).toHaveCount(0);
 
@@ -734,14 +745,13 @@ test('Echo puts compact counts above both senders and keeps the welcome card cle
 
     for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 900 });
-        for (const [turn, side] of [[speaker, 'left'], [user, 'right']]) {
+        for (const [turn, edge] of [[speaker, bounds => bounds.x], [user, bounds => bounds.x + bounds.width]]) {
             const badge = turn.locator('.mesIDDisplay');
             await expect(badge).toBeVisible();
             await expect(badge).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
             const badgeBounds = await badge.boundingBox();
             const nameBounds = await turn.locator('.name_text').boundingBox();
             expect(badgeBounds.y + badgeBounds.height).toBeLessThanOrEqual(nameBounds.y + 1);
-            const edge = bounds => side === 'right' ? bounds.x + bounds.width : bounds.x;
             expect(Math.abs(edge(badgeBounds) - edge(nameBounds))).toBeLessThan(3);
         }
     }
@@ -1063,4 +1073,83 @@ test('message badges share a saved tint and reveal from the header or keyboard f
     } finally {
         await phone.close();
     }
+});
+
+test('Journal keeps the selected scene, widgets and shortcuts across layouts and phone width', async ({ page }) => {
+    test.setTimeout(60_000);
+    const home = page.locator('#chat > .welcomePanel');
+    const scene = home.locator('.homeScene span');
+    await expect(home).toHaveAttribute('data-layout', 'journal');
+    await expect(scene).toHaveText('The Writer’s Attic');
+    await expect(home.locator('.homeCard')).toHaveCount(2);
+    await home.locator('.homePause').click();
+    await home.getByRole('button', { name: 'The Eternal Library' }).click();
+    await expect(scene).toHaveText('Inside the Last Bookshop');
+    await home.locator('.homePrev').click();
+    await expect(scene).toHaveText('The Last Bookshop');
+    await home.locator('.homeHide').click();
+    await expect(home.locator('.homeStage')).toBeHidden();
+    await home.locator('.homeShow').click();
+    await home.locator('.homeEdit').first().click();
+    await home.getByLabel('Quote', { exact: true }).fill('A light in the window.');
+    await home.getByRole('button', { name: 'Save widget' }).click();
+    await expect(home.locator('.homeQuote').first()).toContainText('A light in the window.');
+    await home.locator('nav [data-layout=gallery]').click();
+    await expect(home.locator('.homeJournal')).toBeHidden();
+    await home.locator('nav [data-layout=dock]').click();
+    await page.evaluate(async () => (await import('/script.js')).saveSettings());
+    await page.reload();
+    await waitReady(page);
+    await expect(home).toHaveAttribute('data-layout', 'dock');
+    await expect(scene).toHaveText('The Last Bookshop');
+    await expect(home.locator('.homeQuote').first()).toContainText('A light in the window.');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await home.locator('nav [data-layout=journal]').click();
+    await expect(home.locator('.homeJournal')).toBeInViewport();
+    await home.locator('.hideRecentChats').click();
+    await expect(home.locator('.homeJournal')).toBeHidden();
+    await home.locator('.showRecentChats').click();
+    await expect(home.locator('.homeJournal')).toBeVisible();
+    await home.locator('.homeNext').click();
+    await expect(scene).toHaveText('Inside the Last Bookshop');
+    await home.locator('.homeDamon').click();
+    await expect(page.locator('#chlo-damon .widget')).toBeVisible();
+    await page.locator('#chlo-damon [data-damon=min]').click();
+    await home.locator('.homeOpen').last().click();
+    await expect(home).toHaveCount(0);
+    await expect(page.locator('#chat .mes').first()).toBeVisible();
+});
+
+test('Journal opens a selected saved conversation, follows renames and keeps pinning available', async ({ page }) => {
+    test.setTimeout(60_000);
+    const home = page.locator('#chat > .welcomePanel');
+    const folder = path.join(dataRoot, 'default-user/chats/qa-card');
+    const file = 'A foggy evening';
+    const renamed = 'After the rain';
+    await mkdir(folder, { recursive: true });
+    const data = [
+        { chat_metadata: {}, user_name: 'User', character_name: 'Seraphina' },
+        { name: 'Seraphina', is_user: false, mes: 'I left the lantern on.', send_date: '2026-01-01T10:00:00Z' },
+    ];
+    await writeFile(path.join(folder, file + '.jsonl'), data.map(row => JSON.stringify(row)).join('\n'));
+    await page.evaluate(async () => (await import('/scripts/welcome-screen.js')).openWelcomeScreen({ force: true }));
+    const row = home.locator('.recentChat').filter({ hasText: file });
+    await row.locator('.homeChatOptions').click();
+    await row.locator('.pinChat').click();
+    await expect(row.locator('.pinChat')).toHaveAttribute('aria-pressed', 'true');
+    const card = home.locator('.homeCard').filter({ has: page.locator('img[src*="qa-card"]') });
+    await card.locator('.homeEdit').click();
+    const choice = home.getByLabel('Open conversation');
+    await choice.selectOption({ label: file });
+    await home.locator('.homeSave').click();
+    await page.evaluate(async ({ file, renamed }) => {
+        const app = await import('/script.js');
+        const id = app.characters.findIndex(c => c.avatar === 'qa-card.png');
+        await app.renameGroupOrCharacterChat({ characterId: String(id), oldFileName: file, newFileName: renamed, loader: false });
+        await (await import('/scripts/welcome-screen.js')).openWelcomeScreen({ force: true });
+    }, { file, renamed });
+    await expect(home.locator('.chatName').filter({ hasText: renamed })).toBeVisible();
+    await card.locator('.homeOpen').click();
+    await expect(home).toHaveCount(0);
+    await expect(page.locator('#chat .mes_text').last()).toHaveText('I left the lantern on.');
 });

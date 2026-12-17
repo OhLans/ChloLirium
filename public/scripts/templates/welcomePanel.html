@@ -1,96 +1,97 @@
-<div class="welcomePanel">
-    <div class="welcomeHeaderTitle">
-        <img src="img/logo.png" alt="SillyTavern Logo" data-i18n="[alt]SillyTavern Logo" class="welcomeHeaderLogo">
-        <span class="welcomeHeaderVersionDisplay">{{version}}</span>
-        <div class="mes_button showRecentChats" title="Show recent chats" data-i18n="[title]Show recent chats">
-            <i class="fa-solid fa-circle-chevron-down fa-fw fa-lg"></i>
-        </div>
-        <div class="mes_button recentChatsSettings" title="Recent chats settings" data-i18n="[title]Recent chats settings">
-            <i class="fa-solid fa-gear fa-fw fa-lg"></i>
-        </div>
-        <div class="mes_button hideRecentChats" title="Hide recent chats" data-i18n="[title]Hide recent chats">
-            <i class="fa-solid fa-circle-xmark fa-fw fa-lg"></i>
-        </div>
+<div class="welcomePanel" data-layout="journal">
+    <div class="homeVista">
+        <div class="homeArt"></div>
+        <div class="homeSpots"></div>
+        <canvas aria-hidden="true"></canvas>
     </div>
-    <div class="welcomeHeader">
-        <div class="recentChatsTitle" data-i18n="Recent Chats">
-            Recent Chats
-        </div>
-        <div class="welcomeShortcuts">
-            <button class="openTemporaryChat menu_button menu_button_icon">
-                <i class="fa-solid fa-comment-dots"></i>
-                <span data-i18n="Temporary Chat">Temporary Chat</span>
-            </button>
-        </div>
+    <div class="homeHeader">
+        <button class="homeBrand" aria-label="ChloLirium menu" aria-expanded="false" aria-controls="homeMenu">
+            <img src="scripts/chlolirium/home/mark.svg" alt="">
+            <span>Chlo<i>Lirium</i></span><i class="fa-solid fa-chevron-down"></i>
+        </button>
+        <nav class="homeGlass" aria-label="Home layout">
+            <button data-layout="gallery" title="Gallery" aria-label="Gallery"><i class="fa-regular fa-images"></i><span>Gallery</span></button>
+            <button data-layout="dock" title="Dock" aria-label="Dock"><i class="fa-solid fa-columns"></i><span>Dock</span></button>
+            <button data-layout="journal" title="Journal" aria-label="Journal"><i class="fa-solid fa-book-open"></i><span>Journal</span></button>
+        </nav>
+        <button class="homeGlass homeAdd" title="Add character" aria-label="Add character"><i class="fa-solid fa-plus"></i></button>
     </div>
-    <div class="welcomeRecent">
-        <div class="recentChatList">
-        {{#if empty}}
-            <div class="noRecentChat">
-                <i class="fa-solid fa-comment-dots"></i>
-                <span data-i18n="No recent chats">No recent chats</span>
+    <div class="homeStage">
+        <div class="homeJournal homeGlass">
+            <div class="welcomeHeader">
+                <span class="recentChatsTitle" data-i18n="Recent Chats">Recent chats</span>
+                <button class="recentChatsSettings" title="Recent chats settings" aria-label="Recent chats settings"><i class="fa-solid fa-sliders"></i></button>
+                <button class="hideRecentChats" title="Hide recent chats" aria-label="Hide recent chats"><i class="fa-solid fa-xmark"></i></button>
             </div>
-        {{/if}}
-        {{#each chats}}
-            {{#with this}}
-            <div class="recentChat {{#if hidden}}hidden{{/if}} {{#if is_group}}group{{/if}}" data-file="{{chat_name}}" data-avatar="{{avatar}}" data-group="{{group}}">
-                {{#if pinned}}
-                    <div class="recentChatPinned">
-                        <i class="fa-solid fa-thumbtack fa-fw fa-xs" title="Pinned chat" data-i18n="[title]Pinned chat"></i>
-                    </div>
-                {{/if}}
-                <div class="avatar" title="[Character] {{char_name}}&#10;File: {{avatar}}">
-                    <img src="{{char_thumbnail}}" alt="{{char_name}}">
-                </div>
-                <div class="recentChatInfo">
-                    <div class="chatNameContainer">
-                        <div class="chatName" title="{{file_name}}">
+            <div class="welcomeRecent">
+                <div class="recentChatList">
+                    {{#if empty}}
+                    <div class="noRecentChat" data-i18n="No recent chats">No recent chats</div>
+                    <button class="openTemporaryChat"><i class="fa-regular fa-comment"></i> Temporary Chat</button>
+                    {{/if}}
+                    {{#each chats}}
+                    <div class="recentChat {{#if hidden}}hidden{{/if}} {{#if is_group}}group{{/if}}" data-file="{{chat_name}}" data-avatar="{{avatar}}" data-group="{{group}}">
+                        <div class="avatar"><img src="{{char_thumbnail}}" alt=""></div>
+                        <button class="recentChatInfo" title="{{date_long}} · {{chat_name}}&#10;{{mes}}&#10;{{chat_items}} messages · {{file_size}}">
                             <strong class="characterName">{{char_name}}</strong>
-                            <span>&ndash;</span>
-                            <span>{{chat_name}}</span>
-                        </div>
-                        <small class="chatDate" title="{{date_long}}">{{date_short}}</small>
-                        <div class="chatActions">
-                            <button class="menu_button menu_button_icon pinChat {{#if pinned}}active{{/if}}" title="Pin chat" data-i18n="[title]Pin chat">
-                                <i class="fa-solid fa-thumbtack fa-fw"></i>
-                            </button>
-                            <button class="menu_button menu_button_icon renameChat" title="Rename chat" data-i18n="[title]Rename chat">
-                                <i class="fa-solid fa-pen-to-square fa-fw"></i>
-                            </button>
-                            <button class="menu_button menu_button_icon deleteChat" title="Delete chat" data-i18n="[title]Delete chat">
-                                <i class="fa-solid fa-trash fa-fw"></i>
-                            </button>
+                            <span class="chatName">{{chat_name}}</span>
+                        </button>
+                        <button class="homeChatOptions" aria-label="Chat options" title="Chat options" aria-expanded="false">
+                            <i class="{{#if pinned}}fa-solid fa-thumbtack{{else}}fa-regular fa-comment{{/if}}"></i>
+                        </button>
+                        <div class="chatActions" hidden>
+                            <button class="pinChat" title="Pin chat" aria-label="Pin chat" aria-pressed="{{#if pinned}}true{{else}}false{{/if}}"><i class="fa-solid fa-thumbtack"></i></button>
+                            <button class="renameChat" title="Rename chat" aria-label="Rename chat"><i class="fa-solid fa-pen-to-square"></i></button>
+                            <button class="deleteChat" title="Delete chat" aria-label="Delete chat"><i class="fa-regular fa-trash-can"></i></button>
                         </div>
                     </div>
-                    <div class="chatMessageContainer">
-                        <div class="chatMessage" title="{{mes}}">
-                            {{mes}}
-                        </div>
-                        <div class="chatStats">
-                            <div class="counterBlock">
-                                <i class="fa-solid fa-comment fa-xs"></i>
-                                <small>{{chat_items}}</small>
-                            </div>
-                            <small class="fileSize">{{file_size}}</small>
-                        </div>
-                    </div>
+                    {{/each}}
+                    {{#if more}}
+                    <button class="showMoreChats" aria-label="Show more recent chats"><i class="fa-solid fa-chevron-down"></i></button>
+                    {{/if}}
                 </div>
             </div>
-            {{/with}}
-        {{/each}}
-        {{#if more}}
-            <button class="menu_button menu_button_icon showMoreChats">
-                <small class="fa-solid fa-chevron-down fa-fw fa-1x"></small>
-            </button>
-        {{/if}}
+        </div>
+        <button class="showRecentChats homeGlass" title="Show recent chats" aria-label="Show recent chats"><i class="fa-solid fa-book-open"></i></button>
+        <div class="homeCards"></div>
+    </div>
+    <div class="homeFooter">
+        <button class="homeGlass homeDamon" aria-controls="chlo-damon">
+            <span class="homeFace"></span><span class="homeName">Damon</span><span>✧</span>
+        </button>
+        <div class="homeCaption">
+            <div class="homeScene">
+                <button class="homePrev" title="Previous scene" aria-label="Previous scene"><i class="fa-solid fa-chevron-left"></i></button>
+                <span aria-live="polite"></span>
+                <button class="homeNext" title="Next scene" aria-label="Next scene"><i class="fa-solid fa-chevron-right"></i></button>
+            </div>
+            <div class="homeRoute" role="group" aria-label="Destinations"></div>
+            <button class="homeGuide"><i class="fa-solid fa-arrow-down"></i><span>Scroll to follow the butterflies</span></button>
+        </div>
+        <div class="homeGlass homeTools">
+            <button class="homePause"><i class="fa-solid fa-pause"></i></button>
+            <button class="homeHide" title="Hide interface" aria-label="Hide interface"><i class="fa-regular fa-eye"></i></button>
         </div>
     </div>
-    <section class="welcomeAssistant">
-        <div class="welcomeAssistantCopy">
-            <h3 class="welcomeAssistantTitle"></h3>
-            <div class="welcomeAssistantText"></div>
-        </div>
-        <img class="welcomeAssistantArtwork" alt="" decoding="async">
-        <div class="welcomeAssistantActions" role="group" aria-label="Quick access" data-i18n="[aria-label]Quick access"></div>
-    </section>
+    <button class="homeGlass homeShow" title="Show interface" aria-label="Show interface"><i class="fa-regular fa-eye"></i></button>
+    <div class="homeGlass homePopover" id="homeMenu" hidden>
+        <button class="homeChoose"><i class="fa-solid fa-plus"></i> Add character</button>
+        <button class="homeIndex"><i class="fa-solid fa-globe"></i> Travel to a scene</button>
+        <button class="homeReset"><i class="fa-solid fa-rotate-left"></i> Reset positions</button>
+        <button class="homeQuick"><i class="fa-regular fa-circle-info"></i> Assistant &amp; shortcuts</button>
+        <button class="openTemporaryChat"><i class="fa-regular fa-comment"></i> Temporary Chat</button>
+        <small>{{version}}</small>
+    </div>
+    <div class="homeGlass homePopover homeSheet" hidden>
+        <div class="homeRow"><span class="homeHeading"></span><button class="homeClose" aria-label="Close panel"><i class="fa-solid fa-xmark"></i></button></div>
+        <div class="homeContent"></div>
+        <section class="welcomeAssistant" hidden>
+            <div class="welcomeAssistantCopy">
+                <h3 class="welcomeAssistantTitle"></h3>
+                <div class="welcomeAssistantText"></div>
+            </div>
+            <img class="welcomeAssistantArtwork" alt="" decoding="async">
+            <div class="welcomeAssistantActions" role="group" aria-label="Quick access" data-i18n="[aria-label]Quick access"></div>
+        </section>
+    </div>
 </div>

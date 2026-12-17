@@ -1311,6 +1311,10 @@ function reminder(session, options, total) {
         button('Remind me later', () => dismiss(true)), button('Start next chapter →', () => toggle(true), true), close);
 }
 
+export function openDamon() {
+    return mount().then(() => damon.open('history')).catch(report);
+}
+
 export function initWorkspace() {
     root = document.getElementById('chlo-workspace');
     host = document.getElementById('chlo-damon');

@@ -28,6 +28,7 @@ import {
     unshallowCharacter,
     updateRemoteChatName,
 } from '../script.js';
+import { mountHome, updateHomeCard } from './chlolirium/home/index.js';
 import { getRegexedString, regex_placement } from './extensions/regex/engine.js';
 import { deleteGroupChatByName, getGroupAvatar, groups, is_group_generating, openGroupById, openGroupChat } from './group-chats.js';
 import { t } from './i18n.js';
@@ -35,7 +36,7 @@ import { callGenericPopup, POPUP_TYPE } from './popup.js';
 import { getMessageTimeStamp } from './RossAscends-mods.js';
 import { renderTemplateAsync } from './templates.js';
 import { accountStorage } from './util/AccountStorage.js';
-import { clamp, flashHighlight, isElementInViewport, sortMoments, timestampToMoment } from './utils.js';
+import { clamp, flashHighlight, sortMoments, timestampToMoment } from './utils.js';
 
 const assistantAvatarKey = 'assistant';
 const pinnedChatsKey = 'pinnedChats';
@@ -43,7 +44,7 @@ const recentChatsSettingsKey = 'recentChatsSettings';
 const defaultAssistantAvatar = 'default_Assistant.png';
 
 const DEFAULT_MAX_DISPLAYED = 15;
-const DEFAULT_COLLAPSED_DISPLAYED = 3;
+const DEFAULT_COLLAPSED_DISPLAYED = 5;
 
 /**
  * Gets the current recent chats settings from account storage.
@@ -367,7 +368,8 @@ async function sendWelcomePanel(chats, expand = false) {
                     chatItem.classList.toggle('hidden', rotate);
                 });
                 button.classList.toggle('rotated', !rotate);
-                button.setAttribute('title', rotate ? showRecentChatsTitle : hideRecentChatsTitle);
+                button.title = rotate ? showRecentChatsTitle : hideRecentChatsTitle;
+                button.setAttribute('aria-label', button.title);
             });
         });
         fragment.querySelectorAll('button.openTemporaryChat').forEach((button) => {
@@ -464,6 +466,7 @@ async function sendWelcomePanel(chats, expand = false) {
             throw error;
         }
         chatElement.append(panel);
+        mountHome(panel, chats, openRecentCharacterChat);
         if (expand) {
             chatElement.querySelectorAll('button.showMoreChats').forEach((button) => {
                 if (button instanceof HTMLButtonElement) {
@@ -662,12 +665,13 @@ async function refreshWelcomeScreen({ flashChat = null } = {}) {
         return;
     }
 
-    const scrollTop = chatElement.scrollTop;
-    const scrollHeight = chatElement.scrollHeight;
+    const scrollTop = chatElement.querySelector('.welcomeRecent')?.scrollTop ?? 0;
     const expand = chatElement.querySelectorAll('button.showMoreChats.rotated').length > 0;
 
     await openWelcomeScreen({ force: true, expand });
 
+    const list = chatElement.querySelector('.welcomeRecent');
+    if (!list) return;
     // Restore scroll position or flash specific chat
     if (flashChat) {
         const recentChats = Array.from(chatElement.querySelectorAll('.recentChat'));
@@ -679,14 +683,12 @@ async function refreshWelcomeScreen({ flashChat = null } = {}) {
                 ((flashChat.is_group && group === flashChat.group) || (!flashChat.is_group && avatar === flashChat.avatar));
         });
         if (chatToFlash instanceof HTMLElement) {
-            if (!isElementInViewport(chatToFlash)) {
-                chatElement.scrollTop = chatToFlash.offsetTop - chatElement.offsetTop - (chatToFlash.clientHeight / 2);
-            }
+            chatToFlash.scrollIntoView({ block: 'nearest' });
             flashHighlight($(chatToFlash), 1000);
         }
     } else {
         // Restore scroll position
-        chatElement.scrollTop = scrollTop + (chatElement.scrollHeight - scrollHeight);
+        list.scrollTop = scrollTop;
     }
 }
 
@@ -944,12 +946,18 @@ export function initWelcomeScreen() {
     });
 
     eventSource.on(event_types.CHARACTER_RENAMED, (oldAvatar, newAvatar) => {
+        updateHomeCard(oldAvatar, { newAvatar });
         if (oldAvatar === getPermanentAssistantAvatar()) {
             accountStorage.setItem(assistantAvatarKey, newAvatar);
         }
     });
 
+    eventSource.on(event_types.CHARACTER_DELETED, ({ character }) => {
+        if (character?.avatar) updateHomeCard(character.avatar, { remove: true });
+    });
+
     eventSource.on(event_types.CHAT_RENAMED, async ({ avatarId, groupId, oldFileName, newFileName }) => {
+        if (avatarId && !groupId) updateHomeCard(avatarId, { oldFileName, newFileName });
         PinnedChatsManager.rename({ avatar: avatarId, group: groupId, file_name: oldFileName }, newFileName);
     });
 }
