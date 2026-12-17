@@ -49,6 +49,7 @@ select :is(option, optgroup):disabled {
         border: 1px solid var(--chlo-menu-line);
         border-radius: 8px;
         background: var(--chlo-panel-tint);
+        -webkit-backdrop-filter: var(--chlo-panel-filter);
         backdrop-filter: var(--chlo-panel-filter);
         color: var(--SmartThemeBodyColor);
         box-shadow: 0 8px 22px var(--black50a);
@@ -88,6 +89,7 @@ select :is(option, optgroup):disabled {
 .select2-container .select2-dropdown,
 body .ui-autocomplete.ui-menu {
     background: var(--chlo-panel-tint);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
     backdrop-filter: var(--chlo-panel-filter);
     color: var(--SmartThemeBodyColor);
     border-color: var(--chlo-menu-line) !important;

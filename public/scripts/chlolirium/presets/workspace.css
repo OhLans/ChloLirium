@@ -118,5 +118,6 @@
     max-height: calc(100dvh - var(--topBarBlockSize));
     box-sizing: border-box;
     color: var(--SmartThemeBodyColor);
-    backdrop-filter: blur(var(--SmartThemeBlurStrength));
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
+    backdrop-filter: var(--chlo-panel-filter);
 }

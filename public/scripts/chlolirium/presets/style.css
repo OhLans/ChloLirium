@@ -87,6 +87,7 @@
     padding: 8px 12px;
     border-color: var(--chlo-menu-line);
     background: var(--chlo-panel-tint);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
     backdrop-filter: var(--chlo-panel-filter);
     text-align: start;
 }
@@ -271,7 +272,7 @@
 #left-nav-panel.chlo-preset-panel .chlo-inline-prompt-options { border-top: 1px solid var(--chlo-preset-line); margin-top: 14px; }
 #left-nav-panel.chlo-preset-panel .chlo-inline-prompt-options > summary { padding: 14px 0; cursor: pointer; }
 #left-nav-panel.chlo-preset-panel .chlo-inline-prompt-options > .flex-container { flex-direction: column; }
-#left-nav-panel.chlo-preset-panel #completion_prompt_manager_popup .completion_prompt_manager_popup_entry_form_footer { position: sticky; bottom: 0; padding: 12px; background: var(--SmartThemeBlurTintColor); border-radius: 10px; }
+#left-nav-panel.chlo-preset-panel #completion_prompt_manager_popup .completion_prompt_manager_popup_entry_form_footer { position: sticky; bottom: 0; padding: 12px; background: var(--chlo-panel-tint); border-radius: 10px; }
 
 /* Preset connections are independent; retain the old node/key for integrations. */
 label[for=bind_preset_to_connection] { display: none !important; }

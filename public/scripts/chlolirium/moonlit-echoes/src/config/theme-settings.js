@@ -884,7 +884,6 @@ export const themeCustomSettings = [
                     padding: 5px 15px;
                     padding-top: 8px;
                     border-radius: var(--chlo-composer-corners, 15px 15px 0 0) !important;
-                    transition: all 0.5s ease;
 
                     &:focus-within {
                         border-top: 1.25px solid var(--customThemeColor) !important;

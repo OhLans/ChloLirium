@@ -38,9 +38,9 @@
     padding: 2px;
     border-radius: 8px;
     overflow: hidden;
-    background: var(--SmartThemeBlurTintColor);
-    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength, 10px)));
-    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength, 10px)));
+    background: var(--chlo-panel-tint);
+    backdrop-filter: var(--chlo-panel-filter);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
     border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 15%, transparent);
     box-shadow: 0 2px 10px color-mix(in srgb, var(--SmartThemeBodyColor) 5%, transparent);
     z-index: 1000;

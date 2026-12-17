@@ -15,8 +15,9 @@ body:not(.chlo-memory-markers) #chat .chlo-memory-marker {
     width: min(460px, calc(100vw - 24px));
     max-height: calc(100dvh - var(--topBarBlockSize, 48px) - 24px);
     color: var(--SmartThemeBodyColor);
-    background: var(--SmartThemeBlurTintColor);
-    backdrop-filter: blur(var(--SmartThemeBlurStrength, 16px));
+    background: var(--chlo-panel-tint);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
+    backdrop-filter: var(--chlo-panel-filter);
     border: 1px solid var(--SmartThemeBorderColor);
     border-radius: 12px;
 }

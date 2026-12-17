@@ -10,6 +10,7 @@
 @import url(./accounts.css);
 @import url(./tags.css);
 @import url(./scrollable-button.css);
+@import url(./chlolirium-glass.css);
 @import url(./welcome.css);
 @import url(./data-maid.css);
 @import url(./secrets.css);
@@ -775,9 +776,9 @@ hr {
     position: absolute;
     /* border-bottom: 1px solid var(--SmartThemeBorderColor); */
     box-shadow: 0 2px 20px 0 var(--black70a);
-    backdrop-filter: blur(var(--SmartThemeBlurStrength));
-    background-color: var(--SmartThemeBlurTintColor);
-    -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength));
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
+    backdrop-filter: var(--chlo-panel-filter);
+    background-color: var(--chlo-top-bar-tint);
     z-index: 3005;
 }
 
@@ -891,9 +892,9 @@ body .panelControlBar {
     /*     border-bottom: 1px solid var(--SmartThemeBorderColor);
     border-left: 1px solid var(--SmartThemeBorderColor);
     border-right: 1px solid var(--SmartThemeBorderColor); */
-    backdrop-filter: blur(var(--SmartThemeBlurStrength));
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
+    backdrop-filter: var(--chlo-panel-filter);
     background-color: var(--SmartThemeChatTintColor);
-    -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength));
     text-shadow: 0px 0px calc(var(--shadowWidth) * 1px) var(--SmartThemeShadowColor);
     flex-direction: column;
     z-index: 30;
@@ -932,8 +933,9 @@ body .panelControlBar {
     margin: 0 auto 0 auto;
     border: 1px solid var(--SmartThemeBorderColor);
     border-radius: 0 0 10px 10px;
-    background-color: var(--SmartThemeBlurTintColor);
-    backdrop-filter: blur(var(--SmartThemeBlurStrength));
+    background-color: var(--chlo-panel-tint);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
+    backdrop-filter: var(--chlo-panel-filter);
 }
 
 /* #send_form.no-connection {
@@ -1102,9 +1104,9 @@ body .panelControlBar {
 .popup .popper-modal {
     display: flex;
     z-index: 29999;
-    background-color: var(--SmartThemeBlurTintColor);
-    -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength));
-    backdrop-filter: blur(var(--SmartThemeBlurStrength));
+    background-color: var(--chlo-panel-tint);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
+    backdrop-filter: var(--chlo-panel-filter);
     box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
     flex-flow: column;
     border-radius: 10px;
@@ -1967,7 +1969,7 @@ body[data-stscript-style="light"] {
 
 body[data-stscript-style="theme"] {
     --ac-style-color-border: var(--SmartThemeBorderColor);
-    --ac-style-color-background: var(--SmartThemeBlurTintColor);
+    --ac-style-color-background: var(--chlo-panel-tint);
     --ac-style-color-text: var(--SmartThemeEmColor);
     --ac-style-color-matchedBackground: rgba(0 0 0 / 0);
     --ac-style-color-matchedText: var(--SmartThemeQuoteColor);
@@ -2024,7 +2026,8 @@ body {
 
     --bottom: 50vh;
     background: var(--ac-color-background);
-    backdrop-filter: blur(var(--SmartThemeBlurStrength));
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
+    backdrop-filter: var(--chlo-panel-filter);
     border: 1px solid var(--ac-color-border);
     border-radius: 3px;
     color: var(--ac-color-text);
@@ -3729,7 +3732,7 @@ grammarly-extension {
     box-shadow: 0px 0px 14px var(--black70a);
     border: 1px solid var(--SmartThemeBorderColor);
     padding: 4px;
-    background-color: var(--SmartThemeBlurTintColor);
+    background-color: var(--chlo-panel-tint);
     border-radius: 10px;
     max-height: 90vh;
     max-height: 90dvh;
@@ -3892,8 +3895,8 @@ grammarly-extension {
 }
 
 #shadow_popup {
-    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength) * 2));
-    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength) * 2));
+    backdrop-filter: var(--chlo-panel-filter);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
     background-color: var(--black30a);
     display: none;
     opacity: 0.0;
@@ -4838,12 +4841,13 @@ body .ui-slider-handle {
 }
 
 body .ui-widget-content {
-    background-color: var(--SmartThemeBlurTintColor);
+    background-color: var(--chlo-panel-tint);
     border: 1px solid var(--SmartThemeBorderColor) !important;
     border-radius: 10px;
     box-shadow: 0 0 3px var(--black50a);
     text-shadow: 0px 0px calc(var(--shadowWidth) * 1px) var(--SmartThemeShadowColor);
-    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)*2));
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
+    backdrop-filter: var(--chlo-panel-filter);
     color: var(--SmartThemeBodyColor);
 }
 
@@ -5023,8 +5027,9 @@ a:hover {
     padding-left: 0;
     margin-top: 0;
     overflow: hidden;
-    background-color: var(--SmartThemeBlurTintColor);
-    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)*2));
+    background-color: var(--chlo-panel-tint);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
+    backdrop-filter: var(--chlo-panel-filter);
     border: 1px solid var(--SmartThemeBorderColor);
     border-radius: 10px;
     box-shadow: 0 0 5px black;
@@ -5440,7 +5445,7 @@ body:has(.drawer-content.open) #top-settings-holder:has(.drawer-content.openDraw
 }
 
 .drawer-content {
-    background-color: var(--SmartThemeBlurTintColor);
+    background-color: var(--chlo-panel-tint);
     color: var(--SmartThemeBodyColor);
     border-radius: 10px;
     padding: 5px;
@@ -5457,8 +5462,8 @@ body:has(.drawer-content.open) #top-settings-holder:has(.drawer-content.openDraw
     right: 0;
     margin: 0 auto;
     height: 0;
-    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
-    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
+    backdrop-filter: var(--chlo-panel-filter);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
     /* z-index: 1000 !important; */
     transition-property: height, display;
     transition-duration: var(--animation-duration-2x);
@@ -5760,8 +5765,9 @@ body:not(.movingUI) .drawer-content.maximized {
     border-radius: 10px;
     border: 1px solid var(--SmartThemeBorderColor);
     aspect-ratio: unset;
-    backdrop-filter: blur(var(--SmartThemeBlurStrength));
-    background-color: var(--SmartThemeBlurTintColor);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
+    backdrop-filter: var(--chlo-panel-filter);
+    background-color: var(--chlo-panel-tint);
     padding: 5px;
 }
 
@@ -6226,10 +6232,10 @@ body:not(.movingUI) .drawer-content.maximized {
     margin: 1em 0;
     border-radius: 10px;
     border-left: 5px solid;
-    background-color: var(--SmartThemeBlurTintColor);
+    background-color: var(--chlo-panel-tint);
     color: var(--SmartThemeBodyColor);
-    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
-    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
+    backdrop-filter: var(--chlo-panel-filter);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
 }
 
 .info-block.hint {

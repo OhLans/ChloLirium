@@ -325,7 +325,8 @@ body.documentstyle #chat .mes_block .ch_name {
 /*FastUI blur removal*/
 
 body.no-blur * {
-    backdrop-filter: unset !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
 }
 
 /* body.no-blur #send_form.no-connection {
@@ -336,11 +337,6 @@ body.no-blur #bg1,
 body.no-blur #bg_custom {
     filter: unset;
 
-}
-
-body.no-blur #top-bar,
-body.no-blur #send_form {
-    background-color: var(--SmartThemeBlurTintColor) !important;
 }
 
 /* wAIfu mode*/

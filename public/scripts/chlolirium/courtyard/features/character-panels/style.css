@@ -106,8 +106,9 @@ body.rivelle-character-panels:is(.rcp-character-list-active, .rcp-character-edit
     padding: 5px;
     border: 1px solid var(--SmartThemeBorderColor, var(--rcp-line));
     border-radius: 8px;
-    background: var(--SmartThemeBlurTintColor);
-    backdrop-filter: blur(var(--SmartThemeBlurStrength, 12px));
+    background: var(--chlo-panel-tint);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
+    backdrop-filter: var(--chlo-panel-filter);
     box-shadow: var(--shadow);
 }
 
@@ -313,8 +314,9 @@ body.charListGrid.rivelle-character-panels #right-nav-panel[data-card-shape="squ
         inset: auto 0 0;
         padding: 7px 10px;
         border-block-start: 1px solid var(--settings-line);
-        background: var(--SmartThemeBlurTintColor);
-        backdrop-filter: blur(8px);
+        background: var(--chlo-panel-tint);
+        -webkit-backdrop-filter: var(--chlo-panel-filter);
+        backdrop-filter: var(--chlo-panel-filter);
         text-align: start;
     }
 

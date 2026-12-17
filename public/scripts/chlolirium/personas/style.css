@@ -223,7 +223,7 @@
 .rpp-actions-menu > summary {
     border: 1px solid var(--settings-line);
     border-radius: 6px;
-    background: var(--SmartThemeBlurTintColor);
+    background: var(--chlo-panel-tint);
     font-size: .84em;
 }
 
@@ -256,7 +256,8 @@
     overscroll-behavior: contain;
     border: 1px solid var(--settings-line);
     border-radius: var(--rpp-radius);
-    background: var(--SmartThemeBlurTintColor);
+    background: var(--chlo-panel-tint);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
     backdrop-filter: var(--chlo-panel-filter);
     box-shadow: var(--shadow);
 }

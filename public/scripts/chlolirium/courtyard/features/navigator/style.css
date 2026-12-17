@@ -11,16 +11,9 @@
     /* Larger portrait buttons used in the left manager section. */
     --rn-manager-size: 42px;
 
-    --chlo-top-bar-tint: var(--customTopBarColor, var(--SmartThemeBlurTintColor, #111b));
-    --rn-surface: var(--chlo-top-bar-tint);
-
     --rn-line: color-mix(in srgb, var(--SmartThemeBodyColor, #ddd) 5%, transparent);
     --rn-text: var(--SmartThemeBodyColor, #ddd);
     --rn-accent: var(--customThemeColor, var(--SmartThemeQuoteColor, #bbb));
-}
-
-:root[data-chlo-left-rail-background='custom'] {
-    --rn-surface: var(--chloLeftRailTint, var(--chlo-top-bar-tint));
 }
 
 #rn-shell {

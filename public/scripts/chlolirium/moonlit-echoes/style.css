@@ -391,8 +391,8 @@ input[type="range"] {
 }
 #shadow_popup,
 .popup[open]::backdrop {
-    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength))) !important;
-    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength))) !important;
+    backdrop-filter: var(--chlo-panel-filter) !important;
+    -webkit-backdrop-filter: var(--chlo-panel-filter) !important;
     background-color: var(--black70a);
 }
 @media screen and (max-width: 1000px) {
@@ -604,11 +604,12 @@ input[type="range"] {
 /* Top Bar 上方導航條 */
 #top-bar {
     height: var(--topBarBlockSize);
-    background-color: var(--customTopBarColor) !important;
+    background-color: var(--chlo-top-bar-tint) !important;
     width:  auto;
     border-radius: 0px !important;
     box-shadow: 0 1px 15px 0 var(--SmartThemeShadowColor);
-    backdrop-filter: blur(var(--SmartThemeBlurStrength));
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
+    backdrop-filter: var(--chlo-panel-filter);
     box-sizing: border-box;
 }
 
@@ -671,7 +672,7 @@ input[type="range"] {
     padding: 1em;
     overflow-y: scroll;
     border-radius: 0;
-    background-color: var(--SmartThemeBlurTintColor);
+    background-color: var(--chlo-panel-tint);
     box-shadow: none;
     z-index: 1000 !important;
 
@@ -708,7 +709,7 @@ input[type="range"] {
     }
 }
 #right-nav-panel {
-    background-color: var(--SmartThemeBlurTintColor);
+    background-color: var(--chlo-panel-tint);
     padding: 1em;
     position: absolute;
     top: calc(var(--topBarBlockSize));
@@ -733,7 +734,6 @@ input[type="range"] {
 /* --- Main Chat Area 主要聊天區域 --- */
 
 #sheld {
-    --chlo-chat-panel-blur: blur(calc(var(--sheldBlurStrength) * 1px));
     --chlo-chat-top: var(--topBarBlockSize);
     --chlo-chat-available-height: calc(100dvh - var(--chlo-chat-top) - 1px);
     --chlo-chat-height: clamp(min(220px, var(--chlo-chat-available-height)),
@@ -744,7 +744,6 @@ input[type="range"] {
     border: 0 !important;
 
     @media screen and (max-width: 1000px) {
-        --chlo-chat-panel-blur: blur(calc(var(--mobileSheldBlurStrength) * 1px));
         padding: 0;
         padding-bottom: 0 !important;
         margin: 0 !important;
@@ -757,15 +756,11 @@ input[type="range"] {
         left: 0;
         right: 0;
         bottom: 0;
-        background: var(--sheldBackgroundColor);
+        background: var(--chlo-chat-panel-tint);
         backdrop-filter: var(--chlo-chat-panel-blur);
         -webkit-backdrop-filter: var(--chlo-chat-panel-blur);
         border-radius: var(--chlo-chat-corners, 0);
         z-index: -1 !important;
-    }
-
-    body.no-blur & {
-        --chlo-chat-panel-blur: none;
     }
 
     body:not(.movingUI, .waifuMode) & {
@@ -793,6 +788,7 @@ input[type="range"] {
 body[data-chat-surface="cards"] #sheld:where(:not(:has(> #chat > .welcomePanel))) {
     --chlo-detached-gap: var(--chlo-composer-gap, 16px);
     background: none;
+    -webkit-backdrop-filter: none;
     backdrop-filter: none;
     box-shadow: none;
 
@@ -851,6 +847,7 @@ body[data-chat-surface="cards"] #sheld:where(:not(:has(> #chat > .welcomePanel))
 
 #chat {
     /* --- Core Settings 主體設定 --- */
+    -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
     background-color: transparent !important;
     max-height: calc(100dvh - calc(var(--topBarBlockSize) + var(--bottomFormBlockSize)));
@@ -1004,7 +1001,7 @@ body[data-chat-surface="cards"] #sheld:where(:not(:has(> #chat > .welcomePanel))
 }
 
 body[data-chat-surface="cards"]:is(.echostyle, .whisperstyle, .ripplestyle) #chat .mes:not(.smallSysMes) {
-    --chlo-card-background: linear-gradient(var(--chlo-message-tint), var(--chlo-message-tint)) var(--sheldBackgroundColor);
+    --chlo-card-background: linear-gradient(var(--chlo-message-tint), var(--chlo-message-tint)) var(--chlo-chat-panel-tint);
     margin-block: 8px !important;
 }
 
@@ -1256,7 +1253,7 @@ body:is(.bubblechat, .tidestyle) #chat {
 
         /* Keep the swipe controls readable where there is no canvas. */
         .swipeRightBlock:has(> .swipes-counter:not(:empty, [hidden])) {
-            background-color: var(--sheldBackgroundColor);
+            background-color: var(--chlo-chat-panel-tint);
             border-radius: 7px;
         }
 
@@ -1289,7 +1286,7 @@ body.bubblechat #chat .mes:not(.smallSysMes) .mes_text:not(:empty),
 body.tidestyle #chat .mes:not(.smallSysMes) .mes_text > :is(p, pre, blockquote, ul, ol, table) {
     --chlo-thread-radius: var(--chlo-chat-corners, 18px);
     box-sizing: border-box;
-    background-color: var(--sheldBackgroundColor);
+    background-color: var(--chlo-chat-panel-tint);
     background-image: linear-gradient(var(--chlo-message-tint), var(--chlo-message-tint));
     border: 1px solid var(--SmartThemeBorderColor);
     border-radius: var(--chlo-thread-radius);
@@ -1400,8 +1397,6 @@ body.echostyle #chat {
             overflow: hidden;
             margin-top: calc(var(--custom-ChatAvatar) * 0.35);
             border-radius: var(--chlo-chat-corners, 10px);
-            backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
-            -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
             box-shadow: 3px 3px 8px rgba(0, 0, 0, 3%);
         }
 
@@ -2009,13 +2004,11 @@ body.ripplestyle {
 #send_form {
     border-radius: var(--chlo-composer-corners, 10px);
     border: 1.25px solid color-mix(in srgb, var(--SmartThemeBodyColor) 60%, transparent);
-    background-color: var(--SmartThemeBlurTintColor);
-    opacity: 0.6;
+    background-color: var(--chlo-panel-tint);
     margin-bottom: 5px !important;
-    transition: all 0.5s ease;
+    transition: border-color 0.5s ease, box-shadow 0.5s ease;
 
     &:hover {
-        opacity: 0.8;
         border: 1.25px solid color-mix(in srgb, var(--SmartThemeBodyColor) 80%, transparent);
 
         #send_but {
@@ -2025,7 +2018,6 @@ body.ripplestyle {
 
     &:focus-within {
         border: 1.25px solid var(--customThemeColor) !important;
-        opacity: 1;
 
         #send_but {
             color: var(--customThemeColor);
@@ -2180,6 +2172,7 @@ body.ripplestyle {
     }
 }
 .zoomed_avatar {
+    -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
     background-color: transparent !important;
 }

@@ -330,8 +330,9 @@ body.rivelle-character-panels #right-nav-panel .chlo-group-draft #rm_group_membe
     max-height: 90dvh;
     overflow: auto;
     padding: 0.6em;
-    background-color: var(--SmartThemeBlurTintColor);
-    backdrop-filter: blur(var(--SmartThemeBlurStrength));
+    background-color: var(--chlo-panel-tint);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
+    backdrop-filter: var(--chlo-panel-filter);
 }
 #groupMemberListPopout > h4 { margin: 0 4.5em 0.65em 0; }
 #groupMemberListPopoutClose { width: 28px; height: 28px; padding: 0; }

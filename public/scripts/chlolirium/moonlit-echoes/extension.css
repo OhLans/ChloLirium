@@ -14,9 +14,9 @@
     position: absolute;
     padding: 5px 8px;
     opacity: 1 !important;
-    background-color: var(--SmartThemeBlurTintColor) !important;
-    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength))) !important;
-    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength))) !important;
+    background-color: var(--chlo-panel-tint) !important;
+    backdrop-filter: var(--chlo-panel-filter) !important;
+    -webkit-backdrop-filter: var(--chlo-panel-filter) !important;
 
     @media screen and (max-width: 1000px) {
         margin-left: -50px;
@@ -24,9 +24,9 @@
 }
 .ctx-sub-menu {
     opacity: 1 !important;
-    background-color: var(--SmartThemeBlurTintColor) !important;
-    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength))) !important;
-    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength))) !important;
+    background-color: var(--chlo-panel-tint) !important;
+    backdrop-filter: var(--chlo-panel-filter) !important;
+    -webkit-backdrop-filter: var(--chlo-panel-filter) !important;
 }
 .ctx-blocker {
     li {
@@ -109,28 +109,19 @@ body.waifuMode:has(#sheld > #extensionTopBar) {
     padding-top: 0;
 
     /* 樣式 */
-    background-color: var(--SmartThemeBlurTintColor);
-    backdrop-filter: blur(var(--SmartThemeBlurStrength));
+    background-color: var(--chlo-panel-tint);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
+    backdrop-filter: var(--chlo-panel-filter);
     border-radius: 10px !important;
     font-size: calc(var(--mainFontSize) * 0.9);
-    transition: all 0.8s ease;
 
     @media screen and (max-width: 1000px) {
         top: var(--moonlitTopInfoBarTop) !important;
         width: 100% !important;
         border-radius: 0 !important;
-        opacity: 0.8;
         border: none !important;
         border-top: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 50%, transparent) !important;
         border-bottom: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
-    }
-}
-:where(#sheld) > #extensionTopBar {
-    opacity: 0.8;
-    transition: all 0.5s ease;
-
-    &:hover {
-        opacity: 1;
     }
 }
 /* --- Dialogue Colorizer 對話顏色 --- */
@@ -335,13 +326,14 @@ body.tidestyle {
         width: calc(var(--sheldWidth) - 15%) !important;
         max-width: calc(var(--sheldWidth) - 15%) !important;
         max-height: calc(80vh - 1em - var(--triggerTop));
-        background-color: var(--SmartThemeBlurTintColor);
+        background-color: var(--chlo-panel-tint);
         white-space: normal;
         word-wrap: break-word;
         overflow: auto;
         border-radius: 15px;
         padding: 10px 15px;
-        backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
+        -webkit-backdrop-filter: var(--chlo-panel-filter);
+        backdrop-filter: var(--chlo-panel-filter);
         transition: all 0.5s ease;
 
         &.mfc--flipV {
@@ -619,9 +611,9 @@ body:has(#chatsplus-tab-row) {
 }
 .stih--history.stih--active {
     padding: 5px 10px;
-    background: var(--SmartThemeBlurTintColor) !important;
-    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength))) !important;
-    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength))) !important;
+    background: var(--chlo-panel-tint) !important;
+    backdrop-filter: var(--chlo-panel-filter) !important;
+    -webkit-backdrop-filter: var(--chlo-panel-filter) !important;
     box-shadow: 0 0 25px color-mix(in srgb, var(--SmartThemeBlurTintColor) 80%, transparent);
 }
 .stih--history .stih--item {

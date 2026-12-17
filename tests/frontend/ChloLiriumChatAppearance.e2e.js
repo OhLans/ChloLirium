@@ -1292,6 +1292,130 @@ test('Journal keeps the selected scene, widgets and shortcuts across reload and 
     await expect(page.locator('#chat .mes').first()).toBeVisible();
 });
 
+async function reducedTransparency(page) {
+    const session = await page.context().newCDPSession(page);
+    return async enabled => {
+        await session.send('Emulation.setEmulatedMedia', {
+            features: enabled ? [{ name: 'prefers-reduced-transparency', value: 'reduce' }] : [],
+        });
+        expect(await page.evaluate(() => matchMedia('(prefers-reduced-transparency: reduce)').matches)).toBe(enabled);
+    };
+}
+
+// Relative colors can serialize as color(srgb ...) or rgb(...). Compare the
+// actual tint bytes, keeping opacity of the surface separate from its tint.
+async function glassSamples(page, selectors) {
+    return page.evaluate(selectors => {
+        const ctx = document.createElement('canvas').getContext('2d');
+        return Object.fromEntries(selectors.map(key => {
+            const [selector, pseudo] = key.split('::');
+            const node = document.querySelector(selector);
+            if (!node) throw Error('Missing surface ' + key);
+            const style = getComputedStyle(node, pseudo ? '::' + pseudo : null);
+            ctx.clearRect(0, 0, 1, 1);
+            ctx.fillStyle = style.backgroundColor;
+            ctx.fillRect(0, 0, 1, 1);
+            return [key, { tint: [...ctx.getImageData(0, 0, 1, 1).data], filter: style.backdropFilter, opacity: style.opacity }];
+        }));
+    }, selectors);
+}
+
+test('Shared glass follows live menu settings and keeps independent widget and bar colors through reduced transparency', async ({ page }) => {
+    await page.locator('.homeBrand').click();
+    await page.getByRole('button', { name: 'Open private assistant' }).click();
+    await expect(page.locator('#chlo-damon .widget')).toBeVisible();
+    await page.evaluate(async () => {
+        await (await import('/scripts/chlolirium/story-tracker/index.js')).openTracker();
+        document.body.classList.remove('no-blur');
+        const root = document.documentElement;
+        root.dataset.chloLeftRailBackground = 'custom';
+        root.dataset.chloEmojiBackground = 'custom';
+        for (const [name, value] of Object.entries({
+            SmartThemeBlurTintColor: 'rgba(42, 40, 36, 0.5)', blurStrength: '7',
+            customTopBarColor: 'rgba(68, 54, 46, 0.6)', chloLeftRailTint: 'rgba(32, 38, 42, 0.4)',
+            chloEmojiTint: 'rgba(74, 62, 54, 0.5)', chloEmojiBlur: 'blur(11px)',
+        })) root.style.setProperty('--' + name, value);
+        const tracker = document.getElementById('chlo-tracker');
+        tracker.style.setProperty('--tracker-filter', 'blur(9px)');
+        tracker.style.setProperty('--tracker-tint', 'rgba(56, 42, 28, .5)');
+        const damon = document.getElementById('chlo-damon');
+        damon.style.setProperty('--blur', '13px');
+        damon.style.setProperty('--tonal', '48 34 24');
+        damon.style.setProperty('--frost', '.5');
+    });
+    await page.locator('#chlo-tracker [data-part="story"]').dispatchEvent('contextmenu', { clientX: 120, clientY: 100 });
+    await expect(page.locator('#damon-target')).toBeVisible();
+    const reduce = await reducedTransparency(page);
+    const panels = ['.homeJournal', '.homeCard', '.homeTools', '#user-settings-block', '#options', '#extensionsMenu', '#damon-settings', '#damon-target'];
+    const bars = ['#top-bar', '#rn-top-bar', '#rn-left-rail'];
+    const widgets = ['#chlo-emoji-panel', '#chlo-tracker', '#chlo-damon .widget', '#chlo-damon .mini'];
+    const all = [...panels, ...bars, ...widgets];
+    const initial = await glassSamples(page, all);
+    for (const key of [...panels, ...bars]) expect(initial[key].filter, key).toBe('blur(7px)');
+    for (const key of panels) expect(initial[key].tint, key).toEqual([42, 40, 36, 128]);
+    expect(widgets.map(key => initial[key].filter)).toEqual(['blur(11px)', 'blur(9px)', 'blur(13px) saturate(1.15)', 'blur(13px) saturate(1.15)']);
+    await page.evaluate(() => document.body.classList.add('no-blur'));
+    const off = await glassSamples(page, all);
+    for (const key of all) {
+        expect(off[key].filter, key).toBe('none');
+        expect(off[key].tint, key).toEqual(initial[key].tint);
+    }
+    // A solid menu tint must not spill over to individually styled widgets.
+    await page.evaluate(() => document.documentElement.style.setProperty('--SmartThemeBlurTintColor', 'rgb(42, 40, 36)'));
+    const opaque = await glassSamples(page, all);
+    for (const key of panels) expect(opaque[key].tint, key).toEqual([42, 40, 36, 255]);
+    for (const key of [...bars, ...widgets]) expect(opaque[key], key).toEqual(off[key]);
+    await page.evaluate(() => {
+        document.documentElement.style.setProperty('--SmartThemeBlurTintColor', 'rgba(42, 40, 36, 0.5)');
+        document.body.classList.remove('no-blur');
+    });
+    await reduce(true);
+    const solid = await glassSamples(page, all);
+    for (const key of panels) expect(solid[key].tint, key).toEqual([42, 40, 36, 255]);
+    expect([...bars, ...widgets].map(key => solid[key].tint)).toEqual([
+        [68, 54, 46, 255], [68, 54, 46, 255], [32, 38, 42, 255],
+        [74, 62, 54, 255], [56, 42, 28, 255], [48, 34, 24, 255], [48, 34, 24, 255],
+    ]);
+    for (const key of all) expect(solid[key].filter, key).toBe('none');
+    await reduce(false);
+    expect(await glassSamples(page, all)).toEqual(initial);
+});
+
+test('Shared glass keeps canvas, message and composer tints distinct at desktop and phone width', async ({ page }) => {
+    await seedConversation(page);
+    const reduce = await reducedTransparency(page);
+    const drawer = await openAppearance(page);
+    const surface = drawer.getByRole('group', { name: 'Chat surface' });
+    const card = '#chat .mes:last-child .mes_text';
+    const composer = '#send_form';
+    const sheet = '#sheld::before';
+    await page.evaluate(() => {
+        document.documentElement.style.setProperty('--SmartThemeBlurTintColor', 'rgba(42, 40, 36, .5)');
+        document.documentElement.style.setProperty('--blurStrength', '7');
+    });
+    await reduce(true);
+    const solid = await glassSamples(page, [sheet, composer]);
+    expect(solid[sheet]).toEqual({ tint: [52, 34, 28, 255], filter: 'none', opacity: '1' });
+    expect(solid[composer]).toEqual({ tint: [42, 40, 36, 255], filter: 'none', opacity: '1' });
+    await reduce(false);
+    await surface.getByRole('button', { name: 'Cards' }).click();
+    await expect(page.locator(card)).toHaveCSS('backdrop-filter', 'blur(12px)');
+    const overlay = await page.locator(card).evaluate(el => getComputedStyle(el).backgroundImage);
+    expect(overlay).toContain('linear-gradient');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator(card)).toHaveCSS('backdrop-filter', 'blur(3px)');
+    await expect(page.locator(composer)).toHaveCSS('backdrop-filter', 'blur(7px)');
+    await reduce(true);
+    const compact = await glassSamples(page, [card, composer]);
+    expect(compact[card]).toEqual(solid[sheet]);
+    expect(compact[composer]).toEqual(solid[composer]);
+    expect((await canvas(page)).content).toBe('none');
+    await expect(page.locator(card)).toHaveCSS('background-image', overlay);
+    await reduce(false);
+    await expect(page.locator(card)).toHaveCSS('background-color', 'rgba(52, 34, 28, 0.94)');
+    await expect(page.locator(card)).toHaveCSS('backdrop-filter', 'blur(3px)');
+});
+
 test('Journal follows theme colors and restores only the movable assistant', async ({ page }) => {
     const home = page.locator('#chat > .welcomePanel');
     const mini = page.locator('#chlo-damon .mini');

@@ -54,7 +54,7 @@
 }
 
 #character_context_menu ul li button:hover {
-    background-color: var(--SmartThemeBlurTintColor);
+    background-color: var(--chlo-panel-tint);
 }
 
 #character_context_menu ul li:last-child button {
@@ -85,8 +85,8 @@
 }
 
 #bulk_tag_shadow_popup {
-    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength) * 2));
-    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength) * 2));
+    backdrop-filter: var(--chlo-panel-filter);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
     background-color: var(--black30a);
     position: absolute;
     width: 100%;

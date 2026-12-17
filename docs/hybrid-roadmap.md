@@ -1,8 +1,8 @@
 # Hybrid frontend roadmap
 
-Stages 01 through 04 complete · 18 December 2026 · [original audited revision](https://github.com/OhLans/ChloLirium/commit/157ebcd6d4cb9cc948ebd7557560341336cab260)
+Stages 01 through 05 complete · 18 December 2026 · [original audited revision](https://github.com/OhLans/ChloLirium/commit/157ebcd6d4cb9cc948ebd7557560341336cab260)
 
-Stage 01 recorded the original baseline. Stage 02 corrected the startup measurements and viewport coverage. Stage 03 removed the intermediate chapter load. Stage 04 aligned Home artwork on the way into chat and back. Stage 05 awaits a separate decision. Compare each change against the same workload.
+Stage 01 recorded the original baseline. Stage 02 corrected the startup measurements and viewport coverage. Stage 03 removed the intermediate chapter load. Stage 04 aligned Home artwork on the way into chat and back. Stage 05 unified glass settings across Home and chat. Stage 06 awaits a separate decision. Compare each change against the same workload.
 
 Keep conversation text, editing, controls and accessibility in the DOM. Home already combines DOM artwork and controls with a 2D canvas. An optional graphics layer can be evaluated after the measured delays are addressed. Follow the [ownership map](architecture.md), the [performance fixture](../tests/performance/README.md) and [existing stabilization work](stabilization-tracker.md).
 
@@ -107,6 +107,27 @@ In a separate check, we paused the attic with the fire and crystal light enabled
 
 Lint, 679 unit tests and 26 browser cases passed with disposable profiles. The [Journal tests](../tests/frontend/ChloLiriumChatAppearance.e2e.js) include scene changes during a blend, failed and stalled images, rapid selection, draft preservation, rotation, reduced motion, Damon placement, both manager portraits and Hotswap scrolling. [Quick Replies](../tests/frontend/ChloLiriumQuickReplies.e2e.js) also checked that opening a drawer keeps the artwork centered.
 
+## Stage 05 results
+
+The [shared glass stylesheet](../public/design/chlolirium-glass.css) reads the existing theme values for the Journal, navigation, drawers, menus and composer. It also supplies the background and blur for the chat canvas and individual cards. The top bar and rail can still be linked or colored separately. The emoji picker, Story Tracker and Damon retain their own controls. No preset or profile migration is required.
+
+- **No Blur Effect** disables backdrop filtering. Users can keep a translucent tint or choose full opacity for a solid panel.
+- **Reduced transparency** makes each panel base opaque in its own color and disables blur. Turning the preference off restores the theme immediately. Speaker overlays and portraits remain in place.
+- **Composer and menus** keep their controls legible at the selected tint. The composer no longer fades its contents on hover or animates a change of blur on phones. Menus that doubled the configured strength now use the displayed value. The Ask Damon shortcut uses the menu color and strength, independently of the assistant widget.
+
+The [appearance checks](../tests/frontend/ChloLiriumChatAppearance.e2e.js) caught a custom top bar losing its tint when blur was off and a chat canvas retaining 12 px of blur under reduced transparency on [Stage 04](https://github.com/OhLans/ChloLirium/commit/924d8e1e78c128bcf34ea75fd6119bfd7672c928). They compare rendered color channels and filters before and after each switch.
+
+We repeated the Stage 04 journey with eight round trips per build and viewport, reversing build order for the second batch. The fixture used 8 px menu blur, a 68% opaque chat tint, 12 px desktop or 3 px phone chat blur and 100 mounted cards from Chapter-0. Desktop covered all four bar combinations. The table gives median times to uncover the destination and the longest observed interval between animation frames in either direction.
+
+| Viewport | Open 04 | Open 05 | Return 04 | Return 05 | Longest gap 04 | Longest gap 05 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Desktop | 2,162 ms | 2,212 ms | 1,069 ms | 1,038 ms | 574 ms | 490 ms |
+| Compact | 2,198 ms | 2,112 ms | 977 ms | 979 ms | 535 ms | 652 ms |
+
+The covering image matched the viewport and chosen painting in all 1,199 Stage 05 samples. The largest measured crop or return offset was 0 px. Opening medians on Stage 05 desktop varied from 2,030 ms to 2,310 ms between batches. The small samples show no consistent speedup. The longest compact gap increased to 652 ms during opening. Keep this case in the motion checks. These are headless Chromium measurements with phone emulation. Physical iPhone performance remains unmeasured.
+
+Lint, all 679 unit tests and 37 distinct browser cases passed with disposable profiles, including the corrected Ask Damon menu case on rerun. Checks covered independent bar controls, Hotswap, message layouts, presets, Quick Replies, Story Tracker and the assistant.
+
 ## Work sequence and acceptance checks
 
 | Stage | Work | Evidence needed to proceed |
@@ -115,8 +136,8 @@ Lint, 679 unit tests and 26 browser cases passed with disposable profiles. The [
 | 02 · Complete | Startup and viewport | Repaired both benchmarks. Verified opening coverage, setup focus, saved artwork, chat restoration, rotation, reduced motion and keyboard simulation. Kept Damon and tracker subscriptions active. |
 | 03 · Complete | Open the requested chat once | Verified a single read and activation for character and group chapters, assigned portraits, missing files, superseded replies, ordered saves and draft recovery. Profiled the remaining style work. |
 | 04 · Complete | Home and chat handoff | Checked the crop, camera, lighting and first and last covered frames in both directions. Verified independent bars, return to the same painting and recovery from slow or failed images. |
-| 05 · Next | Shared glass | Reuse [existing material variables](../public/design/chlolirium-glass.css) for panels, messages, menus, bars and widgets. Honor individual tints, opacity, blur, solid mode and reduced transparency. |
-| 06 | Motion | Coordinate frame timing, pause and visibility. Keep dragging, resizing, hotswap and independent bars responsive. Preserve reduced motion. |
+| 05 · Complete | Shared glass | Checked menu, chat, bar and widget overrides, solid colors, blur controls and live changes to reduced transparency. |
+| 06 · Next | Motion | Coordinate frame timing, pause and visibility. Keep dragging, resizing, hotswap and independent bars responsive. Preserve reduced motion. |
 | 07 | Component cleanup | Remove duplicate work only after checking extensions, selectors, saved keys and event consumers. Update ownership and boundary tests with any move. |
 | 08 | Bounded chat rendering prototype | Compare 100 through 800 messages with a bounded alternative. Preserve scroll anchors, selection, find, edit, swipes, jumps, media, complete history and agent access. No change to model context. |
 | 09 | Streaming | Repeat the baseline after 03 and 08. Compare current coalescing with frame-aligned previews if delays persist. Verify Markdown, reasoning, Stop, disconnect, late writes and complete saves. |

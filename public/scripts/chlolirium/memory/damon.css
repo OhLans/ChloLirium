@@ -3,6 +3,7 @@
 @keyframes damon-shine{0%,15%{background-position:100% 0}80%,100%{background-position:0 0}}
 
 #chlo-damon {
+    --damon-filter: var(--chlo-filter-override, blur(var(--blur)) saturate(115%));
     --ww: min(var(--width, 380px), var(--room, 100dvw), 100dvw - 20px);
     --height: calc(100dvh - max(36px, var(--topBarBlockSize, 40px)) - 24px);
     --mw-accent: var(--pearl);
@@ -28,7 +29,14 @@
 #chlo-damon.open svg { display:block; width:1.25em; height:1.25em; overflow:visible; }
 #chlo-damon.open .icon { width:36px; height:36px; color:#f5eaea; border-radius:50%; }
 #chlo-damon.open .icon:hover, #chlo-damon.open .icon:focus-visible { background:#ffffff18; }
-#chlo-damon.open .widget, #chlo-damon.open .mini { color:var(--ink); background:linear-gradient(150deg,#fff1ed24,transparent 24%,#100b0a19 62%,#fffffb15),rgb(var(--tonal) / var(--frost)); backdrop-filter:blur(var(--blur)) saturate(115%); -webkit-backdrop-filter:blur(var(--blur)) saturate(115%); border:1px solid #fff9f77a; box-shadow:0 20px 65px #100b0a5e,0 4px 12px #100b0a39,inset 0 1px 2px #fffefeb8,inset 2px 0 4px #fff9f53b,inset -2px -2px 4px #fff9f542,inset 0 0 24px #fff9f518; }
+#chlo-damon.open .widget, #chlo-damon.open .mini {
+    color: var(--ink);
+    background: linear-gradient(150deg,#fff1ed24,transparent 24%,#100b0a19 62%,#fffffb15),rgb(var(--tonal) / var(--frost));
+    backdrop-filter: var(--damon-filter);
+    -webkit-backdrop-filter: var(--damon-filter);
+    border: 1px solid #fff9f77a;
+    box-shadow: 0 20px 65px #100b0a5e,0 4px 12px #100b0a39,inset 0 1px 2px #fffefeb8,inset 2px 0 4px #fff9f53b,inset -2px -2px 4px #fff9f542,inset 0 0 24px #fff9f518;
+}
 #chlo-damon.open .widget { position:relative; border-radius:34px; width:var(--ww); flex:none; max-height:var(--height); display:flex; flex-direction:column; padding:17px 22px 23px; text-shadow:0 1px 4px #100b0a70; isolation:isolate; }
 #chlo-damon.open .widget::before, #chlo-damon.open .widget::after, #chlo-damon.open .mini::after { content:""; position:absolute; inset:4px; border:1px solid #ffede82b; border-radius:30px; pointer-events:none; z-index:-1; }
 #chlo-damon.open .widget::after, #chlo-damon.open .mini::after { inset:-1px; border-radius:inherit; border:none; padding:1.5px; background:linear-gradient(136deg,#fffcfac4 5%,#fff2e830 24%,color-mix(in srgb, var(--pearl) 45%, transparent) 34%,transparent 54%,#fff3df7a 71%,#fffcfa99 86%,#fff1e042); mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); mask-composite:exclude; }
@@ -203,6 +211,10 @@ body:not(.no-blur) #damon-blur-note { display: none; }
     #chlo-damon .with-reminders .poem, #chlo-damon .with-reminders .ornament { display: none; }
     #chlo-damon.open .with-reminders #damon-suggestion { max-height: 24dvh; }
 }
+@media (prefers-reduced-transparency: reduce) {
+    #chlo-damon.open :is(.widget, .mini) { background: rgb(var(--tonal)); }
+}
+
 @media (prefers-reduced-motion: reduce) {
     #chlo-damon * { animation: none !important; transition: none !important; }
 }
@@ -213,10 +225,15 @@ body.reduced-motion #chlo-damon * { animation: none !important; transition: none
 #damon-target {
     position: fixed; z-index: 100001; width: max-content; margin: 0;
     padding: .65em 1em; border-radius: 12px; color: var(--SmartThemeBodyColor);
-    background: var(--SmartThemeBlurTintColor); backdrop-filter: blur(22px);
+    --chlo-menu-button-fill: var(--chlo-panel-tint);
+    background: var(--chlo-menu-button-fill);
+    transition: border-color var(--animation-duration);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
+    backdrop-filter: var(--chlo-panel-filter);
     border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
     box-shadow: 0 6px 24px #0005;
 }
+#damon-target:is(:hover, :focus-visible) { border-color: currentColor; }
 #damon-target[hidden] { display: none; }
 #chlo-damon .damon-tools, #chlo-damon .damon-tools > div { display: flex; align-items: center; gap: .35em; }
 #chlo-damon .damon-tools { justify-content: space-between; font-size: .86em; margin: 5px 0 9px; flex-wrap: wrap; }

@@ -1,22 +1,48 @@
+/* Theme & Colors owns the source values. Keep the display preferences
+   separate so switching modes never changes a swatch or a saved preset. */
 :root {
     --chlo-glass-seam: color-mix(in srgb, var(--SmartThemeBodyColor, #ddd) 3%, transparent);
     --chlo-panel-tint: var(--SmartThemeBlurTintColor);
-    --chlo-panel-filter: blur(var(--SmartThemeBlurStrength));
+    --chlo-bar-source: var(--customTopBarColor, var(--chlo-panel-tint));
+    --chlo-rail-source: var(--chlo-bar-source);
+    --chlo-top-bar-tint: var(--chlo-bar-source);
+    --rn-surface: var(--chlo-rail-source);
+}
+
+:root[data-chlo-left-rail-background='custom'] {
+    --chlo-rail-source: var(--chloLeftRailTint, var(--chlo-bar-source));
+}
+
+/* One switch also reaches pseudo-elements and widgets with a local blur.
+   Without an override, each surface uses its own configured strength. */
+:root, body {
+    --chlo-panel-filter: var(--chlo-filter-override, blur(var(--SmartThemeBlurStrength)));
 }
 
 body.no-blur {
-    /* Native select pickers are pseudo-elements, so the global * rule misses them. */
-    --chlo-panel-filter: none;
+    --chlo-filter-override: none;
+}
+
+#sheld {
+    --chlo-chat-panel-tint: var(--sheldBackgroundColor, var(--chlo-panel-tint));
+    --chlo-chat-strength: var(--sheldBlurStrength, 5);
+    --chlo-chat-panel-blur: var(--chlo-filter-override, blur(calc(var(--chlo-chat-strength) * 1px)));
+}
+
+@media (max-width: 1000px) {
+    #sheld { --chlo-chat-strength: var(--mobileSheldBlurStrength, 0); }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-    body :is(#top-bar, #rn-top-bar, #rn-left-rail) {
-        background-color: rgb(from var(--chlo-top-bar-tint) r g b / 1) !important;
-        backdrop-filter: none;
-        -webkit-backdrop-filter: none;
+    body {
+        --chlo-filter-override: none;
+        --chlo-panel-tint: rgb(from var(--SmartThemeBlurTintColor) r g b / 1);
+        --chlo-top-bar-tint: rgb(from var(--chlo-bar-source) r g b / 1);
+        --rn-surface: rgb(from var(--chlo-rail-source) r g b / 1);
     }
 
-    body #rn-left-rail {
-        background-color: rgb(from var(--rn-surface) r g b / 1) !important;
+    /* Preserve speaker overlays and portraits above an opaque base. */
+    #sheld {
+        --chlo-chat-panel-tint: rgb(from var(--sheldBackgroundColor, var(--chlo-panel-tint)) r g b / 1);
     }
 }

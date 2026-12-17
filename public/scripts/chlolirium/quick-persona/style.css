@@ -44,7 +44,8 @@ body.square-avatars .quickPersonaMenuImg {
 
 #quickPersonaMenu {
     z-index: 30000;
-    backdrop-filter: blur(var(--SmartThemeBlurStrength));
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
+    backdrop-filter: var(--chlo-panel-filter);
     box-shadow: none;
     --itemsPerRow: 5;
     --blockWidth: 50px;

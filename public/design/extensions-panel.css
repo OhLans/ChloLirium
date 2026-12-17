@@ -147,7 +147,7 @@ input.extension_missing[type="checkbox"] {
     position: sticky;
     display: flex;
     flex-direction: row;
-    background-color: var(--SmartThemeBlurTintColor);
+    background-color: var(--chlo-panel-tint);
     gap: 5px;
     z-index: 1;
     margin-bottom: 10px;

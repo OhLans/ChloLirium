@@ -12,7 +12,7 @@ dialog {
     box-shadow: 0px 0px 14px var(--black70a);
     border: 1px solid var(--SmartThemeBorderColor);
     padding: 4px 14px;
-    background-color: var(--SmartThemeBlurTintColor);
+    background-color: var(--chlo-panel-tint);
     border-radius: 10px;
     display: flex;
     flex-direction: column;
@@ -103,8 +103,8 @@ dialog {
 }
 
 .popup[open]::backdrop {
-    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength) * 2));
-    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength) * 2));
+    backdrop-filter: var(--chlo-panel-filter);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
     background-color: var(--black30a);
 }
 

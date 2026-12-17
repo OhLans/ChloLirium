@@ -216,6 +216,7 @@
     border: 1px solid var(--settings-line);
     border-radius: 9px;
     background: var(--chlo-panel-tint);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
     backdrop-filter: var(--chlo-panel-filter);
     box-shadow: 0 8px 24px rgb(0 0 0 / .22);
 }

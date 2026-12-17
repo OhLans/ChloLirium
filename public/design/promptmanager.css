@@ -325,7 +325,7 @@
     flex-direction: column;
     z-index: 3010 !important;
     border-radius: 0 0 20px 20px;
-    background-color: var(--SmartThemeBlurTintColor);
+    background-color: var(--chlo-panel-tint);
 }
 
 #prompt-manager-export-format-popup {

@@ -4,9 +4,9 @@
     --tracker-spark: #d8ae5d;
     --tracker-grudge: #c68e9e;
     --tracker-sent: #70cb91;
-    --tracker-tint: color-mix(in srgb, var(--chlo-panel-tint, #27252d) 88%, #25232c);
+    --tracker-tint: var(--chlo-panel-tint);
     --tracker-ink: var(--SmartThemeBodyColor, #f0edf3);
-    --tracker-filter: var(--chlo-panel-filter, blur(18px));
+    --tracker-filter: var(--chlo-panel-filter);
     --tracker-edge: color-mix(in srgb, var(--tracker-ink) 24%, transparent);
     --tracker-seam: color-mix(in srgb, var(--tracker-ink) 11%, transparent);
     --tracker-field: color-mix(in srgb, var(--tracker-ink) 7%, transparent);
@@ -28,19 +28,14 @@
     background-color: var(--tracker-tint);
     color: var(--tracker-ink);
     box-shadow: inset 0 1px 1px rgba(255,255,255,.25), inset 0 -1px 1px rgba(255,255,255,.11), 0 9px 28px rgba(0,0,0,.24);
-    backdrop-filter: var(--tracker-filter);
-    -webkit-backdrop-filter: var(--tracker-filter);
+    backdrop-filter: var(--chlo-filter-override, var(--tracker-filter));
+    -webkit-backdrop-filter: var(--chlo-filter-override, var(--tracker-filter));
 }
 
 .chlo-tracker[hidden],
 .chlo-tracker [hidden],
 .chlo-tracker-settings [hidden] {
     display: none !important;
-}
-
-body.no-blur .chlo-tracker {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
 }
 
 .chlo-tracker.is-folded {
@@ -486,7 +481,5 @@ body.no-blur .chlo-tracker {
 @media (prefers-reduced-transparency: reduce) {
     .chlo-tracker {
         background: rgb(from var(--tracker-tint) r g b / 1);
-        backdrop-filter: none;
-        -webkit-backdrop-filter: none;
     }
 }

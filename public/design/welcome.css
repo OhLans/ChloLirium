@@ -192,7 +192,7 @@ body #sheld:has(> #chat > .welcomePanel) {
     button:not(.homeGlass, .homeOpen, .homeBrand, .recentChatInfo, .recentChatsTitle, .welcomeAssistant *):hover { background-color: var(--home-hover); }
     .homeGlass, button.homeGlass {
         border: 1px solid var(--home-line);
-        background: linear-gradient(132deg, var(--home-highlight), transparent 33%, transparent 64%, var(--home-soft)), var(--home-base);
+        background: var(--home-base);
         backdrop-filter: var(--chlo-panel-filter);
         -webkit-backdrop-filter: var(--chlo-panel-filter);
         box-shadow: inset 0 1px var(--home-highlight), inset 0 -2px 6px var(--home-soft), 0 5px 22px var(--home-shadow);
@@ -601,7 +601,6 @@ body #sheld:has(> #chat > .welcomePanel) {
 }
 
 body.no-blur #chat > .welcomePanel .homeGlass {
-    background-image: none;
     box-shadow: 0 4px 15px var(--home-shadow);
 }
 

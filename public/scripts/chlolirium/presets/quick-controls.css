@@ -18,6 +18,7 @@
     border-radius: 20px;
     color: var(--preset-controls-ink);
     background-color: var(--chlo-panel-tint);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
     backdrop-filter: var(--chlo-panel-filter);
     box-shadow: 0 9px 28px var(--SmartThemeShadowColor);
 }
