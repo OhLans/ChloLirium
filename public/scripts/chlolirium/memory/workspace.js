@@ -1,5 +1,6 @@
 import { characters, name1, this_chid } from '../../../script.js';
 import { oai_settings } from '../../openai.js';
+import { assistantQuestion } from './context-plan.js';
 import { activeLorebook } from '../lorebooks/drawer.js';
 
 const panels = {
@@ -26,7 +27,7 @@ export function workspace(session) {
 
 export function workspaceOptions(view, question, options) {
     const next = { ...options, view };
-    if (next.target || next.force || next.share || next.routine) return next;
+    if (next.target || next.force || next.share || next.routine || assistantQuestion(question)) return next;
     const here = /\b(?:this|these|it|here|current|selected|open|that)\b|эт(?:у|от|а|о|ой)|здесь/iu.test(question);
     if (!here) return next;
     const pointsAtBook = /\b(?:entry|entries|book|lorebook|keywords?|this one|this (?:do|mean)|is this here|fix (?:it|this))\b|запис/iu.test(question);

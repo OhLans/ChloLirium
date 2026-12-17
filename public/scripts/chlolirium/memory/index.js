@@ -892,6 +892,18 @@ function assistant({ session, index }, body) {
             if (scope) {
                 info.append(node('small', 'Private exchanges · ' + scope.exchangesIncluded + ' included, ' + scope.compatibleExchanges
                     + ' eligible, ' + scope.retainedExchanges + ' retained'));
+                if (scope.historyPositions && scope.retainedExchanges) {
+                    const positions = numbers => numbers.map(n => '#' + n).join(', ');
+                    const trace = section(info, 'Conversation selection');
+                    trace.append(node('small', 'Numbered from the oldest exchange in the private log when you asked. Each number covers one question and answer.'));
+                    for (const change of scope.viewChanges ?? []) trace.append(node('small', change.view + ' from #' + change.from));
+                    trace.append(node('small', 'Included · ' + (positions(scope.historyPositions) || 'None')));
+                    const reasons = { scoped: 'Private to another view or tool', connection: 'Different connection or model',
+                        topic: 'Different topic', window: 'History window', budget: 'Context limit' };
+                    for (const [reason, numbers] of Object.entries(scope.historyOmissions)) {
+                        trace.append(node('small', (reasons[reason] ?? reason) + ' · ' + positions(numbers)));
+                    }
+                }
                 if (item.receipt.matches?.length) info.append(node('small', 'Search matches · ' + item.receipt.matches.join(' · ')));
                 info.append(node('small', 'Linked chapters · ' + scope.linkedChapters + ' available. ' + scope.excerpts
                     + ' excerpts and ' + scope.recentMessages + ' recent messages included.'));

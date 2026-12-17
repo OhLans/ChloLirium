@@ -1,3 +1,4 @@
+import { dialogueQuestion } from './context-plan.js';
 import { chapterNumber, mentionedChapters } from './chapter-request.js';
 import { sourceDigest } from '../../../shared/story-memory.js';
 
@@ -34,6 +35,7 @@ const fresh = /\b(?:please |now |can you |could you |would you |^)(?:re[- ]?read
 export function researchRequest(question, thread, options = {}) {
     const target = options.target?.kind === 'review' && options.target;
     const restricted = noRead.some(pattern => pattern.test(question));
+    if (!target && !restricted && dialogueQuestion(question)) return;
     const status = coverage.some(pattern => pattern.test(question))
         || /\bhow many (?:model )?(?:requests|tokens) (?:were (?:used|made)|did (?:you|that|it|the review) (?:make|use|take|cost))\b/i.test(question);
     if (!status && !restricted && !target && (options.target || options.force || options.share || options.routine)) return;

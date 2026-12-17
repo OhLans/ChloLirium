@@ -116,3 +116,63 @@ test('older private preferences can be found within the eligible history without
     expect(historyWindow(rows, question, 4)).toEqual([rows[0], ...rows.slice(-3)]);
     expect(historyWindow(rows, 'Hello', 4)).toEqual(rows.slice(-4));
 });
+
+const connection = { provider: 'ChatGPT', route: 'private-account', requested: 'Reader', modelId: 'reader-1' };
+const dialogue = { receipt: { ...connection, topic: 'assistant' }, origin: 'chat-y', dialogue: true, linked: [], question: 'Which of our private messages can you see?' };
+const exchange = (origin, question, fields) => ({ origin, question, answer: 'OK', task: 'frontend',
+    receipt: { ...connection, topic: 'general', consulted: ['Conversation'] }, ...fields });
+
+test('Damon can follow ordinary exchanges both ways without including scoped answers or another account', async () => {
+    const { selectHistory } = await import('../public/scripts/chlolirium/memory/context-plan.js');
+    const rows = [
+        exchange('frontend', 'First', { receipt: { ...connection, requested: 'Reader · Account 1', topic: 'assistant', consulted: ['ChloLirium guide'] } }),
+        exchange('chat-x', 'Second'),
+        exchange('chat-x', 'private book', { receipt: { ...connection, topic: 'tool-books' } }),
+        exchange('chat-x', 'private rules', { sharedDialogue: false }),
+        exchange('chat-x', 'private model', { receipt: { ...connection, topic: 'general', modelId: 'other' } }),
+        exchange('chat-x', 'private provider', { receipt: { ...connection, topic: 'general', route: 'another' } }),
+        exchange('chat-y', 'Third'),
+    ];
+    const { scope, history } = selectHistory(rows, dialogue);
+    expect(history.map(row => row.question)).toEqual(['First', 'Second', 'Third']);
+    expect(scope.historyPositions).toEqual([1, 2, 7]);
+    expect(scope.historyOmissions).toEqual({ topic: [3], scoped: [4], connection: [5, 6] });
+    expect(JSON.stringify(scope)).not.toMatch(/chat-x|chat-y|private|Reader/);
+    const home = selectHistory(rows, { ...dialogue, origin: 'frontend' });
+    expect(home.history).toEqual(history);
+});
+
+test('Auto includes short private history, identifies dividers and accounts for final token trimming', async () => {
+    const { selectHistory } = await import('../public/scripts/chlolirium/memory/context-plan.js');
+    const { describeRequest } = await import('../public/scripts/chlolirium/memory/knowledge.js');
+    const rows = Array.from({ length: 8 }, (_, i) => exchange(i < 3 ? 'frontend' : 'chat-y', 'Topic ' + i));
+    const { scope, history } = selectHistory(rows, dialogue);
+    expect(history).toHaveLength(8);
+    expect(scope.viewChanges).toEqual([{ from: 1, view: 'Home' }, { from: 4, view: 'Character chat' }]);
+    const input = { awareness: scope, history: history.slice(3) };
+    describeRequest(input);
+    expect(input.awareness.historyPositions).toEqual([4, 5, 6, 7, 8]);
+    expect(input.awareness.historyOmissions.budget).toEqual([1, 2, 3]);
+    input.history = [];
+    describeRequest(input);
+    describeRequest(input);
+    expect(scope.historyPositions).toEqual([]);
+    expect(scope.historyOmissions.budget).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    const long = rows.map(row => ({ ...row, answer: 'long '.repeat(450) }));
+    const answer = selectHistory(long, { ...dialogue, question: 'Can you see my message above the divider?' });
+    expect(answer.scope.historyPositions).toEqual([3, 6, 7, 8]);
+    expect(answer.scope.historyOmissions.window).toEqual([1, 2, 4, 5]);
+    expect(selectHistory(long, { ...dialogue, contextTokens: 'maximum' }).history).toHaveLength(8);
+});
+
+test('questions about a missing Damon message avoid the saved review and roleplay readers', async () => {
+    const { researchRequest } = await import('../public/scripts/chlolirium/memory/research.js');
+    const { dialogueQuestion } = await import('../public/scripts/chlolirium/memory/context-plan.js');
+    for (const q of ['Why did you miss my earlier message?', 'What did I say above the divider?', 'Ты видишь моё предыдущее сообщение?']) {
+        expect(dialogueQuestion(q)).toBe(true);
+        expect(questionTopic(q)).toBe('general');
+        expect(researchRequest(q, [{ reviewId: 'previous-review' }])).toBeUndefined();
+    }
+    expect(dialogueQuestion('Did you miss any story messages in chapter 3?')).toBe(false);
+    expect(researchRequest('Did you miss any story messages in chapter 3?', [])).toHaveProperty('answer');
+});

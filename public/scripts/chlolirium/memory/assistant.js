@@ -6,7 +6,7 @@ import { companion, destinations, localAnswer, reminderSource, replyStyle, where
 import { reviewFindings, reviewIntent } from './continuity.js';
 import { reviewBooks } from './continuity-books.js';
 import { withPersonalMemory, personalContext } from './personal.js';
-import { conversation, sameOrigin, syncAssistant, checkAssistant } from './assistant-state.js';
+import { sameOrigin, syncAssistant, checkAssistant } from './assistant-state.js';
 import { storySnapshot, trackerStory } from '../story-tracker/chronicle.js';
 import { presetContext } from './frontend.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
@@ -27,7 +27,7 @@ import { readStories, storyRequest } from './story-access.js';
 import { describeRequest, guideFor, knowledgeTopic } from './knowledge.js';
 import { narratedEvent } from './flashback-state.js';
 import { flashbackCandidates } from './flashbacks.js';
-import { assistantQuestion, privateQuestion, historyWindow, recallQuestion, rankMemories, recallTerms, continuesTopic, keywords, questionTopic, relatedTurn, sourcePlan } from './context-plan.js';
+import { assistantQuestion, privateQuestion, selectHistory, sharedDialogue, sameConnection, recallQuestion, rankMemories, recallTerms, continuesTopic, keywords, questionTopic, sourcePlan } from './context-plan.js';
 import { chapterRequest, referenceRequest } from './chapter-request.js';
 import { recordActivity, researchRequest, reviewKey, reviewScope } from './research.js';
 import { readingLimits, taskBudget } from './reading-budget.js';
@@ -50,7 +50,7 @@ function activeDescriptions() {
 }
 
 function connection(profile, plan) {
-    if (plan) return { provider: 'ChatGPT', requested: plan.name, effort: plan.effort };
+    if (plan) return { provider: 'ChatGPT', requested: plan.name, modelId: plan.model, effort: plan.effort };
     if (profile) {
         const selected = ConnectionManagerRequestService.getProfile(profile);
         if (!ConnectionManagerRequestService.isProfileSupported(selected)) throw new Error('Choose a supported Chat Completion profile.');
@@ -231,7 +231,7 @@ async function complete(plan, profile, input, receipt, signal, responseTokens, c
     if (input.summary?.book) used.add(input.summary.book);
     if (input.history?.length) used.add('Conversation');
     if (input.guide) used.add('ChloLirium guide');
-    if (input.awareness) used.add('Request context');
+    if (input.awareness && input.awareness.retrieval !== 'conversation') used.add('Request context');
     if (input.tools?.length) used.add('Available tools');
     if (input.personalMemory?.length) used.add('Personal memory');
     if (input.privateRules) used.add('Rules');
@@ -316,7 +316,7 @@ async function fitQuestion(input, budget) {
     }
     for (const key of ['history', 'recent', 'entries', 'passages']) {
         while (input[key]?.length > (key === 'history' ? 0 : 1)) {
-            const count = Math.ceil(input[key].length / 2);
+            const count = key === 'history' && input.awareness && input[key].length <= 8 ? 1 : Math.ceil(input[key].length / 2);
             input[key] = key === 'history' || key === 'recent' ? input[key].slice(count) : input[key].slice(0, -count);
             if (await fits()) return;
         }
@@ -411,7 +411,6 @@ async function answerQuestion(session, question, index, book, signal, progress, 
     const frontend = session.frontend;
     if (frontend && (share || ['tracker', 'message'].includes(target?.kind))) throw new Error('Open a character chat to use story data.');
     const settings = frontend ? {} : preferences(session);
-    const thread = conversation(session);
     const { includeDescriptions = true, contextTokens, rules } = session.assistant;
     const linked = !frontend && recallScope(session).file ? index.links : [];
     const customize = /\b(?:(?:your|assistant|damon[’']s?|the|my|this) widget|(?:your|assistant|damon[’']s) context(?: limit| window| size| budget)?|move yourself|widget (?:color|layout|opacity|width))\b/iu.test(question);
@@ -473,18 +472,10 @@ async function answerQuestion(session, question, index, book, signal, progress, 
     checkAssistant(session);
     receipt.topic = explain ? 'assistant' : historyTopic;
     const follow = continuesTopic(question);
-    const compatible = session.assistant.thread.filter(row => {
-        if (explain && row.receipt?.topic === 'assistant') return sameOrigin(session, row);
-        if (!relatedTurn(row, receipt.topic, follow)) return false;
-        if (sameOrigin(session, row)) return true;
-        // Only ordinary app conversation and verified linked chapters can
-        // travel between views. Keep them on the same connection.
-        if (row.receipt?.route !== receipt.route || row.receipt.provider !== receipt.provider
-            || row.receipt.requested !== receipt.requested) return false;
-        return row.general || (row.story?.avatar === session.avatar && linked.some(link =>
-            link.file === row.location && link.identity === row.story?.identity));
+    const dialogue = task === 'frontend' && topic === 'general' && !story && !target && !share && !session.group;
+    const { history, scope } = selectHistory(session.assistant.thread, {
+        question, receipt, dialogue, linked, avatar: session.avatar, origin: session.assistant.origin, contextTokens,
     });
-    const history = historyWindow(compatible, question, contextTokens ? 30 : 4).map(({ question, answer }) => ({ question, answer }));
     const limits = await limitsFor(plan, profile, receipt, contextTokens, stage, signal);
     const pending = session.assistant.reading;
     const saved = pending?.question === question ? pending : undefined;
@@ -588,16 +579,24 @@ async function answerQuestion(session, question, index, book, signal, progress, 
         context.workspace = { ...whereabouts(session, view), linkedChapters: linked.map(row => row.file) };
     } else if (appHelp && view?.panel) context.workspace = { panel: view.panel };
     const privateRecall = explain && privateQuestion(question);
-    if (!privateRecall && (explain || (task === 'frontend' && appHelp))) {
+    if (explain || (task === 'frontend' && appHelp)) {
         const query = explain && follow ? previous?.question + ' ' + question : question;
-        context.guide = guideFor(query);
+        context.guide = guideFor(privateRecall ? 'Conversation history ' + query : query);
     }
-    if (explain || (story && stage === 'search')) {
+    if (explain || dialogue || (story && stage === 'search')) {
         context.awareness = {
-            retainedExchanges: session.assistant.thread.length, compatibleExchanges: compatible.length,
-            historyLimit: contextTokens ? 30 : 4, contextLimit: limits.context, taskBudget: session.assistant.taskTokens || 'unlimited',
-            linkedChapters: linked.length, access: session.access, retrieval: story ? 'story' : privateRecall ? 'private discussion only' : 'technical help only',
+            ...scope, view: session.group ? 'Group' : frontend ? 'Home' : 'Character chat',
+            contextLimit: limits.context, taskBudget: session.assistant.taskTokens || 'unlimited',
+            linkedChapters: linked.length, access: session.access,
+            retrieval: story ? 'story' : privateRecall ? 'private discussion only' : explain ? 'technical help only' : 'conversation',
         };
+        // Use the preceding turn's actual post-trim receipt across the divider.
+        // Do not infer prior visibility from the current set of messages.
+        if (explain && last?.receipt?.awareness && sameConnection(last.receipt, receipt)
+            && (sameOrigin(session, last) || scope.historyPositions.includes(scope.retainedExchanges))) {
+            const { view, historyPositions, historyOmissions, retainedExchanges, exchangesIncluded, viewChanges } = last.receipt.awareness;
+            context.previousRequest = { scope: { view, retainedExchanges, exchangesIncluded, historyPositions, historyOmissions, viewChanges } };
+        }
         if (explain && !privateRecall && !frontend) {
             const books = destinations(session);
             context.awareness.assignedBooks = Object.keys(books).filter(key => books[key]);
@@ -606,8 +605,8 @@ async function answerQuestion(session, question, index, book, signal, progress, 
                 context.workspace = whereabouts(session, view);
             }
             if (/\b(?:last (?:answer|response|reply)|previous request|why did you|so many tokens)\b/iu.test(question)) {
-                const prior = thread.findLast(row => row.receipt?.usage)?.receipt;
-                if (prior) context.previousRequest = {
+                const prior = last?.receipt;
+                if (prior?.usage && sameOrigin(session, last) && sameConnection(prior, receipt)) context.previousRequest = {
                     tokens: prior.usage.tokens, estimated: prior.usage.estimated, scope: prior.awareness,
                     estimates: prior.usage.split?.shares, matches: prior.matches,
                 };
@@ -630,9 +629,18 @@ async function answerQuestion(session, question, index, book, signal, progress, 
             longRead: input => read({ ...input, ...context }), verifiedCitations,
             mode: session.access, profiles: story && !frontend && task !== 'prompt' && includeDescriptions ? activeDescriptions() : undefined, read: chapterTurns });
         checkAssistant(session);
-        const general = task === 'frontend' && frontend && !session.group && !target && !rules && !context.personalMemory
-            && thread.every(row => row.general || row.localMemory);
-        return syncAssistant(session, 'append', { finishedRead, reply: { question, ...result, receipt, general } }, signal);
+        // Scope follows what this reply used, never everything in the log.
+        const sharedPreferences = !context.personalMemory || (session.personal?.settings.share && context.personalMemory.every(memory =>
+            session.personal.entries.some(entry => entry.shared && !entry.pending && entry.category !== 'story'
+                && entry.category === memory.category && entry.text === memory.text)));
+        const included = receipt.awareness?.historyPositions.map(position => session.assistant.thread[position - 1]);
+        const portable = dialogue && !rules && sharedPreferences && !context.workspace?.chapter
+            && !context.previousRequest?.matches?.length && included?.every(sharedDialogue);
+        // Keep Home's narrower legacy permission to accompany a story or tool
+        // request separate from ordinary two-way conversation.
+        const general = !!portable && frontend && !context.personalMemory && included.every(row => row.general);
+        return syncAssistant(session, 'append', { finishedRead, reply: { question, ...result, receipt, general,
+            sharedDialogue: !!portable } }, signal);
     }
     if (stage === 'widget') {
         const before = widget.appearance();

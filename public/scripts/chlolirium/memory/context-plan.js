@@ -96,8 +96,22 @@ const selfCues = [
     /(?:тво[яюей]|сво[яюей]) памят|как ты (?:выбираешь|запоминаешь|видишь)|что ты (?:видишь|обо мне помнишь)/iu,
 ];
 
+// A message in Damon's conversation can be just above a change of view.
+// Resolve that before a reference to "messages" starts a story or report read.
+export function dialogueQuestion(text) {
+    if (/\b(?:roleplay|in the story|chapter \d+|message #?\d+|saved review|review findings|story messages|lorebook entries)\b/i.test(text)) return false;
+    const history = /\b(?:my (?:very )?(?:first|last|previous) (?:question|message) to you|(?:our|your|my|the) (?:private |damon )?(?:chat history|conversation history)|(?:our|my|your) private (?:messages?|exchanges?|conversation)|our (?:earlier |previous )?(?:conversation|discussion))\b/i;
+    const mine = /\b(?:my (?:\w+ ){0,3}(?:messages?|questions?|replies|reply)|(?:what|something|that) I (?:sent|wrote|said|told|asked)(?: you)?|our (?:earlier |previous )?(?:messages?|exchanges?))\b/i;
+    const visibility = /\b(?:see|saw|miss(?:ed)?|forget|forgot|remember|receive[ds]?|sent|supplied|include[ds]?|skip(?:ped)?|lost|find|visible|missing|history|context|home)\b/i;
+    return history.test(text) || (mine.test(text) && visibility.test(text))
+        || /\b(?:above|below|before|after|across) (?:the |that |this )?(?:divider|separator)\b/i.test(text)
+        || /\b(?:home(?: ?page)?|main page)\b.*\b(?:our chat|messages?|conversation|history|context)\b/i.test(text)
+        || /(?:видишь|пропустил|получил|помнишь).*(?:мо[иёе] (?:предыдущ\p{L}* )?сообщени|я тебе писала)|(?:выше|ниже) разделителя|наш(?:ей|у|а) переписк/iu.test(text);
+}
+
 export function privateQuestion(text) {
-    return /\b(?:what (?:did I (?:ask|tell|say to) you|did we (?:discuss|agree|decide)|you (?:told|asked) me|I (?:asked|told) you)|(?:do you )?remember (?:my preferences?|our (?:last |previous )?(?:conversation|discussion)|when I (?:told|asked) you))\b|что (?:мы обсуждали|я тебе (?:говорил[аи]?|сказал[аи]?))/iu.test(text)
+    if (dialogueQuestion(text)) return true;
+    return /\b(?:what (?:did I (?:ask|tell|say to) you|did we (?:just )?(?:discuss|agree|decide|talk about)|you (?:told|asked) me|I (?:asked|told) you)|(?:do you )?remember (?:my preferences?|our (?:last |previous )?(?:conversation|discussion)|when I (?:told|asked) you))\b|что (?:мы обсуждали|я тебе (?:говорил[аи]?|сказал[аи]?))/iu.test(text)
         && !/\b(?:roleplay|in the story|chapter \d+|message #?\d+)\b/iu.test(text);
 }
 
@@ -122,6 +136,95 @@ export function historyWindow(rows, question, limit) {
 
 export function recallQuestion(text) {
     return /\b(?:(?:do|can|could|would) you (?:still )?(?:remember|recall)|remind me (?:of|about|what|when|who|why|how)|what happened (?:with|to|at|that)|(?:find|recall|remember|look up) (?:the |that |our )?(?:flashback|incident|time when|memory of))\b|помнишь|напомни|вспомни/iu.test(text);
+}
+
+// The names shown on a plan can change when a second account is added.
+// Compare the underlying model when both requests recorded it.
+export function sameConnection(before, now) {
+    return !!before && before.route === now.route && before.provider === now.provider
+        && (before.modelId && now.modelId ? before.modelId === now.modelId : before.requested === now.requested);
+}
+
+// Older releases marked only Home replies as general. Accept simple legacy
+// chat turns with an explicit, source-free receipt. Never infer portability
+// from the question text or an unknown tool result.
+export function sharedDialogue(row) {
+    if (row.localMemory || row.remote || row.proposal || row.sources?.length) return false;
+    if (typeof row.sharedDialogue === 'boolean') return row.sharedDialogue;
+    if (row.general) return true;
+    const receipt = row.receipt;
+    const safe = ['Conversation', 'ChloLirium guide', 'Request context', 'Available tools'];
+    return row.task === 'frontend' && ['general', 'assistant'].includes(receipt?.topic)
+        && Array.isArray(receipt.consulted) && receipt.consulted.every(source => safe.includes(source));
+}
+
+// Positions refer to the private log immediately before this request. Return
+// only numbers for omitted rows, never their names, text or connection IDs.
+export function selectHistory(rows, { question, origin, receipt, dialogue, linked, avatar, contextTokens }) {
+    const historyOmissions = {};
+    const follow = continuesTopic(question);
+    function skip(reason, position) {
+        (historyOmissions[reason] ??= []).push(position);
+        return false;
+    }
+    const eligible = rows.filter((row, i) => {
+        const here = (row.origin ?? 'frontend') === origin;
+        if (row.localMemory || row.remote) return skip('scoped', i + 1);
+        const conversation = dialogue && ['assistant', 'general'].includes(row.receipt?.topic);
+        if (!conversation && !relatedTurn(row, receipt.topic, follow)) return skip('topic', i + 1);
+        if ((!here || row.receipt?.route !== undefined) && !sameConnection(row.receipt, receipt)) return skip('connection', i + 1);
+        if (here) return true;
+        if (dialogue) return sharedDialogue(row) || skip('scoped', i + 1);
+        if (row.general || (row.story?.avatar === avatar && linked.some(link =>
+            link.file === row.location && link.identity === row.story?.identity))) return true;
+        return skip('scoped', i + 1);
+    });
+    // Auto keeps the existing four-turn allowance for long conversations and
+    // story work. In ordinary conversation fit additional short turns as well.
+    let historyLimit = contextTokens ? 30 : 4;
+    if (dialogue && !contextTokens) {
+        let size = 0;
+        for (let i = eligible.length - 1; i >= 0; i--) {
+            size += eligible[i].question.length + eligible[i].answer.length;
+            if (size > 8000) break;
+            historyLimit = Math.max(historyLimit, eligible.length - i);
+        }
+    }
+    let selected = historyWindow(eligible, question, historyLimit);
+    // A reference to the divider identifies a turn even without keywords.
+    // Never substitute a different turn if the one requested was ineligible.
+    if (dialogue && selected.length < eligible.length && dialogueQuestion(question)) {
+        const above = /\b(?:above|before) (?:the |that |this )?(?:divider|separator)\b|выше разделителя/iu.test(question);
+        const home = /\b(?:home(?: ?page)?|main page)\b/i.test(question);
+        const focus = /\bmy (?:very )?first (?:message|question)\b/i.test(question) ? rows[0] : home ? rows.findLast(row => row.origin === 'frontend')
+            : above ? rows.findLast(row => row.origin !== rows.at(-1)?.origin) : undefined;
+        if (focus && eligible.includes(focus) && !selected.includes(focus)) {
+            const keep = new Set([focus, ...selected.slice(1)]);
+            selected = eligible.filter(row => keep.has(row));
+        }
+    }
+    // Ranking can replace a short turn with a long one. Preserve the chosen
+    // earlier matches and the newest two messages within the ordinary limit.
+    if (dialogue && !contextTokens && selected.length > 4
+        && selected.reduce((size, row) => size + row.question.length + row.answer.length, 0) > 8000) {
+        historyLimit = 4;
+        selected = [...selected.slice(0, 2), ...selected.slice(-2)];
+    }
+    const historyPositions = [];
+    rows.forEach((row, i) => {
+        if (selected.includes(row)) historyPositions.push(i + 1);
+        else if (eligible.includes(row)) skip('window', i + 1);
+    });
+    const viewChanges = [];
+    if (dialogue) rows.forEach((row, i) => {
+        if (i && rows[i - 1].origin === row.origin) return;
+        const view = !row.origin || row.origin === 'frontend' ? 'Home' : row.origin.startsWith('group:') ? 'Group' : 'Character chat';
+        viewChanges.push({ from: i + 1, view });
+    });
+    return {
+        history: selected.map(({ question, answer }) => ({ question, answer })),
+        scope: { retainedExchanges: rows.length, compatibleExchanges: eligible.length, historyLimit, historyPositions, historyOmissions, viewChanges },
+    };
 }
 
 // Rank by the concrete subject rather than words shared by every question.

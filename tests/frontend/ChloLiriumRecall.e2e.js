@@ -2645,7 +2645,8 @@ for (const width of [1440, 390]) {
         });
         const hello = await ask('Good morning, Damon! :D');
         expect(hello.history).toEqual([]);
-        expect(Object.keys(hello).sort()).toEqual(['history', 'mode', 'question', 'stage']);
+        expect(Object.keys(hello).sort()).toEqual(['awareness', 'history', 'mode', 'question', 'stage']);
+        expect(hello.awareness.historyOmissions).toEqual({ topic: [1] });
         await expect(panel.getByLabel('Current context')).toHaveText('Chapter 03');
         await panel.getByLabel('Current context').click();
         await expect(panel.locator('#damon-view-info')).toContainText('Last reply · Question only');
@@ -2742,6 +2743,44 @@ test('Frontend Damon asks for a title before opening ambiguous stories', async (
     expect(chosen.passages[0].file).toBe('Alternate Timeline.jsonl');
     expect(chosen.question).toContain('Read all archivist chapters.');
 });
+
+for (const width of [1440, 390]) {
+    test('Frontend Damon keeps one private conversation across Home and chat at ' + width, async ({ page }) => {
+        test.setTimeout(140_000);
+        await page.setViewportSize({ width, height: 860 });
+        const { ask, panel, inputs } = await agentFixture(page, () => ({}));
+        const first = 'How does your memory work? Our test word is marigold.';
+        await ask(first);
+        await ask('How do you choose which messages you can see?');
+        await ask('What can you actually see here?');
+        await openChat(page);
+        await expect(panel.getByLabel('Current context')).toHaveText('Chapter 03');
+        await ask('I am in a good mood today.');
+        await ask('I am feeling better now.');
+        const count = await ask('How many of our messages can you see?');
+        expect(count.history.map(row => row.question)).toEqual(inputs.slice(0, 5).map(row => row.question));
+        expect(count.awareness).toMatchObject({ retainedExchanges: 5, exchangesIncluded: 5, view: 'Character chat' });
+        expect(count.guide.Conversation).toContain('Home');
+        expect(count.awareness.viewChanges).toEqual([{ from: 1, view: 'Home' }, { from: 4, view: 'Character chat' }]);
+        expect(count.previousRequest.scope.exchangesIncluded).toBe(4);
+        expect(JSON.stringify(count)).not.toMatch(/should we cook|Chapter 03|Orchard/);
+        await page.evaluate(async () => (await import('/script.js')).closeCurrentChat());
+        await expect(panel.getByLabel('Current context')).toHaveText('Home');
+        const home = await ask('Why did you miss my earlier message above the divider on the home page?');
+        expect(home.history.map(row => row.question)).toEqual(inputs.slice(0, 6).map(row => row.question));
+        expect(home.awareness).toMatchObject({ retainedExchanges: 6, exchangesIncluded: 6, view: 'Home' });
+        await openChat(page);
+        await ask('What are we cooking?');
+        const audit = await ask('Which of our private messages can you see right now?');
+        expect(audit.awareness.exchangesIncluded).toBe(7);
+        expect(audit.awareness.historyOmissions.topic).toEqual([8]);
+        expect(JSON.stringify(audit)).not.toMatch(/cooking|should we cook|Chapter 03|Orchard/);
+        const log = panel.locator('#damon-log');
+        await log.getByText(/1 request ·/).last().click();
+        await log.getByText('Conversation selection', { exact: true }).last().click();
+        await expect(log.getByText('Different topic · #8', { exact: true })).toBeVisible();
+    });
+}
 
 test('Frontend Damon carries general discussion to the current chat and reads settings without story messages', async ({ page }) => {
     const { ask, panel } = await agentFixture(page, () => ({}));
@@ -3335,5 +3374,19 @@ test('Damon answers technical questions over the plan without exposing the activ
     expect(JSON.stringify(calls[0])).not.toContain('should we cook');
     await panel.getByText(/1 request · 1.255 tokens/).click();
     await expect(panel.getByText(/Input · 1.211 .*Output · 44/)).toBeVisible();
+    await page.evaluate(async () => {
+        const { syncAssistant } = await import('/scripts/chlolirium/memory/assistant-state.js');
+        const home = { frontend: true, metadata: {} };
+        await syncAssistant(home, 'load');
+        await syncAssistant(home, 'choose', { plan: { id: 'trial', model: 'example', name: 'Example · Account 1' } });
+        await (await import('/script.js')).closeCurrentChat();
+    });
+    await expect(panel.getByLabel('Current context')).toHaveText('Home');
+    await panel.getByLabel('Ask Damon').fill('Can you see my earlier message?');
+    await panel.getByLabel('Send to assistant').click();
+    await expect(panel.locator('.mw-answer')).toHaveCount(2);
+    expect(calls[1].history).toEqual([{ question: 'How does your memory work in this chat?', answer: 'Guide response' }]);
+    expect(calls[1].awareness.viewChanges).toEqual([{ from: 1, view: 'Character chat' }]);
+    expect(JSON.stringify(calls[1])).not.toMatch(/should we cook|Chapter 03|Orchard/);
     expect(requests).toHaveLength(0);
 });
