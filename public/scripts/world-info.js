@@ -5877,14 +5877,10 @@ export function setWorldInfoButtonClass(chid, forceValue = undefined) {
 }
 
 export function checkEmbeddedWorld(chid) {
-    $('#import_character_info').hide();
-
-    if (chid === undefined) {
-        return false;
-    }
-
-    if (characters[chid]?.data?.character_book) {
-        $('#import_character_info').data('chid', chid).show();
+    const embedded = chid !== undefined && characters[chid]?.data?.character_book;
+    $('#import_character_info').css('display', embedded ? '' : 'none');
+    if (embedded) {
+        $('#import_character_info').data('chid', chid);
 
         // Only show the alert once per character
         const checkKey = `AlertWI_${characters[chid].avatar}`;

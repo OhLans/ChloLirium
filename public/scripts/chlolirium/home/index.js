@@ -261,16 +261,12 @@ export function mountHome(panel, chats, openChat) {
 
     async function open(item) {
         if (item.file) {
-            try {
-                const files = await history(item);
+            // Only list the character's history when editing the assignment.
+            return openChat(item.avatar, item.file, () => {
                 if (signal.aborted) return;
-                if (files.includes(item.file)) return openChat(item.avatar, item.file);
                 toastr.warning('This conversation has moved. Choose another chat.');
-                return edit(item);
-            } catch {
-                toastr.warning('Could not check the saved conversation.');
-                return;
-            }
+                edit(item);
+            });
         }
         const id = characters.findIndex(c => c.avatar === item.avatar);
         if (id >= 0) await selectCharacterById(id);

@@ -1,8 +1,8 @@
 # Hybrid frontend roadmap
 
-Stages 01 and 02 complete · 17 December 2026 · [original audited revision](https://github.com/OhLans/ChloLirium/commit/157ebcd6d4cb9cc948ebd7557560341336cab260)
+Stages 01 through 03 complete · 17 December 2026 · [original audited revision](https://github.com/OhLans/ChloLirium/commit/157ebcd6d4cb9cc948ebd7557560341336cab260)
 
-Stage 01 recorded the original baseline. Stage 02 corrected the startup measurements and viewport coverage. Stage 03 awaits a separate decision. Compare each change against the same workload.
+Stage 01 recorded the original baseline. Stage 02 corrected the startup measurements and viewport coverage. Stage 03 removed the intermediate chapter load. Stage 04 awaits a separate decision. Compare each change against the same workload.
 
 Keep conversation text, editing, controls and accessibility in the DOM. Home already combines DOM artwork and controls with a 2D canvas. An optional graphics layer can be evaluated after the measured delays are addressed. Follow the [ownership map](architecture.md), the [performance fixture](../tests/performance/README.md) and [existing stabilization work](stabilization-tracker.md).
 
@@ -55,14 +55,39 @@ The loader covered the viewport height in all 3,042 samples after the fix. First
 
 Lint, 679 unit tests and 22 selected browser cases passed, including independent bars, Hotswap, saved widget sizes, Damon reminders and automatic Story Tracker updates with its panel closed. The tests used local fixtures. Physical iPhone behavior and the detailed artwork crop during the handoff remain separate checks.
 
+## Stage 03 results
+
+[Recent chats](../public/scripts/welcome-screen.js) and [assigned portraits](../public/scripts/chlolirium/home/index.js) open the requested chapter directly. The toolbar can still load chapter names after the switch. A missing assignment opens the picker. A missing recent file leaves Home and the draft in place. Opening a character or group for the first time can still create a greeting.
+
+The [character](../public/script.js) and [group](../public/scripts/group-chats.js) paths share cancellation for foreground selections. Both check ownership again after asynchronous work in case a late response ignores cancellation. A character switch saves only the remembered file name, in order per card. Groups retain their existing save queue. The character editor skips the intermediate blank form and closed-drawer animation. Regex rules still take effect immediately. The closed drawer builds its list on opening.
+
+### Chapter switch measurements
+
+The final comparison replayed Stage 03 and then [Stage 02](https://github.com/OhLans/ChloLirium/commit/ad95aa8a63432d845a55e3361f8faec62e07b912) with the Stage 01 fixture, viewport sizes and sequence above. Each width includes four clicks on the remembered chapter and two on the other chapter, one in each direction. These are medians from the Recent row click. The first milestone is the first animation frame with the requested ID and mounted rows. The second includes the transition through the first frame with the cover gone.
+
+| Chapter selection | First rows, 02 | First rows, 03 | Cover gone, 02 | Cover gone, 03 |
+| --- | ---: | ---: | ---: | ---: |
+| Desktop, remembered | 1.37 s | 0.65 s | 2.46 s | 2.01 s |
+| Desktop, different | 3.58 s | 0.68 s | 4.93 s | 1.79 s |
+| Compact, remembered | 1.50 s | 0.66 s | 2.84 s | 1.96 s |
+| Compact, different | 3.36 s | 0.68 s | 4.71 s | 1.82 s |
+
+The earlier comparison ran in the opposite order during development. For different chapters the desktop median went from 4.04 to 1.83 s and compact from 4.27 to 1.93 s. These small samples on headless Chromium show the direction of change. Physical phone timing remains unmeasured.
+
+Both comparisons produced 16 transcript reads and 16 activations for 12 clicks before the change, then 12 of each. In the final replay each click mounted 100 messages from the correct 120- or 800-message history. Expanding the last chapter displayed all 800 on both builds at each width. The largest frame gap across the final 12 clicks fell from 1,381 to 485 ms. Visible stalls remain possible.
+
+A separate desktop trace counted style recalculations lasting over 2.5 ms and touching more than 5,000 elements. The remembered chapter fell from 34 such updates to 19 and the other chapter from 54 to 18. The character editor and right menu appeared in 10 and 16 of those call stacks respectively before the change, then zero in both samples. Scroll positioning and other change listeners still forced some style work.
+
+Lint, all 679 unit tests and 26 distinct browser cases passed using temporary profiles. [Chapter tests](../tests/frontend/ChloLiriumChatAppearance.e2e.js) cover character and group selection, missing files, portrait rename and reassignment, refreshes during reads, stale replies that ignore cancellation, ordered saves and draft recovery. Additional checks covered the editors, chat toolbar, group autosave, backgrounds, Regex, Damon reminders and Story Tracker with its panel closed. Streaming cadence is unchanged.
+
 ## Work sequence and acceptance checks
 
 | Stage | Work | Evidence needed to proceed |
 | --- | --- | --- |
 | 01 · Complete | Audit and baseline | Repeated measurements, source paths and exceptions recorded. Lint and 679 unit tests passed. 22 of 23 selected browser cases passed. See the separate test issue below. |
 | 02 · Complete | Startup and viewport | Repaired both benchmarks. Verified opening coverage, setup focus, saved artwork, chat restoration, rotation, reduced motion and keyboard simulation. Kept Damon and tracker subscriptions active. |
-| 03 · Next | Open the requested chat once | One intended read and one completed activation. Test remembered and different chapters, groups, assignments, missing files, fast changes, stale replies and draft recovery. Check closed editors and repeated style work. |
-| 04 | Home and chat handoff | Keep artwork continuous through the change. Verify the crop, camera offset and first and last covered frames with both bars in each state. Return to the same scene. Test slow and failed images. |
+| 03 · Complete | Open the requested chat once | Verified a single read and activation for character and group chapters, assigned portraits, missing files, superseded replies, ordered saves and draft recovery. Profiled the remaining style work. |
+| 04 · Next | Home and chat handoff | Keep artwork continuous through the change. Verify the crop, camera offset and first and last covered frames with both bars in each state. Return to the same scene. Test slow and failed images. |
 | 05 | Shared glass | Reuse [existing material variables](../public/design/chlolirium-glass.css) for panels, messages, menus, bars and widgets. Honor individual tints, opacity, blur, solid mode and reduced transparency. |
 | 06 | Motion | Coordinate frame timing, pause and visibility. Keep dragging, resizing, hotswap and independent bars responsive. Preserve reduced motion. |
 | 07 | Component cleanup | Remove duplicate work only after checking extensions, selectors, saved keys and event consumers. Update ownership and boundary tests with any move. |

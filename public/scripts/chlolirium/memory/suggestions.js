@@ -203,7 +203,7 @@ export function suggestions(host, active, busy, prepare, name) {
             }
             pending.push({ kind, ...proposal, record });
         }
-        const top = slot.scrollTop;
+        const top = slot.hidden ? 0 : slot.scrollTop;
         displayed.clear();
         slot.replaceChildren();
         const inline = new Map();
@@ -246,7 +246,7 @@ export function suggestions(host, active, busy, prepare, name) {
         }
         host.querySelector('.widget').classList.toggle('with-reminders', !!displayed.size);
         slot.hidden = !displayed.size;
-        slot.scrollTop = top;
+        if (top && !slot.hidden) slot.scrollTop = top;
         countUnread();
     }
     function notice(kind, element, proposal) {

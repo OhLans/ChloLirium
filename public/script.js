@@ -867,44 +867,38 @@ export function resultCheckStatus() {
  * @param {number} id The ID of the character to switch to.
  * @param {object} [options] Options for the switch.
  * @param {boolean} [options.switchMenu=true] Whether to switch the right menu to the character edit menu if the character is already selected.
- * @returns {Promise<void>} A promise that resolves when the character is switched.
+ * @param {string} [options.chatFile] Existing chapter to open instead of the remembered file.
+ * @param {() => void} [options.onMissing] Offer a replacement for a missing assigned chapter.
+ * @returns {Promise<boolean>} Whether this selection completed and is still current.
  */
-export async function selectCharacterById(id, { switchMenu = true } = {}) {
-    if (characters[id] === undefined) {
-        return;
-    }
-
+export async function selectCharacterById(id, { switchMenu = true, chatFile, onMissing } = {}) {
+    const character = characters[id];
+    if (!character) return false;
     if (isChatSaving) {
         toastr.info(t`Please wait until the chat is saved before switching characters.`, t`Your chat is still saving...`);
-        return;
+        return false;
+    }
+    if (selected_group && is_group_generating) return false;
+
+    const switching = selected_group || String(this_chid) !== String(id) || chatFile !== undefined;
+    if (switching && is_send_press) return false;
+    // A background character-list refresh rebinds the current editor with
+    // switchMenu=false. It must not cancel an in-flight chapter selection.
+    const signal = switching || switchMenu ? beginChatSelection() : pendingChatRead?.signal;
+    if (switching) {
+        const opened = await withJournalTransition(() => {
+            if (signal.aborted || characters[id]?.avatar !== character.avatar) return false;
+            return loadCharacterChatFile({ selectId: String(id), switchTo: chatFile, onMissing, signal });
+        });
+        return opened && !signal.aborted;
     }
 
-    if (selected_group && is_group_generating) {
-        return;
-    }
-
-    if (selected_group || String(this_chid) !== String(id)) {
-        //if clicked on a different character from what was currently selected
-        if (!is_send_press) {
-            return withJournalTransition(async () => {
-                setCharacterId(undefined);
-                setCharacterName('');
-                resetSelectedGroup();
-                await clearChat({ clearData: true });
-                cancelTtsPlay();
-                this_edit_mes_id = undefined;
-                selected_button = 'character_edit';
-                setCharacterId(id);
-                chat_metadata = {};
-                await getChat();
-            });
-        }
-    } else {
-        //if clicked on character that was already selected
-        switchMenu && (selected_button = 'character_edit');
-        await unshallowCharacter(this_chid);
-        select_selected_character(this_chid, { switchMenu });
-    }
+    // Clicking the current character again opens its definition.
+    switchMenu && (selected_button = 'character_edit');
+    await unshallowCharacter(this_chid);
+    if (signal?.aborted || selected_group || characters[this_chid]?.avatar !== character.avatar) return false;
+    select_selected_character(this_chid, { switchMenu });
+    return true;
 }
 
 /**
@@ -7707,26 +7701,35 @@ export async function unshallowCharacter(characterId) {
     await getOneCharacter(avatar);
 }
 
-let latestCharacterChatRead = 0;
+// Capture intent before a transition or any async work. Character and group
+// reads compete for the same transcript, including while Home is still visible.
+let pendingChatRead;
+export function beginChatSelection() {
+    pendingChatRead?.abort();
+    pendingChatRead = new AbortController();
+    return pendingChatRead.signal;
+}
 
 export async function getChat() {
     await loadCharacterChatFile();
 }
 
-// Fetch before switching the selected file. A late or failed read must never become the active transcript.
-async function loadCharacterChatFile({ switchTo } = {}) {
-    const ticket = ++latestCharacterChatRead;
-    const chid = this_chid;
+// Read first. Until a complete, current response arrives, the previous
+// selection still owns its transcript, prompt history, draft and metadata.
+async function loadCharacterChatFile({ selectId, switchTo, onMissing, signal = beginChatSelection() } = {}) {
+    const chid = selectId ?? this_chid;
     const avatar = characters[chid]?.avatar;
     let expectedFile = characters[chid]?.chat;
-    const group = selected_group;
-    const current = () => ticket === latestCharacterChatRead && this_chid === chid && selected_group === group
+    let owner = this_chid;
+    let group = selected_group;
+    const current = () => !signal.aborted && this_chid === owner && selected_group === group
         && characters[chid]?.avatar === avatar && characters[chid]?.chat === expectedFile;
     if (!avatar) return false;
     try {
         await unshallowCharacter(chid);
         if (!current()) return false;
         const response = await fetch('/api/chats/get', {
+            signal,
             method: 'POST',
             headers: getRequestHeaders(),
             cache: 'no-cache',
@@ -7736,13 +7739,33 @@ async function loadCharacterChatFile({ switchTo } = {}) {
         const data = await response.json();
         if (!current()) return false;
         if (!Array.isArray(data) && (!data || typeof data !== 'object' || Object.keys(data).length)) throw new Error('Invalid chat response');
-        if (switchTo !== undefined) {
+        if (Array.isArray(data) && data.some(row => !row || typeof row !== 'object' || Array.isArray(row))) throw new Error('Invalid chat record');
+        // The server also uses [] and {} for missing files. Only an
+        // ordinary character selection is allowed to create a first greeting.
+        if (switchTo !== undefined && (!Array.isArray(data) || !data.length)) {
+            if (onMissing) onMissing();
+            else toastr.error(t`Could not open this chat file.`);
+            return false;
+        }
+        const remember = switchTo !== undefined && switchTo !== expectedFile;
+        if (selectId !== undefined || switchTo !== undefined) {
             await waitUntilCondition(() => !isChatSaving, debounce_timeout.extended, 10);
-            if (!current()) return false;
+            if (!current() || is_send_press || is_group_generating) return false;
             await clearChat({ clearData: true, stillCurrent: current });
             if (!current()) return false;
-            expectedFile = switchTo;
-            characters[chid].chat = switchTo;
+            if (selectId !== undefined) {
+                cancelTtsPlay();
+                resetSelectedGroup();
+                setCharacterId(selectId);
+                owner = this_chid;
+                group = selected_group;
+                this_edit_mes_id = undefined;
+                selected_button = 'character_edit';
+            }
+            if (remember) {
+                expectedFile = switchTo;
+                characters[chid].chat = switchTo;
+            }
         }
         // Keep the public array identity; spreading an unbounded transcript can exceed the JS argument limit.
         chat.length = 0;
@@ -7754,7 +7777,7 @@ async function loadCharacterChatFile({ switchTo } = {}) {
             }
         }
         if (!chat_metadata.integrity) chat_metadata.integrity = uuidv4();
-        await getChatResult(current);
+        await getChatResult(current, switchTo === undefined);
         if (!current()) return false;
         eventSource.emit(event_types.CHAT_LOADED, { detail: { id: chid, character: characters[chid] } });
         delay(debounce_timeout.short).then(() => {
@@ -7762,7 +7785,14 @@ async function loadCharacterChatFile({ switchTo } = {}) {
             if (document.getElementById('extensionsMenuButton')?.getAttribute('aria-expanded') === 'true') return;
             $('#send_textarea').trigger('click').trigger('focus');
         });
-        return true;
+        if (remember && current()) {
+            // Persist only the chapter pointer. Submitting the whole editor
+            // here can overwrite a card with unrelated or unfinished fields.
+            const saved = await updateRemoteChatName(chid, expectedFile);
+            if (current() && saved) await eventSource.emit(event_types.CHARACTER_EDITED, { detail: { id: chid, character: characters[chid] } });
+            if (current() && !saved) toastr.warning(t`The chat opened, but its selection could not be saved.`);
+        }
+        return current();
     } catch (error) {
         if (current()) {
             console.error('Could not open chat', error);
@@ -7772,10 +7802,10 @@ async function loadCharacterChatFile({ switchTo } = {}) {
     }
 }
 
-async function getChatResult(current) {
+async function getChatResult(current, allowGreeting) {
     name2 = characters[this_chid].name;
     let freshChat = false;
-    if (chat.length === 0) {
+    if (allowGreeting && chat.length === 0) {
         const message = getFirstMessage();
         if (message.mes) {
             chat.push(message);
@@ -7838,10 +7868,7 @@ function getFirstMessage() {
 }
 
 export async function openCharacterChat(file_name) {
-    if (!await loadCharacterChatFile({ switchTo: file_name })) return;
-    if (getCurrentChatId() !== file_name) return;
-    $('#selected_chat_pole').val(file_name);
-    await createOrEditCharacter(new CustomEvent('newChat'));
+    await loadCharacterChatFile({ switchTo: file_name });
 }
 
 ////////// OPTIMZED MAIN API CHANGE FUNCTION ////////////
@@ -8536,22 +8563,18 @@ export function selectRightMenuWithAnimation(selectedMenuId) {
         'rm_api_block': 'grid',
         'rm_characters_block': 'flex',
     };
-    $('#result_info').toggle(selectedMenuId === 'rm_ch_create_block');
-    document.querySelectorAll('#right-nav-panel .right_menu').forEach((menu) => {
-        $(menu).css('display', 'none');
-
-        if (selectedMenuId && selectedMenuId.replace('#', '') === menu.id) {
-            const mode = displayModes[menu.id] ?? 'block';
-            $(menu).css('display', mode);
-            $(menu).css('opacity', 0.0);
-            $(menu).transition({
-                opacity: 1.0,
-                duration: animation_duration,
-                easing: animation_easing,
-                complete: function () { },
-            });
-        }
-    });
+    const requested = selectedMenuId?.replace('#', '');
+    const open = document.getElementById('right-nav-panel').classList.contains('openDrawer');
+    $('#result_info').css('display', requested === 'rm_ch_create_block' ? '' : 'none');
+    for (const menu of document.querySelectorAll('#right-nav-panel .right_menu')) {
+        const selected = menu.id === requested;
+        menu.style.display = selected ? displayModes[menu.id] ?? 'block' : 'none';
+        if (!selected) continue;
+        // A closed drawer still needs the correct selection on its next open.
+        // Starting a hidden jQuery fade forces layout during message insertion.
+        menu.style.opacity = open ? '0' : '1';
+        if (open) $(menu).transition({ opacity: 1, duration: animation_duration, easing: animation_easing });
+    }
 }
 
 export function select_rm_info(type, charId, previousCharId = null) {
@@ -8661,23 +8684,17 @@ export function select_rm_info(type, charId, previousCharId = null) {
  * @param {boolean} [param1.switchMenu=true] Whether to switch the menu
  */
 export function select_selected_character(chid, { switchMenu = true } = {}) {
-    //character select
-    //console.log('select_selected_character() -- starting with input of -- ' + chid + ' (name:' + characters[chid].name + ')');
-    select_rm_create({ switchMenu });
-    switchMenu && setMenuType('character_edit');
-    $('#delete_button').css('display', 'flex');
-    $('#export_button').css('display', 'flex');
-
-    //create text poles
-    $('#rm_button_back').css('display', 'none');
-    //$("#character_import_button").css("display", "none");
-    $('#create_button').attr('value', 'Save');              // what is the use case for this?
-    $('#dupe_button').show();
-    $('#create_button_label').css('display', 'none');
-    $('#char_connections_button').show();
-
-    // Hide the chat scenario button if we're peeking the group member defs
-    $('#set_chat_character_settings').toggle(!selected_group);
+    // Fill the edit form directly. Loading the new-character draft here
+    // first reset every field, the portrait and the embedded lore controls.
+    if (switchMenu) {
+        setMenuType('character_edit');
+        selectRightMenuWithAnimation('rm_ch_create_block');
+    }
+    $('#delete_button, #export_button').css('display', 'flex');
+    $('#rm_button_back, #create_button_label').css('display', 'none');
+    $('#create_button').val('Save');
+    $('#dupe_button, #char_connections_button, .form_create_bottom_buttons_block .chat_lorebook_button').css('display', '');
+    $('#set_chat_character_settings').css('display', selected_group ? 'none' : '');
 
     // Don't update the navbar name if we're peeking the group member defs
     if (!selected_group) {
@@ -8696,7 +8713,6 @@ export function select_selected_character(chid, { switchMenu = true } = {}) {
     $('#post_history_instructions_textarea').val(characters[chid].data?.post_history_instructions || '');
     $('#tags_textarea').val(Array.isArray(characters[chid].data?.tags) ? characters[chid].data.tags.join(', ') : '');
     $('#creator_textarea').val(characters[chid].data?.creator);
-    $('#character_version_textarea').val(characters[chid].data?.character_version || '');
     $('#personality_textarea').val(characters[chid].personality);
     $('#firstmessage_textarea').val(characters[chid].first_mes);
     $('#scenario_pole').val(characters[chid].scenario);
@@ -8726,12 +8742,11 @@ export function select_selected_character(chid, { switchMenu = true } = {}) {
     $('#renameCharButton').css('display', '');
 
     $('#form_create').attr('actiontype', 'editcharacter');
-    $('.form_create_bottom_buttons_block .chat_lorebook_button').show();
 
     const externalMediaState = isExternalMediaAllowed();
-    $('#character_open_media_overrides').toggle(!selected_group);
-    $('#character_media_allowed_icon').toggle(externalMediaState);
-    $('#character_media_forbidden_icon').toggle(!externalMediaState);
+    $('#character_open_media_overrides').css('display', selected_group ? 'none' : '');
+    $('#character_media_allowed_icon').css('display', externalMediaState ? '' : 'none');
+    $('#character_media_forbidden_icon').css('display', externalMediaState ? 'none' : '');
 
     // Update some stuff about the char management dropdown
     $('#character_source').attr('disabled', !getCharacterSource(chid) ? '' : null);
@@ -8743,20 +8758,16 @@ export function select_selected_character(chid, { switchMenu = true } = {}) {
 
 /**
  * Selects the right menu for creating a new character.
- * @param {object} [options] Options for the switch
- * @param {boolean} [options.switchMenu=true] Whether to switch the menu
  */
-function select_rm_create({ switchMenu = true } = {}) {
-    switchMenu && setMenuType('create');
-
-    //console.log('select_rm_Create() -- selected button: '+selected_button);
+function select_rm_create() {
+    setMenuType('create');
     if (selected_button == 'create' && create_save.avatar) {
         const addAvatarInput = /** @type {HTMLInputElement} */ ($('#add_avatar_button').get(0));
         addAvatarInput.files = create_save.avatar;
         read_avatar_load(addAvatarInput);
     }
 
-    switchMenu && selectRightMenuWithAnimation('rm_ch_create_block');
+    selectRightMenuWithAnimation('rm_ch_create_block');
 
     $('#set_chat_character_settings').hide();
     $('#delete_button_div').css('display', 'none');
@@ -10681,9 +10692,12 @@ export async function renameChat(oldFileName, newName) {
  */
 export async function closeCurrentChat() {
     if (is_send_press == false) {
+        const signal = beginChatSelection();
         return withJournalTransition(async () => {
             await waitUntilCondition(() => !isChatSaving, debounce_timeout.extended, 10);
-            await clearChat({ clearData: true });
+            if (signal.aborted) return false;
+            await clearChat({ clearData: true, stillCurrent: () => !signal.aborted });
+            if (signal.aborted) return false;
             resetSelectedGroup();
             setCharacterId(undefined);
             setCharacterName('');
@@ -10703,31 +10717,38 @@ export async function closeCurrentChat() {
     }
 }
 
+// A slow save for the first click must not overwrite a newer choice.
+// Serialize only writes for the same card. Other cards can open independently.
+const pendingChatNames = new Map();
+
 /**
- * Forces the update of the chat name for a remote character.
+ * Persists the remembered chapter without submitting the character editor.
  * @param {string|number} characterId Character ID to update chat name for
  * @param {string} newName New name for the chat
- * @returns {Promise<void>}
+ * @returns {Promise<boolean>} Whether this change was saved.
  */
 export async function updateRemoteChatName(characterId, newName) {
     const character = characters[characterId];
-    if (!character) {
-        console.warn(`Character not found for ID: ${characterId}`);
-        return;
-    }
+    if (!character) return false;
     character.chat = newName;
-    const mergeRequest = {
-        avatar: character.avatar,
-        chat: newName,
-    };
-    const mergeResponse = await fetch('/api/characters/merge-attributes', {
-        method: 'POST',
-        headers: getRequestHeaders(),
-        body: JSON.stringify(mergeRequest),
+    const avatar = character.avatar;
+    const previous = pendingChatNames.get(avatar) ?? Promise.resolve();
+    const write = previous.then(async () => {
+        const response = await fetch('/api/characters/merge-attributes', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+            body: JSON.stringify({ avatar, chat: newName }),
+        });
+        if (!response.ok) throw new Error('Chapter selection save returned ' + response.status);
+        return true;
+    }).catch(error => {
+        console.error('Could not save the selected chat', error);
+        return false;
     });
-    if (!mergeResponse.ok) {
-        console.error('Failed to save extension field', mergeResponse.statusText);
-    }
+    pendingChatNames.set(avatar, write);
+    const saved = await write;
+    if (pendingChatNames.get(avatar) === write) pendingChatNames.delete(avatar);
+    return saved;
 }
 
 
@@ -10858,7 +10879,9 @@ async function removeCharacterFromUI() {
  * @returns {Promise<void>} - A promise that resolves when the new assistant chat is created
  */
 export async function newAssistantChat({ temporary = false } = {}) {
-    await clearChat();
+    const signal = beginChatSelection();
+    await clearChat({ stillCurrent: () => !signal.aborted });
+    if (signal.aborted) return;
     if (!temporary) {
         return openPermanentAssistantChat();
     }

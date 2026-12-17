@@ -86,18 +86,14 @@ function bindCharacterActions(menu, signal) {
 /* =========================================================
    CHARACTER LIST
    ========================================================= */
-function isCharacterListVisible(block = $('#rm_characters_block')) {
-    if (!block) return false;
-    return getComputedStyle(block).display !== 'none';
-}
-
-function isCharacterEditorVisible(editor = $('#rm_ch_create_block')) {
-    if (!editor) return false;
-    return getComputedStyle(editor).display !== 'none';
+// Right-menu selection sets inline display. Use it without flushing the
+// message layout, falling back to CSS for panels without an explicit mode.
+function panelSelected(panel) {
+    return !!panel && (panel.style.display || getComputedStyle(panel).display) !== 'none';
 }
 
 function syncCharacterListChrome(block = $('#rm_characters_block')) {
-    const active = isCharacterListVisible(block);
+    const active = panelSelected(block);
     toggleClass(document.body, 'rcp-character-list-active', active);
     if (!active && $('#rcp-create-menu')) $('#rcp-create-menu').open = false;
 }
@@ -140,7 +136,7 @@ function syncEditorHero() {
 }
 
 function syncEditorChrome() {
-    const active = isCharacterEditorVisible();
+    const active = panelSelected($('#rm_ch_create_block'));
     const creating = isCreatingCharacter();
     toggleClass(document.body, 'rcp-character-editor-active', active);
     toggleClass(document.body, 'rcp-creating-character', creating);
@@ -178,12 +174,12 @@ function refreshVisiblePanels() {
     const listBlock = $('#rm_characters_block');
     const editor = $('#rm_ch_create_block');
     const group = $('#rm_group_chats_block');
-    toggleClass(document.body, 'rcp-group-active', group && getComputedStyle(group).display !== 'none');
+    toggleClass(document.body, 'rcp-group-active', panelSelected(group));
 
     syncCharacterListChrome(listBlock);
 
     if (editor) {
-        if (isCharacterEditorVisible(editor)) syncEditorHero();
+        if (panelSelected(editor)) syncEditorHero();
         syncEditorChrome();
     }
 }

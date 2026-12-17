@@ -1687,9 +1687,12 @@ async function checkCharEmbeddedRegexScripts() {
         }
     }
 
-    // Clear cache and reload scripts
+    // Apply the new rules now. The drawer's open observer builds the rows
+    // for the active character if the user opens it later.
     RegexProvider.instance.clear();
-    await loadRegexScripts();
+    if (document.getElementById('chlo-regex-drawer')?.classList.contains('openDrawer')) {
+        await loadRegexScripts();
+    }
 }
 
 /**

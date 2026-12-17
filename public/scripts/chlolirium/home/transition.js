@@ -40,8 +40,7 @@ export async function finishOpening() {
 
 export async function withJournalTransition(operation, returning = false) {
     const home = document.querySelector('#chat > .welcomePanel');
-    // Opening a specific recent chat can itself select the character or group.
-    // The outer operation owns the cover through both requests.
+    // A nested navigation reuses the active cover.
     const changingView = returning ? !home : !!home;
     if (active || !changingView || document.getElementById('preloader') || document.hidden) {
         return operation();

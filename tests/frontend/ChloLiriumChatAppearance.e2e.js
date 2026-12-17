@@ -1228,6 +1228,260 @@ test('Journal follows theme colors and restores only the movable assistant', asy
     await expect(mini).toBeHidden();
 });
 
+// Workers reuse a profile. Leave the Recent list and remembered chapter as we found them.
+const chapterFixtures = [];
+test.afterEach(async () => {
+    for (const restore of chapterFixtures.splice(0).reverse()) await restore();
+});
+
+async function seedChapterPair(page, group) {
+    const user = path.join(dataRoot, 'default-user');
+    const folder = group ? path.join(user, 'group chats') : path.join(user, 'chats', 'qa-card');
+    if (!group) {
+        const card = path.join(user, 'characters', 'qa-card.png');
+        const original = await readFile(card);
+        chapterFixtures.push(() => writeFile(card, original));
+    }
+    const prefix = (group ? 'Team ' : 'Solo ') + Date.now();
+    const files = [prefix + ' A', prefix + ' B'];
+    await mkdir(folder, { recursive: true });
+    for (const file of files) {
+        const records = [
+            { chat_metadata: { chapter: file, integrity: file }, user_name: 'Writer', character_name: 'Seraphina' },
+            { name: 'Seraphina', is_user: false, mes: 'Opening ' + file, send_date: '2026-01-02T10:00:00Z' },
+            { name: 'Writer', is_user: true, mes: 'Ending ' + file, send_date: '2026-01-02T10:01:00Z' },
+        ];
+        const target = path.join(folder, file + '.jsonl');
+        chapterFixtures.push(() => rm(target, { force: true }));
+        await writeFile(target, records.map(row => JSON.stringify(row)).join('\n'));
+    }
+    const groupId = await page.evaluate(async ({ group, files }) => {
+        const app = await import('/script.js');
+        let id;
+        if (group) {
+            const api = await import('/scripts/group-chats.js');
+            const response = await fetch('/api/groups/create', {
+                method: 'POST', headers: app.getRequestHeaders(),
+                body: JSON.stringify({ name: 'Travellers', members: ['qa-card.png'] }),
+            });
+            id = (await response.json()).id;
+            await api.getGroups();
+            Object.assign(api.groups.find(g => g.id === id), { chats: files, chat_id: files[0] });
+            if (!await api.editGroup(id, true, false)) throw Error('Could not prepare group');
+        } else {
+            const index = app.characters.findIndex(c => c.avatar === 'qa-card.png');
+            await app.updateRemoteChatName(index, files[0]);
+        }
+        await (await import('/scripts/welcome-screen.js')).openWelcomeScreen({ force: true });
+        return id;
+    }, { group, files });
+    if (groupId) chapterFixtures.push(() => rm(path.join(user, 'groups', groupId + '.json'), { force: true }));
+    return { files, groupId, folder };
+}
+
+async function observeChapterOpens(page) {
+    const reads = [];
+    page.on('request', request => {
+        if (/\/api\/chats\/(group\/)?get$/.test(request.url())) {
+            const body = request.postDataJSON();
+            reads.push(body.file_name ?? body.id);
+        }
+    });
+    await page.evaluate(async () => {
+        const app = await import('/script.js');
+        window.chapterEvents = [];
+        for (const name of ['CHAT_CHANGED', 'CHAT_LOADED', 'CHAT_CREATED', 'GROUP_CHAT_CREATED']) {
+            app.eventSource.on(app.event_types[name], () => {
+                if (app.getCurrentChatId()) window.chapterEvents.push([name, app.getCurrentChatId()]);
+            });
+        }
+    });
+    return reads;
+}
+
+const openRecent = (page, file) => page.locator('.recentChat[data-file="' + file + '"]').evaluate(el => el.click());
+
+for (const group of [false, true]) {
+    const kind = group ? 'group' : 'character';
+    test('Recent chats reads and activates exactly the selected ' + kind + ' chapter once', async ({ page }) => {
+        if (group) await page.setViewportSize({ width: 390, height: 844 });
+        const { files, groupId } = await seedChapterPair(page, group);
+        const reads = await observeChapterOpens(page);
+        for (const file of [files[1], files[1], files[0]]) {
+            await openRecent(page, file);
+            await expect(page.locator('#chat > .mes .mes_text').last()).toHaveText('Ending ' + file, { timeout: 20000 });
+            await expect(page.locator('.chlo-transition')).toHaveCount(0, { timeout: 15000 });
+            expect(reads.splice(0)).toEqual([file]);
+            const events = await page.evaluate(() => window.chapterEvents.splice(0));
+            expect(events).toEqual(group ? [['CHAT_CHANGED', file]] : [['CHAT_CHANGED', file], ['CHAT_LOADED', file]]);
+            expect(await page.evaluate(() => SillyTavern.getContext().chatMetadata.chapter)).toBe(file);
+            if (group) {
+                const pathName = path.join(dataRoot, 'default-user', 'groups', groupId + '.json');
+                expect(JSON.parse(await readFile(pathName, 'utf8')).chat_id).toBe(file);
+            } else {
+                const saved = await page.evaluate(async () => {
+                    const ctx = SillyTavern.getContext();
+                    const r = await fetch('/api/characters/get', { method: 'POST', headers: ctx.getRequestHeaders(), body: JSON.stringify({ avatar_url: 'qa-card.png' }) });
+                    return (await r.json()).chat;
+                });
+                expect(saved).toBe(file);
+            }
+            await page.evaluate(async () => (await import('/script.js')).closeCurrentChat());
+        }
+    });
+
+    test('Recent chats leaves Home and the draft intact for a missing ' + kind + ' chapter', async ({ page }) => {
+        const { files, folder } = await seedChapterPair(page, group);
+        const reads = await observeChapterOpens(page);
+        const target = path.join(folder, files[1] + '.jsonl');
+        await rm(target);
+        await page.locator('#send_textarea').evaluate(el => {
+            el.value = 'An unfinished note';
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        const done = page.waitForResponse(r => r.url().endsWith('/chats/' + (group ? 'group/' : '') + 'get'));
+        await openRecent(page, files[1]);
+        await done;
+        await expect(page.locator('.chlo-transition')).toHaveCount(0, { timeout: 15000 });
+        await expect(page.locator('.homeJournal')).toBeVisible();
+        await expect(page.locator('#send_textarea')).toHaveValue('An unfinished note');
+        expect(reads).toEqual([files[1]]);
+        expect(await page.evaluate(() => window.chapterEvents)).toEqual([]);
+        await expect(readFile(target)).rejects.toMatchObject({ code: 'ENOENT' });
+        await openRecent(page, files[0]);
+        await expect(page.locator('#chat > .mes .mes_text').last()).toHaveText('Ending ' + files[0], { timeout: 15000 });
+        await expect(page.locator('#send_textarea')).toHaveValue('An unfinished note');
+    });
+}
+
+test('Recent chats ignores superseded character and group reads even if the server replies late', async ({ page }) => {
+    const solo = await seedChapterPair(page, false);
+    const team = await seedChapterPair(page, true);
+    await observeChapterOpens(page);
+    for (const slowGroup of [false, true]) {
+        const [slow, fast] = slowGroup ? [team, solo] : [solo, team];
+        const file = fast.files[1];
+        const result = await page.evaluate(async ({ slowGroup, slow, fast }) => {
+            const app = await import('/script.js');
+            const groups = await import('/scripts/group-chats.js');
+            const id = app.characters.findIndex(c => c.avatar === 'qa-card.png');
+            const select = (group, pair) => group
+                ? groups.openGroupById(pair.groupId, { chatFile: pair.files[1] })
+                : app.selectCharacterById(id, { chatFile: pair.files[1] });
+            const original = window.fetch;
+            let release, started, signal;
+            const held = new Promise(resolve => { release = resolve; });
+            const pending = new Promise(resolve => { started = resolve; });
+            // Simulate a transport that ignores cancellation after receiving the body.
+            window.fetch = async (input, init) => {
+                if (input === (slowGroup ? '/api/chats/group/get' : '/api/chats/get')) {
+                    signal = init.signal;
+                    const response = await original(input, { ...init, signal: undefined });
+                    started();
+                    await held;
+                    return response;
+                }
+                return original(input, init);
+            };
+            try {
+                const earlier = select(slowGroup, slow);
+                await pending;
+                const winner = await select(!slowGroup, fast);
+                release();
+                const stale = await earlier;
+                return {
+                    winner, stale, cancelled: signal.aborted, file: app.getCurrentChatId(),
+                    metadata: app.chat_metadata.chapter, events: window.chapterEvents.splice(0),
+                };
+            } finally {
+                release();
+                window.fetch = original;
+            }
+        }, { slowGroup, slow, fast });
+        expect(result).toEqual({
+            winner: true, stale: false, cancelled: true, file, metadata: file,
+            events: slowGroup ? [['CHAT_CHANGED', file], ['CHAT_LOADED', file]] : [['CHAT_CHANGED', file]],
+        });
+        await expect(page.locator('#chat > .mes .mes_text').last()).toHaveText('Ending ' + file);
+        await page.evaluate(async () => (await import('/script.js')).closeCurrentChat());
+    }
+});
+
+test('A group library refresh during the file read keeps the requested chapter', async ({ page }) => {
+    const { files, groupId } = await seedChapterPair(page, true);
+    const reads = await observeChapterOpens(page);
+    const result = await page.evaluate(async ({ file, groupId }) => {
+        const api = await import('/scripts/group-chats.js');
+        const original = window.fetch;
+        window.fetch = async (input, init) => {
+            const response = await original(input, init);
+            if (input === '/api/chats/group/get') await api.getGroups();
+            return response;
+        };
+        try {
+            const opened = await api.openGroupById(groupId, { chatFile: file });
+            await api.getGroups();
+            return { opened, saved: api.groups.find(group => group.id === groupId).chat_id, events: window.chapterEvents };
+        } finally {
+            window.fetch = original;
+        }
+    }, { file: files[1], groupId });
+    expect(result).toEqual({ opened: true, saved: files[1], events: [['CHAT_CHANGED', files[1]]] });
+    expect(reads).toEqual([files[1]]);
+    await expect(page.locator('#chat > .mes .mes_text').last()).toHaveText('Ending ' + files[1]);
+});
+
+test('Rapid chapter saves keep the newest selection and recover the composer after reload', async ({ page }) => {
+    const { files } = await seedChapterPair(page, false);
+    await openRecent(page, files[0]);
+    const input = page.locator('#send_textarea');
+    await expect(input).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.chlo-transition')).toHaveCount(0);
+    await input.fill('My unfinished sentence');
+    const order = await page.evaluate(async files => {
+        const app = await import('/script.js');
+        const original = window.fetch;
+        let release, writing, switched;
+        const held = new Promise(resolve => { release = resolve; });
+        const saving = new Promise(resolve => { writing = resolve; });
+        const loaded = new Promise(resolve => { switched = resolve; });
+        const writes = [];
+        window.fetch = async (input, init) => {
+            if (input === '/api/chats/get' && JSON.parse(init.body).file_name === files[1]) {
+                // A background library refresh is not a request to change chapters.
+                await app.getCharacters();
+            }
+            if (input === '/api/characters/merge-attributes') {
+                const { chat } = JSON.parse(init.body);
+                if (chat === files[1]) { writing(true); await held; }
+                writes.push(chat);
+            }
+            return original(input, init);
+        };
+        try {
+            const older = app.openCharacterChat(files[1]);
+            if (!await Promise.race([saving, older])) throw Error('Refresh cancelled the chapter switch');
+            app.eventSource.once(app.event_types.CHAT_LOADED, switched);
+            const newer = app.openCharacterChat(files[0]);
+            await loaded;
+            release();
+            await Promise.all([older, newer]);
+            const { power_user } = await import('/scripts/power-user.js');
+            power_user.auto_load_chat = true;
+            await app.saveSettings();
+            return writes;
+        } finally {
+            release();
+            window.fetch = original;
+        }
+    }, files);
+    expect(order).toEqual([files[1], files[0]]);
+    await page.reload();
+    await waitReady(page);
+    await expect(page.locator('#chat > .mes .mes_text').last()).toHaveText('Ending ' + files[0]);
+    await expect(input).toHaveValue('My unfinished sentence');
+});
+
 test('Journal opens a selected saved conversation, follows renames and keeps pinning available', async ({ page }) => {
     test.setTimeout(60_000);
     const home = page.locator('#chat > .welcomePanel');
@@ -1257,9 +1511,27 @@ test('Journal opens a selected saved conversation, follows renames and keeps pin
         await (await import('/scripts/welcome-screen.js')).openWelcomeScreen({ force: true });
     }, { file, renamed });
     await expect(home.locator('.chatName').filter({ hasText: renamed })).toBeVisible();
+    const reads = await observeChapterOpens(page);
+    const lists = [];
+    page.on('request', request => {
+        if (request.url().endsWith('/api/characters/chats')) {
+            lists.push({ afterRead: reads.length, simple: request.postDataJSON().simple });
+        }
+    });
     await card.locator('.homeOpen').click();
     await expect(home).toHaveCount(0);
     await expect(page.locator('#chat .mes_text').last()).toHaveText('I left the lantern on.');
+    await expect(page.locator('.chlo-transition')).toHaveCount(0);
+    expect(reads).toEqual([renamed]);
+    // The toolbar still requests chapter names once the transcript is active.
+    // The portrait must never fetch chat previews before opening its assignment.
+    expect(lists).toEqual([{ afterRead: 1, simple: true }]);
+    await page.evaluate(async () => (await import('/script.js')).closeCurrentChat());
+    await rm(path.join(folder, renamed + '.jsonl'));
+    await card.locator('.homeOpen').click();
+    await expect(choice).toBeVisible();
+    await expect(home).toBeVisible();
+    expect(reads).toEqual([renamed, renamed]);
 });
 
 test('Home migrates the second bedroom and retains the saved Journal card', async ({ page }) => {

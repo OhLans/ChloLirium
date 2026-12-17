@@ -29,6 +29,7 @@ import {
     default_avatar,
     addOneMessage,
     clearChat,
+    beginChatSelection,
     Generate,
     select_rm_info,
     setCharacterId,
@@ -265,6 +266,12 @@ async function regenerateGroup() {
  * @returns {Promise<ChatFile>} Array of chat messages
  */
 export async function loadGroupChat(chatId, signal) {
+    return await readGroupChat(chatId, signal) ?? [];
+}
+
+// Keep the public history reader's empty-list fallback. An activation must
+// distinguish a failed request from a successful read of a brand new group.
+async function readGroupChat(chatId, signal) {
     const response = await fetch('/api/chats/group/get', {
         signal,
         method: 'POST',
@@ -272,15 +279,9 @@ export async function loadGroupChat(chatId, signal) {
         body: JSON.stringify({ id: chatId }),
     });
 
-    if (response.ok) {
-        const data = await response.json();
-        if (!Array.isArray(data)) {
-            return [];
-        }
-        return data;
-    }
-
-    return [];
+    if (!response.ok) return null;
+    const data = await response.json();
+    return Array.isArray(data) ? data : null;
 }
 
 /**
@@ -326,18 +327,68 @@ async function validateGroup(group) {
  * @returns {Promise<void>} A promise that resolves when the chat messages have been loaded.
  */
 export async function getGroupChat(groupId, reload = false) {
-    const group = groups.find((x) => x.id === groupId);
-    if (!group) {
-        console.warn('Group not found', groupId);
-        return;
+    await loadGroupSelection(groupId, { reload });
+}
+
+async function loadGroupSelection(groupId, { reload = false, select = false, switchTo, signal = beginChatSelection() }) {
+    // Reading the library replaces group objects even when nothing changed.
+    // Recheck the live record by ID before committing the selection.
+    const lookup = () => groups.find(x => x.id === groupId);
+    const initial = lookup();
+    if (!initial) return false;
+    let owner = selected_group;
+    let expected = initial.chat_id;
+    const current = () => {
+        if (signal.aborted || selected_group !== owner) return false;
+        const live = lookup();
+        return !!live && live.chat_id === expected && (switchTo === undefined || live.chats.includes(switchTo));
+    };
+    if (!current()) return false;
+    await validateGroup(initial);
+    if (!current()) return false;
+    await unshallowGroupMembers(groupId);
+    if (!current()) return false;
+
+    let data;
+    try {
+        data = await readGroupChat(switchTo ?? expected, signal);
+    } catch (error) {
+        if (current()) console.error('Could not read group chat', error);
+    }
+    if (!current()) return false;
+    if (!data || (switchTo !== undefined && !data.length)
+        || data.some(row => !row || typeof row !== 'object' || Array.isArray(row))) {
+        toastr.error(t`Could not open this group chat file.`);
+        return false;
     }
 
-    // Run validation before any loading
-    await validateGroup(group);
-    await unshallowGroupMembers(groupId);
+    let selectionSave;
+    if (select || switchTo !== undefined) {
+        await waitUntilCondition(() => !isChatSaving, debounce_timeout.extended, 10);
+        if (!current() || is_send_press || is_group_generating) return false;
+        await clearChat({ clearData: true, stillCurrent: current });
+        if (!current()) return false;
+        if (select) {
+            groupChatQueueOrder = new Map();
+            setCharacterId(undefined);
+            setCharacterName('');
+            cancelTtsPlay();
+            selected_group = groupId;
+            owner = groupId;
+            setEditedMessageId(undefined);
+        }
+        if (switchTo !== undefined && switchTo !== expected) {
+            const group = lookup();
+            group.chat_id = switchTo;
+            expected = switchTo;
+            group.date_last_chat = Date.now();
+            // The save queue protects the change from concurrent library reads.
+            selectionSave = editGroup(groupId, true, false);
+        }
+        updateChatMetadata({}, true);
+        if (select) select_group_chats(groupId, false);
+    }
 
-    const chat_id = group.chat_id;
-    const data = await loadGroupChat(chat_id);
     const metadata = data?.[0]?.chat_metadata ?? {};
     const freshChat = !metadata.tainted && (!Array.isArray(data) || !data.length);
 
@@ -351,9 +402,11 @@ export async function getGroupChat(groupId, reload = false) {
         metadata.integrity = uuidv4();
     }
 
-    await loadItemizedPrompts(getCurrentChatId());
+    await loadItemizedPrompts(getCurrentChatId(), current);
+    if (!current()) return false;
 
-    if (group && Array.isArray(group.members) && freshChat) {
+    const group = lookup();
+    if (Array.isArray(group.members) && freshChat) {
         chat.splice(0, chat.length);
         chatElement.find('.mes').remove();
         for (let member of group.members) {
@@ -363,6 +416,7 @@ export async function getGroupChat(groupId, reload = false) {
             }
 
             const mes = await getFirstCharacterMessage(character);
+            if (!current()) return false;
 
             // No first message
             if (!(mes?.mes)) {
@@ -371,17 +425,23 @@ export async function getGroupChat(groupId, reload = false) {
 
             chat.push(mes);
             await eventSource.emit(event_types.MESSAGE_RECEIVED, (chat.length - 1), 'first_message');
+            if (!current()) return false;
             addOneMessage(mes);
             await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, (chat.length - 1), 'first_message');
+            if (!current()) return false;
         }
         await saveGroupChat(groupId, false);
     } else if (Array.isArray(data) && data.length) {
-        chat.splice(0, chat.length, ...data);
-        chat.forEach(ensureMessageMediaIsArray);
+        chat.length = 0;
+        for (const message of data) {
+            ensureMessageMediaIsArray(message);
+            chat.push(message);
+        }
         chatElement.find('.mes').remove();
         await printMessages();
     }
 
+    if (!current()) return false;
     updateChatMetadata(metadata, true);
 
     if (reload) {
@@ -389,7 +449,10 @@ export async function getGroupChat(groupId, reload = false) {
     }
 
     await eventSource.emit(event_types.CHAT_CHANGED, getCurrentChatId());
+    if (!current()) return false;
     if (freshChat) await eventSource.emit(event_types.GROUP_CHAT_CREATED);
+    if (selectionSave) await selectionSave;
+    return current();
 }
 
 /**
@@ -1893,9 +1956,11 @@ function updateFavButtonState(state) {
 /**
  * Opens a group chat by its ID and updates the UI accordingly.
  * @param {string} groupId ID of the group to open
+ * @param {object} [options] Options for the switch
+ * @param {string} [options.chatFile] Existing chapter to open instead of the remembered file
  * @returns {Promise<boolean>} Whether the group was opened
  */
-export async function openGroupById(groupId) {
+export async function openGroupById(groupId, { chatFile } = {}) {
     if (isChatSaving) {
         toastr.info(t`Please wait until the chat is saved before switching characters.`, t`Your chat is still saving...`);
         return false;
@@ -1906,27 +1971,15 @@ export async function openGroupById(groupId) {
         return false;
     }
 
-    if (!is_send_press && !is_group_generating) {
+    if (is_send_press || is_group_generating) return false;
+    const signal = beginChatSelection();
+    if (selected_group === groupId && chatFile === undefined) {
         select_group_chats(groupId, false);
-
-        if (selected_group !== groupId) {
-            return withJournalTransition(async () => {
-                groupChatQueueOrder = new Map();
-                setCharacterId(undefined);
-                setCharacterName('');
-                resetSelectedGroup();
-                await clearChat({ clearData: true });
-                cancelTtsPlay();
-                selected_group = groupId;
-                setEditedMessageId(undefined);
-                updateChatMetadata({}, true);
-                await getGroupChat(groupId);
-                return true;
-            });
-        }
+        return false;
     }
-
-    return false;
+    const opened = await withJournalTransition(() => !signal.aborted
+        && loadGroupSelection(groupId, { select: true, switchTo: chatFile, signal }));
+    return opened && !signal.aborted;
 }
 
 /**
@@ -2077,20 +2130,8 @@ export async function getGroupPastChats(groupId) {
  * @returns {Promise<void>}
  */
 export async function openGroupChat(groupId, chatId) {
-    await waitUntilCondition(() => !isChatSaving, debounce_timeout.extended, 10);
-    const group = groups.find(x => x.id === groupId);
-
-    if (!group || !group.chats.includes(chatId)) {
-        return;
-    }
-
-    await clearChat({ clearData: true });
-    group.chat_id = chatId;
-    group.date_last_chat = Date.now();
-    updateChatMetadata({}, true);
-
-    await editGroup(groupId, true, false);
-    await getGroupChat(groupId);
+    if (groupId !== selected_group || !chatId) return;
+    await loadGroupSelection(groupId, { switchTo: chatId });
 }
 
 /**

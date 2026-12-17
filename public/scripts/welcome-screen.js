@@ -15,7 +15,6 @@ import {
     is_send_press,
     neutralCharacterName,
     newAssistantChat,
-    openCharacterChat,
     printCharactersDebounced,
     renameGroupOrCharacterChat,
     saveSettingsDebounced,
@@ -31,7 +30,7 @@ import {
 import { finishOpening, withJournalTransition } from './chlolirium/home/transition.js';
 import { mountHome, updateHomeCard } from './chlolirium/home/index.js';
 import { getRegexedString, regex_placement } from './extensions/regex/engine.js';
-import { deleteGroupChatByName, getGroupAvatar, groups, is_group_generating, openGroupById, openGroupChat } from './group-chats.js';
+import { deleteGroupChatByName, getGroupAvatar, groups, is_group_generating, openGroupById } from './group-chats.js';
 import { t } from './i18n.js';
 import { callGenericPopup, POPUP_TYPE } from './popup.js';
 import { getMessageTimeStamp } from './RossAscends-mods.js';
@@ -484,30 +483,23 @@ async function sendWelcomePanel(chats, expand = false) {
  * Opens a recent character chat.
  * @param {string} avatarId Avatar file name
  * @param {string} fileName Chat file name
+ * @param {() => void} [onMissing] Reopen the assignment picker if the chat moved.
  */
-async function openRecentCharacterChat(avatarId, fileName) {
+async function openRecentCharacterChat(avatarId, fileName, onMissing) {
     const characterId = characters.findIndex(x => x.avatar === avatarId);
     if (characterId === -1) {
         console.error(`Character not found for avatar ID: ${avatarId}`);
         return;
     }
 
-    return withJournalTransition(async () => {
-        try {
-            await selectCharacterById(characterId);
-            setActiveCharacter(avatarId);
-            saveSettingsDebounced();
-            const currentChatId = getCurrentChatId();
-            if (currentChatId === fileName) {
-                console.debug(`Chat ${fileName} is already open.`);
-                return;
-            }
-            await openCharacterChat(fileName);
-        } catch (error) {
-            console.error('Error opening recent chat:', error);
-            toastr.error(t`Failed to open recent chat. See console for details.`);
-        }
-    });
+    try {
+        if (!await selectCharacterById(characterId, { chatFile: fileName, onMissing })) return;
+        setActiveCharacter(avatarId);
+        saveSettingsDebounced();
+    } catch (error) {
+        console.error('Error opening recent chat:', error);
+        toastr.error(t`Failed to open recent chat. See console for details.`);
+    }
 }
 
 /**
@@ -522,22 +514,14 @@ async function openRecentGroupChat(groupId, fileName) {
         return;
     }
 
-    return withJournalTransition(async () => {
-        try {
-            await openGroupById(groupId);
-            setActiveGroup(groupId);
-            saveSettingsDebounced();
-            const currentChatId = getCurrentChatId();
-            if (currentChatId === fileName) {
-                console.debug(`Chat ${fileName} is already open.`);
-                return;
-            }
-            await openGroupChat(groupId, fileName);
-        } catch (error) {
-            console.error('Error opening recent group chat:', error);
-            toastr.error(t`Failed to open recent group chat. See console for details.`);
-        }
-    });
+    try {
+        if (!await openGroupById(groupId, { chatFile: fileName })) return;
+        setActiveGroup(groupId);
+        saveSettingsDebounced();
+    } catch (error) {
+        console.error('Error opening recent group chat:', error);
+        toastr.error(t`Failed to open recent group chat. See console for details.`);
+    }
 }
 
 /**
