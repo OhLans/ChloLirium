@@ -13,9 +13,13 @@ function read() {
     return {};
 }
 
+export function savedHomeScene() {
+    return read().scene;
+}
+
 // Account storage is ready before the character and background lists.
 export function preloadHomeArtwork() {
-    preloadScene(read().scene);
+    preloadScene(savedHomeScene());
 }
 
 // Keep widget links in sync even if a chat is renamed while Home is unmounted.

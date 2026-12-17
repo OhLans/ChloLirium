@@ -1,8 +1,8 @@
 # Hybrid frontend roadmap
 
-Stages 01 through 03 complete · 17 December 2026 · [original audited revision](https://github.com/OhLans/ChloLirium/commit/157ebcd6d4cb9cc948ebd7557560341336cab260)
+Stages 01 through 04 complete · 18 December 2026 · [original audited revision](https://github.com/OhLans/ChloLirium/commit/157ebcd6d4cb9cc948ebd7557560341336cab260)
 
-Stage 01 recorded the original baseline. Stage 02 corrected the startup measurements and viewport coverage. Stage 03 removed the intermediate chapter load. Stage 04 awaits a separate decision. Compare each change against the same workload.
+Stage 01 recorded the original baseline. Stage 02 corrected the startup measurements and viewport coverage. Stage 03 removed the intermediate chapter load. Stage 04 aligned Home artwork on the way into chat and back. Stage 05 awaits a separate decision. Compare each change against the same workload.
 
 Keep conversation text, editing, controls and accessibility in the DOM. Home already combines DOM artwork and controls with a 2D canvas. An optional graphics layer can be evaluated after the measured delays are addressed. Follow the [ownership map](architecture.md), the [performance fixture](../tests/performance/README.md) and [existing stabilization work](stabilization-tracker.md).
 
@@ -80,15 +80,42 @@ A separate desktop trace counted style recalculations lasting over 2.5 ms and to
 
 Lint, all 679 unit tests and 26 distinct browser cases passed using temporary profiles. [Chapter tests](../tests/frontend/ChloLiriumChatAppearance.e2e.js) cover character and group selection, missing files, portrait rename and reassignment, refreshes during reads, stale replies that ignore cancellation, ordered saves and draft recovery. Additional checks covered the editors, chat toolbar, group autosave, backgrounds, Regex, Damon reminders and Story Tracker with its panel closed. Streaming cadence is unchanged.
 
+## Stage 04 results
+
+The compact Journal reserved 40 px for the top bar when sizing the painting. The transition used the entire viewport. On desktop, the camera could still move after the cover took its position. Returning to Home also reset the camera. The [Journal and cover now share a viewport crop](../public/design/welcome.css) with 7 px of overscan on each side. Each bar independently insets the controls.
+
+The [painting frame](../public/scripts/templates/welcomePanel.html) clips the overscan. Previously, a 900 px window had 907 px of scrollable document height. Focusing a control could scroll the page by 7 px on both axes, shifting fixed controls and changing where a moved Damon widget appeared after reload.
+
+The [journey](../public/scripts/chlolirium/home/journey.js) holds the camera steady and lets any visible scene blend finish before opening chat. A destination still loading cannot replace the painting after that point. Returning to Home reuses the last image, camera position and lighting for this session. Rapid clicks share [one cover](../public/scripts/chlolirium/home/transition.js) and only the latest selection can remove it.
+
+Starting directly in a restored chat still skips Home artwork. The first return starts the download. The cover uses a solid background if the image is unavailable after 200 ms. If the first scene fails or takes over 1.5 s to decode, the Journal offers **Retry artwork** and allows navigation. A late image can fill the empty scene until the user picks another destination.
+
+We replayed [Stage 03](https://github.com/OhLans/ChloLirium/commit/be6ec71ece2af4db826074780867b4843f1589e0) and Stage 04 on the same Chromium fixture. Select Beyond the Gates, move the pointer near the upper left and open Chapter-0 from Recent chats, then return to Home. Record the image rectangle at every animation frame, including the first and last covered frames. Repeat for all four desktop bar combinations and once in the compact layout.
+
+The largest difference between the live and covering image rectangles fell from 0.69 px on desktop and 40.34 px on compact to 0 px in both layouts. All 396 sampled Stage 04 frames with a cover had the correct painting and full viewport coverage. Every return preserved the original camera offset. Coordinates were recorded to 0.01 CSS px.
+
+The following times include the fade through the first frame after the cover disappears. Desktop values are medians of four visits. Compact values in this table are a single round trip.
+
+| Layout | Open, 03 | Open, 04 | Return, 03 | Return, 04 |
+| --- | ---: | ---: | ---: | ---: |
+| Desktop | 1,926 ms | 1,867 ms | 1,128 ms | 985 ms |
+| Compact | 1,936 ms | 2,033 ms | 925 ms | 1,024 ms |
+
+We repeated the compact test with five round trips per build, running Stage 04 first. Median opening time rose from 1,925 to 2,100 ms. Median return time fell from 949 to 879 ms. The longest interval between animation frames rose from 449 to 475 ms. The painting stayed aligned in all 412 additional Stage 04 samples. These small headless runs show a remaining cost when opening chat at phone width. Physical phone performance is unmeasured.
+
+In a separate check, we paused the attic with the fire and crystal light enabled and hid controls, portraits and moving particles. The painting matched pixel for pixel before opening chat, at full cover during a delayed read and after returning, at both viewport sizes.
+
+Lint, 679 unit tests and 26 browser cases passed with disposable profiles. The [Journal tests](../tests/frontend/ChloLiriumChatAppearance.e2e.js) include scene changes during a blend, failed and stalled images, rapid selection, draft preservation, rotation, reduced motion, Damon placement, both manager portraits and Hotswap scrolling. [Quick Replies](../tests/frontend/ChloLiriumQuickReplies.e2e.js) also checked that opening a drawer keeps the artwork centered.
+
 ## Work sequence and acceptance checks
 
 | Stage | Work | Evidence needed to proceed |
 | --- | --- | --- |
-| 01 · Complete | Audit and baseline | Repeated measurements, source paths and exceptions recorded. Lint and 679 unit tests passed. 22 of 23 selected browser cases passed. See the separate test issue below. |
+| 01 · Complete | Audit and baseline | Repeated measurements, source paths and exceptions recorded. Lint and 679 unit tests passed. 22 of 23 selected browser cases passed. Stage 02 corrected the Composer Glass test setup. |
 | 02 · Complete | Startup and viewport | Repaired both benchmarks. Verified opening coverage, setup focus, saved artwork, chat restoration, rotation, reduced motion and keyboard simulation. Kept Damon and tracker subscriptions active. |
 | 03 · Complete | Open the requested chat once | Verified a single read and activation for character and group chapters, assigned portraits, missing files, superseded replies, ordered saves and draft recovery. Profiled the remaining style work. |
-| 04 · Next | Home and chat handoff | Keep artwork continuous through the change. Verify the crop, camera offset and first and last covered frames with both bars in each state. Return to the same scene. Test slow and failed images. |
-| 05 | Shared glass | Reuse [existing material variables](../public/design/chlolirium-glass.css) for panels, messages, menus, bars and widgets. Honor individual tints, opacity, blur, solid mode and reduced transparency. |
+| 04 · Complete | Home and chat handoff | Checked the crop, camera, lighting and first and last covered frames in both directions. Verified independent bars, return to the same painting and recovery from slow or failed images. |
+| 05 · Next | Shared glass | Reuse [existing material variables](../public/design/chlolirium-glass.css) for panels, messages, menus, bars and widgets. Honor individual tints, opacity, blur, solid mode and reduced transparency. |
 | 06 | Motion | Coordinate frame timing, pause and visibility. Keep dragging, resizing, hotswap and independent bars responsive. Preserve reduced motion. |
 | 07 | Component cleanup | Remove duplicate work only after checking extensions, selectors, saved keys and event consumers. Update ownership and boundary tests with any move. |
 | 08 | Bounded chat rendering prototype | Compare 100 through 800 messages with a bounded alternative. Preserve scroll anchors, selection, find, edit, swipes, jumps, media, complete history and agent access. No change to model context. |

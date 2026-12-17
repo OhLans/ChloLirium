@@ -1,7 +1,8 @@
+import { savedHomeScene } from './index.js';
+import { holdJourney, restoreCamera, resumeJourney } from './journey.js';
+
 // Fade a single opaque painting, never the ancestors of backdrop-filter panels.
-// Keep it painted while the chat is being emptied, fetched and laid out.
-let painting = '';
-let active = false;
+let active;
 
 function motionEnabled() {
     return !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -12,7 +13,13 @@ async function fade(cover, from, to, duration) {
     cover.style.opacity = String(to);
     if (!motionEnabled()) return;
     const animation = cover.animate([{ opacity: from }, { opacity: to }], { duration, easing: 'ease-in-out' });
-    await animation.finished.catch(() => {});
+    const finish = () => { if (document.hidden) animation.finish(); };
+    document.addEventListener('visibilitychange', finish);
+    try {
+        await animation.finished.catch(() => {});
+    } finally {
+        document.removeEventListener('visibilitychange', finish);
+    }
 }
 
 // Never block navigation on a broken thumbnail or a suspended animation frame.
@@ -38,37 +45,61 @@ export async function finishOpening() {
     }
 }
 
+async function coverJournal(cover, home) {
+    const scene = await holdJourney(home, home ? undefined : savedHomeScene());
+    if (scene) {
+        const vista = document.createElement('div');
+        vista.className = 'chlo-painting';
+        restoreCamera(vista, scene);
+        const art = document.createElement('div');
+        art.className = 'chlo-art';
+        const image = scene.image.cloneNode();
+        art.append(image);
+        vista.append(art);
+        const decoded = image.decode().then(() => true, () => false);
+        if (await Promise.race([decoded, new Promise(resolve => setTimeout(resolve, 200, false))])) {
+            cover.append(vista);
+        }
+    }
+    // Mount the complete painting together with its first frame.
+    cover.style.opacity = '0';
+    document.body.append(cover);
+    await fade(cover, 0, 1, 190);
+}
+
 export async function withJournalTransition(operation, returning = false) {
+    if (active?.revealing) await active.revealing;
     const home = document.querySelector('#chat > .welcomePanel');
-    // A nested navigation reuses the active cover.
     const changingView = returning ? !home : !!home;
-    if (active || !changingView || document.getElementById('preloader') || document.hidden) {
+    if (!changingView || document.getElementById('preloader') || document.hidden) {
         return operation();
     }
-    active = true;
-    const cover = document.createElement('div');
-    cover.className = 'chlo-transition';
-    cover.setAttribute('aria-hidden', 'true');
+
+    // A faster second click shares the opening fade. Only the newest
+    // selection may reveal the result, even if an old read finishes later.
+    if (!active) {
+        const cover = document.createElement('div');
+        cover.className = 'chlo-transition';
+        cover.setAttribute('aria-hidden', 'true');
+        active = { cover, ready: coverJournal(cover, home), revision: 0 };
+    }
+    const transition = active;
+    const revision = ++transition.revision;
     try {
-        cover.style.opacity = '0';
-        document.body.append(cover);
-        const vista = home?.querySelector('.homeVista');
-        if (vista) painting = vista.querySelector('.homeArt img:last-child')?.src || '';
-        if (painting) {
-            const image = new Image();
-            image.alt = '';
-            image.src = painting;
-            image.style.transform = vista?.style.transform || '';
-            await Promise.race([image.decode().catch(() => {}), new Promise(resolve => setTimeout(resolve, 200))]);
-            if (image.naturalWidth) cover.append(image);
-        }
-        await fade(cover, 0, 1, 190);
+        await transition.ready;
+        if (revision !== transition.revision) return false;
         const result = await operation();
+        if (revision !== transition.revision) return result;
         await settle();
-        await fade(cover, 1, 0, 360);
+        if (revision !== transition.revision) return result;
+        transition.revealing = fade(transition.cover, 1, 0, 360);
+        await transition.revealing;
         return result;
     } finally {
-        cover.remove();
-        active = false;
+        if (revision === transition.revision) {
+            transition.cover.remove();
+            active = undefined;
+            resumeJourney(document.querySelector('#chat > .welcomePanel'));
+        }
     }
 }

@@ -46,6 +46,45 @@ export function preloadScene(file) {
     document.head.append(link);
 }
 
+// Only the last decoded painting and its camera survive a round trip.
+// Never retain a panel, its widgets or animation callbacks while in chat.
+const journeys = new WeakMap();
+let parked;
+
+function loadPainting(file) {
+    const image = new Image();
+    image.alt = '';
+    image.src = artworkUrl(file);
+    return { image, ready: image.decode().then(() => true, () => false) };
+}
+
+export async function holdJourney(panel, savedFile) {
+    if (panel) {
+        parked = await journeys.get(panel)?.hold();
+    } else {
+        // Restoring directly into a chat skips Home at startup. Start that
+        // first download only on return and share it with the arriving view.
+        const file = scenes[sceneIndex(savedFile)].file;
+        if (parked?.file !== file) parked = { file, ...loadPainting(file), look: [0, 0] };
+    }
+    return parked;
+}
+
+export function resumeJourney(panel) {
+    journeys.get(panel)?.resume();
+    if (panel) parked = undefined;
+}
+
+function positionCamera(vista, look) {
+    vista.style.transform = 'translate(' + look[0] * 5 + 'px,' + look[1] * 4 + 'px)';
+}
+
+export function restoreCamera(vista, scene) {
+    positionCamera(vista, scene.look);
+    vista.classList.toggle('homeRose', scene.rose);
+    vista.classList.toggle('homeWarm', scene.warm);
+}
+
 export function mountJourney(panel, state, save, signal, journal) {
     const find = (selector) => panel.querySelector(selector);
     const vista = find('.homeVista');
@@ -62,13 +101,16 @@ export function mountJourney(panel, state, save, signal, journal) {
     let paused = state.paused ?? reduce.matches;
     let index = sceneIndex(state.scene);
     let target = index;
+    const returning = parked?.file === scenes[index].file && !parked.image.isConnected ? parked : null;
+    parked = undefined;
+    let held = false;
     let frame, lastTime, release, travel;
     let width,
         height,
-        time = 0;
+        time = returning?.time ?? 0;
     let swipe,
-        cursor = [0, 0];
-    const look = [0, 0];
+        cursor = returning?.look ?? [0, 0];
+    const look = [...cursor];
     const stops = worlds.map(([title], world) => {
         const button = document.createElement('button');
         button.title = title;
@@ -106,19 +148,18 @@ export function mountJourney(panel, state, save, signal, journal) {
 
     // Decode the destination offscreen. A second request supersedes a slow load.
     let request = 0;
-    let reveal;
-    async function go(next, direction = 1) {
+    let reveal, animation;
+    async function go(next, direction = 1, restored = null) {
+        if (held) return;
         const ticket = ++request;
         target = (next + scenes.length) % scenes.length;
         const { file, title, world } = scenes[target];
-        const image = new Image();
-        image.alt = '';
-        image.src = artworkUrl(file);
-        try {
-            await image.decode();
-        } catch {
+        const painting = restored ?? loadPainting(file);
+        const { image } = painting;
+        if (painting.ready && !await painting.ready) {
             if (ticket === request && !signal.aborted) {
                 target = index;
+                if (!art.childElementCount) showRetry();
                 toastr.warning('Could not load ' + title + '.');
             }
             return;
@@ -130,7 +171,7 @@ export function mountJourney(panel, state, save, signal, journal) {
         const previous = art.lastElementChild;
         const from = scenes[index].file;
         index = target;
-        if (file !== state.scene && (previous || state.scene)) {
+        if (file !== (state.scene ?? scenes[0].file)) {
             state.scene = file;
             save();
         }
@@ -142,7 +183,6 @@ export function mountJourney(panel, state, save, signal, journal) {
             const duration = glass || threshold ? 980 : 640;
             // These two paintings share a frame. Reveal the street from the
             // butterfly's landing point while the library itself stands still.
-            let animation;
             if (glass) {
                 animation = image.animate([
                     { clipPath: 'ellipse(0% 0% at 50% 48%)', opacity: .1 },
@@ -161,10 +201,13 @@ export function mountJourney(panel, state, save, signal, journal) {
         } else {
             art.replaceChildren(image);
         }
-        vista.classList.remove('homeRose', 'homeWarm');
+        if (restored) restoreCamera(vista, restored);
+        else vista.classList.remove('homeRose', 'homeWarm');
         interact(file);
         find('.homeScene span').textContent = title;
         const returnHome = !touch && index === scenes.length - 1;
+        guide.classList.remove('homeRetry');
+        guide.onclick = () => step(1);
         guideLabel.textContent = returnHome ? 'Return to the attic' : guideHint;
         guide.querySelector('i').className = returnHome ? 'fa-solid fa-rotate-left' : 'fa-solid fa-arrow-up';
         stops.forEach((button, i) => button.setAttribute('aria-current', String(world === i)));
@@ -173,6 +216,14 @@ export function mountJourney(panel, state, save, signal, journal) {
 
     function step(direction) {
         void go(target + direction, direction);
+    }
+
+    function showRetry() {
+        find('.homeScene span').textContent = scenes[index].title;
+        guide.classList.add('homeRetry');
+        guideLabel.textContent = 'Retry artwork';
+        guide.querySelector('i').className = 'fa-solid fa-rotate-left';
+        guide.onclick = () => go(index);
     }
 
     find('.homePrev').onclick = () => step(-1);
@@ -396,7 +447,7 @@ export function mountJourney(panel, state, save, signal, journal) {
             time += Math.min(0.09, (now - lastTime) / 1000);
             lastTime = now;
             look.forEach((value, i) => (look[i] += (cursor[i] - value) * 0.085));
-            vista.style.transform = 'translate(' + look[0] * 5 + 'px,' + look[1] * 4 + 'px)';
+            positionCamera(vista, look);
             draw();
         }
         frame = requestAnimationFrame(loop);
@@ -404,7 +455,7 @@ export function mountJourney(panel, state, save, signal, journal) {
     function sync() {
         cancelAnimationFrame(frame);
         lastTime = performance.now();
-        if (!paused && !document.hidden) frame = requestAnimationFrame(loop);
+        if (!held && !paused && !document.hidden) frame = requestAnimationFrame(loop);
         pause.title = paused ? 'Resume motion' : 'Pause motion';
         pause.setAttribute('aria-label', pause.title);
         pause.firstElementChild.className = 'fa-solid fa-' + (paused ? 'play' : 'pause');
@@ -431,10 +482,54 @@ export function mountJourney(panel, state, save, signal, journal) {
         draw();
     });
     resize.observe(vista);
+    journeys.set(panel, {
+        async hold() {
+            held = true;
+            cancelAnimationFrame(frame);
+            // Drop destinations still decoding. Let an already visible blend
+            // finish before handing off its final, unscaled painting.
+            if (art.childElementCount) {
+                request++;
+                target = index;
+            }
+            if (reveal && art.childElementCount > 1) {
+                const finish = () => animation.finish();
+                if (document.hidden || paused || reduce.matches) finish();
+                const timeout = setTimeout(finish, 1000);
+                await reveal;
+                clearTimeout(timeout);
+            }
+            const image = art.lastElementChild;
+            if (!image?.naturalWidth) return null;
+            return {
+                image, file: scenes[index].file, look: [...look], time,
+                rose: vista.classList.contains('homeRose'),
+                warm: vista.classList.contains('homeWarm'),
+            };
+        },
+        resume() {
+            if (!held || signal.aborted) return;
+            held = false;
+            sync();
+        },
+    });
     signal.addEventListener('abort', () => {
         resize.disconnect();
         cancelAnimationFrame(frame);
+        journeys.delete(panel);
+        art.replaceChildren();
     });
     sync();
-    return { scenes, go, worlds, ready: go(index) };
+    // Never leave startup or the chat close operation waiting indefinitely
+    // on an image. A late success is still useful until another scene wins.
+    const first = go(index, 1, returning);
+    let timer;
+    const fallback = new Promise(resolve => {
+        timer = setTimeout(() => {
+            if (!signal.aborted && !art.childElementCount) showRetry();
+            resolve();
+        }, 1500);
+    });
+    const ready = Promise.race([first, fallback]).finally(() => clearTimeout(timer));
+    return { scenes, go, worlds, ready };
 }

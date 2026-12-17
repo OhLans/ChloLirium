@@ -1121,8 +1121,7 @@ async function watchOpeningArt(page) {
     return requested;
 }
 
-test('opening a restored chat skips Home artwork', async ({ page }) => {
-    const requested = await watchOpeningArt(page);
+async function restoreIntoChat(page) {
     await page.route('**/api/settings/get', async route => {
         const response = await route.fetch();
         const json = await response.json();
@@ -1137,7 +1136,113 @@ test('opening a restored chat skips Home artwork', async ({ page }) => {
     await waitReady(page);
     await expect(page.locator('#chat > .mes').first()).toBeVisible();
     await expect(page.locator('#chat > .welcomePanel')).toHaveCount(0);
+}
+
+test('opening a restored chat skips Home artwork', async ({ page }) => {
+    const requested = await watchOpeningArt(page);
+    await restoreIntoChat(page);
     expect(requested).toEqual([]);
+});
+
+for (const delayed of [false, true]) {
+    test('Journal recovers from ' + (delayed ? 'stalled' : 'failed') + ' artwork on a first return from chat', async ({ page }) => {
+        test.setTimeout(70_000);
+        await restoreIntoChat(page);
+        let release;
+        const held = new Promise(resolve => { release = resolve; });
+        const artwork = '**/home/art/Writers-Attic-Champagne.webp';
+        await page.route(artwork, async route => {
+            if (!delayed) return route.abort();
+            await held;
+            await route.continue();
+        });
+        try {
+            await page.locator('#rn-home').click();
+            const retry = page.getByRole('button', { name: 'Retry artwork' });
+            await expect(retry).toBeVisible({ timeout: 8000 });
+            await expect(page.locator('.chlo-transition')).toHaveCount(0);
+            await expect(page.locator('.homeArt img')).toHaveCount(0);
+            if (delayed) {
+                // Pick another destination before the old request completes.
+                await page.locator('.homeNext').click();
+                await expect(page.locator('.homeScene span')).toHaveText('Autumn Treetops');
+                const response = page.waitForResponse(artwork);
+                release();
+                await (await response).finished();
+                await page.evaluate(async () => {
+                    const image = new Image();
+                    image.src = '/scripts/chlolirium/home/art/Writers-Attic-Champagne.webp';
+                    await image.decode();
+                });
+                await expect(page.locator('.homeArt img:only-child')).toHaveAttribute('src', /Autumn-Treetops/);
+                expect(await page.evaluate(async () => (await import('/scripts/chlolirium/home/index.js')).savedHomeScene())).toBe('Autumn-Treetops');
+            } else {
+                await page.unroute(artwork);
+                await retry.click();
+                await expect(page.locator('.homeArt img:only-child')).toHaveAttribute('src', /Writers-Attic/);
+            }
+            await expect(retry).toHaveCount(0);
+        } finally {
+            release();
+        }
+    });
+}
+
+test('Journal retains the Attic lighting and paused camera, then hands off an active blend once', async ({ page }) => {
+    test.setTimeout(70_000);
+    await page.locator('.homePause').click();
+    for (const title of ['Stoke the fire', 'Change crystal light']) {
+        await page.getByRole('button', { name: title }).evaluate(button => button.click());
+    }
+    await page.evaluate(async () => {
+        const app = await import('/script.js');
+        const id = app.characters.findIndex(c => c.avatar === 'qa-card.png');
+        window.covers = [];
+        new MutationObserver(changes => {
+            for (const change of changes) {
+                for (const node of change.addedNodes) {
+                    if (node.classList?.contains('chlo-transition')) {
+                        const painting = node.querySelector('.chlo-painting');
+                        window.covers.push({
+                            file: painting?.querySelector('img')?.src.split('/').pop(),
+                            lit: !!painting?.matches('.homeWarm.homeRose'),
+                            layers: document.querySelectorAll('#chat .homeArt img').length,
+                        });
+                    }
+                }
+            }
+        }).observe(document.body, { childList: true });
+        await app.selectCharacterById(id);
+        await app.closeCurrentChat();
+    });
+    await expect(page.locator('.homeVista.homeRose.homeWarm')).toHaveCount(1);
+    await expect(page.locator('.homePause')).toHaveAccessibleName('Resume motion');
+    await page.locator('.homePause').click();
+    const results = await page.evaluate(async () => {
+        const app = await import('/script.js');
+        const id = name => app.characters.findIndex(c => c.avatar === name);
+        const blend = new Promise(resolve => {
+            const watch = new MutationObserver(() => {
+                if (document.querySelectorAll('.homeArt img').length !== 2) return;
+                watch.disconnect();
+                resolve();
+            });
+            watch.observe(document.querySelector('.homeArt'), { childList: true });
+        });
+        document.querySelector('.homeNext').click();
+        await blend;
+        const success = await Promise.all([app.selectCharacterById(id('qa-other.png')), app.selectCharacterById(id('qa-card.png'))]);
+        await app.closeCurrentChat();
+        return { success, covers: window.covers };
+    });
+    expect(results.success).toEqual([false, true]);
+    expect(results.covers).toEqual([
+        { file: 'Writers-Attic-Champagne.webp', lit: true, layers: 1 },
+        { file: 'Writers-Attic-Champagne.webp', lit: true, layers: 0 },
+        { file: 'Autumn-Treetops.webp', lit: false, layers: 1 },
+        { file: 'Autumn-Treetops.webp', lit: false, layers: 0 },
+    ]);
+    await expect(page.locator('.homeScene span')).toHaveText('Autumn Treetops');
 });
 
 test('Journal keeps the selected scene, widgets and shortcuts across reload and phone width', async ({ page }) => {
@@ -1214,6 +1319,8 @@ test('Journal follows theme colors and restores only the movable assistant', asy
     await home.getByRole('button', { name: 'Open private assistant' }).click();
     await page.locator('#chlo-damon [data-damon=min]').click();
     await mini.press('Shift+ArrowDown');
+    // The painting's camera margin must never become scrollable page space.
+    expect(await page.evaluate(() => [scrollX, scrollY])).toEqual([0, 0]);
     const moved = await mini.boundingBox();
     await page.reload();
     await waitReady(page);
@@ -1714,6 +1821,10 @@ for (const compact of [false, true]) {
             for (const [width, height] of sizes) {
                 await page.setViewportSize({ width, height });
                 await expect.poll(() => cover.boundingBox()).toEqual({ x: 0, y: 0, width, height });
+                await expect.poll(async () => {
+                    const image = await cover.locator('img').boundingBox();
+                    return image && image.x <= 0 && image.y <= 0 && image.x + image.width >= width && image.y + image.height >= height;
+                }).toBe(true);
             }
         } finally {
             release();
@@ -1797,6 +1908,69 @@ test('Journal covers slow chat loads and returns to fully rendered artwork witho
     await expect(portrait).toBeVisible();
     await expect(cover).toHaveCount(0);
 });
+
+for (const compact of [false, true]) {
+    test('Journal keeps the painting and camera aligned both ways on ' + (compact ? 'compact' : 'desktop'), async ({ page }) => {
+        test.setTimeout(110_000);
+        if (compact) await page.setViewportSize({ width: 390, height: 844 });
+        await page.locator('.homeRoute button').nth(3).click();
+        await expect(page.locator('.homeArt img:only-child')).toHaveAttribute('src', /Beyond-the-Gates/);
+        const combinations = compact ? [null] : [null, '#rn-collapse', '#rn-toggle-top', '#rn-collapse'];
+        for (const toggle of combinations) {
+            if (toggle) await page.locator(toggle).click();
+            await page.evaluate(() => {
+                document.querySelector('.welcomePanel').dispatchEvent(new PointerEvent('pointermove', {
+                    pointerType: 'mouse', clientX: 24, clientY: 32,
+                }));
+            });
+            await page.waitForFunction(() => document.querySelector('.homeVista').getBoundingClientRect().x > -5);
+            const result = await page.evaluate(async () => {
+                const app = await import('/script.js');
+                const home = () => document.querySelector('#chat .homeArt img:last-child');
+                const rect = img => {
+                    const { x, y, width, height } = img.getBoundingClientRect();
+                    return [x, y, width, height];
+                };
+                const expected = rect(home());
+                const src = home().src;
+                const errors = new Set();
+                const samples = [];
+                const check = (img, where) => {
+                    if (!img?.naturalWidth || img.src !== src) return errors.add('wrong or missing ' + where);
+                    const box = rect(img);
+                    if (box.some((value, i) => Math.abs(value - expected[i]) > .5)) errors.add('misaligned ' + where);
+                    if (box[0] > 0 || box[1] > 0 || box[0] + box[2] < innerWidth || box[1] + box[3] < innerHeight) errors.add('uncovered edge');
+                    if (getComputedStyle(img).objectFit !== 'cover') errors.add('incorrect crop');
+                };
+                for (const back of [false, true]) {
+                    let opaque = 0;
+                    let done = false;
+                    const action = back ? app.closeCurrentChat() : app.selectCharacterById(app.characters.findIndex(c => c.avatar === 'qa-card.png'));
+                    action.then(() => { done = true; });
+                    do {
+                        await new Promise(resolve => requestAnimationFrame(resolve));
+                        const cover = document.querySelector('.chlo-transition');
+                        if (cover) {
+                            if (Number(getComputedStyle(cover).opacity) === 1) opaque++;
+                            check(cover.querySelector('img'), 'cover');
+                        }
+                        if (home()) check(home(), 'Home');
+                        if (!home() && !document.querySelector('#chat > .mes') && (!cover || getComputedStyle(cover).opacity !== '1')) {
+                            errors.add('visible gap');
+                        }
+                    } while (!done);
+                    samples.push(opaque);
+                }
+                check(home(), 'return');
+                return { errors: [...errors], samples };
+            });
+            expect(result.errors).toEqual([]);
+            for (const count of result.samples) expect(count).toBeGreaterThan(0);
+            await expect(page.locator('.chlo-transition')).toHaveCount(0);
+            await expect(page.locator('.homeScene span')).toHaveText('Beyond the Gates');
+        }
+    });
+}
 
 test('Journal keeps an opaque scene under fast successive steps and drops superseded destinations', async ({ page }) => {
     const home = page.locator('#chat > .welcomePanel');
