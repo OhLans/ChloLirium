@@ -141,17 +141,10 @@ export function mountHome(panel, chats, openChat) {
         dismissOptions();
     }, { signal });
 
-    const damon = document.getElementById('chlo-damon');
-    const updateDamon = () => {
-        const name = damon.querySelector('[data-name]')?.textContent || 'Damon';
-        find('.homeName').textContent = name;
-        find('.homeDamon').setAttribute('aria-label', name);
-        find('.homeFace').style.background = damon.style.getPropertyValue('--assistant-face');
+    find('.homePrivate').onclick = async () => {
+        close(true);
+        await (await import('../memory/index.js')).openDamon();
     };
-    const observer = new MutationObserver(updateDamon);
-    observer.observe(damon, { attributeFilter: ['style'], childList: true, subtree: true });
-    updateDamon();
-    find('.homeDamon').onclick = async () => (await import('../memory/index.js')).openDamon();
 
     const recent = find('.homeJournal');
     state.recentChats ??= {};
@@ -310,7 +303,6 @@ export function mountHome(panel, chats, openChat) {
         if (panel.isConnected) return;
         cleanup.disconnect();
         resize.disconnect();
-        observer.disconnect();
         controller.abort();
     });
     cleanup.observe(panel.parentNode, { childList: true });

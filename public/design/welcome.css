@@ -39,7 +39,7 @@ body #sheld:has(> #chat > .welcomePanel) {
     overflow: clip !important;
     resize: none !important;
     isolation: isolate;
-    background: #211b24 !important;
+    background: var(--chlo-panel-tint, #252221) !important;
 
     &::before { background: transparent; backdrop-filter: none; }
     #sheldheader, #extensionTopBar { display: none !important; }
@@ -68,7 +68,7 @@ body #sheld:has(> #chat > .welcomePanel) {
     }
     #send_form {
         background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 70%, transparent);
-        border-color: #ffe8d64a;
+        border-color: var(--SmartThemeBorderColor);
         border-radius: 20px;
         backdrop-filter: blur(18px);
     }
@@ -83,9 +83,14 @@ body #sheld:has(> #chat > .welcomePanel) {
 #chat > .welcomePanel {
     --edge: clamp(20px, 3.2vw, 75px);
     --top: clamp(16px, 3.5vh, 56px);
-    --ivory: #fff6ee;
-    --pearl: color-mix(in srgb, var(--SmartThemeQuoteColor, #ffd8cd) 20%, #ffe1d2);
-    --veil: color-mix(in srgb, var(--SmartThemeBlurTintColor, #21192e) 22%, #21192e8a);
+    --ivory: var(--SmartThemeBodyColor, #f4eae1);
+    --home-accent: var(--customThemeColor, var(--SmartThemeQuoteColor, #cf948d));
+    --pearl: color-mix(in srgb, var(--customThemeColor2, #e2b27e) 55%, var(--ivory));
+    --home-base: var(--chlo-panel-tint, var(--SmartThemeBlurTintColor, #252221));
+    --home-line: color-mix(in srgb, var(--SmartThemeBorderColor, #a38a8057) 68%, var(--ivory));
+    --home-shadow: var(--SmartThemeShadowColor, #100b0a5c);
+    --home-hover: color-mix(in srgb, var(--home-accent) 15%, transparent);
+    --veil: rgb(from var(--home-base) r g b / .72);
     --serif: ChloCormorant, Georgia, serif;
     position: absolute;
     inset: 0;
@@ -118,16 +123,16 @@ body #sheld:has(> #chat > .welcomePanel) {
         min-width: 0;
     }
     button:focus-visible { outline: 2px solid var(--pearl); outline-offset: 2px; }
-    button:not(.homeGlass, .homeOpen, .homeBrand, .recentChatInfo, .recentChatsTitle, .welcomeAssistant *):hover { background-color: #fff0e51f; }
+    button:not(.homeGlass, .homeOpen, .homeBrand, .recentChatInfo, .recentChatsTitle, .welcomeAssistant *):hover { background-color: var(--home-hover); }
     .homeGlass, button.homeGlass {
-        border: 1px solid #fff4e86b;
-        background: linear-gradient(150deg,#fff6ed24,#fff5fe03 57%,#ffe4f10c), var(--veil);
-        backdrop-filter: blur(22px) saturate(1.15);
-        -webkit-backdrop-filter: blur(22px) saturate(1.15);
-        box-shadow: inset 0 1px #fff9ec35, inset 0 -2px 6px #f7ddfc0e, 0 5px 22px #1b0d2333, 0 2px 4px #160b1d30;
+        border: 1px solid var(--home-line);
+        background: linear-gradient(150deg, #fff2 0%, transparent 57%, #fff1), var(--veil);
+        backdrop-filter: blur(22px) saturate(.72);
+        -webkit-backdrop-filter: blur(22px) saturate(.72);
+        box-shadow: inset 0 1px #fff3, inset 0 -2px 6px #fff1, 0 5px 22px var(--home-shadow);
         border-radius: 50px;
     }
-    button.homeGlass:hover { background-color: #554056bd; }
+    button.homeGlass:hover { background-color: color-mix(in srgb, var(--home-accent) 22%, var(--veil)); }
     .homeVista {
         position: absolute;
         inset: -7px -7px auto;
@@ -136,7 +141,7 @@ body #sheld:has(> #chat > .welcomePanel) {
         overflow: hidden;
         touch-action: pinch-zoom;
         user-select: none;
-        background: #211b24;
+        background: var(--home-base);
     }
     .homeArt, .homeArt img, canvas, .homeVista::after {
         position: absolute;
@@ -148,7 +153,7 @@ body #sheld:has(> #chat > .welcomePanel) {
     .homeArt img { object-fit: cover; }
     .homeVista::after {
         content: "";
-        background: linear-gradient(#140e2296, transparent 26%, transparent 62%, #110c1ec7), linear-gradient(90deg, #160f2136, transparent 29%, transparent 73%, #160f2128);
+        background: linear-gradient(#100b0a85, transparent 26%, transparent 62%, #100b0ab8), linear-gradient(90deg, #100b0a36, transparent 29%, transparent 73%, #100b0a28);
     }
     .homeRose .homeArt { filter: hue-rotate(-30deg) saturate(.87); }
     .homeWarm .homeArt::after {
@@ -189,15 +194,15 @@ body #sheld:has(> #chat > .welcomePanel) {
         margin-right: auto;
         font: clamp(32px, 3.1vw, 54px)/1 var(--serif);
         letter-spacing: -.045em;
-        filter: drop-shadow(0 2px 10px #140b1ec9);
+        filter: drop-shadow(0 2px 10px #100b0ac9);
         img { width: 1.02em; filter: drop-shadow(0 0 9px #ffd2937d); }
         .fa-chevron-down { font-size: 12px; }
     }
     .homeTools { display: flex; padding: 4px; }
     button.homeSave {
-        background: var(--pearl) !important;
-        color: #281f2e;
-        box-shadow: 0 1px 9px #ffdcc936;
+        background: var(--home-accent) !important;
+        color: lab(from var(--home-accent) calc(max(0, sign(50 - l)) * 100) 0 0);
+        box-shadow: 0 1px 9px var(--home-shadow);
     }
     button.homeAdd, button.homeShow, button.showRecentChats { width: 47px; height: 47px; font-size: 19px; }
     .homeStage {
@@ -207,7 +212,6 @@ body #sheld:has(> #chat > .welcomePanel) {
         container-type: size;
     }
     .homeJournal {
-        --veil: #1c142ab0;
         position: absolute;
         z-index: 1;
         top: 50%;
@@ -226,7 +230,7 @@ body #sheld:has(> #chat > .welcomePanel) {
         align-items: center;
         justify-content: space-between;
     }
-    .welcomeHeader { padding: 0 3px 9px 10px; border-bottom: 1px solid #ffe5d836; margin-bottom: 5px; }
+    .welcomeHeader { padding: 0 3px 9px 10px; border-bottom: 1px solid var(--SmartThemeBorderColor); margin-bottom: 5px; }
     .recentChatsTitle, .homeHeading { flex: 1; font: 29px/1.1 var(--serif); letter-spacing: -.025em; overflow-wrap: anywhere; }
     button.recentChatsTitle {
         justify-content: flex-start;
@@ -255,14 +259,14 @@ body #sheld:has(> #chat > .welcomePanel) {
         position: relative;
         cursor: pointer;
     }
-    .recentChat:hover { background: #fff6eb17; }
+    .recentChat:hover { background: var(--home-hover); }
     .recentChat :is(.avatar, .group_select_avatar) {
         width: 40px;
         height: 40px;
         border-radius: 50%;
         flex: none;
         overflow: hidden;
-        border: 1px solid #ffe2cc96;
+        border: 1px solid var(--home-line);
         img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
     }
     button.recentChatInfo {
@@ -279,20 +283,20 @@ body #sheld:has(> #chat > .welcomePanel) {
         max-width: 100%;
     }
     .characterName { font-size: 15px; }
-    .chatName { color: #fff1edcf; font-size: 13px; margin-top: 2px; }
+    .chatName { color: color-mix(in srgb, var(--ivory) 85%, transparent); font-size: 13px; margin-top: 2px; }
     .chatActions {
         position: absolute;
         right: 38px;
         display: flex;
         border-radius: 30px;
-        background: #2d2034;
-        border: 1px solid #ffecd654;
+        background: var(--home-base);
+        border: 1px solid var(--home-line);
         box-shadow: 0 3px 8px #0005;
         [aria-pressed=true] { background: #ffffff20; }
     }
     .showMoreChats { height: 26px; }
     .showMoreChats.rotated { transform: rotate(180deg); }
-    .noRecentChat { margin: 17px auto 10px; color: #fff2ebca; }
+    .noRecentChat { margin: 17px auto 10px; color: color-mix(in srgb, var(--ivory) 80%, transparent); }
     .openTemporaryChat { padding: 9px; }
     button.showRecentChats { z-index: 3; pointer-events: auto; position: absolute; top: 50%; }
     &:not(.recentHidden) button.showRecentChats, &.recentHidden .homeJournal { display: none; }
@@ -301,7 +305,7 @@ body #sheld:has(> #chat > .welcomePanel) {
     .homeCard, .homeJournal {
         max-width: 100%;
         &:hover, &:focus-within, &.homeMoving {
-            border-color: #fff3de;
+            border-color: var(--pearl);
             z-index: 2;
             .homeResize { opacity: 1; }
         }
@@ -313,11 +317,11 @@ body #sheld:has(> #chat > .welcomePanel) {
         position: absolute;
         touch-action: none;
         user-select: none;
-        background: linear-gradient(145deg,#ffe8dc35,transparent 58%), var(--veil);
+        background: linear-gradient(145deg, #fff3, transparent 58%), var(--veil);
         border-radius: 21px;
         padding: 8px;
-        border-color: #fff2e588;
-        box-shadow: inset 1px 1px 2px #fff9f069, inset 0 0 0 3px #f6dfff0c, inset -1px -1px 3px #f6dfff50, 0 12px 45px #11051465;
+        border-color: var(--home-line);
+        box-shadow: inset 1px 1px 2px #fff6, inset 0 0 0 3px #ffffff0c, inset -1px -1px 3px #fff4, 0 12px 45px var(--home-shadow);
         width: max(116px, min(clamp(142px, 13.1cqw, 193px), 33cqh));
         max-height: 100%;
         right: 0;
@@ -347,7 +351,7 @@ body #sheld:has(> #chat > .welcomePanel) {
     .homePortrait {
         object-fit: cover;
         object-position: center 27%;
-        border: 1px solid #fff3df96;
+        border: 1px solid var(--home-line);
         border-radius: 13px;
         width: 100%;
         aspect-ratio: 1.2;
@@ -368,7 +372,7 @@ body #sheld:has(> #chat > .welcomePanel) {
             margin: 0 auto 4px;
             color: var(--pearl);
             font: 11px/1 ChloDM, sans-serif;
-            background: linear-gradient(90deg, transparent, #ffddcd70 37%, transparent 37% 63%, #ffddcd70 63%, transparent) center / 84% 1px no-repeat;
+            background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--pearl) 45%, transparent) 37%, transparent 37% 63%, color-mix(in srgb, var(--pearl) 45%, transparent) 63%, transparent) center / 84% 1px no-repeat;
         }
     }
     button.homeEdit {
@@ -378,9 +382,9 @@ body #sheld:has(> #chat > .welcomePanel) {
         height: 27px;
         width: 27px;
         font-size: 11px;
-        background: #281d2c96;
+        background: var(--veil);
         backdrop-filter: blur(10px);
-        border: 1px solid #ffe5df5c;
+        border: 1px solid var(--home-line);
     }
     button.homeResize {
         position: absolute;
@@ -411,24 +415,8 @@ body #sheld:has(> #chat > .welcomePanel) {
     }
     .homeFooter {
         bottom: clamp(13px, 2.5vh, 32px);
-        justify-content: space-between;
+        justify-content: flex-end;
         align-items: flex-end;
-    }
-    button.homeDamon {
-        padding: 4px 16px 4px 4px;
-        gap: 9px;
-        font: italic 23px/1 var(--serif);
-        max-width: 24%;
-        .homeName { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-        span:last-child { color: var(--pearl); font-size: 19px; }
-    }
-    .homeFace {
-        height: 39px;
-        width: 39px;
-        flex-shrink: 0;
-        border: 1px solid #fff3df96;
-        border-radius: 50%;
-        background: url(../scripts/chlolirium/memory/film.webp) 10% top / 300% 200%;
     }
     .homeTools button { height: 37px; width: 37px; }
     .homeCaption {
@@ -440,7 +428,7 @@ body #sheld:has(> #chat > .welcomePanel) {
         display: flex;
         align-items: center;
         flex-direction: column;
-        text-shadow: 0 2px 6px #160c17, 0 0 20px #160b23;
+        text-shadow: 0 2px 6px #100b0a, 0 0 20px #100b0a;
     }
     .homeScene {
         display: flex;
@@ -461,7 +449,7 @@ body #sheld:has(> #chat > .welcomePanel) {
             position: absolute;
             height: 1px;
             inset: 50% 15px auto;
-            background: linear-gradient(90deg, transparent, #ffdbbc9c 12% 88%, transparent);
+            background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--pearl) 60%, transparent) 12% 88%, transparent);
         }
         button {
             width: 31px;
@@ -471,14 +459,14 @@ body #sheld:has(> #chat > .welcomePanel) {
                 transform: rotate(45deg);
                 width: 7px;
                 height: 7px;
-                background-color: #3a2a3a;
+                background-color: var(--home-base);
                 border: 1px solid var(--pearl);
             }
             &[aria-current=true]::before {
                 background: var(--pearl);
                 outline: 1px solid var(--pearl);
                 outline-offset: 3px;
-                box-shadow: 0 0 13px #ffbcc1;
+                box-shadow: 0 0 13px var(--home-accent);
             }
         }
     }
@@ -498,7 +486,7 @@ body #sheld:has(> #chat > .welcomePanel) {
         z-index: 4;
         padding: 13px;
         border-radius: 21px;
-        --veil: #1d1727ed;
+        --veil: rgb(from var(--home-base) r g b / .94);
         small { margin: 11px 12px 4px; display: block; opacity: .76; }
     }
     .homeSheet {
@@ -511,7 +499,7 @@ body #sheld:has(> #chat > .welcomePanel) {
         &.homeWide { width: min(92%, 625px); }
         > .homeRow { margin-bottom: 12px; }
         label { display: block; margin: 14px 0; }
-        .text_pole { width: 100%; margin-top: 6px; color: var(--ivory); background-color: #302734; border: 1px solid #ffe4dc47; border-radius: 10px; padding: 10px; }
+        .text_pole { width: 100%; margin-top: 6px; color: var(--ivory); background-color: var(--customBgColor1, var(--home-base)); border: 1px solid var(--home-line); border-radius: 10px; padding: 10px; }
         textarea { min-height: 80px; resize: vertical; }
     }
     button.homeSave { padding: 9px 22px; }
@@ -583,11 +571,6 @@ body:has(#chat > .welcomePanel.homeHidden) {
     }
 }
 @media (max-width: 1049px) {
-    /* The compact toolbar places lorebook activity just above the composer. */
-    #sheld:has(#form_sheld > .chlo-lore-trigger) #chat > .welcomePanel button.homeDamon {
-        position: relative;
-        bottom: 36px;
-    }
     body #sheld:has(> #chat > .welcomePanel) > #form_sheld { width: 98% !important; }
     #chat > .welcomePanel {
         .homeHeader { gap: 7px; }
@@ -602,9 +585,8 @@ body:has(#chat > .welcomePanel.homeHidden) {
         .homeHeader { gap: 6px; }
         button.homeBrand { font-size: clamp(21px, 6.7vw, 32px); gap: 4px; }
         .homeTools button { width: 33px; height: 33px; padding: 0; }
-        .homeDamon > span:not(.homeFace), .homeScene span::before, .homeScene span::after { display: none; }
-        button.homeAdd, button.homeDamon { width: 42px; height: 42px; padding: 3px; }
-        .homeFace { width: 100%; height: 100%; }
+        .homeScene span::before, .homeScene span::after { display: none; }
+        button.homeAdd { width: 42px; height: 42px; padding: 3px; }
         .homeTools { flex-direction: column; }
         .homeScene { font-size: 23px; gap: 0; }
         .homeScene button { width: 26px; }
@@ -631,12 +613,6 @@ body:has(#chat > .welcomePanel.homeHidden) {
 }
 @media (max-height: 610px) and (min-width: 720px) {
     #chat > .welcomePanel .homeStage { bottom: 69px; }
-    #sheld:has(#form_sheld > .chlo-lore-trigger) #chat > .welcomePanel button.homeDamon {
-        bottom: 0;
-        margin-left: 32px;
-        .homeName, span:last-child { display: none; }
-        padding: 4px;
-    }
 }
 
 .welcomeAssistant {

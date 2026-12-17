@@ -1109,12 +1109,59 @@ test('Journal keeps the selected scene, widgets and shortcuts across reload and 
     await expect(home.locator('.homeJournal')).toBeVisible();
     await home.locator('.homeNext').click();
     await expect(scene).toHaveText('Inside the Last Bookshop');
-    await home.locator('.homeDamon').click();
+    await home.locator('.homeBrand').click();
+    await home.getByRole('button', { name: 'Open private assistant' }).click();
     await expect(page.locator('#chlo-damon .widget')).toBeVisible();
     await page.locator('#chlo-damon [data-damon=min]').click();
+    await expect(page.locator('#chlo-damon .mini')).toBeVisible();
+    await expect(home.locator('.homeFooter [aria-controls="chlo-damon"]')).toHaveCount(0);
     await home.locator('.homeOpen').last().click();
     await expect(home).toHaveCount(0);
     await expect(page.locator('#chat .mes').first()).toBeVisible();
+});
+
+test('Journal follows theme colors and restores only the movable assistant', async ({ page }) => {
+    const home = page.locator('#chat > .welcomePanel');
+    const mini = page.locator('#chlo-damon .mini');
+    await home.locator('.homePause').click();
+    const tint = async (rgb) => {
+        await page.evaluate(value => {
+            document.documentElement.style.setProperty('--SmartThemeBlurTintColor', 'rgb(' + value + ')');
+        }, rgb);
+        const colors = await home.locator('.homeJournal, .homeCard, .homeTools').evaluateAll(elements => {
+            const ctx = document.createElement('canvas').getContext('2d');
+            return elements.map(el => {
+                ctx.clearRect(0, 0, 1, 1);
+                ctx.fillStyle = getComputedStyle(el).backgroundColor;
+                ctx.fillRect(0, 0, 1, 1);
+                return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+            });
+        });
+        expect(colors.length).toBeGreaterThanOrEqual(3);
+        for (const color of colors) {
+            rgb.forEach((value, i) => expect(Math.abs(color[i] - value)).toBeLessThanOrEqual(1));
+            expect(color[3]).toBeGreaterThan(0);
+            expect(color[3]).toBeLessThan(255);
+        }
+    };
+    await tint([42, 37, 35]);
+    await tint([29, 48, 41]);
+    await home.locator('.homeBrand').click();
+    await home.getByRole('button', { name: 'Open private assistant' }).click();
+    await page.locator('#chlo-damon [data-damon=min]').click();
+    await mini.press('Shift+ArrowDown');
+    const moved = await mini.boundingBox();
+    await page.reload();
+    await waitReady(page);
+    await expect(mini).toBeVisible();
+    await expect(home.locator('.homeDamon, .homeFooter [aria-controls="chlo-damon"]')).toHaveCount(0);
+    expect((await mini.boundingBox()).y).toBeCloseTo(moved.y, 0);
+    await home.locator('.homeHide').click();
+    await expect(mini).toBeHidden();
+    await home.locator('.homeShow').click();
+    await mini.click();
+    await expect(page.locator('#chlo-damon .widget')).toBeVisible();
+    await expect(mini).toBeHidden();
 });
 
 test('Journal opens a selected saved conversation, follows renames and keeps pinning available', async ({ page }) => {
