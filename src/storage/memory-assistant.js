@@ -55,8 +55,8 @@ async function readState(root, file, key, clearedAt) {
 }
 
 // A unified client shares the existing Home log and revision across all views.
-// Connections, permissions for descriptions, rules and agents stay with their
-// original owner. Never copy a legacy transcript into the shared log.
+// One destination and budget for the private conversation. Rules, description
+// permissions, actions, agents and unfinished readings remain with their owner.
 export async function assistantState(root, { unified, scope, group, avatar, file, integrity, action, revision, plan, profile, includeDescriptions, contextTokens, taskTokens, reading, finishedRead, reply, consent }) {
     const frontend = scope === 'frontend';
     if (frontend ? [avatar, file, integrity].some(v => v !== undefined)
@@ -93,11 +93,39 @@ export async function assistantState(root, { unified, scope, group, avatar, file
                 }
             }
         }
+        // Prefer Home's explicit choices on upgrade. If Home was never set up,
+        // adopt the most recently used configured chat. Keep legacy data intact.
+        const shared = ['plan', 'profile', 'contextTokens', 'taskTokens'];
+        let migrated = false;
+        if (unified && !state.sharedSettings) {
+            const saved = state.byChat ?? {};
+            const recent = [...new Set(state.thread.map(row => row.origin).reverse())].map(id => saved[id]);
+            const candidates = [state, ...recent, options, ...Object.values(saved)].filter(Boolean);
+            const chosen = candidates.find(row => row.plan || row.profile !== undefined);
+            const budget = candidates.find(row => row.contextTokens !== undefined || row.taskTokens !== undefined);
+            if (chosen || budget) {
+                state.plan = chosen?.plan ?? null;
+                if (chosen?.profile !== undefined) state.profile = chosen.profile;
+                if (budget) {
+                    state.contextTokens = budget.contextTokens ?? 0;
+                    state.taskTokens = budget.taskTokens ?? 0;
+                }
+                state.sharedSettings = true;
+                migrated = true;
+            }
+        }
         const pending = state.readings?.[origin];
         const view = () => {
             const result = options === state ? { ...state } : {
                 ...options, revision: state.revision, thread: state.thread, clearedAt: state.clearedAt,
             };
+            if (unified) {
+                for (const field of shared) {
+                    if (Object.hasOwn(state, field)) result[field] = state[field];
+                    else delete result[field];
+                }
+            }
+            delete result.sharedSettings;
             delete result.byChat;
             delete result.readings;
             if (state.readings?.[origin]) result.reading = state.readings[origin];
@@ -118,25 +146,27 @@ export async function assistantState(root, { unified, scope, group, avatar, file
         if (action !== 'load' && state.revision !== revision) return { ...view(), conflict: true };
         switch (action) {
             case 'load':
-                if (state.revision || (!state.plan && !state.thread.length)) return view();
+                if (!migrated && (state.revision || (!state.plan && !state.thread.length))) return view();
                 break;
             case 'check':
                 return { unchanged: true };
             case 'choose':
                 if (!validPlan(plan)) return 400;
                 if (profile !== undefined && (plan || typeof profile !== 'string' || profile.length > 512 || profile.startsWith('chatgpt-plan:'))) return 400;
-                if (profile === undefined) delete options.profile;
-                else options.profile = profile;
-                options.plan = plan && { id: plan.id, model: plan.model, name: plan.name };
-                if (plan?.effort) options.plan.effort = plan.effort;
+                if (unified) state.sharedSettings = true;
+                if (profile === undefined) delete state.profile;
+                else state.profile = profile;
+                state.plan = plan && { id: plan.id, model: plan.model, name: plan.name };
+                if (plan?.effort) state.plan.effort = plan.effort;
                 break;
             case 'context':
                 if (!validAssistantContext(contextTokens)) return 400;
                 if (taskTokens !== undefined) {
                     if (!validTaskBudget(taskTokens)) return 400;
-                    options.taskTokens = taskTokens;
+                    state.taskTokens = taskTokens;
                 }
-                options.contextTokens = contextTokens;
+                if (unified) state.sharedSettings = true;
+                state.contextTokens = contextTokens;
                 break;
             case 'descriptions':
                 if (frontend || typeof includeDescriptions !== 'boolean') return 400;
@@ -170,8 +200,9 @@ export async function assistantState(root, { unified, scope, group, avatar, file
                     completed.reviewId = randomUUID();
                 }
                 const story = frontend ? undefined : { avatar, identity: 'id:' + digest(integrity) };
-                state.thread = [...state.thread.slice(-29), unified === true
-                    ? { ...completed, origin, story, location: group || (frontend ? 'Home' : file) } : completed];
+                // The model's input budget never deletes saved correspondence.
+                state.thread.push(unified === true
+                    ? { ...completed, origin, story, location: group || (frontend ? 'Home' : file) } : completed);
                 break;
             }
             case 'decision': {
@@ -230,8 +261,8 @@ export async function assistantState(root, { unified, scope, group, avatar, file
                 if (action !== 'applied') return 400;
                 if (last.proposal.contextTokens !== undefined) {
                     if (!validAssistantContext(last.proposal.contextTokens)) return 400;
-                    if ((options.contextTokens || 0) !== last.proposal.previousLimit) return 409;
-                    options.contextTokens = last.proposal.contextTokens;
+                    if ((state.contextTokens || 0) !== last.proposal.previousLimit) return 409;
+                    state.contextTokens = last.proposal.contextTokens;
                 }
                 delete last.proposal;
                 last.applied = true;

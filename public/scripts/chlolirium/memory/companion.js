@@ -108,17 +108,17 @@ function reminderAnswer(question, session) {
     return 'I meant ' + row.speaker + ' in message #' + row.index + '. “' + row.preview + '”\n\n' + reason + ' Nothing was saved to the Lorebook.';
 }
 
-export function localAnswer(question, session, view, thread) {
+export function localAnswer(question, session, view, thread, dialogue = thread) {
     const reminder = reminderAnswer(question, session);
     if (reminder) return reminder;
     if (/^(?:hey,? )?(?:damon[,! ]+)?(?:what (?:sources|chapters|messages|books) did you (?:use|read|see|check)|what did you (?:read|use)|how many tokens did (?:you|that|it) (?:use|take|cost)|why did you use (?:so many|that many) tokens)(?: (?:for (?:that|this|your last (?:answer|reply))|last time|just now))?[?!. ]*$/iu.test(question)) {
-        const last = thread.findLast(row => row.receipt?.usage);
+        const last = dialogue.findLast(row => row.receipt?.usage);
         if (!last) return 'I have no recorded request here yet.';
         const { usage, activity = [], consulted = [] } = last.receipt;
         const sources = activity.flatMap(step => (step.chapters || []).map(row => row.file + ' · ' + row.messages + (row.excerpt ? ' (excerpt)' : '')));
         const shares = Object.entries(usage.split?.shares ?? {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
         const largest = shares[0] ? ['Largest estimated input · ' + shares[0][0] + ' (≈' + shares[0][1].toLocaleString() + ' tokens).'] : [];
-        return ['My last model request here used ' + (usage.estimated ? 'about ' : '') + usage.tokens.toLocaleString() + ' tokens across ' +
+        return ['My last model request used ' + (usage.estimated ? 'about ' : '') + usage.tokens.toLocaleString() + ' tokens across ' +
             usage.requests + (usage.requests === 1 ? ' call.' : ' calls.'), ...largest, ...new Set([...consulted, ...sources])].join('\n');
     }
     if (/^(?:who are you|what (?:can you do|tools (?:can you use|do you have)|do you have access to|are you doing))(?: here| right now| in this chat)?[?!. ]*$/i.test(question)) {

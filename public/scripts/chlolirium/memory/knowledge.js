@@ -1,10 +1,12 @@
+import { sameConnection } from './context-plan.js';
+
 // Short, versioned help topics. No remote documentation request or profile
 // data. Include only the sections relevant to the author's question.
 const topics = [
     ['Conversation', /memory|history|home page|chlolirium|remember|forget|context|conversation|previous|access|front[ -]?end|памят|контекст|истори/iu,
-        'Home and character chats share one Damon log of the latest 30 private exchanges. The divider labels a change of view. Click the model name in the widget to check the connection independently in each view. The roleplay is separate. Ordinary conversation and questions about Damon follow you both ways on the same connection. Story and tool evidence, scoped replies and different connections can limit replay. Auto uses up to four exchanges plus extra short private exchanges within 8,000 characters. Custom and Maximum allow up to 30. The final request must still fit its token budget. Personal memory holds preferences separately under Damon → Memory.'],
+        'One connection, reasoning level and context budget apply in Home and every chat. The divider records a view switch. The saved conversation continues until cleared. History contains visible question and answer pairs in order across topics and models on the same account. Context per request leaves room for instructions and the reply. Older exchanges stay in the log. Personal memory is managed separately. Current screen labels show what is open, not the contents of files.'],
     ['Visibility', /memory|history|messages?|divider|see|sent|miss|access|conversation|front[ -]?end|remember|контекст|сообщени|видишь/iu,
-        'The widget displays saved exchanges. The model receives the current question and selected history. Each position is an exchange numbered from 1, oldest first, before that request. awareness.historyPositions identifies the supplied turns in order. viewChanges marks the starting position of each Home or chat section, including dividers in the shared log. historyOmissions groups skipped positions by topic, scoped source, connection, window or token budget. previousRequest.scope describes the preceding request only. An absent receipt cannot prove what was sent before. Expand the token count below a reply for its details. Use these facts when explaining gaps. Never assume a new view cleared the log.'],
+        'The log numbers exchanges from 1, oldest first. historyPositions identifies the pairs supplied this time. Ranges are inclusive. historyOmissions lists budget, private or unverified/different recipient exclusions. since compares this request with the last completed one. Entered and left refer to context, not deletion. Expand the token count for Conversation selection. No live monitoring between requests.'],
     ['Recall', /recall|retriev|search|chapter|passage|source|front[ -]?end|memory|глав|поиск|памят/iu,
         'Memory → Library manages linked chapters. An ordinary story search ranks passages by words or meaning and takes up to six excerpts. A link alone supplies no chapter text. Explicit reads of a chapter or range can use multiple requests. Review details → Reading history lists consulted messages and books. Ask about this review uses saved findings.'],
     ['Flashbacks', /flashback|past scene|memories|recollection|фл[еэ]шб/iu,
@@ -25,22 +27,81 @@ export function guideFor(question) {
         .map(([key, , text]) => [key, text]));
 }
 
-// Counts describe the payload *after* filtering and budget trimming. Keep
-// the private activity ledger and excluded exchanges out of model context.
-export function describeRequest(input) {
-    if (!input.awareness) return;
-    const { historyPositions, historyOmissions } = input.awareness;
-    if (historyPositions && historyPositions.length > (input.history?.length ?? 0)) {
-        const removed = historyPositions.splice(0, historyPositions.length - (input.history?.length ?? 0));
-        (historyOmissions.budget ??= []).push(...removed);
+// Keep comparison inputs out of the model payload and the persisted receipt.
+// Multiple budget probes must compare against the original, untrimmed positions.
+const baselines = new WeakMap();
+
+export function compactPositions(numbers) {
+    if (numbers.length <= 40) return numbers.slice();
+    const result = [];
+    for (let i = 0; i < numbers.length; i++) {
+        const first = numbers[i];
+        while (numbers[i + 1] === numbers[i] + 1) i++;
+        result.push(first === numbers[i] ? first : first + '-' + numbers[i]);
     }
-    Object.assign(input.awareness, {
+    return result;
+}
+
+function positions(values = []) {
+    const result = new Set();
+    for (const value of values) {
+        const [start, end = start] = String(value).split('-').map(Number);
+        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end - start > 1000000) continue;
+        for (let i = start; i <= end; i++) result.add(i);
+    }
+    return result;
+}
+
+export function compareWithPrevious(scope, receipt, previous, origin) {
+    const prior = previous?.receipt;
+    const before = prior?.awareness;
+    if (!prior) scope.since = { baseline: 'First recorded request' };
+    else if (!sameConnection(prior, receipt)) scope.since = { connectionChanged: true, baseline: 'Different or unverified recipient' };
+    else if (!before?.screen || !before?.settings) scope.since = { baseline: 'Earlier request lacks a comparable record' };
+    else {
+        const changed = {};
+        for (const section of ['screen', 'settings']) {
+            const old = before[section], current = scope[section];
+            for (const key of new Set([...Object.keys(old), ...Object.keys(current)])) {
+                if (old[key] !== current[key]) changed[key] = [old[key] ?? null, current[key] ?? null];
+            }
+        }
+        scope.since = { changed, viewChanged: previous.origin !== origin, connectionChanged: false };
+        if (previous.receipt.ruleStamp && receipt.ruleStamp !== previous.receipt.ruleStamp) scope.since.rulesChanged = true;
+        baselines.set(scope, { before: positions(before.historyPositions) });
+    }
+}
+
+// Recompute after every trim, including a retry or the final synthesis of a long read.
+export function describeRequest(input) {
+    const scope = input.awareness;
+    if (!scope) return;
+    if (scope.historyPositions) {
+        const state = baselines.get(scope) ?? {};
+        if (!state.all) {
+            state.all = scope.historyPositions;
+            baselines.set(scope, state);
+            for (const [key, values] of Object.entries(scope.historyOmissions)) scope.historyOmissions[key] = compactPositions(values);
+        }
+        const offset = Math.max(0, state.all.length - (input.history?.length ?? 0));
+        const active = state.all.slice(offset);
+        scope.historyPositions = compactPositions(active);
+        if (offset) scope.historyOmissions.budget = compactPositions(state.all.slice(0, offset));
+        else delete scope.historyOmissions.budget;
+        if (state.before) {
+            const current = new Set(active);
+            scope.since.entered = compactPositions(active.filter(i => !state.before.has(i)));
+            scope.since.left = compactPositions([...state.before].filter(i => !current.has(i)));
+        }
+    }
+    Object.assign(scope, {
         exchangesIncluded: input.history?.length ?? 0,
         preferencesIncluded: input.personalMemory?.length ?? 0,
         recentMessages: input.recent?.length ?? 0,
         excerpts: input.passages?.length ?? 0,
         profiles: input.profiles?.length ?? 0,
-        bookEntries: input.entries?.length ?? 0,
+        bookEntries: input.entries?.length ?? input.bookEntries?.length ?? input.books?.reduce((n, b) => n + b.entries.length, 0) ?? input.contents?.length ?? 0,
+        selectedTextSupplied: !!(input.selection || input.selectedMessage),
     });
 }
 

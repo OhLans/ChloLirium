@@ -33,9 +33,9 @@ export function showAssistantModel(session, details, actions, signal, done) {
         return plan;
     }
     const applied = current ? 'ChatGPT · ' + current.name : modelName(active);
-    const scope = session.frontend ? 'Frontend' : 'this chat';
-    panel.prepend(node('small', 'Active in ' + scope + ' · ' + applied));
-    panel.append(node('small', 'Only private assistant requests use this choice. Roleplay and Story Memory keep their own connections. Your chosen assistant model can receive saved preferences when personal memory is on.'));
+    const scope = 'all Damon conversations';
+    panel.prepend(node('small', 'Active on Home and in every chat · ' + applied));
+    panel.append(node('small', 'One connection and reasoning level apply everywhere you talk to Damon. Roleplay and Story Memory keep their own connections. Switching models on the same connection keeps the conversation. A different plan account or saved profile starts with separate context.'));
     let working = false;
     const test = button('Test connection', () => run(async () => {
         status.textContent = 'Testing…';

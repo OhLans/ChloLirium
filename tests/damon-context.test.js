@@ -1,4 +1,4 @@
-import { continuesTopic, keywords, questionTopic, relatedTurn, sourcePlan } from '../public/scripts/chlolirium/memory/context-plan.js';
+import { keywords, questionTopic, sourcePlan, selectHistory, sameConnection } from '../public/scripts/chlolirium/memory/context-plan.js';
 
 test.each([
     ['Good morning, Damon! :D', 'general'],
@@ -11,7 +11,11 @@ test.each([
     ['Set previous summaries to 2.', 'settings'],
     ['How often should I be creating summaries?', 'settings'],
     ['Какие у меня настройки памяти?', 'settings'],
-    ['What are we cooking?', 'story'],
+    ['What are we cooking?', 'general'],
+    ['What are we cooking in this scene?', 'story'],
+    ['What’s the weather like up there?', 'general'],
+    ['Can you see all the messages?', 'general'],
+    ['What changed since I last asked?', 'general'],
     ['Does Sukuna know about this conversation?', 'story'],
     ['Does the Archivist actually know about this?', 'story'],
     ['Did Ryuken Sukuna tell Lee?', 'story'],
@@ -48,21 +52,6 @@ test('Lorebook review keeps chapter labels separate from explicit transcript req
     expect(sources(labels + ' Compare with messages 20–35.')).toBe(true);
     expect(sources('Does [Ch. 1] contradict Chapter 3?')).toBe(true);
     expect(sources('Прочитай записи [ГЛАВА 001] и [ГЛАВА 002].')).toBe(false);
-});
-
-test('private history follows relevant turns and never replays unrelated or unknown evidence', () => {
-    const story = { receipt: { topic: 'story' } };
-    expect(relatedTurn(story, 'general', true)).toBe(false);
-    expect(relatedTurn(story, 'settings', true)).toBe(false);
-    expect(relatedTurn(story, 'story', false)).toBe(true);
-    expect(relatedTurn({ ...story, remote: {} }, 'story', true)).toBe(false);
-    expect(relatedTurn({ ...story, localMemory: true }, 'story', true)).toBe(false);
-    expect(relatedTurn({}, 'general', true)).toBe(false);
-    expect(relatedTurn({ general: true }, 'general', false)).toBe(true);
-    const book = { receipt: { topic: 'tool-books' } };
-    expect(relatedTurn(book, 'tool-books', continuesTopic('Shorten those.'))).toBe(true);
-    expect(relatedTurn(book, 'tool-books', continuesTopic('Edit the other lorebook.'))).toBe(false);
-    expect(continuesTopic('And how do I change my theme?')).toBe(false);
 });
 
 test('common question words cannot make an unrelated lorebook entry relevant', () => {
@@ -107,62 +96,72 @@ test('reminders count a narrated incident, never padding, a question or private 
     expect(pastScene([{ text: padding + scene, index: 8 }])).toEqual({ index: 8, offset: padding.length, length: scene.length });
 });
 
-test('older private preferences can be found within the eligible history without replaying the story', async () => {
-    const { historyWindow, privateQuestion } = await import('../public/scripts/chlolirium/memory/context-plan.js');
-    const question = 'Do you remember what I told you about ivory?';
-    const rows = ['I like ivory.', 'one', 'two', 'three', 'four', 'five'].map(question => ({ question, answer: 'OK' }));
-    expect(privateQuestion(question)).toBe(true);
-    expect(questionTopic(question)).toBe('general');
-    expect(historyWindow(rows, question, 4)).toEqual([rows[0], ...rows.slice(-3)]);
-    expect(historyWindow(rows, 'Hello', 4)).toEqual(rows.slice(-4));
-});
-
 const connection = { provider: 'ChatGPT', route: 'private-account', requested: 'Reader', modelId: 'reader-1' };
 const dialogue = { receipt: { ...connection, topic: 'assistant' }, origin: 'chat-y', dialogue: true, linked: [], question: 'Which of our private messages can you see?' };
 const exchange = (origin, question, fields) => ({ origin, question, answer: 'OK', task: 'frontend',
     receipt: { ...connection, topic: 'general', consulted: ['Conversation'] }, ...fields });
 
-test('Damon can follow ordinary exchanges both ways without including scoped answers or another account', async () => {
-    const { selectHistory } = await import('../public/scripts/chlolirium/memory/context-plan.js');
+test('one visible dialogue spans models, views, and topics without replaying source objects or other recipients', () => {
     const rows = [
-        exchange('frontend', 'First', { receipt: { ...connection, requested: 'Reader · Account 1', topic: 'assistant', consulted: ['ChloLirium guide'] } }),
+        exchange('frontend', 'First', { receipt: { ...connection, requested: 'Reader · Account 1', topic: 'assistant' } }),
         exchange('chat-x', 'Second'),
-        exchange('chat-x', 'private book', { receipt: { ...connection, topic: 'tool-books' } }),
-        exchange('chat-x', 'private rules', { sharedDialogue: false }),
-        exchange('chat-x', 'private model', { receipt: { ...connection, topic: 'general', modelId: 'other' } }),
-        exchange('chat-x', 'private provider', { receipt: { ...connection, topic: 'general', route: 'another' } }),
-        exchange('chat-y', 'Third'),
+        exchange('chat-x', 'Tool conversation', { receipt: { ...connection, topic: 'tool-books' }, sources: [{ text: 'hidden book' }] }),
+        exchange('chat-x', 'Unshared memory', { receipt: { ...connection, privateToView: true } }),
+        exchange('chat-x', 'Different model', { receipt: { ...connection, topic: 'general', modelId: 'other' } }),
+        exchange('chat-x', 'Other account', { receipt: { ...connection, topic: 'general', route: 'another' } }),
+        exchange('chat-y', 'Third', { receipt: { ...connection, topic: 'story' }, proposal: { draft: 'hidden draft' } }),
+        exchange('frontend', 'Not approved', { localMemory: true }),
     ];
     const { scope, history } = selectHistory(rows, dialogue);
-    expect(history.map(row => row.question)).toEqual(['First', 'Second', 'Third']);
-    expect(scope.historyPositions).toEqual([1, 2, 7]);
-    expect(scope.historyOmissions).toEqual({ topic: [3], scoped: [4], connection: [5, 6] });
-    expect(JSON.stringify(scope)).not.toMatch(/chat-x|chat-y|private|Reader/);
-    const home = selectHistory(rows, { ...dialogue, origin: 'frontend' });
-    expect(home.history).toEqual(history);
+    expect(history.map(row => row.question)).toEqual(['First', 'Second', 'Tool conversation', 'Different model', 'Third']);
+    expect(scope.historyPositions).toEqual([1, 2, 3, 5, 7]);
+    expect(scope.historyOmissions).toEqual({ scoped: [4, 8], connection: [6] });
+    expect(JSON.stringify({ scope, history })).not.toMatch(/chat-x|chat-y|private-account|Reader|hidden/);
+    expect(selectHistory(rows, { ...dialogue, origin: 'frontend' }).history).toEqual(history);
+    expect(sameConnection(connection, { ...connection, provider: 'other' })).toBe(false);
+    expect(sameConnection({ ...connection, route: undefined }, connection)).toBe(false);
 });
 
-test('Auto includes short private history, identifies dividers and accounts for final token trimming', async () => {
-    const { selectHistory } = await import('../public/scripts/chlolirium/memory/context-plan.js');
+test('history follows actual budget, with reversible context probes and no turn or character cap', async () => {
     const { describeRequest } = await import('../public/scripts/chlolirium/memory/knowledge.js');
-    const rows = Array.from({ length: 8 }, (_, i) => exchange(i < 3 ? 'frontend' : 'chat-y', 'Topic ' + i));
+    const rows = Array.from({ length: 60 }, (_, i) => exchange(i < 3 ? 'frontend' : 'chat-y', 'Topic ' + i,
+        { answer: 'long '.repeat(450) }));
     const { scope, history } = selectHistory(rows, dialogue);
-    expect(history).toHaveLength(8);
+    expect(history).toHaveLength(60);
     expect(scope.viewChanges).toEqual([{ from: 1, view: 'Home' }, { from: 4, view: 'Character chat' }]);
     const input = { awareness: scope, history: history.slice(3) };
     describeRequest(input);
-    expect(input.awareness.historyPositions).toEqual([4, 5, 6, 7, 8]);
-    expect(input.awareness.historyOmissions.budget).toEqual([1, 2, 3]);
+    expect(scope.historyPositions).toEqual(['4-60']);
+    expect(scope.historyOmissions.budget).toEqual([1, 2, 3]);
     input.history = [];
     describeRequest(input);
-    describeRequest(input);
     expect(scope.historyPositions).toEqual([]);
-    expect(scope.historyOmissions.budget).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    const long = rows.map(row => ({ ...row, answer: 'long '.repeat(450) }));
-    const answer = selectHistory(long, { ...dialogue, question: 'Can you see my message above the divider?' });
-    expect(answer.scope.historyPositions).toEqual([3, 6, 7, 8]);
-    expect(answer.scope.historyOmissions.window).toEqual([1, 2, 4, 5]);
-    expect(selectHistory(long, { ...dialogue, contextTokens: 'maximum' }).history).toHaveLength(8);
+    expect(scope.historyOmissions.budget).toEqual(['1-60']);
+    input.history = history;
+    describeRequest(input);
+    expect(scope.historyPositions).toEqual(['1-60']);
+    expect(scope.historyOmissions).toEqual({});
+});
+
+test('compare the final payload against the previous recorded request without leaking account data', async () => {
+    const { compareWithPrevious, describeRequest } = await import('../public/scripts/chlolirium/memory/knowledge.js');
+    const old = { screen: { view: 'Home' }, settings: { model: 'old', context: 16000 }, historyPositions: ['1-50'] };
+    const previous = { origin: 'frontend', receipt: { ...connection, awareness: old, ruleStamp: 'oldHash' } };
+    const rows = Array.from({ length: 51 }, (_, i) => exchange('frontend', 'Question ' + i));
+    const { scope, history } = selectHistory(rows, dialogue);
+    scope.screen = { view: 'Character chat', panel: 'Lorebooks', uid: 0 };
+    scope.settings = { model: 'new', context: 8000 };
+    compareWithPrevious(scope, { ...connection, ruleStamp: 'newHash' }, previous, 'chat-y');
+    const input = { awareness: scope, history };
+    describeRequest(input);
+    input.history = history.slice(3);
+    describeRequest(input);
+    expect(scope.since).toMatchObject({ entered: [51], left: [1, 2, 3], rulesChanged: true, viewChanged: true,
+        changed: { view: ['Home', 'Character chat'], uid: [null, 0], model: ['old', 'new'], context: [16000, 8000] } });
+    expect(JSON.stringify(input)).not.toMatch(/Hash|private-account|chat-y/);
+    const fresh = {};
+    compareWithPrevious(fresh, { ...connection, route: 'different' }, previous, 'frontend');
+    expect(fresh.since).toEqual({ connectionChanged: true, baseline: 'Different or unverified recipient' });
 });
 
 test('questions about a missing Damon message avoid the saved review and roleplay readers', async () => {

@@ -411,7 +411,7 @@ test('Damon shares a revision and log, scopes approvals and retains older settin
     expect(shared.thread).toEqual(saved.thread);
     expect(shared.thread[0].origin).toBe(initial.origin);
     expect(shared).not.toHaveProperty('byChat');
-    expect(shared.plan).toBeNull();
+    expect(shared.plan).toEqual(plan);
     const approve = { action: 'approve', revision: shared.revision, consent: 'rules' };
     expect(await assistantState(dir, { ...home, ...approve })).toBe(409);
     expect(await assistantState(dir, { ...load, file: prior.file, ...approve })).toBe(409);
@@ -426,7 +426,7 @@ test('Damon shares a revision and log, scopes approvals and retains older settin
     expect(await assistantState(dir, { ...load, action: 'append', reply, revision: approved.revision })).toMatchObject({ conflict: true, thread: [] });
 });
 
-test('Damon stores effort and partial findings per chat and clears unfinished reads across the profile', async () => {
+test('Damon shares effort, keeps partial findings per chat and clears unfinished reads across the profile', async () => {
     await writeFile(path.join(dir, 'settings.json'), '{}');
     const chat = { avatar, file, integrity: 'current', unified: true };
     const plan = { id: 'my-account', name: 'Astra', model: 'gpt-6.3-astra', effort: 'xhigh' };
@@ -487,4 +487,27 @@ test('completed research belongs to its original review and clears with the priv
     }
     await assistantState(dir, { ...home, action: 'clear', revision: saved.revision });
     expect((await load()).thread).toEqual([]);
+});
+
+test('Damon retains the whole transcript, shares budgets and connection everywhere, and still clears it', async () => {
+    await writeFile(path.join(dir, 'settings.json'), '{}');
+    const home = { unified: true, scope: 'frontend' };
+    const chat = { avatar, file, integrity: 'current', unified: true };
+    const plan = { id: 'one', model: 'model', name: 'Example', effort: 'high' };
+    let state = await assistantState(dir, { ...home, action: 'choose', revision: null, plan });
+    state = await assistantState(dir, { ...chat, action: 'context', revision: state.revision, contextTokens: 32000, taskTokens: 77500 });
+    for (let n = 1; n <= 45; n++) {
+        state = await assistantState(dir, { ...(n % 2 ? home : chat), action: 'append', revision: state.revision,
+            reply: { question: String(n), answer: 'ok', sources: [] } });
+    }
+    for (const target of [home, chat, { ...chat, integrity: 'another' }]) {
+        const opened = await assistantState(dir, { ...target, action: 'load' });
+        expect(opened).toMatchObject({ plan, contextTokens: 32000, taskTokens: 77500 });
+        expect(opened.thread).toHaveLength(45);
+        expect(opened.thread[0].question).toBe('1');
+    }
+    state = await assistantState(dir, { ...chat, action: 'choose', revision: state.revision, plan: null, profile: 'saved' });
+    expect(await assistantState(dir, { ...home, action: 'load' })).toMatchObject({ profile: 'saved', plan: null });
+    await assistantState(dir, { ...home, action: 'clear', revision: state.revision });
+    expect(await assistantState(dir, { ...chat, action: 'load' })).toMatchObject({ thread: [], contextTokens: 32000, profile: 'saved' });
 });

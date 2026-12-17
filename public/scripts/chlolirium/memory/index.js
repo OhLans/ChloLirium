@@ -482,7 +482,7 @@ function proposalCard(session, item) {
         }
         card.append(node('small', 'Applies in this browser across chats.'), button('Apply to widget', apply, true));
     } else if (proposal.contextTokens !== undefined) {
-        card.append(node('strong', session.frontend ? 'Frontend context' : 'Assistant context in this chat'),
+        card.append(node('strong', 'Assistant context everywhere'),
             node('p', contextLabel(proposal.previousLimit) + ' → ' + contextLabel(proposal.contextTokens)),
             node('small', 'A larger limit may send more history and source text to the Assistant model.'),
             button('Apply context', apply, true));
@@ -542,7 +542,7 @@ function proposalCard(session, item) {
         for (const [key, value] of Object.entries(proposal.changes)) {
             const show = v => key.endsWith('Route') ? v == null ? 'Inherit' : modelName(v) : String(v ?? '') || 'None';
             card.append(node('p', settingLabels[key] + ' · ' + show(proposal.before[key]) + ' → ' + show(value)));
-            if (key === 'assistantRoute' && (session.assistant.plan || session.assistant.profile != null)) card.append(node('small', 'Your choice in Connections still takes priority for this chat.'));
+            if (key === 'assistantRoute' && (session.assistant.plan || session.assistant.profile != null)) card.append(node('small', 'Damon uses the shared connection in Connections.'));
         }
         if (Object.entries(proposal.changes).some(([key, value]) => key.endsWith('Route') && planFromProfile(value))) {
             card.append(node('small', 'Selected tasks, including automatic ones, will send their story text and references to OpenAI and use your ChatGPT allowance or credits.'));
@@ -662,7 +662,7 @@ function contextControl(session, options) {
         [['auto', 'Auto'], ['maximum', 'Maximum'], ['custom', 'Custom']]);
     const limit = field(options, 'Assistant context in tokens', 'number', Number(contextTokens) || 0, [4096, 128000]);
     const hint = node('small');
-    options.append(hint);
+    options.append(hint, node('small', 'Shared by Home and every chat. Older exchanges stay in your log when the conversation exceeds the available space.'));
     const task = field(options, 'Total task budget', 'select', taskTokens ? 'custom' : 'unlimited', [['unlimited', 'Unlimited'], ['custom', 'Custom']]);
     const amount = field(options, 'Tokens per task', 'number', taskTokens || 500000, [4096, Number.MAX_SAFE_INTEGER]);
     const cost = node('small');
@@ -687,7 +687,7 @@ function contextControl(session, options) {
     });
     function update() {
         limit.parentElement.hidden = mode.value !== 'custom';
-        if (mode.value === 'custom' && !limit.valueAsNumber) limit.value = '128000';
+        if (mode.value === 'custom' && !limit.valueAsNumber) limit.value = '32000';
         amount.parentElement.hidden = task.value !== 'custom';
         hint.textContent = {
             auto: 'Damon sizes requests for this connection and leaves room for the reply.',
@@ -755,6 +755,7 @@ async function clearConversation(session) {
         // The confirmed write belongs to this revision even if the user leaves the chapter.
         await syncAssistant(session, 'clear');
         session.findingDrafts?.clear();
+        delete session.visibleExchanges;
         if (activeAssistant() === session && agent.context().target?.kind === 'review') agent.clear();
         if (activeAssistant() === session) toastr.success('Private conversation cleared.');
     } finally {
@@ -810,8 +811,18 @@ function assistant({ session, index }, body) {
         const archive = section(body, 'Earlier conversation · ' + chatLabel(session.file));
         for (const item of session.assistant.archive) archive.append(messageBubble(true, item.question), messageBubble(false, renderAnswer(item)));
     }
+    const count = session.visibleExchanges ?? 40;
+    const visible = history.slice(-count);
+    if (visible.length < history.length) body.append(button('Show earlier exchanges', () => {
+        const height = body.scrollHeight;
+        const top = body.scrollTop;
+        session.visibleExchanges = count + 40;
+        render();
+        body.scrollTop = top + body.scrollHeight - height;
+    }));
     let previous, lastQuestion;
-    for (const item of session.outgoing ? [...history, session.outgoing] : history) {
+    if (session.outgoing) visible.push(session.outgoing);
+    for (const item of visible) {
         if (item.location && previous !== item.location) body.append(node('small', item.location.replace(/\.jsonl$/, '')));
         previous = item.location;
         const local = item === session.outgoing || sameOrigin(session, item);
@@ -820,6 +831,60 @@ function assistant({ session, index }, body) {
         body.append(lastQuestion);
         if (item === session.outgoing) break;
         body.append(messageBubble(false, replyHeader(item.receipt), renderAnswer(item)));
+        const usage = item.receipt?.usage;
+        if (usage) {
+            const info = section(body, usage.requests + (usage.requests === 1 ? ' request' : ' requests') + ' · ' +
+                (usage.estimated ? '≈' : '') + usage.tokens.toLocaleString() + ' tokens');
+            info.append(node('small', 'Context per request · ' + item.receipt.context.toLocaleString() +
+                (item.receipt.fallback ? ' (fallback)' : '')), node('small', 'Task budget · ' +
+                (usage.limit ? usage.limit.toLocaleString() : 'Unlimited')));
+            const { split } = usage;
+            if (split) {
+                const approx = split.estimated ? '≈' : '';
+                info.append(node('small', 'Input · ' + approx + split.input.toLocaleString()
+                    + '  /  Output · ' + approx + split.output.toLocaleString()));
+                const breakdown = section(info, 'Estimated input by source');
+                for (const [label, tokens] of Object.entries(split.shares)) {
+                    breakdown.append(node('small', label + ' · ≈' + tokens.toLocaleString()));
+                }
+                breakdown.append(node('small', 'Estimates use the size of each part of the request. Output includes reasoning when counted by the provider.'));
+            }
+            const scope = item.receipt.awareness;
+            if (scope) {
+                info.append(node('small', 'Private exchanges · ' + scope.exchangesIncluded + ' included, ' + scope.compatibleExchanges
+                    + ' eligible, ' + scope.retainedExchanges + ' retained'));
+                if (scope.since) {
+                    const change = section(info, 'Since the previous request');
+                    const { changed, entered, left, baseline, rulesChanged } = scope.since;
+                    if (baseline) change.append(node('small', baseline));
+                    const describe = value => String(value ?? 'None');
+                    const label = key => key[0].toUpperCase() + key.slice(1).replace(/[A-Z]/g, s => ' ' + s.toLowerCase());
+                    for (const [key, [before, now]] of Object.entries(changed ?? {})) {
+                        change.append(node('small', label(key) + ' · ' + describe(before) + ' → ' + describe(now)));
+                    }
+                    if (rulesChanged) change.append(node('small', 'Voice or private rules changed'));
+                    if (changed && !Object.keys(changed).length && !rulesChanged) change.append(node('small', 'No observed screen or setting changes'));
+                    if (entered?.length) change.append(node('small', 'Entered context · #' + entered.join(', #')));
+                    if (left?.length) change.append(node('small', 'Left context · #' + left.join(', #')));
+                }
+                if (scope.historyPositions && scope.retainedExchanges) {
+                    const positions = numbers => numbers.map(n => '#' + n).join(', ');
+                    const trace = section(info, 'Conversation selection');
+                    trace.append(node('small', 'Numbered from the oldest exchange in the private log when you asked. Each number covers one question and answer.'));
+                    for (const change of scope.viewChanges ?? []) trace.append(node('small', change.view + ' from #' + change.from));
+                    trace.append(node('small', 'Included · ' + (positions(scope.historyPositions) || 'None')));
+                    const reasons = { scoped: 'Local or private', connection: 'Another or unverified account or profile',
+                        review: 'Focused source review', topic: 'Different topic', window: 'History window', budget: 'Context limit' };
+                    for (const [reason, numbers] of Object.entries(scope.historyOmissions)) {
+                        trace.append(node('small', (reasons[reason] ?? reason) + ' · ' + positions(numbers)));
+                    }
+                }
+                if (item.receipt.matches?.length) info.append(node('small', 'Search matches · ' + item.receipt.matches.join(' · ')));
+                info.append(node('small', 'Linked chapters · ' + scope.linkedChapters + ' available. ' + scope.excerpts
+                    + ' excerpts and ' + scope.recentMessages + ' recent messages included.'));
+            }
+            if (item.parts && !item.readings?.length) info.append(node('small', 'Read in ' + item.parts + ' parts.'));
+        }
         if (!local && !item.remote) continue;
         if (item.continuity && local) {
             renderFindings(body, session, item, () => !busy() && activeAssistant() === session, () => {
@@ -869,46 +934,6 @@ function assistant({ session, index }, body) {
                 controls.append(button('Review next chapter', () => chapter()));
                 body.append(controls);
             }
-        }
-        const usage = item.receipt?.usage;
-        if (usage) {
-            const info = section(body, usage.requests + (usage.requests === 1 ? ' request' : ' requests') + ' · ' +
-                (usage.estimated ? '≈' : '') + usage.tokens.toLocaleString() + ' tokens');
-            info.append(node('small', 'Context per request · ' + item.receipt.context.toLocaleString() +
-                (item.receipt.fallback ? ' (fallback)' : '')), node('small', 'Task budget · ' +
-                (usage.limit ? usage.limit.toLocaleString() : 'Unlimited')));
-            const { split } = usage;
-            if (split) {
-                const approx = split.estimated ? '≈' : '';
-                info.append(node('small', 'Input · ' + approx + split.input.toLocaleString()
-                    + '  /  Output · ' + approx + split.output.toLocaleString()));
-                const breakdown = section(info, 'Estimated input by source');
-                for (const [label, tokens] of Object.entries(split.shares)) {
-                    breakdown.append(node('small', label + ' · ≈' + tokens.toLocaleString()));
-                }
-                breakdown.append(node('small', 'Estimates use the size of each part of the request. Output includes reasoning when counted by the provider.'));
-            }
-            const scope = item.receipt.awareness;
-            if (scope) {
-                info.append(node('small', 'Private exchanges · ' + scope.exchangesIncluded + ' included, ' + scope.compatibleExchanges
-                    + ' eligible, ' + scope.retainedExchanges + ' retained'));
-                if (scope.historyPositions && scope.retainedExchanges) {
-                    const positions = numbers => numbers.map(n => '#' + n).join(', ');
-                    const trace = section(info, 'Conversation selection');
-                    trace.append(node('small', 'Numbered from the oldest exchange in the private log when you asked. Each number covers one question and answer.'));
-                    for (const change of scope.viewChanges ?? []) trace.append(node('small', change.view + ' from #' + change.from));
-                    trace.append(node('small', 'Included · ' + (positions(scope.historyPositions) || 'None')));
-                    const reasons = { scoped: 'Private to another view or tool', connection: 'Different connection or model',
-                        topic: 'Different topic', window: 'History window', budget: 'Context limit' };
-                    for (const [reason, numbers] of Object.entries(scope.historyOmissions)) {
-                        trace.append(node('small', (reasons[reason] ?? reason) + ' · ' + positions(numbers)));
-                    }
-                }
-                if (item.receipt.matches?.length) info.append(node('small', 'Search matches · ' + item.receipt.matches.join(' · ')));
-                info.append(node('small', 'Linked chapters · ' + scope.linkedChapters + ' available. ' + scope.excerpts
-                    + ' excerpts and ' + scope.recentMessages + ' recent messages included.'));
-            }
-            if (item.parts && !item.readings?.length) info.append(node('small', 'Read in ' + item.parts + ' parts.'));
         }
         if (item.reviewOnly) body.append(node('small', 'The Lorebook was read in parts. To edit an entry, open it and ask about it separately.'));
         if (item.reviewed) body.append(node('small', item.reviewed.book + ' · Reviewed all ' + item.reviewed.count + (item.reviewed.count === 1 ? ' entry' : ' entries')));
@@ -1203,7 +1228,7 @@ async function send(event, request, reminder) {
     if (reminder?.kind === 'flash') options.reminderId = reminder.id;
     checkAssistant(session);
     prompts.cancel();
-    const job = assistantJob(session.frontend ? 'Asking ' + damon.name() + '…' : 'Checking story sources…');
+    const job = assistantJob('Asking ' + damon.name() + '…');
     const signal = AbortSignal.any([controller.signal, job.controller.signal]);
     const location = session.group || session.file || 'Home';
     session.outgoing = { question, location, signal, reminders: request && !reminder ? [] : prompts.capture(reminder) };

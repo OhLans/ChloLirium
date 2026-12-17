@@ -15,11 +15,11 @@ const app = /\b(?:front[ -]?end|chlolirium|sillytavern|interface|settings?|theme
 const prose = /\b(?:translate|grammar|polish|proofread|punctuation|spellings?|paraphrase|synonyms?|sound natural|(?:edit|shorten|rewrite) (?:this|my|a) (?:text|paragraph|passage|sentence|line))\b|переведи|грамматик/iu;
 const storyCues = [
     /\b(?:story|storylines?|scenes?|roleplay|timeline|plot|backstory|characters?|persona|speakers?|inconsisten\w*|contradict\w*|recap|retell|summari[zs]e|summary|summaries|flashbacks?|promis\w*|unresolved commitments)\b/i,
-    /\b(?:(?:our|this|current|the|previous|last) (?:chat|messages?|repl(?:y|ies))|draft (?:me )?(?:(?:my|a|the|next) )*reply|what happens|when did|remember (?:when|the))\b/i,
-    /\b(?:what|where|why|how|who|when) (?:did|will|are|were|should|do) (?:we|they|he|she)\b/i,
+    /\b(?:(?:this|current|previous|last) (?:chat|messages?|repl(?:y|ies))|draft (?:me )?(?:(?:my|a|the|next) )*reply|what happens|when did (?:I first mention|he|she|they)|remember (?:when|the))\b/i,
+    /\b(?:what|where|why|how|who|when) (?:did|will|are|were|should|do) (?:they|he|she)\b/i,
     /\b(?:he|she|they) (?:said|did|told|asked|knows?|knew|learn\w*|remembers?)\b/i,
     /\b(?:does|did|would|could|has) (?!you\b)(?:[\p{L}'-]+ ){1,3}(?:know|find out|learn\w*|tell|say|meet|hear|see|remember|believe)\b/iu,
-    /сцен[аеу]|персонаж|сюжет|когда|перескаж|что (?:было|случилось|произошло)|знает ли|вспомни/iu,
+    /сцен[аеу]|персонаж|сюжет|когда (?:он|она|они) |перескаж|что (?:было|случилось|произошло)|знает ли|вспомни/iu,
 ];
 
 // An edit or translation needs the selection alone unless it also asks
@@ -68,15 +68,6 @@ export function sourcePlan(stage, question, topic, group, previous) {
     return { story, trackerStatus, appHelp, historyTopic };
 }
 
-// An answer can quote any source from its turn. Unknown older turns stay
-// visible in the log without being replayed into unrelated requests.
-export function relatedTurn(row, topic, follow) {
-    if (row.localMemory || row.remote) return false;
-    const source = row.receipt?.topic ?? (row.general ? 'general' : undefined);
-    if (source === 'general') return true;
-    return source === topic && (topic === 'story' || follow);
-}
-
 const filler = new Set(('the and are was were has have had not this that these those about with from who what when where why how ' +
     'did does can could would should his her she they their for you your our into also know knows actually said tell which ' +
     'там что как когда где это или для про она его кто они уже так ли знает').split(' '));
@@ -100,6 +91,7 @@ const selfCues = [
 // Resolve that before a reference to "messages" starts a story or report read.
 export function dialogueQuestion(text) {
     if (/\b(?:roleplay|in the story|chapter \d+|message #?\d+|saved review|review findings|story messages|lorebook entries)\b/i.test(text)) return false;
+    if (/\b(?:can|could|do|did) you (?:actually |still |now )?(?:see|access|receive|remember|read) (?:all |any |both |of |the |our |my |previous |earlier |private )*(?:messages?|exchanges?|conversation|history)\b/i.test(text)) return true;
     const history = /\b(?:my (?:very )?(?:first|last|previous) (?:question|message) to you|(?:our|your|my|the) (?:private |damon )?(?:chat history|conversation history)|(?:our|my|your) private (?:messages?|exchanges?|conversation)|our (?:earlier |previous )?(?:conversation|discussion))\b/i;
     const mine = /\b(?:my (?:\w+ ){0,3}(?:messages?|questions?|replies|reply)|(?:what|something|that) I (?:sent|wrote|said|told|asked)(?: you)?|our (?:earlier |previous )?(?:messages?|exchanges?))\b/i;
     const visibility = /\b(?:see|saw|miss(?:ed)?|forget|forgot|remember|receive[ds]?|sent|supplied|include[ds]?|skip(?:ped)?|lost|find|visible|missing|history|context|home)\b/i;
@@ -117,113 +109,45 @@ export function privateQuestion(text) {
 
 export function assistantQuestion(text) {
     return privateQuestion(text) || selfCues.some(rule => rule.test(text))
+        || /\b(?:what (?:has )?changed (?:since|between)|(?:what|which) (?:am i (?:looking at|viewing)|(?:drawer|panel|view|tab|selection) (?:did i|is|am i))|(?:your|our) (?:current |last |previous )?(?:connection|visibility|blind spots?|surroundings))\b|что (?:изменилось с|я сейчас вижу)/iu.test(text)
         || (/\b(?:front[ -]?end|chlolirium|interface)\b/i.test(text) && /\b(?:understand|remember|recall|know|access|see|context|retriev\w*|memory|workings|how (?:it|you) works?)\b/i.test(text));
-}
-
-// For a request about our conversation, bring a relevant older exchange back
-// into the normal history window. Only rank turns already allowed in this scope.
-export function historyWindow(rows, question, limit) {
-    if (rows.length <= limit || !privateQuestion(question)) return rows.slice(-limit);
-    const terms = recallTerms(question).filter(word => !/^(?:asked|ask|told|tell|said|discuss|discussed|agreed|decide|earlier|talked|conversation|last|previous|our|topic)$/.test(word));
-    const earlier = rows.slice(0, -2).map((row, i) => {
-        const words = keywords(row.question + ' ' + row.answer);
-        return { i, score: terms.filter(word => words.has(word)).length };
-    }).filter(row => row.score > 0).sort((a, b) => b.score - a.score || b.i - a.i);
-    const chosen = new Set(earlier.slice(0, limit - 2).map(row => row.i));
-    for (let i = rows.length - 1; chosen.size < limit; i--) chosen.add(i);
-    return rows.filter((_, i) => chosen.has(i));
 }
 
 export function recallQuestion(text) {
     return /\b(?:(?:do|can|could|would) you (?:still )?(?:remember|recall)|remind me (?:of|about|what|when|who|why|how)|what happened (?:with|to|at|that)|(?:find|recall|remember|look up) (?:the |that |our )?(?:flashback|incident|time when|memory of))\b|помнишь|напомни|вспомни/iu.test(text);
 }
 
-// The names shown on a plan can change when a second account is added.
-// Compare the underlying model when both requests recorded it.
+// The local plan registration or saved profile identifies the recipient.
+// Model labels and reasoning effort can change without changing accounts.
 export function sameConnection(before, now) {
-    return !!before && before.route === now.route && before.provider === now.provider
-        && (before.modelId && now.modelId ? before.modelId === now.modelId : before.requested === now.requested);
+    return !!before && typeof before.route === 'string' && before.route === now.route && before.provider === now.provider;
 }
 
-// Older releases marked only Home replies as general. Accept simple legacy
-// chat turns with an explicit, source-free receipt. Never infer portability
-// from the question text or an unknown tool result.
-export function sharedDialogue(row) {
-    if (row.localMemory || row.remote || row.proposal || row.sources?.length) return false;
-    if (typeof row.sharedDialogue === 'boolean') return row.sharedDialogue;
-    if (row.general) return true;
-    const receipt = row.receipt;
-    const safe = ['Conversation', 'ChloLirium guide', 'Request context', 'Available tools'];
-    return row.task === 'frontend' && ['general', 'assistant'].includes(receipt?.topic)
-        && Array.isArray(receipt.consulted) && receipt.consulted.every(source => safe.includes(source));
-}
-
-// Positions refer to the private log immediately before this request. Return
-// only numbers for omitted rows, never their names, text or connection IDs.
-export function selectHistory(rows, { question, origin, receipt, dialogue, linked, avatar, contextTokens }) {
-    const historyOmissions = {};
-    const follow = continuesTopic(question);
-    function skip(reason, position) {
-        (historyOmissions[reason] ??= []).push(position);
-        return false;
-    }
-    const eligible = rows.filter((row, i) => {
-        const here = (row.origin ?? 'frontend') === origin;
-        if (row.localMemory || row.remote) return skip('scoped', i + 1);
-        const conversation = dialogue && ['assistant', 'general'].includes(row.receipt?.topic);
-        if (!conversation && !relatedTurn(row, receipt.topic, follow)) return skip('topic', i + 1);
-        if ((!here || row.receipt?.route !== undefined) && !sameConnection(row.receipt, receipt)) return skip('connection', i + 1);
-        if (here) return true;
-        if (dialogue) return sharedDialogue(row) || skip('scoped', i + 1);
-        if (row.general || (row.story?.avatar === avatar && linked.some(link =>
-            link.file === row.location && link.identity === row.story?.identity))) return true;
-        return skip('scoped', i + 1);
-    });
-    // Auto keeps the existing four-turn allowance for long conversations and
-    // story work. In ordinary conversation fit additional short turns as well.
-    let historyLimit = contextTokens ? 30 : 4;
-    if (dialogue && !contextTokens) {
-        let size = 0;
-        for (let i = eligible.length - 1; i >= 0; i--) {
-            size += eligible[i].question.length + eligible[i].answer.length;
-            if (size > 8000) break;
-            historyLimit = Math.max(historyLimit, eligible.length - i);
+// Select the visible dialogue once, independently of story or tool routing.
+// Never copy receipts, attached files, proposals, hidden prompts or source data.
+export function selectHistory(rows, { origin, receipt, restrict }) {
+    const history = [], historyPositions = [], historyOmissions = {}, viewChanges = [];
+    for (const [i, row] of rows.entries()) {
+        const position = i + 1;
+        if (!i || row.origin !== rows[i - 1].origin) {
+            const view = !row.origin || row.origin === 'frontend' ? 'Home' : row.origin.startsWith('group:') ? 'Group' : 'Character chat';
+            viewChanges.push({ from: position, view });
+        }
+        let reason;
+        if (row.localMemory || row.localOnly || (row.receipt?.privateToView && row.origin !== origin)) reason = 'scoped';
+        else if (!sameConnection(row.receipt, receipt)) reason = 'connection';
+        else if (restrict && !restrict(row)) reason = 'review';
+        if (reason) {
+            (historyOmissions[reason] ??= []).push(position);
+        } else {
+            history.push({ question: row.question, answer: row.answer });
+            historyPositions.push(position);
         }
     }
-    let selected = historyWindow(eligible, question, historyLimit);
-    // A reference to the divider identifies a turn even without keywords.
-    // Never substitute a different turn if the one requested was ineligible.
-    if (dialogue && selected.length < eligible.length && dialogueQuestion(question)) {
-        const above = /\b(?:above|before) (?:the |that |this )?(?:divider|separator)\b|выше разделителя/iu.test(question);
-        const home = /\b(?:home(?: ?page)?|main page)\b/i.test(question);
-        const focus = /\bmy (?:very )?first (?:message|question)\b/i.test(question) ? rows[0] : home ? rows.findLast(row => row.origin === 'frontend')
-            : above ? rows.findLast(row => row.origin !== rows.at(-1)?.origin) : undefined;
-        if (focus && eligible.includes(focus) && !selected.includes(focus)) {
-            const keep = new Set([focus, ...selected.slice(1)]);
-            selected = eligible.filter(row => keep.has(row));
-        }
-    }
-    // Ranking can replace a short turn with a long one. Preserve the chosen
-    // earlier matches and the newest two messages within the ordinary limit.
-    if (dialogue && !contextTokens && selected.length > 4
-        && selected.reduce((size, row) => size + row.question.length + row.answer.length, 0) > 8000) {
-        historyLimit = 4;
-        selected = [...selected.slice(0, 2), ...selected.slice(-2)];
-    }
-    const historyPositions = [];
-    rows.forEach((row, i) => {
-        if (selected.includes(row)) historyPositions.push(i + 1);
-        else if (eligible.includes(row)) skip('window', i + 1);
-    });
-    const viewChanges = [];
-    if (dialogue) rows.forEach((row, i) => {
-        if (i && rows[i - 1].origin === row.origin) return;
-        const view = !row.origin || row.origin === 'frontend' ? 'Home' : row.origin.startsWith('group:') ? 'Group' : 'Character chat';
-        viewChanges.push({ from: i + 1, view });
-    });
     return {
-        history: selected.map(({ question, answer }) => ({ question, answer })),
-        scope: { retainedExchanges: rows.length, compatibleExchanges: eligible.length, historyLimit, historyPositions, historyOmissions, viewChanges },
+        history,
+        scope: { retainedExchanges: rows.length, compatibleExchanges: history.length, historyPositions, historyOmissions,
+            viewChanges: viewChanges.slice(-16) },
     };
 }
 

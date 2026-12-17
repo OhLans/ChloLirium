@@ -1,3 +1,4 @@
+import { describeRequest } from './knowledge.js';
 import { assistantInputLimit, sourceDigest } from '../../../shared/story-memory.js';
 
 // Divide at original message boundaries. Even a single unusually long turn
@@ -76,6 +77,7 @@ export function verifiedCitations(response, passages, readings) {
 export async function readChapters(input, { budget, sectionBudget = budget, finalBudget = budget, count, send, progress, signal, checkpoint, occupied }) {
     const fits = async (data, size) => {
         signal.throwIfAborted();
+        describeRequest(data);
         const text = JSON.stringify(data);
         if (text.length > assistantInputLimit) return false;
         if (new TextEncoder().encode(text).length <= size) return true;
@@ -85,6 +87,7 @@ export async function readChapters(input, { budget, sectionBudget = budget, fina
     };
     const request = async data => {
         signal.throwIfAborted();
+        describeRequest(data);
         const result = await send(data);
         signal.throwIfAborted();
         return result;
@@ -94,8 +97,20 @@ export async function readChapters(input, { budget, sectionBudget = budget, fina
         return request(input);
     }
     if (input.history?.length) {
+        const history = input.history;
         input = { ...input, history: [] };
-        if (!checkpoint?.saved && await fits(input, budget)) return request(input);
+        if (!checkpoint?.saved && await fits(input, budget)) {
+            let start = 1, end = history.length;
+            while (start < end) {
+                const mid = Math.floor((start + end) / 2);
+                input.history = history.slice(mid);
+                if (await fits(input, budget)) end = mid;
+                else start = mid + 1;
+            }
+            input.history = history.slice(start);
+            return request(input);
+        }
+        describeRequest(input);
     }
 
     if (occupied) throw new Error('Resume or discard the saved review before starting a different long read.');
@@ -137,7 +152,11 @@ export async function readChapters(input, { budget, sectionBudget = budget, fina
     // A retry builds the source snapshot again locally. Reuse notes only
     // for the original question, sources, instructions, model and split.
     const saved = checkpoint?.saved;
-    const stamp = checkpoint && sourceDigest([input, checkpoint.route, parts.map(sourceDigest)]);
+    // A changed drawer, request comparison or raised task cap does not
+    // change the underlying sources. Verify route, content and splits.
+    const fingerprint = { ...input };
+    delete fingerprint.awareness;
+    const stamp = checkpoint && sourceDigest([fingerprint, checkpoint.route, parts.map(sourceDigest)]);
     if (saved && saved.stamp !== stamp) {
         throw new Error('The sources, model or settings changed. Restore the original selection to resume, or review and discard the saved findings first.');
     }

@@ -55,6 +55,8 @@ export function planFromProfile(profile) {
 }
 
 export function assistantProfile(session) {
+    // Unified Damon never inherits a chapter's Story Memory model.
+    if (session.assistant.origin) return session.assistant.profile ?? '';
     const memory = session.metadata.chloMemory;
     // Keep an explicit empty ID (current chat connection) distinct from a
     // missing choice in older chats that inherited the shared Memory default.
