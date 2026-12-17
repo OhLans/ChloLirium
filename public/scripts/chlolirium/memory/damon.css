@@ -348,15 +348,15 @@ body.reduced-motion #chlo-damon * { animation: none !important; transition: none
     display: grid; gap: 8px; padding: 8px 3px; scrollbar-width: thin;
     overflow: auto; max-height: min(310px, 36dvh); overscroll-behavior: contain; font-size: .92em;
 }
-#chlo-damon #damon-suggestion .damon-bubble { display: grid; gap: 5px; width: 100%; }
+#chlo-damon .damon-reminder .damon-bubble { display: grid; gap: 5px; width: 100%; }
 #chlo-damon #damon-suggestion [data-unread] .damon-bubble { border-color: var(--pearl); }
-#chlo-damon :is(#damon-suggestion, .damon-finding) .mw-flex {
+#chlo-damon :is(.damon-reminder, .damon-finding) .mw-flex {
     display: flex;
     align-items: stretch;
     gap: 5px;
     flex-wrap: wrap;
 }
-#chlo-damon #damon-suggestion .mw-btn { flex: 1 0 auto; padding: 5px; }
+#chlo-damon .damon-reminder .mw-btn { flex: 1 0 auto; padding: 5px; }
 #chlo-damon .damon-finding { overflow-wrap: anywhere; min-width: 0; }
 #chlo-damon .damon-finding label { display: grid; gap: 4px; margin-block: 7px; }
 #chlo-damon .damon-finding :is(textarea, input) { min-width: 0; width: 100%; }

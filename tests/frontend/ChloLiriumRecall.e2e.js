@@ -865,8 +865,10 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await expect(host.getByText('Reading part 2 of 2…')).toBeVisible();
             await expect.poll(() => calls.length).toBe(2);
             await expect(host.locator('#damon-progress')).toContainText('Chapter 03');
+            await expect(host.locator('#damon-log .from-user')).toHaveText(question);
             await host.getByRole('button', { name: 'Stop', exact: true }).click();
             await expect(input).toHaveValue(question);
+            await expect(host.locator('#damon-log .from-user')).toHaveCount(0);
             release();
             await expect(host.locator('.mw-answer')).toHaveCount(0);
             await resume.click();
@@ -2243,6 +2245,73 @@ async function agentFixture(page, respond) {
 }
 
 for (const width of [1440, 390]) {
+    test('Damon keeps reminders and outgoing messages in conversation order at ' + width, async ({ page }) => {
+        test.setTimeout(125_000);
+        await page.setViewportSize({ width, height: 860 });
+        const panel = await openDamon(page);
+        const log = panel.locator('#damon-log');
+        const input = panel.getByLabel('Ask Damon');
+        const submit = panel.getByLabel('Send to assistant');
+        const messages = log.locator('.damon-message');
+        const slot = panel.locator('#damon-suggestion');
+        let release;
+        const wait = new Promise(resolve => { release = resolve; });
+        const calls = [];
+        await page.route('**/api/backends/chat-completions/generate', async route => {
+            calls.push(route.request().postDataJSON());
+            await wait;
+            const answer = 'Here is my reply.\n\n' + 'A longer explanation. '.repeat(80);
+            await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: JSON.stringify({ answer }) } }] } });
+        });
+        await page.evaluate(async () => {
+            const ctx = SillyTavern.getContext();
+            ctx.chatMetadata.chloMemory = { flashbook: 'Orchard' };
+            ctx.chat.push({ name: 'Author', is_user: true, mes: 'I flashed back to the day of the storm. She opened the locked kitchen door and found three small boxes. I ran for the telephone and called my father. He arrived with the key just as the first window broke.' });
+            await (await import('/script.js')).saveChatConditional();
+            await ctx.eventSource.emit(ctx.eventTypes.GENERATION_ENDED);
+        });
+        await expect(slot).toContainText('three small boxes');
+        const question = 'Can you explain how your memory works?';
+        await input.fill(question);
+        await submit.click();
+        try {
+            await expect.poll(() => calls.length).toBe(1);
+            await expect(log.locator('.from-user')).toHaveText(question);
+            await expect(log.locator('.from-user')).toBeInViewport({ ratio: 1 });
+            await expect(messages).toHaveCount(2);
+            await expect(messages.first()).toContainText('three small boxes');
+            await expect(slot).toBeHidden();
+            await expect(log.locator('.mw-answer')).toHaveCount(0);
+            await panel.getByLabel('Minimize assistant').click();
+            await panel.getByLabel('Restore assistant').click();
+            await expect(log.locator('.from-user')).toBeInViewport({ ratio: 1 });
+            await input.fill('My next draft');
+        } finally {
+            release();
+        }
+        await expect(messages).toHaveCount(3);
+        await expect(messages.nth(1)).toHaveText(question);
+        await expect(messages.last()).toContainText('Here is my reply.');
+        await expect(messages.nth(1)).toBeInViewport({ ratio: 1 });
+        await expect(log.getByText('Here is my reply.', { exact: true })).toBeInViewport();
+        await expect(input).toHaveValue('My next draft');
+        await expect(panel.getByText(/Possible scene from the past/)).toHaveCount(1);
+        await log.getByText('Dismiss', { exact: true }).click();
+        await expect(log.getByText('Check flashback')).toHaveCount(0);
+        await expect(messages.first()).toContainText('three small boxes');
+        await page.reload();
+        await openChat(page);
+        await openDamon(page);
+        await expect(messages).toHaveCount(3);
+        await expect(messages.first()).toContainText('Possible scene from the past');
+        await expect(messages.first()).toContainText('three small boxes');
+        await expect(messages.nth(1)).toHaveText(question);
+        await expect(messages.last()).toContainText('Here is my reply.');
+        await expect(panel.getByText('Check flashback')).toHaveCount(0);
+        expect(calls).toHaveLength(1);
+        expect(JSON.stringify(calls)).not.toContain('three small boxes');
+    });
+
     test('Damon clears the shared private conversation at ' + width, async ({ page }) => {
         test.setTimeout(120_000);
         await page.setViewportSize({ width, height: 860 });
@@ -3188,11 +3257,15 @@ for (const width of [1440, 390]) {
         await turn('I flashed back to the day of the storm. She opened the locked kitchen door and found three small boxes. I ran for the telephone and called my father. He arrived with the key just as the first window broke.');
         await expect(slot).toContainText('three small boxes');
         await send('what scene?');
-        await expect(log).toContainText('three small boxes');
+        await expect(log.locator('.mw-answer').last()).toContainText('three small boxes');
+        await expect(slot).toBeHidden();
+        await expect(log.locator('.damon-reminder')).toHaveCount(1);
         expect(inputs).toHaveLength(1);
         page.once('dialog', dialog => dialog.accept());
-        await slot.getByText('Check flashback').click();
+        await log.getByText('Check flashback').click();
         await expect(log).toContainText('Excerpt from #');
+        await expect(log.getByText('Check flashback')).toHaveCount(0);
+        await expect(log.locator('.damon-reminder')).toHaveCount(1);
         expect(inputs.at(-1).passages).toHaveLength(1);
         expect(JSON.stringify(inputs.at(-1))).not.toMatch(/rice ball|Private chapter/);
         await send('Do you remember what happened with the blue tin?');
@@ -3223,6 +3296,17 @@ for (const width of [1440, 390]) {
         await send('What scene?');
         await expect(log).toContainText('don’t have an active scene reminder');
         expect(inputs).toHaveLength(5);
+
+        // A direct review, with no free-text follow-up first, saves its own prompt.
+        await turn('Years ago we opened the door of an empty bakery and found a tray of warm cakes on a bench. He took the sign off the window. We left before the owner arrived.');
+        await expect(slot).toContainText('bakery');
+        page.once('dialog', dialog => dialog.accept());
+        await slot.getByText('Check flashback').click();
+        await expect(log.locator('.damon-reminder')).toHaveCount(2);
+        await expect(log.locator('.damon-reminder').last()).toContainText('bakery');
+        await expect(log.getByText('Check flashback')).toHaveCount(0);
+        await expect(slot).toBeHidden();
+        expect(inputs).toHaveLength(6);
     });
 }
 

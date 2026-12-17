@@ -25,6 +25,10 @@ export async function historyWasCleared(session) {
 // Keep private Assistant data off chat_metadata. Only a verified server
 // revision can choose the destination of the next question.
 export async function syncAssistant(session, action, changes = {}, signal) {
+    // Bind the optimistic row to this send only. Background tools can append
+    // their own results, and a review may narrow its question before saving.
+    const outgoing = action === 'append' && session.outgoing?.signal === signal ? session.outgoing : undefined;
+    if (outgoing?.reminders.length) changes.reply.reminders = outgoing.reminders;
     if (action === 'append' && session.access === 'ask') {
         delete changes.reply.proposal;
         changes.reply.readOnly = true;
@@ -47,6 +51,7 @@ export async function syncAssistant(session, action, changes = {}, signal) {
         error.name = 'AssistantConflict';
         throw error;
     }
+    if (outgoing && session.outgoing === outgoing) delete session.outgoing;
 }
 
 // Keep the full conversation visible. Only use evidence and pending actions

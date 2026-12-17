@@ -810,13 +810,18 @@ function assistant({ session, index }, body) {
         const archive = section(body, 'Earlier conversation · ' + chatLabel(session.file));
         for (const item of session.assistant.archive) archive.append(messageBubble(true, item.question), messageBubble(false, renderAnswer(item)));
     }
-    let previous;
-    for (const item of history) {
+    let previous, lastQuestion;
+    for (const item of session.outgoing ? [...history, session.outgoing] : history) {
         if (item.location && previous !== item.location) body.append(node('small', item.location.replace(/\.jsonl$/, '')));
         previous = item.location;
-        body.append(messageBubble(true, item.question), messageBubble(false, replyHeader(item.receipt), renderAnswer(item)));
-        if (!sameOrigin(session, item) && !item.remote) continue;
-        if (item.continuity && sameOrigin(session, item)) {
+        const local = item === session.outgoing || sameOrigin(session, item);
+        prompts.transcript(body, item.reminders, local);
+        lastQuestion = messageBubble(true, item.question);
+        body.append(lastQuestion);
+        if (item === session.outgoing) break;
+        body.append(messageBubble(false, replyHeader(item.receipt), renderAnswer(item)));
+        if (!local && !item.remote) continue;
+        if (item.continuity && local) {
             renderFindings(body, session, item, () => !busy() && activeAssistant() === session, () => {
                 if (activeAssistant() === session) render();
             });
@@ -926,10 +931,10 @@ function assistant({ session, index }, body) {
         if (item.applied) body.append(node('small', item.delegated ? 'Run approved · ' + item.delegated : 'Changes applied'));
         if (item === history.at(-1) && session.access !== 'ask' && item.proposal && !item.applied && !asking) body.append(proposalCard(session, item));
     }
-    body.scrollTop = body.scrollHeight;
+    return lastQuestion;
 }
 
-function render() {
+function render(newReply = false) {
     const session = activeAssistant();
     if (session) session.access = agent.mode();
     agent?.sync();
@@ -941,8 +946,9 @@ function render() {
         else if (panel.hidden || !session?.assistant) panel.replaceChildren();
     }
     const log = find('#damon-log');
+    const reading = newReply && log.scrollHeight - log.clientHeight - log.scrollTop > 2 ? log.scrollTop : undefined;
     log.replaceChildren();
-    if (!host.hidden) assistant({ session, index }, log);
+    const lastQuestion = !host.hidden && assistant({ session, index }, log);
     assistantOptions(session);
     agent.listRoutines(find('#damon-routine-list'));
     personal.render();
@@ -963,6 +969,13 @@ function render() {
     provider.title = plan ? ['Using ChatGPT plan', plan.name, reasoningLevels.get(plan.effort)].filter(Boolean).join(' · ') : 'Connections · ' + provider.textContent;
     const clear = find('#damon-clear');
     prompts?.refresh();
+    // Let the footer settle first. For a long answer, show the question and
+    // the beginning of the reply unless the reader scrolled up while waiting.
+    if (reading !== undefined) log.scrollTop = reading;
+    else if (newReply && lastQuestion && log.clientHeight) {
+        const { top, bottom } = lastQuestion.getBoundingClientRect();
+        log.scrollTop += Math.max(top - 8, bottom - log.clientHeight / 2) - log.getBoundingClientRect().top;
+    } else log.scrollTop = log.scrollHeight;
     clear.hidden = form.hidden || !hasHistory(session);
     clear.disabled = !!asking || !!session?.applying;
     form.querySelector('button').disabled = !!asking || !!session?.savingDescriptions;
@@ -1162,30 +1175,32 @@ async function decide(session, item, consent) {
     }
 }
 
-async function send(event, request, reminderId) {
+async function send(event, request, reminder) {
     event?.preventDefault();
     const input = form.querySelector('textarea');
     const question = request ?? input.value.trim();
     const session = activeAssistant();
     if (!question || busy() || !assistantReady(session)) return;
-    if (!reminderId && findRoutine(question) && !agent.context().target) {
+    if (!reminder && findRoutine(question) && !agent.context().target) {
         input.value = '';
         return agent.start(question);
     }
     const owner = current;
     const { index, controller } = owner;
     const options = workspaceOptions(awareness.snapshot(), question, agent.context());
-    if (reminderId) options.reminderId = reminderId;
+    if (reminder?.kind === 'flash') options.reminderId = reminder.id;
     checkAssistant(session);
     prompts.cancel();
     const job = assistantJob(session.frontend ? 'Asking ' + damon.name() + '…' : 'Checking story sources…');
+    const signal = AbortSignal.any([controller.signal, job.controller.signal]);
+    const location = session.group || session.file || 'Home';
+    session.outgoing = { question, location, signal, reminders: request && !reminder ? [] : prompts.capture(reminder) };
     asking = job;
     input.value = '';
     input.style.height = '';
     damon.show('history');
     render();
     try {
-        const signal = AbortSignal.any([controller.signal, job.controller.signal]);
         await ask(session, question, index, options.book || selectedBook(session), signal, job.progress, damon, options);
         signal.throwIfAborted();
         agent.sent(question);
@@ -1199,26 +1214,28 @@ async function send(event, request, reminderId) {
         }
     } catch (error) {
         if (current === owner) agent.pause();
-        if (!request && current === owner && !input.value) input.value = question;
+        if (session.outgoing && !request && current === owner && !input.value) input.value = question;
         throw error;
     } finally {
+        const saved = !session.outgoing;
+        delete session.outgoing;
         if (current === owner) {
             asking = false;
-            render();
+            render(saved);
             agent.advance(session.assistant.thread.at(-1));
         }
     }
 }
 
-function prepareReview(question, reminderId) {
+function prepareReview(question, reminder) {
     if (busy() || !assistantReady(activeAssistant())) throw new Error('Wait for Damon to finish loading.');
     if (form.querySelector('textarea').value.trim()) throw new Error('Finish your current question first.');
-    const prompt = reminderId ? 'Check only this passage against the Flashback Lorebook?' : question;
+    const prompt = reminder?.kind === 'flash' ? 'Check only this passage against the Flashback Lorebook?' : question;
     if (!confirm(prompt + '\n\nSend this request to ' + damon.name() + '? This may use model tokens.')) return false;
     agent.clear();
     if (visible()) close();
     if (host.hidden || host.querySelector('.widget').hidden) damon.open('history');
-    return send(null, question, reminderId);
+    return send(null, question, reminder);
 }
 
 function bind() {

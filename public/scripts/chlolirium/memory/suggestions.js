@@ -75,12 +75,14 @@ export function companionSettings(parent, session, update) {
 }
 
 // Save only reminder IDs, counts and fingerprints in the chapter’s local
-// inbox. The scene text and any model-generated explanation stay in memory.
+// inbox. The displayed message joins the private thread on a successful reply.
 export function suggestions(host, active, busy, prepare, name) {
     const slot = host.querySelector('#damon-suggestion');
+    const log = host.querySelector('#damon-log');
     const inbox = host.querySelector('#damon-inbox');
     const mini = host.querySelector('.mini');
     const queue = new Map();
+    const displayed = new Map();
     let timer, controller;
     function cancel() {
         clearTimeout(timer);
@@ -98,7 +100,7 @@ export function suggestions(host, active, busy, prepare, name) {
             flash: ['Check flashback', flashQuestion],
             continuity: ['Review chapter', continuityQuestion],
         }[kind];
-        return { metadata, id, text, label, action: () => prepare(question, kind === 'flash' ? id : undefined) };
+        return { metadata, id, text, label, action: () => prepare(question, { kind, id }) };
     }
     const mergeText = size => 'That summary is about ' + size.toLocaleString() + ' tokens. Fold the essentials into Story so far?';
     const flashText = 'Possible scene from the past. Compare with similar flashbacks?';
@@ -152,6 +154,31 @@ export function suggestions(host, active, busy, prepare, name) {
         reminderState(session, reminders);
         countUnread();
     };
+    function bubble({ text, preview }) {
+        const author = node('strong', name(), 'mw-accent');
+        author.dataset.name = '';
+        const summary = node('span', text);
+        if (preview) summary.append(node('small', preview));
+        const card = messageBubble(false, author, summary);
+        card.classList.add('damon-reminder');
+        return card;
+    }
+    // Keep only the words that were shown. Actions and source access must
+    // always come from the live inbox in the originating chapter.
+    function capture(target) {
+        if (!target) return [...displayed.values()];
+        const item = displayed.get(target.kind);
+        return item && queue.get(target.kind)?.id === target.id ? [item] : [];
+    }
+    function transcript(body, reminders, local) {
+        if (!Array.isArray(reminders)) return;
+        for (const reminder of reminders) {
+            if (typeof reminder?.text !== 'string') continue;
+            const card = bubble(reminder);
+            if (local) card.dataset.reminder = reminder.key;
+            body.append(card);
+        }
+    }
     function refresh() {
         const session = active();
         const prefs = companion();
@@ -177,9 +204,13 @@ export function suggestions(host, active, busy, prepare, name) {
             pending.push({ kind, ...proposal, record });
         }
         const top = slot.scrollTop;
-        host.querySelector('.widget').classList.toggle('with-reminders', pending.length > 0);
-        slot.hidden = !pending.length;
+        displayed.clear();
         slot.replaceChildren();
+        const inline = new Map();
+        for (const card of log.querySelectorAll('[data-reminder]')) {
+            card.querySelector('.mw-flex')?.remove();
+            inline.set(card.dataset.reminder, card);
+        }
         for (const item of pending.sort((a, b) => a.record.time - b.record.time)) {
             const { kind, text, label, action, id, later, record } = item;
             function defer(resume = 0) {
@@ -196,17 +227,25 @@ export function suggestions(host, active, busy, prepare, name) {
             run.disabled = busy();
             controls.append(run, button(later?.label || 'Later', later?.action || (() => defer(storyMessages(chat).length + prefs.snooze))),
                 button('Dismiss', () => defer()));
-            const author = node('strong', name(), 'mw-accent');
-            author.dataset.name = '';
+            const key = sourceDigest([kind, id, record.time]);
+            const earlier = inline.get(key);
+            if (earlier) {
+                earlier.querySelector('.damon-bubble').append(controls);
+                if (!record.read && !session.outgoing) remember(session, kind, { ...record, read: true });
+                continue;
+            }
             const source = ['flash', 'continuity'].includes(kind) && reminderSource(session, kind, id);
-            const summary = node('span', text);
-            if (source) summary.append(node('small', ' #' + source.index + ' · “' + source.preview + '”'));
-            const card = messageBubble(false, author, summary, controls);
+            const snapshot = { key, text, preview: source ? ' #' + source.index + ' · “' + source.preview + '”' : '' };
+            displayed.set(kind, snapshot);
+            const card = bubble(snapshot);
+            card.querySelector('.damon-bubble').append(controls);
             card.tabIndex = -1;
             card.dataset.kind = kind;
             card.toggleAttribute('data-unread', !record.read);
             slot.append(card);
         }
+        host.querySelector('.widget').classList.toggle('with-reminders', !!displayed.size);
+        slot.hidden = !displayed.size;
         slot.scrollTop = top;
         countUnread();
     }
@@ -310,5 +349,5 @@ export function suggestions(host, active, busy, prepare, name) {
         });
     }
     eventSource.on(event_types.GENERATION_ENDED, scene);
-    return { notice, summary, refresh, cancel };
+    return { notice, summary, refresh, cancel, capture, transcript };
 }
