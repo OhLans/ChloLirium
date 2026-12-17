@@ -76,7 +76,7 @@ export function mountDamon(host, drawer, onOpen, onSection) {
         const top = document.getElementById('top-settings-holder')?.getBoundingClientRect().bottom || 0;
         // The slide transform changes the visible bounds, but the docked edge is stable.
         const inset = panel && edge + width + 16 <= window.innerWidth ? edge
-            : document.querySelector('#rn-left-rail')?.getBoundingClientRect().right || 0;
+            : document.querySelector('#rn-left-rail')?.offsetWidth || 0;
         const max = window.innerWidth - width - 8;
         const left = Math.min(max, inset + 8);
         const point = {

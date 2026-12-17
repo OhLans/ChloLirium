@@ -45,7 +45,7 @@ function portrait(character, full = false) {
     const image = node('img', 'homePortrait');
     image.alt = '';
     image.draggable = false;
-    image.loading = 'lazy';
+    image.loading = full ? 'eager' : 'lazy';
     image.src = full ? '/characters/' + encodeURIComponent(character.avatar) : getThumbnailUrl('avatar', character.avatar);
     return image;
 }
@@ -103,6 +103,14 @@ export function mountHome(panel, chats, openChat) {
         brand.setAttribute('aria-expanded', String(open));
     };
     find('.homeClose').onclick = () => close(true);
+    const composer = find('.homeComposer');
+    composer.onclick = () => {
+        const shown = panel.classList.toggle('homeWriting');
+        composer.setAttribute('aria-expanded', String(shown));
+        composer.querySelector('span').textContent = shown ? 'Hide message bar' : 'Show message bar';
+        close(true);
+        if (shown) document.getElementById('send_textarea')?.focus({ preventScroll: true });
+    };
     find('.homeQuick').onclick = () => show('Quick access', true);
     assistant.addEventListener('click', event => {
         if (event.target.closest('button,a,.menu_button')) close();
@@ -306,4 +314,5 @@ export function mountHome(panel, chats, openChat) {
         controller.abort();
     });
     cleanup.observe(panel.parentNode, { childList: true });
+    return route.ready;
 }

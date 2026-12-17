@@ -4,7 +4,8 @@
     /* Follow Moonlit Echoes instead of maintaining a second sizing system. */
     --rn-top: var(--topBarBlockSize, 42px);
     --rn-switch-size: var(--stis--iconSize, min(calc(var(--rn-top) - 8px), calc(var(--topBarIconSize, 24px) + 2px)));
-    --rn-top-inset: 10px;
+    --rn-top-inset: 44px;
+    --rn-slide: .3s cubic-bezier(.22, .72, .24, 1);
     --rn-switch-gap: 6px;
 
     /* Larger portrait buttons used in the left manager section. */
@@ -41,18 +42,18 @@
         align-items: center;
         gap: 0;
         box-sizing: border-box;
-        padding: 0 5px 8px;
+        padding: 0 5px 46px;
         color: var(--rn-text);
         background-color: var(--rn-surface);
         border-right: 1px solid var(--chlo-glass-seam);
-        backdrop-filter: blur(var(--SmartThemeBlurStrength, 8px));
-        -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength, 8px));
+        backdrop-filter: var(--chlo-panel-filter);
+        -webkit-backdrop-filter: var(--chlo-panel-filter);
         box-shadow: none !important;
         contain: layout style;
         isolation: isolate;
         backface-visibility: hidden;
         pointer-events: auto !important;
-        transition: transform .18s ease;
+        transition: transform var(--rn-slide);
     }
 
     #rn-top-bar {
@@ -66,19 +67,19 @@
         grid-template-columns: 1fr auto 1fr;
         align-items: center;
         gap: 8px;
-        padding: 0 var(--rn-top-inset);
+        padding: 0 10px;
         box-sizing: border-box;
         color: var(--rn-text);
         background-color: var(--chlo-top-bar-tint);
         border-bottom: 1px solid var(--chlo-glass-seam);
         box-shadow: none !important;
-        backdrop-filter: blur(var(--SmartThemeBlurStrength, 8px));
-        -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength, 8px));
+        backdrop-filter: var(--chlo-panel-filter);
+        -webkit-backdrop-filter: var(--chlo-panel-filter);
         contain: layout style;
         isolation: isolate;
         backface-visibility: hidden;
         pointer-events: auto !important;
-        transition: left .18s ease, padding-left .18s ease;
+        transition: left var(--rn-slide), transform var(--rn-slide), visibility var(--rn-slide);
     }
 
 
@@ -138,8 +139,7 @@
     }
 
     .rn-nav-button,
-    .rn-top-icon,
-    #rn-reopen {
+    .rn-top-icon {
         pointer-events: auto !important;
         border: 0;
         color: inherit;
@@ -227,7 +227,7 @@
      * User CSS snippets own hover/active animations; Rivelle Navigator does
      * not add a gray selection box or a delayed accent line.
      */
-    .rn-nav-button:hover,
+    .rn-nav-button:not(.rn-edge-switch):hover,
     .rn-top-icon:hover,
     .rn-nav-button.active,
     .rn-top-icon.active {
@@ -517,10 +517,6 @@
         min-height: 0 !important;
     }
 
-    .rn-collapse-button {
-        opacity: .38;
-    }
-
     .rn-icon-host {
         width: 22px;
         height: 22px;
@@ -561,7 +557,7 @@
 
     #rn-top-actions {
         justify-self: end;
-        width: calc((var(--rn-switch-size) * 2) + var(--rn-switch-gap));
+        width: calc((var(--rn-switch-size) * 2) + var(--rn-switch-gap) + var(--rn-top-inset) - 10px);
         height: var(--rn-top);
         min-height: var(--rn-top);
         pointer-events: none;
@@ -735,41 +731,109 @@
         left: 0;
     }
 
-    #rn-reopen {
-        display: none;
-        position: absolute;
+    /* The same two manager buttons move down as their parent slides left.
+       Favorites keep their own scroll container and native click targets. */
+    #rn-left-actions {
+        max-height: calc(100dvh - var(--rn-top) - 224px);
+        flex: none;
+        overflow-y: auto;
+        scrollbar-width: none;
+        overscroll-behavior: contain;
+    }
+
+    #rn-rail-lower {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 100%;
+        flex: 1;
+        min-height: 0;
+        container-type: size;
+    }
+
+    #rn-manager-duplicates {
+        flex: none;
+        transition: transform var(--rn-slide);
+    }
+
+    body.rn-collapsed #rn-manager-duplicates {
+        transform: translate(var(--rn-rail), calc(100cqh - 100% - 14px));
+    }
+
+    body.rn-collapsed #rn-manager-duplicates .rn-manager-divider { visibility: hidden; }
+
+    body.rn-collapsed .rn-manager-duplicate {
+        opacity: 1;
+        background-color: var(--rn-surface);
+        box-shadow: inset 0 0 0 1px var(--rn-accent), 0 2px 6px #0004;
+    }
+
+    body.rn-top-collapsed #rn-top-bar {
+        transform: translateY(-100%);
+        visibility: hidden;
+    }
+
+    /* Only the two native triggers move. Their drawers still open from the rail. */
+    body.rivelle-navigator-enabled :is(#rightNavHolder, #persona-management-button) > .drawer-toggle {
+        transition: top var(--rn-slide), visibility var(--rn-slide);
+    }
+
+    body.rivelle-navigator-enabled.rn-top-collapsed #top-settings-holder :is(#rightNavHolder, #persona-management-button) > .drawer-toggle {
+        top: calc(var(--rn-top) / -2) !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+    }
+
+    body.rivelle-navigator-enabled.rn-top-collapsed:not(.waifuMode) #sheld {
+        --chlo-chat-top: 0px;
+    }
+
+    #rn-home {
+        height: var(--rn-top);
+        font-size: 15px;
+    }
+
+    body:has(#chat > .welcomePanel) #rn-home { display: none; }
+
+    #rn-shell .rn-edge-switch {
+        position: fixed;
         z-index: 9300;
-        left: 0;
-        top: 50%;
-        transform: translateY(-50%);
-        width: 18px;
-        height: 46px;
-        padding: 0;
-        border-radius: 0 8px 8px 0;
         color: var(--rn-text);
-
-        /* Keep the hit area, hide the visual tab until hover/focus. */
-        background: transparent;
-        border: 1px solid transparent;
-        border-left: 0;
-        opacity: 0;
-
-        transition:
-            opacity .15s ease,
-            background-color .15s ease,
-            border-color .15s ease;
+        padding: 0;
+        opacity: .68;
+        border-radius: 50%;
+        font-size: 14px;
     }
 
-    body.rn-collapsed #rn-reopen {
-        display: grid;
-        place-items: center;
+    #rn-collapse { bottom: 6px; left: 6px; }
+    #rn-toggle-top { top: 0; right: 4px; height: var(--rn-top); }
+    #rn-shell #rn-toggle-top { border-radius: 0 0 13px 13px; }
+    body:has(#chat > .welcomePanel) #rn-shell {
+        --chlo-glass-seam: var(--SmartThemeBorderColor);
+    }
+    .rn-edge-switch i { transition: transform var(--rn-slide); }
+    #rn-toggle-top i { transform: rotate(90deg); }
+    #rn-toggle-top[aria-expanded="false"] i { transform: rotate(270deg); }
+    #rn-collapse[aria-expanded="false"] i { transform: rotate(180deg); }
+
+    #rn-shell .rn-edge-switch[aria-expanded="false"] {
+        background-color: var(--rn-surface);
+        backdrop-filter: var(--chlo-panel-filter);
+        -webkit-backdrop-filter: var(--chlo-panel-filter);
+        box-shadow: inset 0 0 0 1px var(--SmartThemeBorderColor);
+        opacity: 1;
     }
 
-    body.rn-collapsed #rn-reopen:hover,
-    body.rn-collapsed #rn-reopen:focus-visible {
-        opacity: .8;
-        background: var(--rn-surface);
-        border-color: var(--rn-line);
-        border-left: 0;
+    #rn-shell #rn-toggle-top[aria-expanded="false"] { background-color: var(--chlo-top-bar-tint); }
+
+    #rn-shell .rn-edge-switch:is(:hover, :focus-visible) {
+        opacity: 1;
+        color: var(--rn-accent);
+    }
+
+    body.reduced-motion { --rn-slide: 0s; }
+
+    @media (prefers-reduced-motion: reduce) {
+        body.rivelle-navigator-enabled { --rn-slide: 0s; }
     }
 }

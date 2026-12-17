@@ -1,3 +1,4 @@
+import { withJournalTransition } from './chlolirium/home/transition.js';
 import { Fuse } from '../lib.js';
 
 import {
@@ -1907,17 +1908,19 @@ export async function openGroupById(groupId) {
         select_group_chats(groupId, false);
 
         if (selected_group !== groupId) {
-            groupChatQueueOrder = new Map();
-            setCharacterId(undefined);
-            setCharacterName('');
-            resetSelectedGroup();
-            await clearChat({ clearData: true });
-            cancelTtsPlay();
-            selected_group = groupId;
-            setEditedMessageId(undefined);
-            updateChatMetadata({}, true);
-            await getGroupChat(groupId);
-            return true;
+            return withJournalTransition(async () => {
+                groupChatQueueOrder = new Map();
+                setCharacterId(undefined);
+                setCharacterName('');
+                resetSelectedGroup();
+                await clearChat({ clearData: true });
+                cancelTtsPlay();
+                selected_group = groupId;
+                setEditedMessageId(undefined);
+                updateChatMetadata({}, true);
+                await getGroupChat(groupId);
+                return true;
+            });
         }
     }
 

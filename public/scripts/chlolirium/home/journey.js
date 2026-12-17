@@ -90,6 +90,7 @@ export function mountJourney(panel, state, save, signal, journal) {
 
     // Decode the destination offscreen. A second request supersedes a slow load.
     let request = 0;
+    let reveal;
     async function go(next, direction = 1) {
         const ticket = ++request;
         target = (next + scenes.length) % scenes.length;
@@ -106,6 +107,9 @@ export function mountJourney(panel, state, save, signal, journal) {
             }
             return;
         }
+        // A fast second step can decode before the previous blend is finished.
+        // Leave the opaque layer mounted until the current painting covers it.
+        if (reveal) await reveal;
         if (signal.aborted || ticket !== request) return;
         const previous = art.lastElementChild;
         const from = scenes[index].file;
@@ -114,29 +118,32 @@ export function mountJourney(panel, state, save, signal, journal) {
             state.scene = file;
             save();
         }
-        art.replaceChildren(image);
-        if (previous && !paused) {
+        if (previous && !paused && !reduce.matches && !document.body.classList.contains('reduced-motion') && !document.hidden) {
+            art.append(image);
             travel = time;
             const glass = file.startsWith('The-Looking-Glass') && from.startsWith('The-Looking-Glass');
             const threshold = from === 'The-Looking-Glass-Lantern-Lane' || from === 'Gate-of-Two-Seasons-Dusk' || from === 'Rose-Gate';
-            const duration = glass || threshold ? 1500 : 930;
-            art.prepend(previous);
+            const duration = glass || threshold ? 980 : 640;
             // These two paintings share a frame. Reveal the street from the
             // butterfly's landing point while the library itself stands still.
+            let animation;
             if (glass) {
-                image.animate([
+                animation = image.animate([
                     { clipPath: 'ellipse(0% 0% at 50% 48%)', opacity: .1 },
                     { clipPath: 'ellipse(16% 43% at 50% 48%)', opacity: 1, offset: .78 },
                     { clipPath: 'ellipse(80% 90% at 50% 48%)', opacity: 1 },
-                ], { duration, easing: 'ease-in-out' }).onfinish = () => previous.remove();
+                ], { duration, easing: 'ease-in-out' });
             } else {
-                const zoom = threshold && direction > 0 ? 1.65 : direction > 0 ? 1.16 : 1.01;
+                const zoom = threshold && direction > 0 ? 1.26 : direction > 0 ? 1.08 : 1.01;
                 previous.animate([{ transform: 'scale(1)' }, { transform: 'scale(' + zoom + ')' }], duration);
-                image.animate([
-                    { opacity: 0, transform: 'scale(' + (direction > 0 ? 1.04 : 1.16) + ')' },
+                animation = image.animate([
+                    { opacity: 0, transform: 'scale(' + (direction > 0 ? 1.025 : 1.08) + ')' },
                     { opacity: 1, transform: 'scale(1)' },
-                ], { duration, easing: 'ease-in-out' }).onfinish = () => previous.remove();
+                ], { duration, easing: 'ease-in-out' });
             }
+            reveal = animation.finished.catch(() => {}).then(() => previous.remove());
+        } else {
+            art.replaceChildren(image);
         }
         vista.classList.remove('homeRose', 'homeWarm');
         interact(file);
@@ -413,6 +420,5 @@ export function mountJourney(panel, state, save, signal, journal) {
         cancelAnimationFrame(frame);
     });
     sync();
-    void go(index);
-    return { scenes, go, worlds };
+    return { scenes, go, worlds, ready: go(index) };
 }

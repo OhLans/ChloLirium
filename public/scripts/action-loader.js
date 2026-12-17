@@ -475,9 +475,6 @@ export function getLoaderHandleById(id) {
 /** @type {Popup|null} The current loader overlay popup */
 let loaderPopup = null;
 
-/** Whether the initial HTML preloader has been removed */
-let preloaderYoinked = false;
-
 /**
  * Creates the default loader overlay element.
  * Always returns a fresh element instance.
@@ -582,10 +579,6 @@ async function hideOverlay() {
 
         function cleanup() {
             loaderElement.remove();
-            // Yoink preloader entirely; it only exists to cover up unstyled content while loading JS
-            // If it's present, we remove it once and then it's gone.
-            yoinkPreloader();
-
             loaderPopup.complete(POPUP_RESULT.AFFIRMATIVE)
                 .catch((err) => console.error('Error completing loaderPopup:', err))
                 .finally(() => {
@@ -600,16 +593,6 @@ async function hideOverlay() {
             'opacity': '0',
         });
     });
-}
-
-/**
- * Removes the initial HTML preloader element.
- * Called once after the first loader hide.
- */
-function yoinkPreloader() {
-    if (preloaderYoinked) return;
-    document.getElementById('preloader')?.remove();
-    preloaderYoinked = true;
 }
 
 // ============================================================================

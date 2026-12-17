@@ -1,3 +1,4 @@
+import { showMessageBar } from './frontent-test-utils.js';
 import { test, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
@@ -69,6 +70,7 @@ async function openApp(page, width, height) {
     await page.waitForFunction(() => !document.getElementById('preloader'));
     await page.waitForFunction(async () => (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
     await page.evaluate(() => document.querySelectorAll('dialog[open] .popup-button-ok').forEach(button => button.click()));
+    await showMessageBar(page);
     return page.locator('#chlo-quick-replies-drawer');
 }
 
@@ -250,10 +252,12 @@ test('select all is filtered and a failed deletion stays selected for retry', as
 
 test('desktop opens a centered library with a separate detail and no duplicate drawer or composer shortcut', async ({ page }) => {
     const drawer = await openApp(page, 1920, 1000);
-    const chat = page.locator('#sheld');
-    const centeredAt = (await chat.boundingBox()).x;
+    // Measure the artwork without its deliberate cursor parallax.
+    await page.locator('.homePause[aria-label="Pause motion"]').click();
+    const wallpaper = page.locator('.homeVista');
+    const centeredAt = (await wallpaper.boundingBox()).x;
     await openDrawer(page);
-    expect((await chat.boundingBox()).x).toBeCloseTo(centeredAt, 0);
+    expect((await wallpaper.boundingBox()).x).toBeCloseTo(centeredAt, 0);
     const search = drawer.getByRole('searchbox');
     await search.fill('brief');
     await expect(drawer.getByRole('button', { name: /Private Tools/ })).toHaveCount(0);
@@ -264,7 +268,7 @@ test('desktop opens a centered library with a separate detail and no duplicate d
     await expect(matchedSet).toBeVisible();
     await drawer.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(matchedSet).toBeFocused();
-    expect((await chat.boundingBox()).x).toBeCloseTo(centeredAt, 0);
+    expect((await wallpaper.boundingBox()).x).toBeCloseTo(centeredAt, 0);
 
     await drawer.getByRole('button', { name: 'Active sets' }).click();
     await expect(drawer.getByRole('checkbox', { name: 'Show buttons for Chat Styles' })).toBeChecked();

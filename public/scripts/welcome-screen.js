@@ -28,6 +28,7 @@ import {
     unshallowCharacter,
     updateRemoteChatName,
 } from '../script.js';
+import { finishOpening, withJournalTransition } from './chlolirium/home/transition.js';
 import { mountHome, updateHomeCard } from './chlolirium/home/index.js';
 import { getRegexedString, regex_placement } from './extensions/regex/engine.js';
 import { deleteGroupChatByName, getGroupAvatar, groups, is_group_generating, openGroupById, openGroupChat } from './group-chats.js';
@@ -374,7 +375,7 @@ async function sendWelcomePanel(chats, expand = false) {
         });
         fragment.querySelectorAll('button.openTemporaryChat').forEach((button) => {
             button.addEventListener('click', async () => {
-                await newAssistantChat({ temporary: true });
+                await withJournalTransition(() => newAssistantChat({ temporary: true }));
                 if (sendTextArea instanceof HTMLTextAreaElement) {
                     sendTextArea.focus();
                 }
@@ -466,7 +467,7 @@ async function sendWelcomePanel(chats, expand = false) {
             throw error;
         }
         chatElement.append(panel);
-        mountHome(panel, chats, openRecentCharacterChat);
+        await mountHome(panel, chats, openRecentCharacterChat);
         if (expand) {
             chatElement.querySelectorAll('button.showMoreChats').forEach((button) => {
                 if (button instanceof HTMLButtonElement) {
@@ -491,20 +492,22 @@ async function openRecentCharacterChat(avatarId, fileName) {
         return;
     }
 
-    try {
-        await selectCharacterById(characterId);
-        setActiveCharacter(avatarId);
-        saveSettingsDebounced();
-        const currentChatId = getCurrentChatId();
-        if (currentChatId === fileName) {
-            console.debug(`Chat ${fileName} is already open.`);
-            return;
+    return withJournalTransition(async () => {
+        try {
+            await selectCharacterById(characterId);
+            setActiveCharacter(avatarId);
+            saveSettingsDebounced();
+            const currentChatId = getCurrentChatId();
+            if (currentChatId === fileName) {
+                console.debug(`Chat ${fileName} is already open.`);
+                return;
+            }
+            await openCharacterChat(fileName);
+        } catch (error) {
+            console.error('Error opening recent chat:', error);
+            toastr.error(t`Failed to open recent chat. See console for details.`);
         }
-        await openCharacterChat(fileName);
-    } catch (error) {
-        console.error('Error opening recent chat:', error);
-        toastr.error(t`Failed to open recent chat. See console for details.`);
-    }
+    });
 }
 
 /**
@@ -519,20 +522,22 @@ async function openRecentGroupChat(groupId, fileName) {
         return;
     }
 
-    try {
-        await openGroupById(groupId);
-        setActiveGroup(groupId);
-        saveSettingsDebounced();
-        const currentChatId = getCurrentChatId();
-        if (currentChatId === fileName) {
-            console.debug(`Chat ${fileName} is already open.`);
-            return;
+    return withJournalTransition(async () => {
+        try {
+            await openGroupById(groupId);
+            setActiveGroup(groupId);
+            saveSettingsDebounced();
+            const currentChatId = getCurrentChatId();
+            if (currentChatId === fileName) {
+                console.debug(`Chat ${fileName} is already open.`);
+                return;
+            }
+            await openGroupChat(groupId, fileName);
+        } catch (error) {
+            console.error('Error opening recent group chat:', error);
+            toastr.error(t`Failed to open recent group chat. See console for details.`);
         }
-        await openGroupChat(groupId, fileName);
-    } catch (error) {
-        console.error('Error opening recent group chat:', error);
-        toastr.error(t`Failed to open recent group chat. See console for details.`);
-    }
+    });
 }
 
 /**
@@ -930,13 +935,19 @@ export function assignCharacterAsAssistant(characterId) {
     toastr.success(t`Set ${character.name} as your assistant.`);
 }
 
-export function initWelcomeScreen() {
+export function initWelcomeScreen(restoringChat = null) {
     PinnedChatsManager.init();
 
-    const events = [event_types.CHAT_CHANGED, event_types.APP_READY];
-    for (const event of events) {
-        eventSource.makeFirst(event, openWelcomeScreen);
-    }
+    eventSource.makeFirst(event_types.CHAT_CHANGED, openWelcomeScreen);
+    eventSource.makeFirst(event_types.APP_READY, async () => {
+        try {
+            await restoringChat;
+            await openWelcomeScreen();
+        } finally {
+            // The first view is ready. Other extensions may still be starting.
+            void finishOpening();
+        }
+    });
 
     eventSource.on(event_types.CHARACTER_MANAGEMENT_DROPDOWN, (target) => {
         if (target !== 'set_as_assistant') {

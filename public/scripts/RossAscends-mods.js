@@ -690,9 +690,9 @@ export function initRossMods() {
     // initial status check
     checkStatusDebounced();
 
-    if (power_user.auto_load_chat) {
-        RA_autoloadchat();
-    }
+    const restoringChat = power_user.auto_load_chat
+        ? RA_autoloadchat().catch(error => console.error('Could not restore the last chat.', error))
+        : null;
 
     if (power_user.auto_connect) {
         RA_autoconnect();
@@ -1259,6 +1259,18 @@ export function initRossMods() {
                 $('.draggable:first').remove();
                 return;
             }
+
+            // Journal is the final Escape destination, after the existing
+            // editor, generation, menu and drawer shortcuts have had priority.
+            if (!event.repeat && !event.isComposing && !isModifiedKeyboardEvent(event)
+                && !is_send_press && !is_group_generating && !isNanogallery2LightboxActive()
+                && (event.target === document.body || event.target === hotkeyTargets.send_textarea)
+                && !hotkeyTargets.send_textarea.value && !window.getSelection()?.toString()
+                && !document.querySelector('.chlo-transition, #preloader, dialog[open], .openDrawer, .reasoning_edit_textarea')
+                && !$('#options, #extensionsMenu, #chlo-emoji-panel, [role="menu"], .popup').is(':visible')
+                && document.querySelector('#chat > .mes') && !document.querySelector('#chat > .welcomePanel')) {
+                document.getElementById('option_close_chat')?.click();
+            }
         }
 
 
@@ -1268,4 +1280,6 @@ export function initRossMods() {
             console.log('Ctrl +' + event.key + ' pressed!');
         }
     }
+
+    return restoringChat;
 }

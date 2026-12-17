@@ -1,3 +1,4 @@
+import { showMessageBar } from './frontent-test-utils.js';
 import { test, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, writeFile, copyFile, appendFile, rename, rm } from 'node:fs/promises';
@@ -162,6 +163,7 @@ test('all native interface features work when the entire extension system is dis
     await expect(page.locator('#extensionTopBar')).toHaveCount(1);
     await expect(page.locator('#rn-top-worldinfo .chlo-lore-trigger')).toBeVisible();
     expect(await page.evaluate(async () => (await import('/scripts/extensions.js')).extensionNames)).toEqual([]);
+    await showMessageBar(page);
     await page.locator('#quickPersona').click();
     await expect(page.locator('#quickPersonaMenu')).toBeVisible();
     await page.locator('#addEmojiButton').click();
@@ -1557,6 +1559,7 @@ test('portrait circles share geometry in Navigator, clean toolbar and scaled lay
 test('Composer Glass inserts repeated emoji at the caret and stays open during typing', async ({ page }) => {
     const picker = page.getByRole('dialog', { name: 'Emoji', exact: true });
     await expect(picker).toBeHidden();
+    await showMessageBar(page);
     const textarea = page.locator('#send_textarea');
     await textarea.evaluate(e => {
         e.value = 'Hello there';
@@ -1584,6 +1587,7 @@ test('Composer Glass inserts repeated emoji at the caret and stays open during t
 });
 
 test('Composer Glass draws categories immediately, limits the mounted grid, and supports keyboard search', async ({ page }) => {
+    await showMessageBar(page);
     await page.locator('#addEmojiButton').click();
     const picker = page.getByRole('dialog', { name: 'Emoji', exact: true });
     await expect(picker.getByRole('grid').getByRole('button', { name: 'Grinning Face', exact: true })).toBeVisible();
@@ -1645,6 +1649,7 @@ test('Composer Glass shows cached recents before the catalogue and retains legac
     await page.reload();
     await page.waitForFunction(async () => (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
     await expect(page.locator('#chlo-emoji-panel')).toBeAttached();
+    await showMessageBar(page);
     await page.locator('#addEmojiButton').click();
     const picker = page.getByRole('dialog', { name: 'Emoji', exact: true });
     try {
@@ -1667,6 +1672,7 @@ test('Composer Glass shows cached recents before the catalogue and retains legac
     await page.reload();
     await page.waitForFunction(async () => (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
     await expect(page.locator('#chlo-emoji-panel')).toBeAttached();
+    await showMessageBar(page);
     await page.locator('#addEmojiButton').click();
     await expect(recent.getByRole('button', { name: 'Party Popper' })).toBeVisible();
     await expect(recent.getByRole('button', { name: 'Thumbs Up' })).toHaveText('👍🏿');
@@ -1676,6 +1682,7 @@ test('Composer Glass stays clear of wide chats and the phone keyboard', async ({
     await page.setViewportSize({ width: 1920, height: 900 });
     await page.evaluate(() => document.body.classList.remove('no-blur'));
     await page.addStyleTag({ content: 'em-emoji-picker{position:fixed!important;bottom:3px!important;right:124px!important;transform:none!important;}' });
+    await showMessageBar(page);
     await page.locator('#addEmojiButton').click();
     const picker = page.getByRole('dialog', { name: 'Emoji', exact: true });
     await picker.getByRole('grid').waitFor();
@@ -1722,6 +1729,7 @@ test('Composer Glass stays clear of wide chats and the phone keyboard', async ({
 
     await page.setViewportSize({ width: 390, height: 844 });
     await picker.getByRole('button', { name: 'Close emoji picker' }).click();
+    await showMessageBar(page);
     await page.locator('#addEmojiButton').click();
     await expect(picker.getByRole('searchbox')).not.toBeFocused();
     const composerGap = await picker.evaluate(e => document.getElementById('send_form').getBoundingClientRect().top - e.getBoundingClientRect().bottom);
@@ -1744,6 +1752,7 @@ test('classic navigation uses shared menu blur and keeps custom tints and emoji 
         document.body.classList.remove('no-blur');
         document.documentElement.style.setProperty('--blurStrength', '8');
     });
+    await showMessageBar(page);
     await page.locator('#addEmojiButton').click();
     await page.locator('[data-rn-key="usersettings"]').click();
     const drawer = page.locator('#user-settings-block');
@@ -1879,6 +1888,7 @@ test('chat completion tabs preserve native controls through tab switching and di
 });
 
 test('Quick Persona switches the native persona and updates both portrait controls', async ({ page }) => {
+    await showMessageBar(page);
     await page.locator('#quickPersona').click();
     await page.locator('#quickPersonaMenu').waitFor();
     const second = page.locator('#quickPersonaMenu img[src*="qa-second.png"]');
@@ -3075,7 +3085,9 @@ test('Top Info Bar reuses its live controls and the floating position and chat b
     await page.setViewportSize({ width: 1440, height: 900 });
     const toolbar = page.locator('#extensionTopBar');
     const name = toolbar.locator('#rn-chat-name');
-    await expect(page.locator('#sheld > #extensionTopBar')).toBeVisible();
+    const chatToolbar = page.locator('#sheld > #extensionTopBar');
+    await expect(chatToolbar).toBeAttached();
+    await expect(chatToolbar).toBeHidden(); // The Journal has no chat header.
     await expect(page.locator('#rn-top-bar #rn-chat-identity')).toHaveCount(0);
     const mode = await openToolbarPlacement(page);
     await expect(mode).toHaveValue('chat');
@@ -3224,6 +3236,13 @@ test('Top Info Bar reuses its live controls and the floating position and chat b
     await expect.poll(async () => Math.abs((await floating.boundingBox()).x - moved.x)).toBeLessThan(3);
     await expect.poll(async () => Math.abs((await floating.boundingBox()).y - moved.y)).toBeLessThan(3);
 
+    // Reload lands on the Journal by default. Open the saved chat again
+    // before checking its in-chat toolbar and the connection profile menu.
+    await page.locator('#preloader').waitFor({ state: 'detached' });
+    await page.evaluate(async () => {
+        const ctx = SillyTavern.getContext();
+        await ctx.selectCharacterById(ctx.characters.findIndex(c => c.name === 'Toolbar QA Archivist'));
+    });
     await (await openToolbarPlacement(page)).selectOption('chat');
     await expect(page.locator('#sheld > #extensionTopBar')).toBeVisible();
     await expect(page.locator('#rn-chat-identity')).toHaveCount(0);

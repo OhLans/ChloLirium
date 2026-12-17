@@ -48,3 +48,13 @@ export const testSetup = {
         return await page.locator('body.login').count() > 0;
     },
 };
+
+/** Open the real composer on the Journal when a test needs its chat tools. */
+export async function showMessageBar(page) {
+    await page.locator('#preloader').waitFor({ state: 'detached' });
+    if (await page.locator('#form_sheld').isHidden()) {
+        await page.locator('.homeBrand').click();
+        await page.getByRole('button', { name: 'Show message bar' }).click();
+    }
+    await page.locator('#send_form').waitFor({ state: 'visible' });
+}

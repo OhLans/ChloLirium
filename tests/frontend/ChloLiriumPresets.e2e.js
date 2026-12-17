@@ -1,3 +1,4 @@
+import { showMessageBar } from './frontent-test-utils.js';
 import { test as base, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
@@ -79,6 +80,7 @@ test.beforeEach(async ({ page, presetProfile }) => {
     await page.waitForFunction(() => !document.getElementById('preloader'));
     await page.waitForFunction(async () => (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
     await page.evaluate(() => document.querySelectorAll('dialog[open] .popup-button-ok').forEach(button => button.click()));
+    await showMessageBar(page);
     await page.locator('[data-rn-key="aiconfig"]').click();
     await expect(page.locator('#left-nav-panel')).toHaveClass(/openDrawer/);
 });

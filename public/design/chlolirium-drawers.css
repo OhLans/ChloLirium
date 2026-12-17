@@ -5,7 +5,8 @@ body {
 }
 
 @media (min-width: 1050px) {
-    body.rivelle-navigator-enabled:not(.rn-collapsed) {
+    /* The two manager shortcuts still occupy this strip when retracted. */
+    body.rivelle-navigator-enabled {
         --chlo-settings-inset: var(--rn-rail, 48px);
     }
 }

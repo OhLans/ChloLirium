@@ -285,6 +285,7 @@ import { initBulkEdit } from './scripts/bulk-edit.js';
 import { getContext } from './scripts/st-context.js';
 import { extractReasoningFromData, extractReasoningSignatureFromData, initReasoning, parseReasoningInSwipes, PromptReasoning, ReasoningHandler, removeReasoningFromString, updateReasoningUI } from './scripts/reasoning.js';
 import { accountStorage } from './scripts/util/AccountStorage.js';
+import { withJournalTransition } from './scripts/chlolirium/home/transition.js';
 import { initWelcomeScreen, openPermanentAssistantChat, openPermanentAssistantCard, getPermanentAssistantAvatar } from './scripts/welcome-screen.js';
 import { initDataMaid } from './scripts/data-maid.js';
 import { clearItemizedPrompts, deleteItemizedPromptForMessage, deleteItemizedPrompts, findItemizedPromptSet, initItemizedPrompts, itemizedParams, itemizedPrompts, loadItemizedPrompts, promptItemize, replaceItemizedPromptText, saveItemizedPrompts, swapItemizedPrompts } from './scripts/itemized-prompts.js';
@@ -711,20 +712,6 @@ async function firstLoadInit() {
     const initLoaderOverlay = loader.createOverlay();
     initLoaderOverlay.classList.add('splash-screen');
 
-    const splashLogo = document.createElement('img');
-    splashLogo.src = '/img/logo.png';
-    splashLogo.alt = 'SillyTavern';
-    splashLogo.className = 'splash-logo';
-    splashLogo.ariaLabel = t`SillyTavern Logo`;
-
-    const splashMessage = document.createElement('h2');
-    splashMessage.className = 'splash-message';
-    splashMessage.textContent = t`Initializing…`;
-    splashMessage.dataset.i18n = 'Initializing…';
-
-    initLoaderOverlay.prepend(splashLogo);
-    initLoaderOverlay.appendChild(splashMessage);
-
     const initLoaderHandle = loader.show({
         slug: 'app-init',
         toastMode: loader.ToastMode.NONE,
@@ -774,7 +761,7 @@ async function firstLoadInit() {
     initMacroAutoComplete();
     initWorldInfo();
     initHorde();
-    initRossMods();
+    const restoringChat = initRossMods();
     initStats();
     initCfg();
     initLogprobs();
@@ -783,7 +770,7 @@ async function firstLoadInit() {
     initSettingsSearch();
     initBulkEdit();
     initReasoning();
-    initWelcomeScreen();
+    initWelcomeScreen(restoringChat);
     await initScrapers();
     initCustomSelectedSamplers();
     initDataMaid();
@@ -897,16 +884,18 @@ export async function selectCharacterById(id, { switchMenu = true } = {}) {
     if (selected_group || String(this_chid) !== String(id)) {
         //if clicked on a different character from what was currently selected
         if (!is_send_press) {
-            setCharacterId(undefined);
-            setCharacterName('');
-            resetSelectedGroup();
-            await clearChat({ clearData: true });
-            cancelTtsPlay();
-            this_edit_mes_id = undefined;
-            selected_button = 'character_edit';
-            setCharacterId(id);
-            chat_metadata = {};
-            await getChat();
+            return withJournalTransition(async () => {
+                setCharacterId(undefined);
+                setCharacterName('');
+                resetSelectedGroup();
+                await clearChat({ clearData: true });
+                cancelTtsPlay();
+                this_edit_mes_id = undefined;
+                selected_button = 'character_edit';
+                setCharacterId(id);
+                chat_metadata = {};
+                await getChat();
+            });
         }
     } else {
         //if clicked on character that was already selected
@@ -8036,6 +8025,7 @@ export async function getSettings(initLoaderHandle = null) {
 
         if (firstRun) {
             await initLoaderHandle?.hide();
+            document.getElementById('preloader')?.remove();
             await doOnboarding(user_avatar);
             firstRun = false;
         }
@@ -10689,20 +10679,22 @@ export async function renameChat(oldFileName, newName) {
  */
 export async function closeCurrentChat() {
     if (is_send_press == false) {
-        await waitUntilCondition(() => !isChatSaving, debounce_timeout.extended, 10);
-        await clearChat({ clearData: true });
-        resetSelectedGroup();
-        setCharacterId(undefined);
-        setCharacterName('');
-        setActiveCharacter(null);
-        setActiveGroup(null);
-        this_edit_mes_id = undefined;
-        chat_metadata = {};
-        selected_button = 'characters';
-        $('#rm_button_selected_ch').children('h2').text('');
-        select_rm_characters();
-        await eventSource.emit(event_types.CHAT_CHANGED, getCurrentChatId());
-        return true;
+        return withJournalTransition(async () => {
+            await waitUntilCondition(() => !isChatSaving, debounce_timeout.extended, 10);
+            await clearChat({ clearData: true });
+            resetSelectedGroup();
+            setCharacterId(undefined);
+            setCharacterName('');
+            setActiveCharacter(null);
+            setActiveGroup(null);
+            this_edit_mes_id = undefined;
+            chat_metadata = {};
+            selected_button = 'characters';
+            $('#rm_button_selected_ch').children('h2').text('');
+            select_rm_characters();
+            await eventSource.emit(event_types.CHAT_CHANGED, getCurrentChatId());
+            return true;
+        }, true);
     } else {
         toastr.info(t`Please stop the message generation first.`);
         return false;
@@ -11995,7 +11987,23 @@ jQuery(async function () {
         });
     }
 
-    $('html').on('touchstart mousedown', async function (e) {
+    // On the Journal, closing a docked drawer changes the space available to
+    // the widgets and composer. Wait for the browser to resolve the click
+    // target before moving it out from under the pointer.
+    function dismissOnClick(target) {
+        return target instanceof Element && target.closest('#sheld')
+            && document.querySelector('#chat > .welcomePanel')
+            && target.closest('button, .recentChat, #form_sheld');
+    }
+
+    document.addEventListener('click', event => {
+        if (dismissOnClick(event.target)) dismissOutsideDrawers(event);
+    }, true);
+    $('html').on('touchstart mousedown', event => {
+        if (!dismissOnClick(event.target)) dismissOutsideDrawers(event);
+    });
+
+    function dismissOutsideDrawers(e) {
         const clickTarget = $(e.target);
 
         if (isExportPopupOpen
@@ -12043,7 +12051,7 @@ jQuery(async function () {
                 $openDrawers.toggleClass('closedDrawer openDrawer');
             }
         }
-    });
+    }
 
     $(document).on('click', '.inline-drawer-toggle', async function (e) {
         if ($(e.target).hasClass('text_pole')) {

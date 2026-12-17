@@ -1,3 +1,4 @@
+import { showMessageBar } from './frontent-test-utils.js';
 import { test, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -71,10 +72,12 @@ async function waitReady(page) {
     await page.waitForFunction(async () => (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
     await page.evaluate(() => document.querySelectorAll('dialog[open] .popup-button-ok').forEach(button => button.click()));
     await expect(page.locator('#chlo-settings-heading')).toBeAttached();
-    await expect(page.locator('#extensionsMenuButton')).toBeVisible();
+    await page.locator('#preloader').waitFor({ state: 'detached' });
+    await expect(page.locator('#extensionsMenuButton')).toBeAttached();
 }
 
 async function openAppearance(page) {
+    await showMessageBar(page);
     await page.locator('#extensionsMenuButton').click();
     const menu = page.locator('#extensionsMenu');
     await menu.getByRole('button', { name: 'Chat Appearance', exact: true }).click();
@@ -523,6 +526,7 @@ test('Interface settings and the shortcuts share appearance and restore it from 
     await openInterfaceSettings(page, /^Story Tracker /);
     await expect(drawer.getByLabel('Spark', { exact: true })).toHaveValue('#efbe86');
     await close.click();
+    await showMessageBar(page);
     await page.locator('#extensionsMenuButton').click();
     await page.locator('#extensionsMenu').getByRole('button', { name: 'Story Tracker', exact: true }).click();
     await expect(page.locator('#chlo-tracker')).toHaveCSS('--tracker-spark', '#efbe86');
@@ -688,6 +692,7 @@ async function openHomeShortcuts(page) {
 }
 
 test('Welcome keeps the same greeting, artwork and shortcuts when chat surfaces change', async ({ page }) => {
+    await showMessageBar(page);
     await openHomeShortcuts(page);
     const drawer = await openAppearance(page);
     const style = drawer.getByRole('combobox', { name: 'Chat style', exact: true });
@@ -1302,4 +1307,145 @@ test('Recent chats and portraits move, resize and reset their own sizes independ
     await expect(home.locator('.homeScene span')).toHaveText('The Writer’s Attic');
     await recent.locator('.homeResize').press('Enter');
     await expectBox(recent, movedList);
+});
+
+test('Journal keeps both manager portraits operable and Hotswap scroll intact when the bars retract independently', async ({ page }) => {
+    test.setTimeout(60_000);
+    const top = page.locator('#rn-toggle-top');
+    const left = page.locator('#rn-collapse');
+    const managers = page.locator('.rn-manager-duplicate');
+    const favorites = page.locator('#rn-hotswap-section');
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.evaluate(async () => {
+        const { characters } = await import('/script.js');
+        for (const card of characters) card.fav = true;
+        await (await import('/scripts/RossAscends-mods.js')).favsToHotswap();
+    });
+    await expect(favorites.locator('.rn-hotswap-item').nth(1)).toBeVisible();
+    // Constrain the list just enough for the two fixture characters to overflow.
+    const scroll = await favorites.evaluate(list => {
+        list.style.maxHeight = '51px';
+        list.scrollTop = list.scrollHeight;
+        return list.scrollTop;
+    });
+    expect(scroll).toBeGreaterThan(0);
+    const wallpaper = await page.locator('.homeArt').boundingBox();
+    await left.click();
+    await expect(left).toHaveAttribute('aria-expanded', 'false');
+    await expect(top).toHaveAttribute('aria-expanded', 'true');
+    await expect(favorites).not.toBeInViewport();
+    await top.click();
+    await expect(page.locator('#rn-top-bar')).toBeHidden();
+    await expect(page.locator('#persona-management-button > .drawer-toggle')).toBeHidden();
+    await expect(managers).toHaveCount(2);
+    await expect.poll(async () => (await managers.first().boundingBox()).y).toBeGreaterThan(550);
+    for (const [key, id] of [['personas', '#PersonaManagement'], ['characters', '#right-nav-panel']]) {
+        const button = page.locator('[data-rn-manager-duplicate="' + key + '"]');
+        await expect(button).toBeInViewport({ ratio: 1 });
+        await button.click();
+        await expect(page.locator(id)).toHaveClass(/openDrawer/);
+        await button.click();
+        await expect(page.locator(id)).not.toHaveClass(/openDrawer/);
+    }
+    await left.click();
+    await expect(favorites).toBeInViewport({ ratio: .95 });
+    await expect(favorites).toHaveJSProperty('scrollTop', scroll);
+    await expect(top).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('#rn-top-bar')).toBeHidden();
+    expect(await page.locator('.homeArt').boundingBox()).toEqual(wallpaper);
+    await favorites.locator('.rn-hotswap-item').nth(1).click();
+    await expect(page.locator('#chat > .mes').first()).toBeVisible();
+    await expect(page.locator('.chlo-transition')).toHaveCount(0);
+    await expect(top).toHaveAttribute('aria-expanded', 'false');
+    await top.press('Enter');
+    await expect(page.locator('#rn-home')).toBeVisible();
+    await expect(left).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('Journal covers slow chat loads and returns to fully rendered artwork without flashing the composer', async ({ page }) => {
+    test.setTimeout(60_000);
+    const form = page.locator('#form_sheld');
+    const portrait = page.locator('.homeOpen').first();
+    const cover = page.locator('.chlo-transition');
+    await expect(form).toBeHidden();
+    await showMessageBar(page);
+    const draft = page.locator('#send_textarea');
+    await draft.fill('Still here');
+    await page.locator('.homeBrand').click();
+    await page.locator('.homeComposer').click();
+    await expect(form).toBeHidden();
+    await expect(draft).toHaveValue('Still here');
+    await draft.evaluate(field => { field.value = ''; });
+    await page.locator('#rn-collapse').click();
+    await page.route('**/api/chats/get', async route => {
+        await delay(350);
+        await route.continue();
+    });
+    await page.evaluate(() => {
+        window.gaps = [];
+        function sample() {
+            const art = document.querySelector('.homeArt img:last-child');
+            const screen = document.querySelector('.chlo-transition');
+            if (!document.querySelector('#chat > .mes') && !art?.naturalWidth
+                && (!screen || getComputedStyle(screen).opacity !== '1')) window.gaps.push(performance.now());
+            window.sampling = requestAnimationFrame(sample);
+        }
+        sample();
+    });
+    await portrait.click();
+    await expect(cover).toHaveCSS('opacity', '1');
+    await expect(page.locator('#chat > .mes').first()).toBeVisible();
+    await expect(cover).toHaveCount(0);
+    await expect(form).toBeVisible();
+    await draft.fill('Do not leave while typing');
+    await draft.press('Escape');
+    await expect(draft).toHaveValue('Do not leave while typing');
+    await draft.fill('');
+    await page.locator('#rn-home').click();
+    await expect(portrait).toBeVisible();
+    await expect(cover).toHaveCount(0);
+    await expect(form).toBeHidden();
+    await expect(page.locator('#rn-collapse')).toHaveAttribute('aria-expanded', 'false');
+    expect(await page.evaluate(() => {
+        cancelAnimationFrame(window.sampling);
+        return window.gaps;
+    })).toEqual([]);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await portrait.click();
+    await expect(page.locator('#chat > .mes').first()).toBeVisible();
+    await expect(cover).toHaveCount(0);
+    await draft.press('Escape');
+    await expect(portrait).toBeVisible();
+    await expect(cover).toHaveCount(0);
+});
+
+test('Journal keeps an opaque scene under fast successive steps and drops superseded destinations', async ({ page }) => {
+    const home = page.locator('#chat > .welcomePanel');
+    const scene = home.locator('.homeScene span');
+    const art = home.locator('.homeArt');
+    const next = home.locator('.homeNext');
+    // Keep the first transition in flight while the remaining scenes decode.
+    await art.evaluate(node => {
+        const observer = new MutationObserver(() => {
+            if (node.childElementCount > 2) window.extraLayers = true;
+            if (node.childElementCount !== 2 || window.firstBlend) return;
+            window.firstBlend = node.getAnimations({ subtree: true });
+            for (const animation of window.firstBlend) animation.playbackRate = .01;
+        });
+        observer.observe(node, { childList: true });
+    });
+    await next.click();
+    await expect(scene).toHaveText('Autumn Treetops');
+    await expect(art.locator('img')).toHaveCount(2);
+    await next.click();
+    await next.click();
+    await page.evaluate(async () => {
+        const image = new Image();
+        image.src = '/scripts/chlolirium/home/art/Lantern-Bridge.webp';
+        await image.decode();
+        for (const animation of window.firstBlend) animation.finish();
+    });
+    await expect(scene).toHaveText('Lantern Bridge');
+    await expect(art.locator('img')).toHaveCount(1);
+    expect(await page.evaluate(() => !!window.extraLayers)).toBe(false);
 });

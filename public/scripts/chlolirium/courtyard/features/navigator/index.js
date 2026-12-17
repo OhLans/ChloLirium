@@ -426,20 +426,19 @@ function build() {
         <div class="rn-divider"></div>
         <div id="rn-left-actions"></div>
 
-        <div id="rn-manager-duplicates">
-            <div class="rn-manager-divider" aria-hidden="true"></div>
-            <div id="rn-manager-duplicate-buttons"></div>
-        </div>
+        <div id="rn-rail-lower">
+            <div id="rn-manager-duplicates">
+                <div class="rn-manager-divider" aria-hidden="true"></div>
+                <div id="rn-manager-duplicate-buttons"></div>
+            </div>
 
-        <div id="rn-hotswap-divider" class="rn-manager-divider rn-hotswap-divider" hidden aria-hidden="true"></div>
-        <div id="rn-hotswap-section" hidden aria-label="Favorite character hot swaps">
-            <div id="rn-hotswap-list"></div>
-        </div>
+            <div id="rn-hotswap-divider" class="rn-manager-divider rn-hotswap-divider" hidden aria-hidden="true"></div>
+            <div id="rn-hotswap-section" hidden aria-label="Favorite character hot swaps">
+                <div id="rn-hotswap-list"></div>
+            </div>
 
-        <div class="rn-spacer"></div>
-        <button id="rn-collapse" class="rn-nav-button rn-collapse-button" title="Hide navigator">
-            <i class="fa-solid fa-angles-left"></i>
-        </button>
+            <div class="rn-spacer"></div>
+        </div>
     `;
 
     // AI Response Configuration occupies the old "brain" position.
@@ -451,7 +450,11 @@ function build() {
     const top = document.createElement('header');
     top.id = 'rn-top-bar';
     top.innerHTML = `
-        <div id="rn-top-worldinfo" aria-label="Active World Info"></div>
+        <div id="rn-top-worldinfo">
+            <button type="button" class="rn-nav-button" id="rn-home" title="Return to Journal" aria-label="Return to Journal">
+                <i class="fa-solid fa-arrow-left"></i>
+            </button>
+        </div>
 
         <div id="chlo-toolbar-nav-slot" class="chlo-toolbar-host"></div>
 
@@ -462,12 +465,36 @@ function build() {
     // drawer containers here, not mirrored buttons. This preserves companion
     // extensions such as Char Switch / Persona Switch verbatim.
 
-    const reopen = document.createElement('button');
-    reopen.id = 'rn-reopen';
-    reopen.title = 'Show navigator';
-    reopen.innerHTML = '<i class="fa-solid fa-angle-right"></i>';
+    // Keep the switches outside the moving surfaces so they remain reachable
+    // with either (or both) panels closed, including from the keyboard.
+    function edgeSwitch(id, label, panel, collapsedClass, tools) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.id = id;
+        button.className = 'rn-nav-button rn-edge-switch';
+        button.setAttribute('aria-controls', panel.id);
+        button.innerHTML = '<i class="fa-solid fa-angles-left" aria-hidden="true"></i>';
+        function sync() {
+            const hidden = document.body.classList.contains(collapsedClass);
+            button.title = (hidden ? 'Show ' : 'Hide ') + label;
+            button.setAttribute('aria-label', button.title);
+            button.setAttribute('aria-expanded', String(!hidden));
+            for (const tool of tools) tool.inert = hidden;
+        }
+        button.addEventListener('click', (event) => {
+            event.stopPropagation();
+            document.body.classList.toggle(collapsedClass);
+            sync();
+        });
+        sync();
+        return button;
+    }
 
-    shell.append(rail, top, reopen);
+    const leftSwitch = edgeSwitch('rn-collapse', 'navigator', rail, 'rn-collapsed',
+        [$('#rn-primary-action', rail), leftActions, $('#rn-hotswap-section', rail)]);
+    const topSwitch = edgeSwitch('rn-toggle-top', 'top bar', top, 'rn-top-collapsed', [top]);
+    $('#rn-home', top).onclick = () => document.getElementById('option_close_chat')?.click();
+    shell.append(rail, top, leftSwitch, topSwitch);
     document.body.appendChild(shell);
 
     buildManagerDuplicates();
@@ -475,22 +502,8 @@ function build() {
     syncHotSwapRail();
 
     for (const eventName of ['mousedown', 'touchstart', 'pointerdown']) {
-        rail.addEventListener(eventName, stopNativeOutsideClick);
-        top.addEventListener(eventName, stopNativeOutsideClick);
-        reopen.addEventListener(eventName, stopNativeOutsideClick);
+        shell.addEventListener(eventName, stopNativeOutsideClick);
     }
-
-    $('#rn-collapse')?.addEventListener('click', (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        document.body.classList.add('rn-collapsed');
-    });
-
-    $('#rn-reopen')?.addEventListener('click', (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        document.body.classList.remove('rn-collapsed');
-    });
 
     window.addEventListener('resize', scheduleResize, { passive: true });
     applyDesktopState();

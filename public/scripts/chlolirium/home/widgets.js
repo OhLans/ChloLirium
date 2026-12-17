@@ -41,9 +41,12 @@ export function bindWidget(widget, owner, handle, save) {
     }
 
     function position(x, y, bounds) {
+        // Keep fractional insets through drag, resize and reset. clientHeight
+        // rounds the stage and used to accumulate a small offset on every save.
+        const area = stage.getBoundingClientRect();
         return {
-            x: clamp(x / Math.max(1, stage.clientWidth - bounds.width), 1),
-            y: clamp(y / Math.max(1, stage.clientHeight - bounds.height), 1),
+            x: clamp(x / Math.max(1, area.width - bounds.width), 1),
+            y: clamp(y / Math.max(1, area.height - bounds.height), 1),
         };
     }
 
