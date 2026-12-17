@@ -12,7 +12,6 @@ const worlds = [
         'The-Looking-Glass-Lantern-Lane',
     ],
     ['Afterglow', 'Lantern-Lane', 'The-Book-Cafe', 'Hydrangea-Steps', 'Willow-Promenade'],
-    ['Home by Moonlight', 'Moonlit-Tower-Quartz'],
 ];
 const titles = {
     'The-Last-Bookshop-Interior': 'Inside the Last Bookshop',
@@ -81,11 +80,6 @@ export function mountJourney(panel, state, save, signal, journal) {
                 release = time;
             });
         }
-        if (file === 'Moonlit-Tower-Quartz') {
-            hotspot('Open journal', 85, 56, 9, journal);
-            hotspot('Open lorebooks', 17, 36, 12, () => document.getElementById('WIDrawerIcon')?.click());
-            hotspot('Return to the attic', 50, 40, 20, () => step(1));
-        }
         if (file.startsWith('The-Looking-Glass')) hotspot('Through the looking glass', 50, 49, 30, () => step(1));
         if (file === 'The-Last-Bookshop') hotspot('Enter the bookshop', 89, 55, 16, () => step(1));
     }
@@ -112,7 +106,7 @@ export function mountJourney(panel, state, save, signal, journal) {
         const previous = art.lastElementChild;
         const from = scenes[index].file;
         index = target;
-        if (file !== from) {
+        if (file !== state.scene && (previous || state.scene)) {
             state.scene = file;
             save();
         }
@@ -202,7 +196,7 @@ export function mountJourney(panel, state, save, signal, journal) {
     panel.addEventListener(
         'keydown',
         (event) => {
-            if (event.target.closest('.homePopover,.homeCards') || event.altKey || event.ctrlKey) return;
+            if (event.defaultPrevented || event.target.closest('.homePopover,.homeStage') || event.altKey || event.ctrlKey) return;
             if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
                 event.preventDefault();
                 step(event.key === 'ArrowLeft' ? -1 : 1);

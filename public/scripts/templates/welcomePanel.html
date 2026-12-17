@@ -1,4 +1,4 @@
-<div class="welcomePanel" data-layout="journal">
+<div class="welcomePanel">
     <div class="homeVista">
         <div class="homeArt"></div>
         <div class="homeSpots"></div>
@@ -9,17 +9,12 @@
             <img src="scripts/chlolirium/home/mark.svg" alt="">
             <span>Chlo<i>Lirium</i></span><i class="fa-solid fa-chevron-down"></i>
         </button>
-        <nav class="homeGlass" aria-label="Home layout">
-            <button data-layout="gallery" title="Gallery" aria-label="Gallery"><i class="fa-regular fa-images"></i><span>Gallery</span></button>
-            <button data-layout="dock" title="Dock" aria-label="Dock"><i class="fa-solid fa-columns"></i><span>Dock</span></button>
-            <button data-layout="journal" title="Journal" aria-label="Journal"><i class="fa-solid fa-book-open"></i><span>Journal</span></button>
-        </nav>
         <button class="homeGlass homeAdd" title="Add character" aria-label="Add character"><i class="fa-solid fa-plus"></i></button>
     </div>
     <div class="homeStage">
         <div class="homeJournal homeGlass">
             <div class="welcomeHeader">
-                <span class="recentChatsTitle" data-i18n="Recent Chats">Recent chats</span>
+                <button type="button" class="recentChatsTitle" title="Drag or use arrow keys to move Recent chats" data-i18n="Recent Chats">Recent chats</button>
                 <button class="recentChatsSettings" title="Recent chats settings" aria-label="Recent chats settings"><i class="fa-solid fa-sliders"></i></button>
                 <button class="hideRecentChats" title="Hide recent chats" aria-label="Hide recent chats"><i class="fa-solid fa-xmark"></i></button>
             </div>
@@ -51,6 +46,7 @@
                     {{/if}}
                 </div>
             </div>
+            <button type="button" class="homeResize" aria-label="Resize Recent chats"></button>
         </div>
         <button class="showRecentChats homeGlass" title="Show recent chats" aria-label="Show recent chats"><i class="fa-solid fa-book-open"></i></button>
         <div class="homeCards"></div>
@@ -77,7 +73,7 @@
     <div class="homeGlass homePopover" id="homeMenu" hidden>
         <button class="homeChoose"><i class="fa-solid fa-plus"></i> Add character</button>
         <button class="homeIndex"><i class="fa-solid fa-globe"></i> Travel to a scene</button>
-        <button class="homeReset"><i class="fa-solid fa-rotate-left"></i> Reset positions</button>
+        <button class="homeReset"><i class="fa-solid fa-rotate-left"></i> Reset widget layout</button>
         <button class="homeQuick"><i class="fa-regular fa-circle-info"></i> Assistant &amp; shortcuts</button>
         <button class="openTemporaryChat"><i class="fa-regular fa-comment"></i> Temporary Chat</button>
         <small>{{version}}</small>

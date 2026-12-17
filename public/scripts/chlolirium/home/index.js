@@ -1,9 +1,9 @@
 import { characters, getPastCharacterChats, getThumbnailUrl, selectCharacterById } from '../../../script.js';
 import { accountStorage } from '../../util/AccountStorage.js';
 import { mountJourney } from './journey.js';
+import { bindWidget, resetWidget } from './widgets.js';
 
 const key = 'ChloLirium_Home';
-const layouts = ['journal', 'gallery', 'dock'];
 const clamp = (n, limit) => Math.max(0, Math.min(n, limit));
 function read() {
     try {
@@ -63,7 +63,15 @@ export function mountHome(panel, chats, openChat) {
     const state = read();
     const save = () => accountStorage.setItem(key, JSON.stringify(state));
     const characterFor = item => characters.find(c => c.avatar === item.avatar);
-    if (!layouts.includes(state.layout)) state.layout = 'journal';
+    // Retain adjustments from the former Journal view when upgrading.
+    if (state.layout) {
+        delete state.layout;
+        for (const card of Array.isArray(state.cards) ? state.cards : []) {
+            if (card.positions?.journal) card.position = card.positions.journal;
+            delete card.positions;
+        }
+        save();
+    }
     if (!Array.isArray(state.cards)) {
         const favorites = characters.filter(c => c.fav === true || c.fav === 'true');
         const recent = chats.filter(chat => !chat.is_group).map(characterFor).filter(Boolean);
@@ -145,25 +153,10 @@ export function mountHome(panel, chats, openChat) {
     updateDamon();
     find('.homeDamon').onclick = async () => (await import('../memory/index.js')).openDamon();
 
-    function layout(name) {
-        panel.dataset.layout = state.layout = name;
-        for (const option of panel.querySelectorAll('nav button')) {
-            option.setAttribute('aria-pressed', String(option.dataset.layout === name));
-        }
-        render();
-    }
-    function journal() {
-        find('.showRecentChats').click();
-        layout('journal');
-        save();
-    }
-    for (const option of panel.querySelectorAll('nav button')) {
-        option.onclick = () => {
-            if (option.dataset.layout === 'journal') return journal();
-            layout(option.dataset.layout);
-            save();
-        };
-    }
+    const recent = find('.homeJournal');
+    state.recentChats ??= {};
+    const placeRecent = bindWidget(recent, state.recentChats, find('.recentChatsTitle'), save);
+    const journal = () => find('.showRecentChats').click();
     const route = mountJourney(panel, state, save, signal, journal);
     find('.homeIndex').onclick = () => {
         show('Travel to a scene');
@@ -178,7 +171,9 @@ export function mountHome(panel, chats, openChat) {
         });
     };
     find('.homeReset').onclick = () => {
-        state.cards.forEach(item => delete item.positions);
+        state.cards.forEach(resetWidget);
+        resetWidget(state.recentChats);
+        placeRecent();
         save();
         close(true);
         render();
@@ -276,12 +271,14 @@ export function mountHome(panel, chats, openChat) {
         else render();
     }
     const visible = () => state.cards.filter(characterFor);
-    const compact = () => cards.clientWidth < 610 || cards.clientHeight < 320;
+    const placeCards = [];
     function render() {
         const items = visible();
         page = clamp(page, Math.ceil(items.length / 2) - 1);
+        placeCards.length = 0;
         cards.replaceChildren();
-        items.slice(page * 2, page * 2 + 2).forEach((item, index) => {
+        const current = items.slice(page * 2, page * 2 + 2);
+        current.forEach((item, index) => {
             const character = characterFor(item);
             const card = node('div', 'homeCard homeGlass');
             const face = control('homeOpen', 'Open ' + character.name, () => open(item));
@@ -289,10 +286,11 @@ export function mountHome(panel, chats, openChat) {
             if (item.quote) face.append(node('span', 'homeQuote', '“' + item.quote + '”'));
             face.title = [character.name, item.file, item.quote].filter(Boolean).join(' · ');
             const more = control('homeEdit', 'Edit ' + character.name, () => edit(item), '•••');
-            const grip = control('homeResize', 'Resize widget with arrow keys or drag', null);
+            card.dataset.slot = current.length === 1 ? 'single' : String(index);
+            const grip = control('homeResize', 'Resize ' + character.name, null);
             card.append(face, more, grip);
             cards.append(card);
-            position(card, item, index, face, grip);
+            placeCards.push(bindWidget(card, item, face, save));
         });
         if (items.length > 2) {
             cards.append(control('homePages homeGlass', 'Next characters', () => {
@@ -302,80 +300,12 @@ export function mountHome(panel, chats, openChat) {
         }
     }
 
-    // Store fractions of the available space so cards stay reachable on resize.
-    function position(card, item, index, face, grip) {
-        if (compact()) return;
-        const { layout } = state;
-        const w = cards.clientWidth, h = cards.clientHeight;
-        const gallery = layout === 'gallery', dock = layout === 'dock';
-        const size = gallery ? Math.min(w * .24, 308, h * .61) : dock ? Math.min(w * .39, 292) : Math.min(Math.max(142, w * .131), 193, h * .33);
-        const point = { width: size, ...item.positions?.[layout] };
-        const right = () => w - card.offsetWidth;
-        const bottom = () => h - card.offsetHeight;
-        function place() {
-            card.style.width = Math.max(116, Math.min(w * .48, dock ? 420 : h * .64, point.width)) + 'px';
-            const x = dock ? w / 2 + (index ? 10 : -card.offsetWidth - 10) : gallery && !index ? 0 : right();
-            const y = dock ? bottom() - 10 : gallery || visible().length - page * 2 === 1
-                ? bottom() / 2 : h / 2 + (index ? 9 : -card.offsetHeight - 9);
-            card.style.left = clamp(point.x == null ? x : point.x * right(), right()) + 'px';
-            card.style.top = clamp(point.y == null ? y : point.y * bottom(), bottom()) + 'px';
-        }
-        function commit() {
-            item.positions ??= {};
-            item.positions[layout] = point;
-            save();
-        }
-        place();
-        for (const handle of [face, grip]) {
-            const resize = handle === grip;
-            let start, moved;
-            const move = (x, y) => {
-                if (resize) point.width = Math.max(116, Math.min(w * .48, dock ? 420 : h * .64, start.width - x));
-                else {
-                    point.x = clamp((start.x + x) / Math.max(1, right()), 1);
-                    point.y = clamp((start.y + y) / Math.max(1, bottom()), 1);
-                }
-                place();
-            };
-            const box = () => ({ x: card.offsetLeft, y: card.offsetTop, width: card.offsetWidth });
-            handle.onpointerdown = event => {
-                if (event.button !== 0 || !event.isPrimary) return;
-                start = { ...box(), left: event.clientX, top: event.clientY };
-                moved = false;
-                handle.setPointerCapture(event.pointerId);
-            };
-            handle.onpointermove = event => {
-                if (!start || !handle.hasPointerCapture(event.pointerId)) return;
-                const x = event.clientX - start.left, y = event.clientY - start.top;
-                if (!moved && Math.hypot(x, y) < 5) return;
-                moved = true;
-                card.classList.add('homeMoving');
-                move(x, y);
-            };
-            handle.onlostpointercapture = () => {
-                start = null;
-                card.classList.remove('homeMoving');
-                if (moved) commit();
-            };
-            handle.addEventListener('click', event => {
-                if (moved && event.detail) event.stopImmediatePropagation();
-                moved = false;
-            }, true);
-            handle.onkeydown = event => {
-                const step = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[event.key];
-                if (!step) return;
-                event.preventDefault();
-                start = box();
-                move(resize ? -step[0] - step[1] : step[0], step[1]);
-                start = null;
-                commit();
-            };
-        }
-    }
-
-    layout(state.layout);
-    const resize = new ResizeObserver(render);
-    resize.observe(cards);
+    render();
+    const resize = new ResizeObserver(() => {
+        placeRecent();
+        placeCards.forEach(place => place());
+    });
+    resize.observe(find('.homeStage'));
     const cleanup = new MutationObserver(() => {
         if (panel.isConnected) return;
         cleanup.disconnect();

@@ -118,7 +118,7 @@ body #sheld:has(> #chat > .welcomePanel) {
         min-width: 0;
     }
     button:focus-visible { outline: 2px solid var(--pearl); outline-offset: 2px; }
-    button:not(.homeGlass, .homeOpen, .homeBrand, .recentChatInfo, .welcomeAssistant *):hover { background-color: #fff0e51f; }
+    button:not(.homeGlass, .homeOpen, .homeBrand, .recentChatInfo, .recentChatsTitle, .welcomeAssistant *):hover { background-color: #fff0e51f; }
     .homeGlass, button.homeGlass {
         border: 1px solid #fff4e86b;
         background: linear-gradient(150deg,#fff6ed24,#fff5fe03 57%,#ffe4f10c), var(--veil);
@@ -193,9 +193,8 @@ body #sheld:has(> #chat > .welcomePanel) {
         img { width: 1.02em; filter: drop-shadow(0 0 9px #ffd2937d); }
         .fa-chevron-down { font-size: 12px; }
     }
-    nav, .homeTools { display: flex; padding: 4px; }
-    nav button { padding: 0 16px; height: 37px; }
-    nav button[aria-pressed=true], button.homeSave {
+    .homeTools { display: flex; padding: 4px; }
+    button.homeSave {
         background: var(--pearl) !important;
         color: #281f2e;
         box-shadow: 0 1px 9px #ffdcc936;
@@ -229,13 +228,21 @@ body #sheld:has(> #chat > .welcomePanel) {
     }
     .welcomeHeader { padding: 0 3px 9px 10px; border-bottom: 1px solid #ffe5d836; margin-bottom: 5px; }
     .recentChatsTitle, .homeHeading { flex: 1; font: 29px/1.1 var(--serif); letter-spacing: -.025em; overflow-wrap: anywhere; }
-    .welcomeHeader button, .recentChat button:not(.recentChatInfo), .homeClose, .homeScene button {
+    button.recentChatsTitle {
+        justify-content: flex-start;
+        cursor: grab;
+        border-radius: 6px;
+        user-select: none;
+        touch-action: none;
+    }
+    .welcomeHeader button:not(.recentChatsTitle), .recentChat button:not(.recentChatInfo), .homeClose, .homeScene button {
         width: 32px;
         height: 32px;
         flex: none;
         font-size: 13px;
         color: var(--pearl);
     }
+    .welcomeRecent { min-height: 0; }
     .welcomeRecent, .homePopover { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
     .recentChatList { display: flex; flex-direction: column; }
     .recentChat {
@@ -288,10 +295,18 @@ body #sheld:has(> #chat > .welcomePanel) {
     .noRecentChat { margin: 17px auto 10px; color: #fff2ebca; }
     .openTemporaryChat { padding: 9px; }
     button.showRecentChats { z-index: 3; pointer-events: auto; position: absolute; top: 50%; }
-    &:not(.recentHidden) button.showRecentChats, &.recentHidden .homeJournal,
-    &:not([data-layout=journal]) :is(.homeJournal, button.showRecentChats) { display: none; }
+    &:not(.recentHidden) button.showRecentChats, &.recentHidden .homeJournal { display: none; }
 
     .homeCards { position: absolute; inset: 0; }
+    .homeCard, .homeJournal {
+        max-width: 100%;
+        &:hover, &:focus-within, &.homeMoving {
+            border-color: #fff3de;
+            z-index: 2;
+            .homeResize { opacity: 1; }
+        }
+        &.homeMoving { z-index: 4; }
+    }
     .homeCard {
         pointer-events: auto;
         container-type: inline-size;
@@ -303,11 +318,23 @@ body #sheld:has(> #chat > .welcomePanel) {
         padding: 8px;
         border-color: #fff2e588;
         box-shadow: inset 1px 1px 2px #fff9f069, inset 0 0 0 3px #f6dfff0c, inset -1px -1px 3px #f6dfff50, 0 12px 45px #11051465;
-        &:hover, &:focus-within, &.homeMoving {
-            border-color: #fff3de;
-            z-index: 2;
-            .homeResize { opacity: 1; }
+        width: max(116px, min(clamp(142px, 13.1cqw, 193px), 33cqh));
+        max-height: 100%;
+        right: 0;
+        /* Keep even an oversized card from a saved Journal inside the stage. */
+        &[data-slot="0"] { top: 0; transform: translateY(max(0px, 50cqh - 9px - 100%)); }
+        &[data-slot="1"] { bottom: 0; transform: translateY(min(0px, 100% - 50cqh + 9px)); }
+        &[data-slot=single] { top: 50%; transform: translateY(-50%); }
+    }
+    .homeCard.homeSized {
+        .homeOpen { height: 100%; }
+        .homePortrait {
+            flex: 1 1 0;
+            min-height: 0;
+            max-height: none;
+            aspect-ratio: auto;
         }
+        .homeCardName, .homeQuote { flex-shrink: 0; }
     }
     button.homeOpen {
         width: 100%;
@@ -360,10 +387,20 @@ body #sheld:has(> #chat > .welcomePanel) {
         left: 0;
         bottom: 0;
         cursor: nesw-resize;
-        width: 23px;
-        height: 23px;
+        width: 26px;
+        height: 26px;
         opacity: 0;
-        &::after { content: ""; height: 7px; width: 7px; border: solid var(--pearl); border-width: 0 0 1px 1px; border-radius: 0 0 0 4px; }
+        touch-action: none;
+        &::after { content: ""; height: 8px; width: 8px; border: solid var(--pearl); border-width: 0 0 1px 1px; border-radius: 0 0 0 4px; }
+    }
+    .homeJournal button.homeResize {
+        left: auto;
+        right: 0;
+        cursor: nwse-resize;
+        &::after { transform: scaleX(-1); }
+    }
+    @media (any-pointer: coarse) {
+        button.homeResize { opacity: .8; }
     }
     button.homePages {
         position: absolute;
@@ -371,15 +408,6 @@ body #sheld:has(> #chat > .welcomePanel) {
         right: 0;
         padding: 5px 13px;
         pointer-events: auto;
-    }
-    &[data-layout=gallery] .homeCard .homePortrait { aspect-ratio: .94; }
-    &[data-layout=dock] {
-        .homeOpen { display: grid; grid-template-columns: 35% 1fr; column-gap: 9px; }
-        .homeCard .homePortrait { aspect-ratio: 1; grid-row: span 2; }
-        .homeCardName { font-size: 21px; }
-        .homeEdit { right: auto; left: 11px; top: 11px; }
-        .homeQuote { font-size: 15px; }
-        .homeQuote::before { display: none; }
     }
     .homeFooter {
         bottom: clamp(13px, 2.5vh, 32px);
@@ -499,46 +527,46 @@ body #sheld:has(> #chat > .welcomePanel) {
     .homeWorld { color: var(--pearl); }
 
     @container (height < 415px) {
-        &[data-layout=journal] .homeCard .homePortrait { max-height: 18cqh; }
-        &[data-layout=journal] .homeCard .homeQuote { display: none; }
+        .homeCard:not(.homeSized) .homePortrait { max-height: 18cqh; }
+        .homeCard .homeQuote { display: none; }
     }
     @container (width < 610px) or (height < 320px) {
-        .homeCards { display: flex; justify-content: center; align-items: center; gap: 10px; }
-        .homeCards .homeCard { position: relative; width: min(43%, 175px); padding: 6px; touch-action: auto; }
-        .homeCards button.homeResize { display: none; }
-        .homeCards button.homePages { bottom: 0; }
-        &[data-layout=journal] {
-            button.showRecentChats { top: 0; }
-            .homeJournal { left: 50%; top: 0; transform: translateX(-50%); width: min(100%, 380px); max-height: min(281px, calc(100% - 112px)); padding: 11px; }
-            .homeCards { align-items: end; }
-            .homeCards .homeCard { width: min(41%, 152px); }
-            .homeCards .homePortrait { aspect-ratio: 2.45; }
-            .homeCardName { font-size: 16px; margin: 5px 0 2px; }
-            .homeCards .homeQuote { display: none; }
-            .homeCards .homePages { bottom: -28px; }
+        button.showRecentChats { top: 0; }
+        .homeStage .homeJournal {
+            left: 50%;
+            top: 0;
+            transform: translateX(-50%);
+            width: min(100%, 380px);
+            max-height: min(281px, calc(100% - 112px));
+            padding: 11px;
         }
-        &[data-layout=dock] {
-            .homeCards { flex-direction: column; justify-content: flex-end; }
-            .homeCards .homeCard { width: min(92%, 285px); }
+        .homeCards .homeCard {
+            width: min(41%, 152px);
+            padding: 6px;
+            transform: none;
+            inset: auto auto 0 calc(50% + 5px);
+            &[data-slot="0"] { inset: auto calc(50% + 5px) 0 auto; }
+            &[data-slot=single] { inset: auto auto 0 50%; transform: translateX(-50%); }
         }
+        .homeCards .homeCard:not(.homeSized) .homePortrait { aspect-ratio: 2.45; }
+        .homeCards .homeCardName { font-size: 16px; margin: 5px 0 2px; }
+        .homeCards .homeQuote { display: none; }
+        .homeCards button.homePages { bottom: -28px; }
     }
     @container (height < 260px) {
-        .homeCards .homeQuote { display: none; }
-        .homeCards .homeCard .homePortrait { max-height: min(60cqh, 80px); }
-        &[data-layout=dock] .homeCards {
-            flex-direction: row;
-            justify-content: center;
-            .homeCard { width: min(48%, 250px); }
+        .homeStage .homeJournal { left: 0; transform: none; width: min(46%, 300px); max-height: 100%; padding: 5px 9px; }
+        .welcomeHeader { padding-bottom: 2px; margin-bottom: 2px; }
+        .recentChat { min-height: 48px; padding: 4px; }
+        .homeCards .homeCard[data-slot] {
+            width: min(24%, 152px);
+            inset: 50% 0 auto auto;
+            transform: translateY(-50%);
+            &[data-slot="0"] { right: calc(min(24%, 152px) + 10px); }
         }
-        &[data-layout=journal] {
-            .homeStage .homeJournal { left: 0; transform: none; width: min(46%, 300px); max-height: 100%; padding: 5px 9px; }
-            .welcomeHeader { padding-bottom: 2px; margin-bottom: 2px; }
-            .recentChat { min-height: 48px; padding: 4px; }
-            .homeCards { left: 48%; align-items: center; justify-content: flex-end; }
-        }
+        .homeCards .homeCard:not(.homeSized) .homePortrait { max-height: min(60cqh, 80px); }
     }
     @container (height < 260px) and (width < 490px) {
-        &[data-layout=journal]:not(.recentHidden) {
+        &:not(.recentHidden) {
             .homeCards { display: none; }
             .homeStage .homeJournal { width: 100%; }
         }
@@ -563,7 +591,6 @@ body:has(#chat > .welcomePanel.homeHidden) {
     body #sheld:has(> #chat > .welcomePanel) > #form_sheld { width: 98% !important; }
     #chat > .welcomePanel {
         .homeHeader { gap: 7px; }
-        nav button { padding: 0 12px; }
         .homeJournal { width: 260px; }
         .homeScene { font-size: 27px; }
     }
@@ -574,8 +601,8 @@ body:has(#chat > .welcomePanel.homeHidden) {
         --top: 14px;
         .homeHeader { gap: 6px; }
         button.homeBrand { font-size: clamp(21px, 6.7vw, 32px); gap: 4px; }
-        nav button, .homeTools button { width: 33px; height: 33px; padding: 0; }
-        nav button span, .homeDamon > span:not(.homeFace), .homeScene span::before, .homeScene span::after { display: none; }
+        .homeTools button { width: 33px; height: 33px; padding: 0; }
+        .homeDamon > span:not(.homeFace), .homeScene span::before, .homeScene span::after { display: none; }
         button.homeAdd, button.homeDamon { width: 42px; height: 42px; padding: 3px; }
         .homeFace { width: 100%; height: 100%; }
         .homeTools { flex-direction: column; }

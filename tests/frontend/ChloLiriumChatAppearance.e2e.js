@@ -1075,11 +1075,12 @@ test('message badges share a saved tint and reveal from the header or keyboard f
     }
 });
 
-test('Journal keeps the selected scene, widgets and shortcuts across layouts and phone width', async ({ page }) => {
+test('Journal keeps the selected scene, widgets and shortcuts across reload and phone width', async ({ page }) => {
     test.setTimeout(60_000);
     const home = page.locator('#chat > .welcomePanel');
     const scene = home.locator('.homeScene span');
-    await expect(home).toHaveAttribute('data-layout', 'journal');
+    await expect(home.locator('nav, [data-layout]')).toHaveCount(0);
+    await expect(home.locator('.homeJournal')).toBeVisible();
     await expect(scene).toHaveText('The Writer’s Attic');
     await expect(home.locator('.homeCard')).toHaveCount(2);
     await home.locator('.homePause').click();
@@ -1094,17 +1095,13 @@ test('Journal keeps the selected scene, widgets and shortcuts across layouts and
     await home.getByLabel('Quote', { exact: true }).fill('A light in the window.');
     await home.getByRole('button', { name: 'Save widget' }).click();
     await expect(home.locator('.homeQuote').first()).toContainText('A light in the window.');
-    await home.locator('nav [data-layout=gallery]').click();
-    await expect(home.locator('.homeJournal')).toBeHidden();
-    await home.locator('nav [data-layout=dock]').click();
     await page.evaluate(async () => (await import('/script.js')).saveSettings());
     await page.reload();
     await waitReady(page);
-    await expect(home).toHaveAttribute('data-layout', 'dock');
+    await expect(home.locator('.homeJournal')).toBeVisible();
     await expect(scene).toHaveText('The Last Bookshop');
     await expect(home.locator('.homeQuote').first()).toContainText('A light in the window.');
     await page.setViewportSize({ width: 390, height: 844 });
-    await home.locator('nav [data-layout=journal]').click();
     await expect(home.locator('.homeJournal')).toBeInViewport();
     await home.locator('.hideRecentChats').click();
     await expect(home.locator('.homeJournal')).toBeHidden();
@@ -1152,4 +1149,83 @@ test('Journal opens a selected saved conversation, follows renames and keeps pin
     await card.locator('.homeOpen').click();
     await expect(home).toHaveCount(0);
     await expect(page.locator('#chat .mes_text').last()).toHaveText('I left the lantern on.');
+});
+
+test('Home migrates the second bedroom and retains the saved Journal card', async ({ page }) => {
+    const home = page.locator('#chat > .welcomePanel');
+    await page.evaluate(async () => {
+        const { accountStorage } = await import('/scripts/util/AccountStorage.js');
+        accountStorage.setItem('ChloLirium_Home', JSON.stringify({
+            scene: 'Moonlit-Tower-Quartz', layout: 'gallery', paused: true,
+            cards: [{ avatar: 'qa-card.png', quote: 'A new day', positions: { journal: { width: 231 }, gallery: { width: 308 } } }],
+        }));
+        await (await import('/scripts/welcome-screen.js')).openWelcomeScreen({ force: true });
+    });
+    const scene = home.locator('.homeScene span');
+    await expect(scene).toHaveText('The Writer’s Attic');
+    await expect(home.locator('.homeArt img')).toHaveAttribute('src', /Writers-Attic-Champagne\.webp$/);
+    await expect(home.locator('.homeJournal')).toBeVisible();
+    await expect(home.locator('.homeCard')).toHaveCSS('width', '231px');
+    await expect(home.locator('.homeQuote')).toContainText('A new day');
+    await expect(home.locator('.homeRoute button')).toHaveCount(6);
+    await home.locator('.homePrev').click();
+    await expect(scene).toHaveText('Willow Promenade');
+    await home.locator('.homeNext').click();
+    await expect(scene).toHaveText('The Writer’s Attic');
+    await home.locator('.homeBrand').click();
+    await home.locator('.homeIndex').click();
+    await expect(home.locator('.homeOption')).toHaveCount(22);
+    await expect(home.getByText('Home by Moonlight')).toHaveCount(0);
+});
+
+test('Recent chats and portraits move, resize and reset their own sizes independently', async ({ page }) => {
+    test.setTimeout(60_000);
+    const home = page.locator('#chat > .welcomePanel');
+    const card = home.locator('.homeCard').first();
+    const recent = home.locator('.homeJournal');
+    await home.locator('.homePause').click();
+    await page.evaluate(() => document.fonts.ready);
+    const drag = async (target, dx, dy) => {
+        const box = await target.boundingBox();
+        const x = box.x + box.width / 2, y = box.y + box.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + dx, y + dy, { steps: 6 });
+        await page.mouse.up();
+    };
+    const expectBox = async (widget, expected) => {
+        const actual = await widget.boundingBox();
+        for (const [key, value] of Object.entries(expected)) expect(actual[key]).toBeCloseTo(value, 0);
+    };
+    const originalList = await recent.boundingBox();
+    const originalCard = await card.boundingBox();
+    await drag(recent.locator('.recentChatsTitle'), 84, -36);
+    await drag(card.locator('.homeOpen'), -326, -43);
+    await expectBox(recent, { x: originalList.x + 84, y: originalList.y - 36 });
+    await expectBox(card, { x: originalCard.x - 326, y: originalCard.y - 43 });
+    const movedList = await recent.boundingBox();
+    const movedCard = await card.boundingBox();
+    await drag(recent.locator('.homeResize'), 92, 63);
+    await drag(card.locator('.homeResize'), -145, 172);
+    const largeList = { ...movedList, width: movedList.width + 92, height: movedList.height + 63 };
+    const largeCard = { ...movedCard, x: movedCard.x - 145, width: movedCard.width + 145, height: movedCard.height + 172 };
+    await expectBox(recent, largeList);
+    await expectBox(card, largeCard);
+    await page.evaluate(async () => (await import('/script.js')).saveSettings());
+    await page.reload();
+    await waitReady(page);
+    await expect(card).toBeVisible();
+    await expectBox(card, largeCard);
+    await expectBox(recent, largeList);
+    await card.locator('.homeResize').dblclick();
+    await expectBox(card, movedCard);
+    await expectBox(recent, largeList);
+    await recent.locator('.homeResize').dblclick();
+    await expectBox(recent, movedList);
+    await expectBox(card, movedCard);
+    await recent.locator('.homeResize').press('ArrowRight');
+    await expectBox(recent, { width: movedList.width + 10 });
+    await expect(home.locator('.homeScene span')).toHaveText('The Writer’s Attic');
+    await recent.locator('.homeResize').press('Enter');
+    await expectBox(recent, movedList);
 });
