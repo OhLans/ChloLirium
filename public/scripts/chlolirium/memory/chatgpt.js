@@ -35,7 +35,7 @@ export function showAssistantModel(session, details, actions, signal, done) {
     const applied = current ? 'ChatGPT · ' + current.name : modelName(active);
     const scope = 'all Damon conversations';
     panel.prepend(node('small', 'Active on Home and in every chat · ' + applied));
-    panel.append(node('small', 'One connection and reasoning level apply everywhere you talk to Damon. Roleplay and Story Memory keep their own connections. Switching models on the same connection keeps the conversation. A different plan account or saved profile starts with separate context.'));
+    panel.append(node('small', 'Damon keeps one conversation across models, providers and accounts. Your next message sends the earlier exchanges that fit your context budget to the selected connection. Roleplay and Story Memory keep their own connections.'));
     let working = false;
     const test = button('Test connection', () => run(async () => {
         status.textContent = 'Testing…';

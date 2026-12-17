@@ -855,15 +855,16 @@ function assistant({ session, index }, body) {
                     + ' eligible, ' + scope.retainedExchanges + ' retained'));
                 if (scope.since) {
                     const change = section(info, 'Since the previous request');
-                    const { changed, entered, left, baseline, rulesChanged } = scope.since;
+                    const { changed, entered, left, baseline, rulesChanged, connectionChanged } = scope.since;
                     if (baseline) change.append(node('small', baseline));
                     const describe = value => String(value ?? 'None');
                     const label = key => key[0].toUpperCase() + key.slice(1).replace(/[A-Z]/g, s => ' ' + s.toLowerCase());
                     for (const [key, [before, now]] of Object.entries(changed ?? {})) {
                         change.append(node('small', label(key) + ' · ' + describe(before) + ' → ' + describe(now)));
                     }
+                    if (connectionChanged && !baseline) change.append(node('small', 'Damon connection changed'));
                     if (rulesChanged) change.append(node('small', 'Voice or private rules changed'));
-                    if (changed && !Object.keys(changed).length && !rulesChanged) change.append(node('small', 'No observed screen or setting changes'));
+                    if (changed && !Object.keys(changed).length && !rulesChanged && !connectionChanged) change.append(node('small', 'No observed screen or setting changes'));
                     if (entered?.length) change.append(node('small', 'Entered context · #' + entered.join(', #')));
                     if (left?.length) change.append(node('small', 'Left context · #' + left.join(', #')));
                 }
@@ -873,7 +874,7 @@ function assistant({ session, index }, body) {
                     trace.append(node('small', 'Numbered from the oldest exchange in the private log when you asked. Each number covers one question and answer.'));
                     for (const change of scope.viewChanges ?? []) trace.append(node('small', change.view + ' from #' + change.from));
                     trace.append(node('small', 'Included · ' + (positions(scope.historyPositions) || 'None')));
-                    const reasons = { scoped: 'Local or private', connection: 'Another or unverified account or profile',
+                    const reasons = { scoped: 'Local or private', connection: 'Previous version’s connection filter',
                         review: 'Focused source review', topic: 'Different topic', window: 'History window', budget: 'Context limit' };
                     for (const [reason, numbers] of Object.entries(scope.historyOmissions)) {
                         trace.append(node('small', (reasons[reason] ?? reason) + ' · ' + positions(numbers)));

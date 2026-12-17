@@ -1,12 +1,10 @@
-import { sameConnection } from './context-plan.js';
-
 // Short, versioned help topics. No remote documentation request or profile
 // data. Include only the sections relevant to the author's question.
 const topics = [
     ['Conversation', /memory|history|home page|chlolirium|remember|forget|context|conversation|previous|access|front[ -]?end|памят|контекст|истори/iu,
-        'One connection, reasoning level and context budget apply in Home and every chat. The divider records a view switch. The saved conversation continues until cleared. History contains visible question and answer pairs in order across topics and models on the same account. Context per request leaves room for instructions and the reply. Older exchanges stay in the log. Personal memory is managed separately. Current screen labels show what is open, not the contents of files.'],
+        'One connection, reasoning level and context budget apply in Home and every chat. The divider records a view switch. The saved conversation continues until cleared. Your dialogue continues in order across topics, models, providers and accounts. Switching connections sends earlier conversation to the newly selected model within the context budget. Context per request leaves room for instructions and the reply. Older exchanges stay in the log. Personal memory is managed separately. Current screen labels show what is open, not the contents of files.'],
     ['Visibility', /memory|history|messages?|divider|see|sent|miss|access|conversation|front[ -]?end|remember|контекст|сообщени|видишь/iu,
-        'The log numbers exchanges from 1, oldest first. historyPositions identifies the pairs supplied this time. Ranges are inclusive. historyOmissions lists budget, private or unverified/different recipient exclusions. since compares this request with the last completed one. Entered and left refer to context, not deletion. Expand the token count for Conversation selection. No live monitoring between requests.'],
+        'The log numbers exchanges from 1, oldest first. historyPositions identifies the pairs supplied this time. Ranges are inclusive. historyOmissions reports the context limit, private memory settings and focused reviews. A connection change never removes exchanges. since compares this request with the last completed one. Entered and left refer to context, not deletion. Expand the token count for Conversation selection. No live monitoring between requests.'],
     ['Recall', /recall|retriev|search|chapter|passage|source|front[ -]?end|memory|глав|поиск|памят/iu,
         'Memory → Library manages linked chapters. An ordinary story search ranks passages by words or meaning and takes up to six excerpts. A link alone supplies no chapter text. Explicit reads of a chapter or range can use multiple requests. Review details → Reading history lists consulted messages and books. Ask about this review uses saved findings.'],
     ['Flashbacks', /flashback|past scene|memories|recollection|фл[еэ]шб/iu,
@@ -56,7 +54,6 @@ export function compareWithPrevious(scope, receipt, previous, origin) {
     const prior = previous?.receipt;
     const before = prior?.awareness;
     if (!prior) scope.since = { baseline: 'First recorded request' };
-    else if (!sameConnection(prior, receipt)) scope.since = { connectionChanged: true, baseline: 'Different or unverified recipient' };
     else if (!before?.screen || !before?.settings) scope.since = { baseline: 'Earlier request lacks a comparable record' };
     else {
         const changed = {};
@@ -66,7 +63,10 @@ export function compareWithPrevious(scope, receipt, previous, origin) {
                 if (old[key] !== current[key]) changed[key] = [old[key] ?? null, current[key] ?? null];
             }
         }
-        scope.since = { changed, viewChanged: previous.origin !== origin, connectionChanged: false };
+        // Report a switch without exposing account or saved profile IDs.
+        const connectionChanged = prior.provider !== receipt.provider
+            || (typeof prior.route === 'string' && prior.route !== receipt.route);
+        scope.since = { changed, viewChanged: previous.origin !== origin, connectionChanged };
         if (previous.receipt.ruleStamp && receipt.ruleStamp !== previous.receipt.ruleStamp) scope.since.rulesChanged = true;
         baselines.set(scope, { before: positions(before.historyPositions) });
     }

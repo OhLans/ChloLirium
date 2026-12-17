@@ -1,4 +1,4 @@
-import { keywords, questionTopic, sourcePlan, selectHistory, sameConnection } from '../public/scripts/chlolirium/memory/context-plan.js';
+import { keywords, questionTopic, sourcePlan, selectHistory } from '../public/scripts/chlolirium/memory/context-plan.js';
 
 test.each([
     ['Good morning, Damon! :D', 'general'],
@@ -97,11 +97,11 @@ test('reminders count a narrated incident, never padding, a question or private 
 });
 
 const connection = { provider: 'ChatGPT', route: 'private-account', requested: 'Reader', modelId: 'reader-1' };
-const dialogue = { receipt: { ...connection, topic: 'assistant' }, origin: 'chat-y', dialogue: true, linked: [], question: 'Which of our private messages can you see?' };
+const dialogue = { origin: 'chat-y' };
 const exchange = (origin, question, fields) => ({ origin, question, answer: 'OK', task: 'frontend',
     receipt: { ...connection, topic: 'general', consulted: ['Conversation'] }, ...fields });
 
-test('one visible dialogue spans models, views, and topics without replaying source objects or other recipients', () => {
+test('one conversation spans providers, accounts, legacy records, views and topics without replaying source objects', () => {
     const rows = [
         exchange('frontend', 'First', { receipt: { ...connection, requested: 'Reader · Account 1', topic: 'assistant' } }),
         exchange('chat-x', 'Second'),
@@ -111,15 +111,29 @@ test('one visible dialogue spans models, views, and topics without replaying sou
         exchange('chat-x', 'Other account', { receipt: { ...connection, topic: 'general', route: 'another' } }),
         exchange('chat-y', 'Third', { receipt: { ...connection, topic: 'story' }, proposal: { draft: 'hidden draft' } }),
         exchange('frontend', 'Not approved', { localMemory: true }),
+        exchange('chat-y', 'Claude', { receipt: { provider: 'openrouter', route: 'saved-profile' } }),
+        exchange('frontend', 'Before receipts', { receipt: undefined }),
+        exchange('frontend', 'Before routes', { receipt: { provider: 'ChatGPT' } }),
     ];
     const { scope, history } = selectHistory(rows, dialogue);
-    expect(history.map(row => row.question)).toEqual(['First', 'Second', 'Tool conversation', 'Different model', 'Third']);
-    expect(scope.historyPositions).toEqual([1, 2, 3, 5, 7]);
-    expect(scope.historyOmissions).toEqual({ scoped: [4, 8], connection: [6] });
-    expect(JSON.stringify({ scope, history })).not.toMatch(/chat-x|chat-y|private-account|Reader|hidden/);
+    expect(history.map(row => row.question)).toEqual(['First', 'Second', 'Tool conversation', 'Different model', 'Other account',
+        'Third', 'Claude', 'Before receipts', 'Before routes']);
+    expect(scope.historyPositions).toEqual([1, 2, 3, 5, 6, 7, 9, 10, 11]);
+    expect(scope.historyOmissions).toEqual({ scoped: [4, 8] });
+    expect(JSON.stringify({ scope, history })).not.toMatch(/chat-x|chat-y|private-account|saved-profile|Reader|hidden/);
     expect(selectHistory(rows, { ...dialogue, origin: 'frontend' }).history).toEqual(history);
-    expect(sameConnection(connection, { ...connection, provider: 'other' })).toBe(false);
-    expect(sameConnection({ ...connection, route: undefined }, connection)).toBe(false);
+});
+
+test('visible local replies and story clarifications are dialogue, including on legacy rows', () => {
+    const rows = [
+        exchange('frontend', 'Where are we?', { localOnly: true, answer: 'Home', receipt: { provider: 'Local record' } }),
+        exchange('chat-x', 'Which story?', { localMemory: true, clarification: true }),
+        exchange('group:test', 'And now?', { receipt: { provider: 'openrouter', route: 'saved' } }),
+    ];
+    const { scope, history } = selectHistory(rows, dialogue);
+    expect(history).toEqual(rows.map(({ question, answer }) => ({ question, answer })));
+    expect(scope.historyOmissions).toEqual({});
+    expect(scope.viewChanges.at(-1)).toEqual({ from: 3, view: 'Group' });
 });
 
 test('history follows actual budget, with reversible context probes and no turn or character cap', async () => {
@@ -159,9 +173,10 @@ test('compare the final payload against the previous recorded request without le
     expect(scope.since).toMatchObject({ entered: [51], left: [1, 2, 3], rulesChanged: true, viewChanged: true,
         changed: { view: ['Home', 'Character chat'], uid: [null, 0], model: ['old', 'new'], context: [16000, 8000] } });
     expect(JSON.stringify(input)).not.toMatch(/Hash|private-account|chat-y/);
-    const fresh = {};
+    const fresh = { screen: old.screen, settings: old.settings };
     compareWithPrevious(fresh, { ...connection, route: 'different' }, previous, 'frontend');
-    expect(fresh.since).toEqual({ connectionChanged: true, baseline: 'Different or unverified recipient' });
+    expect(fresh.since).toMatchObject({ connectionChanged: true, viewChanged: false, changed: {} });
+    expect(JSON.stringify(fresh)).not.toMatch(/different|private-account/);
 });
 
 test('questions about a missing Damon message avoid the saved review and roleplay readers', async () => {

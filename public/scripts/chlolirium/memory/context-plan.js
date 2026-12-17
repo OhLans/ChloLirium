@@ -117,15 +117,10 @@ export function recallQuestion(text) {
     return /\b(?:(?:do|can|could|would) you (?:still )?(?:remember|recall)|remind me (?:of|about|what|when|who|why|how)|what happened (?:with|to|at|that)|(?:find|recall|remember|look up) (?:the |that |our )?(?:flashback|incident|time when|memory of))\b|помнишь|напомни|вспомни/iu.test(text);
 }
 
-// The local plan registration or saved profile identifies the recipient.
-// Model labels and reasoning effort can change without changing accounts.
-export function sameConnection(before, now) {
-    return !!before && typeof before.route === 'string' && before.route === now.route && before.provider === now.provider;
-}
-
-// Select the visible dialogue once, independently of story or tool routing.
+// The selected connection only determines where the next request goes.
+// Carry the dialogue across providers, including exchanges predating receipts.
 // Never copy receipts, attached files, proposals, hidden prompts or source data.
-export function selectHistory(rows, { origin, receipt, restrict }) {
+export function selectHistory(rows, { origin, restrict }) {
     const history = [], historyPositions = [], historyOmissions = {}, viewChanges = [];
     for (const [i, row] of rows.entries()) {
         const position = i + 1;
@@ -134,8 +129,10 @@ export function selectHistory(rows, { origin, receipt, restrict }) {
             viewChanges.push({ from: position, view });
         }
         let reason;
-        if (row.localMemory || row.localOnly || (row.receipt?.privateToView && row.origin !== origin)) reason = 'scoped';
-        else if (!sameConnection(row.receipt, receipt)) reason = 'connection';
+        // Older versions marked normal on-device answers localOnly and
+        // story title questions localMemory. Both are visible dialogue.
+        const memoryCommand = row.localMemory && !row.clarification;
+        if (memoryCommand || (row.receipt?.privateToView && row.origin !== origin)) reason = 'scoped';
         else if (restrict && !restrict(row)) reason = 'review';
         if (reason) {
             (historyOmissions[reason] ??= []).push(position);

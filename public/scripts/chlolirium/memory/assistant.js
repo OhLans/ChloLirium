@@ -28,7 +28,7 @@ import { readStories, storyRequest } from './story-access.js';
 import { compareWithPrevious, describeRequest, guideFor, knowledgeTopic } from './knowledge.js';
 import { narratedEvent } from './flashback-state.js';
 import { flashbackCandidates } from './flashbacks.js';
-import { assistantQuestion, privateQuestion, selectHistory, sameConnection, recallQuestion, rankMemories, recallTerms, continuesTopic, keywords, questionTopic, sourcePlan } from './context-plan.js';
+import { assistantQuestion, privateQuestion, selectHistory, recallQuestion, rankMemories, recallTerms, continuesTopic, keywords, questionTopic, sourcePlan } from './context-plan.js';
 import { chapterRequest, referenceRequest } from './chapter-request.js';
 import { recordActivity, researchRequest, reviewKey, reviewScope } from './research.js';
 import { readingLimits, taskBudget } from './reading-budget.js';
@@ -399,14 +399,11 @@ async function followUp(session, question, request, signal, progress, widget, op
         const receipt = connection(profile, plan);
         receipt.route = plan?.id || profile || '';
         receipt.topic = 'followup';
-        if (item.receipt?.route !== receipt.route || item.receipt.provider !== receipt.provider) {
-            throw new Error('Switch back to the original connection to discuss these private findings.');
-        }
         progress('Using saved findings…');
         const { contextTokens, rules, taskTokens } = session.assistant;
         const limits = await limitsFor(plan, profile, receipt, contextTokens, 'followup', signal);
         const charge = taskBudget(taskTokens, getTokenCountAsync, signal, progress);
-        const { history, scope } = selectHistory(session.assistant.thread, { receipt, origin: session.assistant.origin,
+        const { history, scope } = selectHistory(session.assistant.thread, { origin: session.assistant.origin,
             restrict: row => row.followUpTo === followUpTo && sameOrigin(session, row) });
         const awareness = observeRequest(session, options.view, widget, options.target, receipt, scope, 'saved review only',
             session.metadata.chloRecall?.links?.length || 0);
@@ -439,7 +436,7 @@ export async function ask(session, question, index, book, signal, progress, widg
     const thread = session.assistant.thread.filter(row => sameOrigin(session, row));
     const local = !options.target && !options.force && !options.share && !options.routine
         && localAnswer(question, session, options.view, thread, session.assistant.thread);
-    if (local) return syncAssistant(session, 'append', { reply: { question, answer: local, sources: [], readOnly: true, localOnly: true,
+    if (local) return syncAssistant(session, 'append', { reply: { question, answer: local, sources: [], readOnly: true,
         receipt: { provider: 'Local record', consulted: ['Current workspace'] } } }, signal);
     const intent = reviewIntent(question);
     if (intent && session.frontend) throw new Error('Open the character chapter to review it.');
@@ -484,7 +481,7 @@ async function answerQuestion(session, question, index, book, signal, progress, 
     const remote = lookupAllowed ? await storyRequest(session, question, signal, topic) : undefined;
     if (remote?.clarify) {
         return syncAssistant(session, 'append', { reply: { question, answer: remote.clarify, sources: [],
-            clarification: true, localMemory: true, receipt: { provider: 'Story selection' } } }, signal);
+            clarification: true, receipt: { provider: 'Story selection' } } }, signal);
     }
     if (lookupAllowed && !remote && topic === 'general') task = 'frontend';
     if (frontend && !remote) {
@@ -518,7 +515,7 @@ async function answerQuestion(session, question, index, book, signal, progress, 
     const follow = continuesTopic(question);
     const dialogue = task === 'frontend' && topic === 'general' && !story && !target && !share;
     const { history, scope } = selectHistory(session.assistant.thread, {
-        receipt, origin: session.assistant.origin,
+        origin: session.assistant.origin,
         restrict: intent ? () => false : remote ? row => row === remote.previous : undefined,
     });
     const limits = await limitsFor(plan, profile, receipt, contextTokens, stage, signal);
@@ -635,7 +632,7 @@ async function answerQuestion(session, question, index, book, signal, progress, 
     const priorExchange = session.assistant.thread.findLast(row => row.receipt?.usage);
     if (explain) {
         const prior = priorExchange?.receipt;
-        if (prior?.awareness && sameConnection(prior, receipt)) {
+        if (prior?.awareness) {
             const { view, retainedExchanges, exchangesIncluded, excerpts, recentMessages } = prior.awareness;
             context.previousRequest = { scope: { view, retainedExchanges, exchangesIncluded, excerpts, recentMessages } };
         }
@@ -648,7 +645,7 @@ async function answerQuestion(session, question, index, book, signal, progress, 
             }
             if (/\b(?:last (?:answer|response|reply)|previous request|why did you|so many tokens)\b/iu.test(question)) {
                 const prior = last?.receipt;
-                if (prior?.usage && sameOrigin(session, last) && sameConnection(prior, receipt)) context.previousRequest = {
+                if (prior?.usage && sameOrigin(session, last)) context.previousRequest = {
                     tokens: prior.usage.tokens, estimated: prior.usage.estimated, scope: context.previousRequest?.scope,
                     estimates: prior.usage.split?.shares, matches: prior.matches,
                 };

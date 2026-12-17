@@ -3223,6 +3223,8 @@ async function checkReview(page) {
     await expect(panel.locator('.mw-answer').last()).toContainText('9 full chapters');
     await expect(panel.locator('.mw-answer').last()).toContainText('Chapter 09');
     expect(steps).toHaveLength(11);
+    // A completed review remains available to a newly selected connection.
+    await chooseDamonConnection(page, panel, 'memory');
     await panel.getByText('Review details', { exact: true }).click();
     await panel.getByText('Reading history · 10').click();
     await expect(panel.locator('.damon-research')).toContainText('Chapter 09 · #0');
@@ -3235,7 +3237,7 @@ async function checkReview(page) {
     await send('Which findings matter most in Chapters 6–8?');
     await expect(panel.locator('.mw-answer')).toHaveCount(3);
     expect(steps).toHaveLength(12);
-    expect(steps.at(-1)).toMatchObject({ stage: 'followup', mode: 'ask', review: { answer: 'Checked the orchard',
+    expect(steps.at(-1)).toMatchObject({ stage: 'followup', mode: 'ask', awareness: { since: { connectionChanged: true } }, review: { answer: 'Checked the orchard',
         notes: files.map(file => ({ answer: 'Finding from ' + file })) } });
     expect(JSON.stringify(steps.at(-1))).not.toMatch(/Apple picking|left behind/);
     await send('Explain your findings from Chapter 7. Do not reread the chapters.');
@@ -3405,6 +3407,78 @@ test('Damon answers technical questions over the plan without exposing the activ
     expect(JSON.stringify(calls[1])).not.toMatch(/should we cook|Orchard/);
     expect(requests).toHaveLength(0);
 });
+
+async function chooseDamonConnection(page, panel, route) {
+    await panel.locator('[data-mw=assistant-model]').click();
+    const settings = page.locator('#damon-settings');
+    await settings.getByLabel('Assistant connection').selectOption(route);
+    await settings.getByText('Use for all Damon conversations').click();
+    await expect(settings).toBeHidden();
+}
+
+for (const width of [1440, 390]) {
+    test('Frontend Damon carries the conversation from Astra to Claude and back at ' + width, async ({ page }) => {
+        test.setTimeout(155_000);
+        await page.setViewportSize({ width, height: 860 });
+        await page.evaluate(() => {
+            SillyTavern.getContext().extensionSettings.connectionManager.profiles.push({
+                id: 'claude-profile', name: 'Claude', model: 'anthropic/claude', mode: 'cc', api: 'openrouter',
+            });
+        });
+        await page.route('**/api/chatgpt-plan/accounts', route => route.fulfill({ json: {
+            accounts: [{ id: 'plan-id', signedIn: true, enabled: true, label: 'Reader' }],
+        } }));
+        await page.route('**/api/chatgpt-plan/models', route => route.fulfill({ json: {
+            models: [{ id: 'gpt-6.3-astra', name: 'Astra', context: 64000 }],
+        } }));
+        const calls = [];
+        await page.route('**/api/chatgpt-plan/ask', route => {
+            const { input, model } = route.request().postDataJSON();
+            calls.push({ model, data: JSON.parse(input) });
+            return route.fulfill({ json: { text: JSON.stringify({ answer: 'Astra reply ' + calls.length }) } });
+        });
+        await page.route('**/api/backends/chat-completions/generate', route => {
+            const { messages, model } = route.request().postDataJSON();
+            calls.push({ model, data: JSON.parse(messages.at(-1).content) });
+            const content = JSON.stringify({ answer: 'Claude reply' });
+            return route.fulfill({ json: { choices: [{ message: { role: 'assistant', content } }] } });
+        });
+        const panel = await openDamon(page);
+        const ask = async (question, answer) => {
+            await panel.getByLabel('Ask Damon').fill(question);
+            await panel.getByLabel('Send to assistant').click();
+            await expect(panel.locator('.mw-answer').last()).toHaveText(answer);
+            return { question, answer };
+        };
+        const astra = 'chatgpt-plan:plan-id:gpt-6.3-astra';
+        await chooseDamonConnection(page, panel, astra);
+        const first = await ask('Let’s call our project Lantern.', 'Astra reply 1');
+        await openChat(page);
+        await expect(panel.getByLabel('Current context')).toHaveText('Chapter 03');
+        await chooseDamonConnection(page, panel, 'claude-profile');
+        const second = await ask('What did we call our project?', 'Claude reply');
+        expect(calls[1].data.history).toEqual([first]);
+        expect(calls[1].data.awareness).toMatchObject({ historyOmissions: {}, historyPositions: [1],
+            since: { connectionChanged: true, viewChanged: true, entered: [1], left: [] } });
+        await chooseDamonConnection(page, panel, astra);
+        const third = await ask('Can you see our earlier messages?', 'Astra reply 3');
+        expect(calls.map(call => call.model)).toEqual(['gpt-6.3-astra', 'anthropic/claude', 'gpt-6.3-astra']);
+        expect(calls[2].data.history).toEqual([first, second]);
+        expect(calls[2].data.awareness).toMatchObject({ historyOmissions: {}, historyPositions: [1, 2],
+            since: { connectionChanged: true, viewChanged: false, entered: [2], left: [] } });
+        await page.reload();
+        await waitForHome(page);
+        await openDamon(page);
+        await expect(panel.getByLabel('Current context')).toHaveText('Home');
+        const local = await ask('Where are we?', 'Home · review');
+        expect(calls).toHaveLength(3);
+        await ask('What did I just ask you?', 'Astra reply 4');
+        expect(calls[3].data.history).toEqual([first, second, third, local]);
+        expect(calls[3].data.awareness).toMatchObject({ historyOmissions: {}, historyPositions: [1, 2, 3, 4],
+            since: { connectionChanged: false, viewChanged: true, entered: [3, 4], left: [] } });
+        expect(JSON.stringify(calls)).not.toMatch(/plan-id|claude-profile|should we cook/);
+    });
+}
 
 for (const width of [1440, 390]) {
     test('Frontend Damon compares repeated questions and reads the scene only on demand at ' + width, async ({ page }) => {
