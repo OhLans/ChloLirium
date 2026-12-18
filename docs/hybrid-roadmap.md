@@ -1,8 +1,8 @@
 # Hybrid frontend roadmap
 
-Stages 01 through 05 complete · 18 December 2026 · [original audited revision](https://github.com/OhLans/ChloLirium/commit/157ebcd6d4cb9cc948ebd7557560341336cab260)
+Stages 01 through 06 complete · 18 December 2026 · [original audited revision](https://github.com/OhLans/ChloLirium/commit/157ebcd6d4cb9cc948ebd7557560341336cab260)
 
-Stage 01 recorded the original baseline. Stage 02 corrected the startup measurements and viewport coverage. Stage 03 removed the intermediate chapter load. Stage 04 aligned Home artwork on the way into chat and back. Stage 05 unified glass settings across Home and chat. Stage 06 awaits a separate decision. Compare each change against the same workload.
+Stage 01 recorded the original baseline. Stage 02 corrected the startup measurements and viewport coverage. Stage 03 removed the intermediate chapter load. Stage 04 aligned Home artwork on the way into chat and back. Stage 05 unified glass settings across Home and chat. Stage 06 coordinated animation and pointer updates. Stage 07 awaits a separate decision. Compare each change against the same workload.
 
 Keep conversation text, editing, controls and accessibility in the DOM. Home already combines DOM artwork and controls with a 2D canvas. An optional graphics layer can be evaluated after the measured delays are addressed. Follow the [ownership map](architecture.md), the [performance fixture](../tests/performance/README.md) and [existing stabilization work](stabilization-tracker.md).
 
@@ -128,6 +128,37 @@ The covering image matched the viewport and chosen painting in all 1,199 Stage 0
 
 Lint, all 679 unit tests and 37 distinct browser cases passed with disposable profiles, including the corrected Ask Damon menu case on rerun. Checks covered independent bar controls, Hotswap, message layouts, presets, Quick Replies, Story Tracker and the assistant.
 
+## Stage 06 results
+
+The [Journal](../public/scripts/chlolirium/home/journey.js) uses one display clock for camera movement and butterfly drawing. The camera follows elapsed time while moving and stops writing transforms once it reaches the pointer. The canvas targets 30 draws per second, carries late frames forward and skips missed draws. A burst uses the crop already calculated on resize. The streaming interval is unchanged.
+
+Manual pause survives a chat visit and changes in the operating system. [Reduced motion](../public/scripts/chlolirium/motion.js) applies immediately without saving a temporary system preference to the profile. Hiding the tab finishes the current blend and stops the loop. The opening and chat covers hold the camera until the view is uncovered. On return, the clock starts from the current frame.
+
+[Frame tasks](../public/scripts/util/frame-task.js) group repeated input into one update per frame. A release applies the last pending movement before saving. The Journal computes the opposite corner from the requested size before writing styles. Damon, Story Tracker and Lavender Milk share [floating panel drag handling](../public/scripts/util/floating-panel.js).
+
+### Motion checks
+
+We ran the same glass profile and Chapter-0 fixture on [Stage 05](https://github.com/OhLans/ChloLirium/commit/b4d7a8324256b73fed0aac9c7fb48f1a1f845b1e) and Stage 06, then repeated in reverse order. Chromium ran at 1440 × 900 and an emulated 390 × 844. Each build made eight round trips per width with 100 mounted messages. Compare builds within this run because host timings vary.
+
+| Work during each check | Stage 05 | Stage 06 |
+| --- | ---: | ---: |
+| Recent chats size reads during 90 synthetic pointer moves and release, including the initial measurement | 91 | 1 |
+| Hotspot width and height reads per butterfly burst draw | 28 | 0 |
+| Canvas redraws in about half a second with reduced motion enabled | 14–15 | 0 |
+
+The resize check sends all moves before the next paint. A real drag spanning several frames can update once per frame. The [browser checks](../tests/frontend/ChloLiriumChatAppearance.e2e.js) also simulate hiding the document during a blend and switch the system preference during a chat fade.
+
+| Viewport | Median open 05 | Median open 06 | Median return 05 | Median return 06 | Longest gap 05 | Longest gap 06 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Desktop | 3,318 ms | 3,300 ms | 1,444 ms | 1,300 ms | 974 ms | 1,094 ms |
+| Compact | 2,836 ms | 2,435 ms | 1,220 ms | 1,089 ms | 1,165 ms | 893 ms |
+
+The clock runs from the open or return action through the first uncovered frame. All 1,070 Stage 06 cover samples showed the selected painting at viewport size, with a maximum measured crop or return offset of 0 px. The longest desktop gap increased. In both batches on both revisions the longest desktop gap occurred while opening the chapter with both bars retracted. Physical iPhone performance remains unmeasured.
+
+We then traced one desktop opening per bar combination and revision using Chromium's Long Animation Frames API. The painting was fully opaque immediately before and after each of the eight largest opening gaps. All eight overlapped forced style and layout work. Six spanned the first appearance of message elements. Both revisions showed delays in callbacks after data loads and during scheduled UI refreshes. The slowest bar combination varied in this separate check. Start Stage 07 by identifying which components force layout as the chat mounts.
+
+Lint, 682 unit tests and 32 browser cases passed with disposable profiles. These covered Journal controls, failed and delayed artwork, Hotswap, both manager portraits, independent bars, Damon, Story Tracker and Lavender Milk.
+
 ## Work sequence and acceptance checks
 
 | Stage | Work | Evidence needed to proceed |
@@ -137,8 +168,8 @@ Lint, all 679 unit tests and 37 distinct browser cases passed with disposable pr
 | 03 · Complete | Open the requested chat once | Verified a single read and activation for character and group chapters, assigned portraits, missing files, superseded replies, ordered saves and draft recovery. Profiled the remaining style work. |
 | 04 · Complete | Home and chat handoff | Checked the crop, camera, lighting and first and last covered frames in both directions. Verified independent bars, return to the same painting and recovery from slow or failed images. |
 | 05 · Complete | Shared glass | Checked menu, chat, bar and widget overrides, solid colors, blur controls and live changes to reduced transparency. |
-| 06 · Next | Motion | Coordinate frame timing, pause and visibility. Keep dragging, resizing, hotswap and independent bars responsive. Preserve reduced motion. |
-| 07 | Component cleanup | Remove duplicate work only after checking extensions, selectors, saved keys and event consumers. Update ownership and boundary tests with any move. |
+| 06 · Complete | Motion | Tested frame scheduling, drag and resize, live motion preferences, hidden tabs, Hotswap and independent bars. |
+| 07 · Next | Component cleanup | Remove duplicate work only after checking extensions, selectors, saved keys and event consumers. Update ownership and boundary tests with any move. |
 | 08 | Bounded chat rendering prototype | Compare 100 through 800 messages with a bounded alternative. Preserve scroll anchors, selection, find, edit, swipes, jumps, media, complete history and agent access. No change to model context. |
 | 09 | Streaming | Repeat the baseline after 03 and 08. Compare current coalescing with frame-aligned previews if delays persist. Verify Markdown, reasoning, Stop, disconnect, late writes and complete saves. |
 | 10 | Storage and indexes | Compare warm and cold reads, invalidation and recovery before any storage change. Preserve import and export formats. |

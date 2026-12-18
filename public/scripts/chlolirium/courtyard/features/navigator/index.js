@@ -1,4 +1,5 @@
-import { getContext as context, createFrameTask, createObserverRegistry, onSillyTavernEvents, setAttribute, setHidden, toggleClass } from '../../core/runtime.js';
+import { createFrameTask } from '../../../../util/frame-task.js';
+import { getContext as context, createObserverRegistry, onSillyTavernEvents, setAttribute, setHidden, toggleClass } from '../../core/runtime.js';
 
 const DESKTOP_MIN = 1050;
 const $ = (selector, root = document) => root.querySelector(selector);

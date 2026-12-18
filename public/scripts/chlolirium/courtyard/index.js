@@ -1,8 +1,9 @@
+import { createFrameTask } from '../../util/frame-task.js';
 import { features } from './features.js';
 import * as navigator from './features/navigator/index.js';
 import * as characterPanels from './features/character-panels/index.js';
 import * as icons from './features/icons/index.js';
-import { createFrameTask, onSillyTavernEvents, refreshEventBindings, disposeEventBindings } from './core/runtime.js';
+import { onSillyTavernEvents, refreshEventBindings, disposeEventBindings } from './core/runtime.js';
 
 const modules = [];
 const startupTimers = [];

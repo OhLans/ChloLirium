@@ -1,22 +1,8 @@
 import { getContext } from '../../context.js';
 export { getContext };
 
-// A burst of related native events does one update in the next frame.
-export function createFrameTask(callback) {
-    let frame = 0;
-    const schedule = () => {
-        if (frame) return;
-        frame = requestAnimationFrame(() => {
-            frame = 0;
-            callback();
-        });
-    };
-    schedule.cancel = () => {
-        if (frame) cancelAnimationFrame(frame);
-        frame = 0;
-    };
-    return schedule;
-}
+// Keep the original module export for callers outside the app.
+export { createFrameTask } from '../../../util/frame-task.js';
 
 // Refresh registrations when an optional extension replaces a native node.
 // Repeated setup on the same node does not add another observer.

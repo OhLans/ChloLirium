@@ -1,3 +1,5 @@
+import { reducedMotion, watchMotion } from '../motion.js';
+
 const worlds = [
     ['The Writer’s Attic', 'Writers-Attic-Champagne'],
     ['The Autumn Kingdom', 'Autumn-Treetops', 'Lakeside-Landing', 'Lantern-Bridge', 'Rose-Gate'],
@@ -97,14 +99,16 @@ export function mountJourney(panel, state, save, signal, journal) {
     const guideLabel = guide.querySelector('span');
     const touch = matchMedia('(pointer: coarse)').matches;
     const guideHint = touch ? 'Swipe to follow the butterflies' : guideLabel.textContent;
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-    let paused = state.paused ?? reduce.matches;
+    let paused = state.paused ?? false;
     let index = sceneIndex(state.scene);
     let target = index;
     const returning = parked?.file === scenes[index].file && !parked.image.isConnected ? parked : null;
     parked = undefined;
     let held = false;
-    let frame, lastTime, release, travel;
+    let frame, lastTime, nextDraw, release, travel;
+    let artWidth, artHeight;
+    let needsDraw = false;
+    const canMove = () => !paused && !document.hidden && !reducedMotion();
     let width,
         height,
         time = returning?.time ?? 0;
@@ -138,7 +142,7 @@ export function mountJourney(panel, state, save, signal, journal) {
             hotspot('Change crystal light', 77, 47, 5, () => vista.classList.toggle('homeRose'));
             hotspot('Stoke the fire', 17, 58, 8, () => vista.classList.toggle('homeWarm'));
             hotspot('Release butterflies', 65, 27, 8, () => {
-                if (paused) return;
+                if (held || !canMove()) return;
                 release = time;
             });
         }
@@ -175,7 +179,8 @@ export function mountJourney(panel, state, save, signal, journal) {
             state.scene = file;
             save();
         }
-        if (previous && !paused && !reduce.matches && !document.body.classList.contains('reduced-motion') && !document.hidden) {
+        release = travel = undefined;
+        if (previous && canMove()) {
             art.append(image);
             travel = time;
             const glass = file.startsWith('The-Looking-Glass') && from.startsWith('The-Looking-Glass');
@@ -273,8 +278,8 @@ export function mountJourney(panel, state, save, signal, journal) {
     panel.addEventListener(
         'pointermove',
         (event) => {
-            if (event.pointerType === 'mouse')
-                cursor = [1 - (event.clientX / innerWidth) * 2, 1 - (event.clientY / innerHeight) * 2];
+            if (event.pointerType !== 'mouse' || frame == null || event.target.closest('.homeMoving')) return;
+            cursor = [1 - (event.clientX / innerWidth) * 2, 1 - (event.clientY / innerHeight) * 2];
         },
         { signal },
     );
@@ -384,7 +389,8 @@ export function mountJourney(panel, state, save, signal, journal) {
     };
     const motes = Array.from({ length: 135 }, () => [rand(), rand(), rand(), rand() * 6.29]);
     function draw() {
-        if (!width || !height || !ctx) return;
+        needsDraw = document.hidden;
+        if (needsDraw || !width || !height || !ctx) return;
         const fog = scenes[index].world === 3;
         const mirror = scenes[index].file.startsWith('The-Looking-Glass');
         const scale = clamp(Math.min(width / 1370, height / 805), 0.59, 1.37);
@@ -413,8 +419,8 @@ export function mountJourney(panel, state, save, signal, journal) {
             let v = height * (0.48 + (s - 0.48) * dist + Math.cos(time * 0.87 + z) * 0.049) + look[1] * size * 12;
             const k = scale * size * (0.52 + 0.1 * Math.cos(time * 0.85 + z)) * (dist * 0.67 + 0.33);
             if (j >= count) {
-                u = width / 2 + spots.offsetWidth * 0.15 + Math.cos(z) * burst * width * 0.38;
-                v = height / 2 - spots.offsetHeight * 0.23 + (Math.sin(z) + 0.25) * burst * height * 0.38;
+                u = width / 2 + artWidth * 0.15 + Math.cos(z) * burst * width * 0.38;
+                v = height / 2 - artHeight * 0.23 + (Math.sin(z) + 0.25) * burst * height * 0.38;
             } else if (mirror && j === 0) {
                 const landing = scenes[index].file === 'The-Looking-Glass-Foggy-Town' ? progress : 1;
                 u += (width / 2 - u) * landing;
@@ -442,34 +448,57 @@ export function mountJourney(panel, state, save, signal, journal) {
         ctx.globalAlpha = 1;
     }
 
+    // Keep the camera on the display clock. Carry the particle deadline
+    // forward so a late frame does not slow the rest of the animation.
+    const interval = 1000 / 30;
     function loop(now) {
-        if (now - lastTime >= 32) {
-            time += Math.min(0.09, (now - lastTime) / 1000);
-            lastTime = now;
-            look.forEach((value, i) => (look[i] += (cursor[i] - value) * 0.085));
+        const elapsed = clamp(now - lastTime, 0, 90);
+        lastTime = now;
+        time += elapsed / 1000;
+        if (look[0] !== cursor[0] || look[1] !== cursor[1]) {
+            const ease = 1 - Math.pow(1 - 0.085, elapsed / interval);
+            for (let i = 0; i < 2; i++) {
+                const delta = cursor[i] - look[i];
+                look[i] = Math.abs(delta) < 0.001 ? cursor[i] : look[i] + delta * ease;
+            }
             positionCamera(vista, look);
+        }
+        if (now >= nextDraw) {
+            nextDraw += (1 + Math.floor((now - nextDraw) / interval)) * interval;
             draw();
         }
         frame = requestAnimationFrame(loop);
     }
-    function sync() {
+
+    function stop() {
         cancelAnimationFrame(frame);
-        lastTime = performance.now();
-        if (!held && !paused && !document.hidden) frame = requestAnimationFrame(loop);
-        pause.title = paused ? 'Resume motion' : 'Pause motion';
-        pause.setAttribute('aria-label', pause.title);
-        pause.firstElementChild.className = 'fa-solid fa-' + (paused ? 'play' : 'pause');
-        if (paused && art.childElementCount) {
-            for (const animation of art.getAnimations({ subtree: true })) animation.finish();
-        }
+        frame = undefined;
     }
-    function setMotion(value) {
-        state.paused = paused = value;
+
+    function sync() {
+        stop();
+        const reduced = reducedMotion();
+        pause.disabled = reduced;
+        pause.title = reduced ? 'Reduced motion is enabled' : paused ? 'Resume motion' : 'Pause motion';
+        pause.setAttribute('aria-label', pause.title);
+        pause.firstElementChild.className = 'fa-solid fa-' + (paused || reduced ? 'play' : 'pause');
+        if (needsDraw && !document.hidden) draw();
+        if (!canMove()) {
+            // Complete the visible blend even if the document clock stops.
+            if (art.childElementCount > 1) animation?.finish();
+            return;
+        }
+        if (held || document.querySelector('#preloader, .chlo-transition')) return;
+        lastTime = performance.now();
+        nextDraw = lastTime + interval;
+        frame = requestAnimationFrame(loop);
+    }
+    pause.onclick = () => {
+        state.paused = paused = !paused;
         save();
         sync();
-    }
-    pause.onclick = () => setMotion(!paused);
-    document.addEventListener('visibilitychange', sync, { signal });
+    };
+    watchMotion(sync, signal);
     const resize = new ResizeObserver(() => {
         width = vista.clientWidth;
         height = vista.clientHeight;
@@ -477,15 +506,17 @@ export function mountJourney(panel, state, save, signal, journal) {
         canvas.width = width * ratio;
         canvas.height = height * ratio;
         ctx?.setTransform(ratio, 0, 0, ratio, 0, 0);
-        const size = Math.max(width, (height * 1672) / 941);
-        spots.style.width = size + 'px';
+        // Match the cover crop in .homeSpots without layout reads in draw().
+        artWidth = Math.max(width, (height * 1672) / 941);
+        artHeight = artWidth * 941 / 1672;
+        spots.style.width = artWidth + 'px';
         draw();
     });
     resize.observe(vista);
     journeys.set(panel, {
         async hold() {
             held = true;
-            cancelAnimationFrame(frame);
+            stop();
             // Drop destinations still decoding. Let an already visible blend
             // finish before handing off its final, unscaled painting.
             if (art.childElementCount) {
@@ -494,7 +525,7 @@ export function mountJourney(panel, state, save, signal, journal) {
             }
             if (reveal && art.childElementCount > 1) {
                 const finish = () => animation.finish();
-                if (document.hidden || paused || reduce.matches) finish();
+                if (!canMove()) finish();
                 const timeout = setTimeout(finish, 1000);
                 await reveal;
                 clearTimeout(timeout);
@@ -508,14 +539,14 @@ export function mountJourney(panel, state, save, signal, journal) {
             };
         },
         resume() {
-            if (!held || signal.aborted) return;
+            if (signal.aborted) return;
             held = false;
             sync();
         },
     });
     signal.addEventListener('abort', () => {
         resize.disconnect();
-        cancelAnimationFrame(frame);
+        stop();
         journeys.delete(panel);
         art.replaceChildren();
     });

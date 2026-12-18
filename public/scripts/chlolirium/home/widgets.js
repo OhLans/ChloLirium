@@ -1,3 +1,5 @@
+import { createFrameTask } from '../../util/frame-task.js';
+
 const clamp = (value, limit) => Math.max(0, Math.min(value, limit));
 
 export function resetWidget(owner) {
@@ -10,8 +12,8 @@ export function bindWidget(widget, owner, handle, save) {
     const stage = widget.closest('.homeStage');
     const grip = widget.querySelector('.homeResize');
     const recent = widget.classList.contains('homeJournal');
-    const compact = () => stage.clientWidth < 610 || stage.clientHeight < 320;
-    const key = () => compact() ? 'compactPosition' : 'position';
+    const compact = area => Math.round(area.width) < 610 || Math.round(area.height) < 320;
+    const key = area => compact(area) ? 'compactPosition' : 'position';
     const box = () => {
         const bounds = widget.getBoundingClientRect();
         const area = stage.getBoundingClientRect();
@@ -25,7 +27,11 @@ export function bindWidget(widget, owner, handle, save) {
     // or list height changes. With no override, CSS owns the responsive layout.
     function place() {
         // Default widgets need no layout read while the Journal is mounting.
-        const point = owner.position || owner.compactPosition ? owner[key()] ?? {} : {};
+        const point = owner.position || owner.compactPosition ? owner[key(stage.getBoundingClientRect())] ?? {} : {};
+        apply(point);
+    }
+
+    function apply(point) {
         const style = widget.style;
         style.width = point.width ? point.width + 'px' : '';
         style.height = point.height ? point.height + 'px' : '';
@@ -41,48 +47,46 @@ export function bindWidget(widget, owner, handle, save) {
         style.transform = 'translate(' + -x + '%, ' + -y + '%)';
     }
 
-    function position(x, y, bounds) {
+    function position(x, y, bounds, area) {
         // Keep fractional insets through drag, resize and reset. clientHeight
         // rounds the stage and used to accumulate a small offset on every save.
-        const area = stage.getBoundingClientRect();
         return {
             x: clamp(x / Math.max(1, area.width - bounds.width), 1),
             y: clamp(y / Math.max(1, area.height - bounds.height), 1),
         };
     }
 
-    function anchored(start) {
-        const next = box();
-        return position(recent ? start.x : start.x + start.width - next.width, start.y, next);
+    function anchored(start, next, area) {
+        return position(recent ? start.x : start.x + start.width - next.width, start.y, next, area);
     }
 
     function update(start, dx, dy, resize) {
-        const point = owner[key()] ??= {};
+        // Read the available space once, before writing any size or position.
+        const area = stage.getBoundingClientRect();
+        const point = owner[key(area)] ??= {};
         if (resize) {
-            const minHeight = recent ? 148 : (compact() ? 76 : 146);
-            point.width = Math.min(stage.clientWidth, Math.max(recent ? 248 : 116, start.width + (recent ? dx : -dx)));
-            point.height = Math.min(stage.clientHeight, Math.max(minHeight, start.height + dy));
-            place();
-            // The opposite corner stays fixed while the grip follows the pointer.
-            point.corner = anchored(start);
+            const minHeight = recent ? 148 : (compact(area) ? 76 : 146);
+            point.width = Math.min(area.width, Math.max(recent ? 248 : 116, start.width + (recent ? dx : -dx)));
+            point.height = Math.min(area.height, Math.max(minHeight, start.height + dy));
+            point.corner = anchored(start, point, area);
         } else {
             delete point.corner;
-            Object.assign(point, position(start.x + dx, start.y + dy, start));
+            Object.assign(point, position(start.x + dx, start.y + dy, start, area));
         }
-        place();
+        apply(point);
     }
 
     function resetSize() {
-        const point = owner[key()];
+        const point = owner[key(stage.getBoundingClientRect())];
         if (!point) return;
         const before = box();
         delete point.width;
         delete point.height;
         delete point.corner;
-        place();
+        apply(point);
         if (point.x != null) {
-            Object.assign(point, anchored(before));
-            place();
+            Object.assign(point, anchored(before, box(), stage.getBoundingClientRect()));
+            apply(point);
         }
         save();
     }
@@ -91,23 +95,29 @@ export function bindWidget(widget, owner, handle, save) {
     grip.ondblclick = resetSize;
     for (const target of [handle, grip]) {
         const resize = target === grip;
-        let start, moved;
+        let start, moved, dx, dy;
+        const schedule = createFrameTask(() => {
+            if (widget.isConnected) update(start, dx, dy, resize);
+        });
         target.onpointerdown = event => {
-            if (event.button !== 0 || !event.isPrimary) return;
+            if (start || event.button !== 0 || !event.isPrimary) return;
             start = { ...box(), id: event.pointerId, left: event.clientX, top: event.clientY };
             moved = false;
             target.setPointerCapture(event.pointerId);
         };
         target.onpointermove = event => {
             if (start?.id !== event.pointerId) return;
-            const dx = event.clientX - start.left, dy = event.clientY - start.top;
+            dx = event.clientX - start.left;
+            dy = event.clientY - start.top;
             if (!moved && Math.hypot(dx, dy) < 5) return;
+            if (!moved) widget.classList.add('homeMoving');
             moved = true;
-            widget.classList.add('homeMoving');
-            update(start, dx, dy, resize);
+            schedule();
         };
         target.onlostpointercapture = event => {
             if (start?.id !== event.pointerId) return;
+            // A release can arrive before the first scheduled paint.
+            schedule.flush();
             start = null;
             widget.classList.remove('homeMoving');
             if (moved) save();

@@ -1,3 +1,4 @@
+import { reducedMotion, watchMotion } from '../motion.js';
 import { savedHomeScene } from './index.js';
 import { holdJourney, restoreCamera, resumeJourney } from './journey.js';
 
@@ -5,20 +6,21 @@ import { holdJourney, restoreCamera, resumeJourney } from './journey.js';
 let active;
 
 function motionEnabled() {
-    return !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches
-        && !document.body.classList.contains('reduced-motion');
+    return !document.hidden && !reducedMotion();
 }
 
 async function fade(cover, from, to, duration) {
     cover.style.opacity = String(to);
     if (!motionEnabled()) return;
     const animation = cover.animate([{ opacity: from }, { opacity: to }], { duration, easing: 'ease-in-out' });
-    const finish = () => { if (document.hidden) animation.finish(); };
-    document.addEventListener('visibilitychange', finish);
+    const controller = new AbortController();
+    watchMotion(() => {
+        if (!motionEnabled()) animation.finish();
+    }, controller.signal);
     try {
         await animation.finished.catch(() => {});
     } finally {
-        document.removeEventListener('visibilitychange', finish);
+        controller.abort();
     }
 }
 
@@ -26,12 +28,23 @@ async function fade(cover, from, to, duration) {
 async function settle() {
     if (document.hidden) return;
     const images = document.querySelectorAll('#chat .homeCard img, #chat .recentChat img, #chat > .mes:last-child .avatar img');
-    const ready = Array.from(images).filter(img => img.offsetWidth && img.loading !== 'lazy')
+    const ready = Array.from(images).filter(img => img.loading !== 'lazy' && img.offsetWidth)
         .map(img => img.decode().catch(() => {}));
-    await Promise.race([
-        Promise.all(ready).then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))),
-        new Promise(resolve => setTimeout(resolve, 600)),
-    ]);
+    await new Promise(resolve => {
+        let frame;
+        let timer = setTimeout(finish, 600);
+        function finish() {
+            clearTimeout(timer);
+            timer = null;
+            cancelAnimationFrame(frame);
+            document.removeEventListener('visibilitychange', finish);
+            resolve();
+        }
+        document.addEventListener('visibilitychange', finish);
+        Promise.all(ready).then(() => {
+            if (timer !== null) frame = requestAnimationFrame(() => { frame = requestAnimationFrame(finish); });
+        });
+    });
 }
 
 export async function finishOpening() {
@@ -42,6 +55,7 @@ export async function finishOpening() {
         await fade(cover, 1, 0, 410);
     } finally {
         cover.remove();
+        resumeJourney(document.querySelector('#chat > .welcomePanel'));
     }
 }
 

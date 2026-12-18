@@ -1,3 +1,4 @@
+import { systemMotion } from './chlolirium/motion.js';
 import { appearanceOnlyKey, isThemeObject, readThemeImport, resolveThemeAppearance, themeAppearanceKey, themeDisplayName } from './chlolirium/user-settings/theme-data.js';
 import { applyChatAppearance, chatStyleClasses, normalizeChatAppearance } from './chlolirium/moonlit-echoes/src/services/chat-controls.js';
 import { settingsKey as moonlitSettingsKey } from './chlolirium/moonlit-echoes/src/services/settings-service.js';
@@ -580,21 +581,18 @@ function switchMessageActions() {
 }
 
 function switchReducedMotion() {
-    const osReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (osReduced) {
-        power_user.reduced_motion = true;
-    }
-    jQuery.fx.off = power_user.reduced_motion;
-    const overrideDuration = power_user.reduced_motion ? 0 : ANIMATION_DURATION_DEFAULT;
-    setAnimationDuration(overrideDuration);
-    $('#reduced_motion').prop('checked', power_user.reduced_motion);
+    const osReduced = systemMotion.matches;
+    const reduced = osReduced || power_user.reduced_motion;
+    jQuery.fx.off = reduced;
+    setAnimationDuration(reduced ? 0 : ANIMATION_DURATION_DEFAULT);
+    $('#reduced_motion').prop('checked', reduced);
     $('#reduced_motion').prop('disabled', osReduced);
     $('#reduced_motion').closest('label').attr('title',
         osReduced
             ? t`Controlled by your operating system's reduced motion setting`
             : t`Disable animations and transitions`,
     );
-    $('body').toggleClass('reduced-motion', power_user.reduced_motion);
+    $('body').toggleClass('reduced-motion', reduced);
 }
 
 function switchCompactInputArea() {
@@ -1442,10 +1440,7 @@ const themeProperties = [
     },
     {
         key: 'reduced_motion',
-        action: () => {
-            $('#reduced_motion').prop('checked', power_user.reduced_motion);
-            switchReducedMotion();
-        },
+        action: switchReducedMotion,
     },
     {
         key: 'compact_input_area',
@@ -1900,7 +1895,6 @@ export async function loadPowerUserSettings(settings, data) {
     $('#bot-mes-blur-tint-color-picker').attr('color', power_user.bot_mes_blur_tint_color);
     $('#shadow-color-picker').attr('color', power_user.shadow_color);
     $('#border-color-picker').attr('color', power_user.border_color);
-    $('#reduced_motion').prop('checked', power_user.reduced_motion);
     $('#auto-connect-checkbox').prop('checked', power_user.auto_connect);
     $('#auto-load-chat-checkbox').prop('checked', power_user.auto_load_chat);
     $('#forbid_external_media').prop('checked', power_user.forbid_external_media);
@@ -4113,6 +4107,7 @@ jQuery(() => {
         saveSettingsDebounced();
     });
 
+    systemMotion.addEventListener('change', switchReducedMotion);
     $('#reduced_motion').on('input', function () {
         power_user.reduced_motion = !!$(this).prop('checked');
         switchReducedMotion();

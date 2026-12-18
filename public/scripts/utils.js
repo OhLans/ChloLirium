@@ -11,6 +11,7 @@ import { getContext } from './extensions.js';
 import { animation_duration, characters, getRequestHeaders, processDroppedFiles, this_chid, user_avatar } from '../script.js';
 import { isMobile } from './RossAscends-mods.js';
 import { collapseNewlines, power_user } from './power-user.js';
+import { reducedMotion } from './chlolirium/motion.js';
 import { debounce_timeout } from './constants.js';
 import { Popup, POPUP_RESULT, POPUP_TYPE } from './popup.js';
 import { SlashCommandClosure } from './slash-commands/SlashCommandClosure.js';
@@ -2939,7 +2940,7 @@ export function setupScrollToTop({ scrollContainerId, buttonId, drawerId, visibi
         e.preventDefault();
         e.stopPropagation();
 
-        const userPrefersReduced = power_user.reduced_motion;
+        const userPrefersReduced = reducedMotion();
         scrollContainer.scrollTo({ top: 0, behavior: userPrefersReduced ? 'auto' : 'smooth' });
     };
     btn.addEventListener('click', onActivate);

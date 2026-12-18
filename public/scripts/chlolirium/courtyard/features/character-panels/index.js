@@ -1,4 +1,5 @@
-import { getContext, createFrameTask, createObserverRegistry, onSillyTavernEvents, setText, setAttribute, setHidden, toggleClass } from '../../core/runtime.js';
+import { createFrameTask } from '../../../../util/frame-task.js';
+import { getContext, createObserverRegistry, onSillyTavernEvents, setText, setAttribute, setHidden, toggleClass } from '../../core/runtime.js';
 
 import { decorateCharacterCards, syncPortraitSources } from './cards.js';
 import { bindCharacterToolbar, syncGridButton } from './toolbar.js';

@@ -1188,6 +1188,159 @@ for (const delayed of [false, true]) {
     });
 }
 
+async function countJournalDraws(page) {
+    await page.evaluate(() => {
+        const ctx = document.querySelector('.homeVista canvas').getContext('2d');
+        const clear = ctx.clearRect.bind(ctx);
+        window.journalDraws = 0;
+        ctx.clearRect = (...args) => {
+            window.journalDraws++;
+            clear(...args);
+        };
+    });
+    await page.waitForFunction(() => window.journalDraws >= 2);
+}
+
+async function expectJournalStill(page) {
+    const changes = await page.evaluate(async () => {
+        const camera = document.querySelector('.homeVista');
+        const before = camera.style.transform;
+        const draws = window.journalDraws;
+        camera.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: 10, clientY: 10 }));
+        for (let i = 0; i < 10; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+        return { frames: window.journalDraws - draws, moved: before !== camera.style.transform };
+    });
+    expect(changes).toEqual({ frames: 0, moved: false });
+}
+
+test('Journal motion follows live system and app preferences without losing manual pause', async ({ page }) => {
+    const pause = page.locator('.homePause');
+    const toggle = page.locator('#reduced_motion');
+    const setReduced = enabled => toggle.evaluate((input, value) => {
+        input.checked = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, enabled);
+    await countJournalDraws(page);
+    await setReduced(true);
+    await expectJournalStill(page);
+    await expect(pause).toBeDisabled();
+    await page.locator('.homeNext').click();
+    await expect(page.locator('.homeArt img:only-child')).toHaveAttribute('src', /Autumn-Treetops/);
+    await setReduced(false);
+    await expect(pause).toBeEnabled();
+    await page.evaluate(() => { window.journalDraws = 0; });
+    await page.waitForFunction(() => window.journalDraws >= 2);
+    await pause.click();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(toggle).toBeDisabled();
+    await expect(toggle).toBeChecked();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect(toggle).toBeEnabled();
+    await expect(toggle).not.toBeChecked();
+    await expect(pause).toHaveAccessibleName('Resume motion');
+    await expectJournalStill(page);
+    await pause.click();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(pause).toBeDisabled();
+    await expectJournalStill(page);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect(pause).toHaveAccessibleName('Pause motion');
+    await page.evaluate(() => { window.journalDraws = 0; });
+    await page.waitForFunction(() => window.journalDraws >= 2);
+});
+
+test('Journal settles a blend on hide and suspends the butterfly loop until visible', async ({ page }) => {
+    await countJournalDraws(page);
+    const hidden = await page.evaluate(async () => {
+        const art = document.querySelector('.homeArt');
+        const blending = new Promise(resolve => {
+            const observer = new MutationObserver(() => {
+                if (art.childElementCount < 2) return;
+                observer.disconnect();
+                resolve();
+            });
+            observer.observe(art, { childList: true });
+        });
+        document.querySelector('.homeNext').click();
+        await blending;
+        // Hold the real player to distinguish a forced finish from a natural one.
+        for (const effect of art.getAnimations({ subtree: true })) effect.pause();
+        Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return art.childElementCount;
+    });
+    expect(hidden).toBe(1);
+    await expectJournalStill(page);
+    await page.evaluate(() => {
+        delete document.hidden;
+        window.journalDraws = 0;
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.waitForFunction(() => window.journalDraws >= 2);
+    await expect(page.locator('.homeArt img:only-child')).toHaveAttribute('src', /Autumn-Treetops/);
+});
+
+test('Journal releases a held cover when reduced motion changes mid-fade', async ({ page }) => {
+    await countJournalDraws(page);
+    await page.evaluate(async () => {
+        const { withJournalTransition } = await import('/scripts/chlolirium/home/transition.js');
+        const started = new Promise(resolve => {
+            const observer = new MutationObserver(() => {
+                const effect = document.querySelector('.chlo-transition')?.getAnimations()[0];
+                if (!effect) return;
+                observer.disconnect();
+                effect.pause();
+                resolve();
+            });
+            observer.observe(document.body, { childList: true });
+        });
+        // Keep Home mounted, as on a failed or superseded chat selection.
+        window.openResult = withJournalTransition(() => false);
+        await started;
+    });
+    await expectJournalStill(page);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(page.locator('.chlo-transition')).toHaveCount(0);
+    expect(await page.evaluate(() => window.openResult)).toBe(false);
+    await expectJournalStill(page);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.evaluate(() => { window.journalDraws = 0; });
+    await page.waitForFunction(() => window.journalDraws >= 2);
+});
+
+test('Journal batches a burst of pointer moves and commits the last resize on release', async ({ page }) => {
+    const widget = page.locator('.homeJournal');
+    const handle = widget.locator('.homeResize');
+    const box = await handle.boundingBox();
+    await page.mouse.move(box.x + 10, box.y + 10);
+    await handle.evaluate(el => el.addEventListener('pointerdown', event => {
+        window.dragPointer = event.pointerId;
+    }, { once: true }));
+    await page.mouse.down();
+    const result = await handle.evaluate((grip, start) => {
+        const journal = grip.closest('.homeJournal');
+        const bounds = journal.getBoundingClientRect.bind(journal);
+        const initial = bounds().width;
+        let reads = 0;
+        journal.getBoundingClientRect = () => { reads++; return bounds(); };
+        for (let dx = 10; dx <= 70; dx++) {
+            grip.dispatchEvent(new PointerEvent('pointermove', {
+                pointerId: window.dragPointer, pointerType: 'mouse', isPrimary: true, bubbles: true,
+                clientX: start.x + 10 + dx, clientY: start.y + 10,
+            }));
+        }
+        const during = reads;
+        grip.dispatchEvent(new PointerEvent('lostpointercapture', { pointerId: window.dragPointer }));
+        delete journal.getBoundingClientRect;
+        return { during, delta: bounds().width - initial };
+    }, box);
+    await page.mouse.up();
+    expect(result.delta).toBeCloseTo(70, 0);
+    expect(result.during).toBe(0);
+    await expect(widget).not.toHaveClass(/homeMoving/);
+});
+
 test('Journal retains the Attic lighting and paused camera, then hands off an active blend once', async ({ page }) => {
     test.setTimeout(70_000);
     await page.locator('.homePause').click();

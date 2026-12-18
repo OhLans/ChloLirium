@@ -4,6 +4,7 @@ import { characters, eventSource, event_types, generateQuietPrompt, generateRaw,
 import { dragElement, isMobile } from '../../RossAscends-mods.js';
 import { getContext, getApiUrl, modules, extension_settings, ModuleWorkerWrapper, doExtrasFetch, renderExtensionTemplateAsync } from '../../extensions.js';
 import { loadMovingUIState, performFuzzySearch, power_user } from '../../power-user.js';
+import { reducedMotion } from '../../chlolirium/motion.js';
 import { onlyUnique, debounce, getCharaFilename, trimToEndSentence, trimToStartSentence, waitUntilCondition, findChar, isFalseBoolean, includesIgnoreCaseAndAccents } from '../../utils.js';
 import { hideMutedSprites, selected_group } from '../../group-chats.js';
 import { isJsonSchemaSupported } from '../../textgen-settings.js';
@@ -375,7 +376,7 @@ export async function visualNovelUpdateLayers(container) {
         element.show();
 
         const promise = new Promise(resolve => {
-            if (power_user.reduced_motion) {
+            if (reducedMotion()) {
                 element.css('left', currentPosition + 'px');
                 requestAnimationFrame(() => resolve());
             } else {
