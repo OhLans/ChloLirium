@@ -1,6 +1,7 @@
 // Opt-in benchmark. Only a temporary data root, local fixture images and a synthetic stream are used.
 import { configureHistory, measureHistory } from './history.mjs';
 import { measureStartup } from './startup.mjs';
+import { measureStreaming } from './streaming.mjs';
 import { chromium } from '@playwright/test';
 import { imageSize } from 'image-size';
 import { spawn } from 'node:child_process';
@@ -27,9 +28,10 @@ try {
     const settings = JSON.parse(await readFile(path.join(root, 'default/content/settings.json'), 'utf8'));
     settings.firstRun = false;
     const history = process.argv.includes('--history');
+    const streaming = process.argv.includes('--stream');
     const windowed = process.argv.includes('--windowed');
     if (windowed) settings.power_user.chat_render_window = true;
-    if (history) configureHistory(settings);
+    if (history || streaming) configureHistory(settings);
     settings.power_user.personas = {};
     for (let i = 0; i < sizes.personas; i++) {
         const name = 'Reader-' + i + '.png';
@@ -50,6 +52,11 @@ try {
         }));
         await writeFile(path.join(user, 'chats/Archive-0', 'Chapter-' + i + '.jsonl'), [header, ...lines].map(row => JSON.stringify(row)).join('\n'));
     }
+    if (streaming) {
+        // Use the same long chapter for every independent request.
+        const chats = path.join(user, 'chats/Archive-0');
+        for (let i = 1; i < 5; i++) await copyFile(path.join(chats, 'Chapter-0.jsonl'), path.join(chats, `Chapter-${i}.jsonl`));
+    }
     if (history) {
         // The large chapter was written first. Put it at the top of Recent chats.
         const latest = new Date(Date.now() + 3000);
@@ -68,7 +75,10 @@ try {
     const viewport = phone ? { width: 390, height: 844 } : { width: 1440, height: 900 };
     const page = await browser.newPage({ viewport, isMobile: phone, hasTouch: phone, deviceScaleFactor: phone ? 3 : 1 });
     page.setDefaultTimeout(45000);
-    if (history) {
+    if (streaming) {
+        const replays = await measureStreaming(page, url, path.join(user, 'chats/Archive-0'));
+        console.log(JSON.stringify({ viewport, chromium: browser.version(), node: process.version, windowed, replays }));
+    } else if (history) {
         const results = await measureHistory(page, url, windowed);
         console.log(JSON.stringify({ viewport, phoneEmulation: phone, sizes, chromium: browser.version(), node: process.version, ...results }));
     } else {

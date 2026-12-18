@@ -292,7 +292,7 @@ import { clearItemizedPrompts, deleteItemizedPromptForMessage, deleteItemizedPro
 import { getSystemMessageByType, initSystemMessages, SAFETY_CHAT, sendSystemMessage, system_message_types, system_messages } from './scripts/system-messages.js';
 import { event_types, eventSource } from './scripts/events.js';
 import { initAccessibility } from './scripts/a11y.js';
-import { ChatStreamRenderQueue, patchChatStreamHtml } from './scripts/util/chat-stream-render.js';
+import { ChatStreamFollower, ChatStreamRenderQueue, patchChatStreamHtml } from './scripts/util/chat-stream-render.js';
 import { captureChatAnchor } from './scripts/util/chat-render-window.js';
 import { initDomHandlers } from './scripts/dom-handlers.js';
 import { SimpleMutex } from './scripts/util/SimpleMutex.js';
@@ -468,6 +468,8 @@ let crop_data = undefined;
 let is_delete_mode = false;
 let fav_ch_checked = false;
 let scrollLock = false;
+const streamFollower = new ChatStreamFollower(chatElement[0], () =>
+    power_user.auto_scroll_chat_to_bottom && !power_user.waifuMode && !scrollLock);
 export let abortStatusCheck = new AbortController();
 export let charDragDropHandler = null;
 export let chatDragDropHandler = null;
@@ -1479,6 +1481,7 @@ export async function clearChat({ clearData = false, stillCurrent = null } = {})
         await saveItemizedPrompts(getCurrentChatId());
         if (!stillCurrent()) return;
     }
+    streamFollower.cancel();
     cancelDebouncedChatSave();
     cancelDebouncedMetadataSave();
     closeMessageEditor();
@@ -2721,17 +2724,15 @@ export function scrollChatToBottom({ waitForFrame, respectScrollLock } = {}) {
     const doScroll = () => {
         requestId = null;
         if (respectScrollLock && scrollLock) return;
-        let position = chatElement[0].scrollHeight;
-
-        if (power_user.waifuMode) {
-            const lastMessage = chatElement.find('.mes').last();
-            if (lastMessage.length) {
-                const lastMessagePosition = lastMessage.position().top;
-                position = chatElement.scrollTop() + lastMessagePosition;
-            }
+        if (!power_user.waifuMode) {
+            streamFollower.jumpToBottom();
+            scrollLock = false;
+            return;
         }
 
-        chatElement.scrollTop(position);
+        streamFollower.cancel();
+        const lastMessage = chatElement.find('.mes').last();
+        chatElement.scrollTop(lastMessage.length ? chatElement.scrollTop() + lastMessage.position().top : chatElement[0].scrollHeight);
     };
 
     // Do not check truthiness. requestId can loop to zero.
@@ -3727,7 +3728,13 @@ class StreamingProcessor {
             this.setFirstSwipe(messageId);
         }
 
-        if (!isImpersonate && !scrollLock) scrollChatToBottom({ waitForFrame: true, respectScrollLock: true });
+        if (!isImpersonate && !scrollLock && power_user.auto_scroll_chat_to_bottom) {
+            if (this.abortController.signal.aborted || power_user.waifuMode) {
+                scrollChatToBottom({ waitForFrame: true, respectScrollLock: true });
+            } else {
+                streamFollower.follow(this.messageDom);
+            }
+        }
     }
 
     /**
@@ -11152,6 +11159,8 @@ jQuery(async function () {
             return;
         }
 
+        if (streamFollower.ownsScroll()) return;
+        streamFollower.cancel();
         const scrollIsAtBottom = Math.abs(chatElementScroll.scrollHeight - chatElementScroll.clientHeight - chatElementScroll.scrollTop) < 5;
 
         // Resume autoscroll if the user scrolls to the bottom

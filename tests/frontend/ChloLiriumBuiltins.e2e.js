@@ -1204,23 +1204,21 @@ test('a busy preview skips superseded snapshots and closing waits only for the p
     expect(painted).toEqual(['one', 'three']);
 });
 
-test('streaming preserves existing markup, final text and the reading position', async ({ page }) => {
-    const paragraphs = Array.from({ length: 55 }, (_, i) => `Paragraph ${i + 1}: The archivist closes a ledger and walks toward the next shelf.`);
-    paragraphs[0] = 'The archivist **opens** the ledger.';
-    const initial = paragraphs.slice(0, 14).join('\n\n');
-    const reply = paragraphs.join('\n\n') + ' The last line is here.';
+async function startFixtureStream(page) {
     await page.evaluate(async () => {
         const script = await import('/script.js');
         const { oai_settings } = await import('/scripts/openai.js');
         const { power_user } = await import('/scripts/power-user.js');
         const ctx = SillyTavern.getContext();
         const form = new FormData();
-        form.set('ch_name', 'Stream QA Archivist');
+        // Each case needs its own chapter, even when a worker reuses its profile.
+        const name = 'Stream QA ' + crypto.randomUUID().slice(0, 8);
+        form.set('ch_name', name);
         form.set('first_mes', 'Welcome to the archive.');
         const response = await fetch('/api/characters/create', { method: 'POST', headers: ctx.getRequestHeaders({ omitContentType: true }), body: form });
         if (!response.ok) throw new Error(`Could not create streaming fixture: ${response.status}`);
         await ctx.getCharacters();
-        await ctx.selectCharacterById(ctx.characters.findIndex(c => c.name === 'Stream QA Archivist'));
+        await ctx.selectCharacterById(ctx.characters.findIndex(c => c.name === name));
         oai_settings.stream_openai = true;
         oai_settings.chat_completion_source = 'openrouter';
         oai_settings.show_thoughts = true;
@@ -1247,6 +1245,72 @@ test('streaming preserves existing markup, final text and the reading position',
     });
 
     await page.waitForFunction(() => window.qaRequest?.stream === true);
+}
+
+for (const width of [1440, 390]) {
+    test(`stream follow yields mid-motion, resumes at the bottom and respects reduced motion at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 844 });
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await startFixtureStream(page);
+        const chat = page.locator('#chat');
+        const live = chat.locator('.mes.last_mes .mes_text');
+        const gap = () => chat.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
+        const paragraph = '\n\n' + 'Winter light falls across the shelves. '.repeat(5);
+        await page.evaluate(text => window.qaChunk({ content: text }), paragraph.repeat(12) + 'First.');
+        await expect(live).toContainText('First.');
+        await expect.poll(gap).toBeLessThan(5);
+
+        const stopped = await chat.evaluate(async (el, text) => {
+            const start = el.scrollTop;
+            window.qaChunk({ content: text });
+            for (let i = 0; i < 60; i++) {
+                await new Promise(resolve => requestAnimationFrame(resolve));
+                if (el.scrollTop <= start) continue;
+                const remaining = el.scrollHeight - el.clientHeight - el.scrollTop;
+                el.scrollTop -= 90;
+                return { remaining, top: el.scrollTop };
+            }
+            throw Error('Chat did not follow the new paragraph');
+        }, paragraph + 'Second.');
+        expect(stopped.remaining).toBeGreaterThan(5);
+        await page.evaluate(text => window.qaChunk({ content: text }), paragraph + 'Third.');
+        await expect(live).toContainText('Third.');
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        expect(await chat.evaluate(el => el.scrollTop)).toBe(stopped.top);
+
+        await chat.evaluate(el => { el.scrollTop = el.scrollHeight; });
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const positions = await chat.evaluate(async (el, text) => {
+            const start = el.scrollTop;
+            const positions = new Set();
+            window.qaChunk({ content: text });
+            for (let i = 0; i < 12; i++) {
+                await new Promise(resolve => requestAnimationFrame(resolve));
+                if (el.scrollTop !== start) positions.add(el.scrollTop);
+            }
+            return [...positions];
+        }, paragraph + 'Fourth.');
+        expect(positions).toHaveLength(1);
+        await expect.poll(gap).toBeLessThan(5);
+
+        await page.evaluate(async () => {
+            window.qaChunk({ content: ' **Done.**' });
+            window.qaStream.enqueue(new TextEncoder().encode('data: [DONE]\n\n'));
+            window.qaStream.close();
+            await window.qaGeneration;
+        });
+        await expect(live.locator('strong')).toHaveText('Done.');
+        await expect.poll(gap).toBeLessThan(5);
+    });
+}
+
+test('streaming preserves existing markup, final text and the reading position', async ({ page }) => {
+    const paragraphs = Array.from({ length: 55 }, (_, i) => `Paragraph ${i + 1}: The archivist closes a ledger and walks toward the next shelf.`);
+    paragraphs[0] = 'The archivist **opens** the ledger.';
+    const initial = paragraphs.slice(0, 14).join('\n\n');
+    const reply = paragraphs.join('\n\n') + ' The last line is here.';
+    await startFixtureStream(page);
     await page.evaluate(initial => {
         window.qaChunk({ reasoning: 'Check the archive first.' });
         window.qaChunk({ content: initial });

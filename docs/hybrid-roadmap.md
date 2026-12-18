@@ -1,8 +1,8 @@
 # Hybrid frontend roadmap
 
-Stages 01 through 08 complete · 18 December 2026 · [original audited revision](https://github.com/OhLans/ChloLirium/commit/157ebcd6d4cb9cc948ebd7557560341336cab260)
+Stages 01 through 09 complete · 18 December 2026 · [original audited revision](https://github.com/OhLans/ChloLirium/commit/157ebcd6d4cb9cc948ebd7557560341336cab260)
 
-Stage 01 recorded the original baseline. Stage 02 corrected the startup measurements and viewport coverage. Stage 03 removed the intermediate chapter load. Stage 04 aligned Home artwork on the way into chat and back. Stage 05 unified glass settings across Home and chat. Stage 06 coordinated animation and pointer updates. Stage 07 reduced style recalculation and drawer updates during chat changes. Stage 08 added optional browser-managed rendering for long chats. Stage 09 awaits a separate decision. Compare each change against the same workload.
+Stage 01 recorded the original baseline. Stage 02 corrected the startup measurements and viewport coverage. Stage 03 removed the intermediate chapter load. Stage 04 aligned Home artwork on the way into chat and back. Stage 05 unified glass settings across Home and chat. Stage 06 coordinated animation and pointer updates. Stage 07 reduced style recalculation and drawer updates during chat changes. Stage 08 added optional browser-managed rendering for long chats. Stage 09 aligned stream previews with browser frames and corrected automatic scrolling. Stage 10 awaits a separate decision. Compare each change against the same workload.
 
 Keep conversation text, editing, controls and accessibility in the DOM. Home already combines DOM artwork and controls with a 2D canvas. An optional graphics layer can be evaluated after the measured delays are addressed. Follow the [ownership map](architecture.md), the [performance fixture](../tests/performance/README.md) and [existing stabilization work](stabilization-tracker.md).
 
@@ -217,6 +217,57 @@ Chromium's scripted Find selected the correct offscreen text. It did not scroll 
 
 Lint, 688 unit tests and 23 focused browser cases passed across the initial run and reruns. Three test servers exceeded their startup deadlines during parallel builds. Those cases passed with fewer workers. The interrupted stream test also failed on Stage 07 because it tried to open a missing chapter while switching was locked. The fixture now creates the destination and simulates the send lock releasing before a late chunk. The assertion checks the exact saved text in that chapter. Production switching rules are unchanged.
 
+## Stage 09 · Streaming and reading position
+
+The active turn collects the complete reply. Stream events, reasoning and the final save use the provider data. Only the preview queue chooses which intermediate versions reach the screen. It now coalesces updates on the browser frame clock. After a gap of at least 100 ms, two or more updates before one frame may show the first real snapshot, then the latest one on the following frame. This happens only for an extending reply when the first snapshot is less than 32 ms old. A slow frame, replacement or reduced motion skips that extra step. Finishing and stopping cancel scheduled previews and wait for any active paint. The preview queue can finish in a background tab without waiting for another frame.
+
+As each new line wraps, the follower updates a single scroll target. The remaining distance shrinks exponentially over time. One slow frame could otherwise move almost an entire paragraph at once. Each step normally moves up to 24 px or one quarter of a larger gap. The viewport catches up immediately if needed to keep the unseen tail within a third of its height. Reduced motion and a frame delay of at least one second skip the remaining animation. The loop releases its frame request at rest. The previous scroll handler treated a gap of at least 5 px at the time of a scroll event as a request to stop. In a trace, the browser had already laid out another line when it delivered the event for a position the app had written. The new handler tracks that position and yields when the reader moves back. Returning to the bottom resumes following. The existing auto-scroll switch, reduced motion preferences and special layout positioning remain effective.
+
+### Measurement
+
+Use the [streaming and interaction fixtures](../tests/performance/README.md) with a fresh temporary profile on each run. These figures compare Stage 08 (`dfd54c8`) with Stage 09 on the same runner, using Chromium 145.0.7632.6 and Node 24.24.0. The regular fixture enqueues 80 pieces in the browser at a nominal 25 ms cadence. The table gives the nearest-rank p95 and the first marker time for each normal run, measured from enqueue to a frame that sees the corresponding marker. The reference target is under 125 ms.
+
+| Viewport | Stage 08 p95 | Stage 09 p95 | First marker 08 | First marker 09 |
+| --- | ---: | ---: | ---: | ---: |
+| 1440 × 900 | 64 / 117 ms | 186 / 136 ms | 120 / 89 ms | 145 / 104 ms |
+| 390 × 844, 3× touch emulation | 89 / 62 ms | 107 / 126 ms | 112 / 68 ms | 115 / 102 ms |
+
+Stage 08 met the reference target in all four runs. Stage 09 missed it in both desktop runs. It met the target on the first compact run and missed by 1 ms on the second. An occupied loopback port interrupted setup for the second compact trial. Its replacement used a fresh profile.
+
+The two interactive runs on each build retained all 14 draft characters with zero measured movement of the earlier paragraph. Median input event to frame went from 6 to 15 ms on desktop and 5 to 9.5 ms in emulation. The slowest input took 37 and 57 ms on desktop, 48 and 42 ms in emulation. All standard and interactive runs saved all 6,168 characters exactly.
+
+A separate diagnostic run on desktop added a MutationObserver to record the first DOM change containing each marker. Across 80 chunks, the p95 time from enqueue to that change was 63 ms on Stage 08 and 39 ms on Stage 09. The corresponding frame samples were 193 and 153 ms. This additional pair differs from the regular runs and demonstrates variability. A DOM change can also occur after the sampler has run for that frame. Neither clock measures physical display time. Keep the standard target open.
+
+### Independent replays
+
+The independent producer uses a different clock. Each pair below shows Stage 08 → Stage 09. First is the time from the first browser stream event to a frame containing the marker. The update count records distinct sampled text changes. Gap is the p95 interval between such changes. Finish runs from the last browser event through generation completion and includes the producer's trailing wait. Layout and style are Chromium totals. All times are milliseconds. The last column measures the remaining distance to the bottom 350 ms after generation. Both builds had auto-scroll enabled and no simulated user movement in these replays.
+
+| Viewport | Mode | Rows | First | Updates | Gap | Finish | Layout | Style | Gap to bottom (px) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Desktop | steady | 100 | 55 → 61 | 22 → 19 | 113 → 239 | 229 → 315 | 34 → 31 | 1539 → 2044 | 2656 → 55 |
+| Desktop | steady | 20 | 30 → 42 | 23 → 30 | 168 → 108 | 258 → 299 | 45 → 36 | 1060 → 1067 | 2310 → 3 |
+| Desktop | steady | 20 | 23 → 35 | 25 → 31 | 191 → 160 | 347 → 298 | 26 → 35 | 924 → 1084 | 2310 → 40 |
+| Desktop | steady | 100 | 159 → 55 | 13 → 15 | 245 → 256 | 519 → 406 | 38 → 78 | 2306 → 1824 | 175 → 55 |
+| Desktop | burst | 100 | 89 → 64 | 38 → 33 | 339 → 456 | 557 → 597 | 60 → 43 | 3418 → 2187 | 1709 → 0 |
+| Compact | steady | 100 | 53 → 63 | 34 → 23 | 88 → 179 | 204 → 516 | 35 → 37 | 1654 → 1951 | 4540 → 0 |
+| Compact | steady | 20 | 59 → 38 | 36 → 24 | 128 → 273 | 323 → 406 | 50 → 52 | 1428 → 2090 | 3708 → 16 |
+| Compact | steady | 20 | 40 → 34 | 37 → 36 | 139 → 146 | 322 → 303 | 34 → 37 | 1200 → 1549 | 3754 → 4 |
+| Compact | steady | 100 | 49 → 105 | 23 → 22 | 155 → 133 | 332 → 389 | 36 → 32 | 1597 → 2199 | 3322 → 18 |
+| Compact | burst | 100 | 49 → 59 | 40 → 39 | 327 → 352 | 544 → 529 | 52 → 61 | 2344 → 2667 | 2982 → 0 |
+| Desktop | prose | 100 | 11 → 24 | 74 → 75 | 189 → 239 | 326 → 430 | 133 → 137 | 1313 → 1239 | 345 → 0 |
+
+In the ten fast Markdown replays, Stage 08 was 175–4,540 px short of the end at the cutoff. Stage 09 was 0–55 px short. The older build spent less time moving the viewport when it stopped following. Comparing step sizes across these runs would therefore be misleading. The burst replay on desktop had a p95 gap of 456 ms, including the producer's deliberate gaps. Even the steady producer could show several lines at once when the browser fell behind. A separate Chromium trace showed style recalculation across roughly 1,900 elements when inserting formatted content. Appending text to an existing text node was much cheaper in a separate probe. These measurements do not identify a single CSS selector responsible for every delay.
+
+To check whether automatic scrolling had stopped or was still catching up, a second set of Stage 09 replays measured again one second later whenever at least 5 px remained. Three of ten were already at the bottom at 350 ms. The seven others had 10–105 px remaining and were at 0 px when checked again. All ten saved the complete source. These follow-up readings are separate from the timing comparison above.
+
+The desktop prose test sends short pieces at 115 ms intervals and interrupts them with a 1.2 s pause followed by a burst. In an intermediate build the elapsed-time calculation allowed a 128 px jump in one frame. After bounding the step, the largest observed jump in the same fixture was 35 px and the p95 step was 24 px. Both of these builds followed to the end. Stage 08 stopped 345 px short, so its steps are excluded from this comparison. The pause in delivery remained visible. The final build showed the first marker in 24 ms versus 11 ms on Stage 08. The p95 gap between text changes increased from 189 to 239 ms. The smaller movements came with longer waits between some text updates. A frame sample cannot time the physical display or say how long a model spent producing a chunk.
+
+### Behaviour checks
+
+A separate desktop run with Stage 08 viewport rendering switched on saved the entire reply. All 14 draft characters arrived during the stream with zero reading drift. The p95 time from enqueue to frame was 72 ms in this interactive run. The ordinary and independent comparisons above use the default rendering setting.
+
+Lint and 706 unit tests passed. Seven focused browser cases covered handoff to the reader mid-scroll at both widths, resuming at the bottom, reduced motion, busy and cancelled previews, stable markup, reasoning, Stop, interrupted streams, late writes, scene replies, continuation and swipes. All tests used disposable data and synthetic delivery. A physical phone and a live provider remain unverified.
+
 ## Work sequence and acceptance checks
 
 | Stage | Work | Evidence needed to proceed |
@@ -229,8 +280,8 @@ Lint, 688 unit tests and 23 focused browser cases passed across the initial run 
 | 06 · Complete | Motion | Tested frame scheduling, drag and resize, live motion preferences, hidden tabs, Hotswap and independent bars. |
 | 07 · Complete | Component cleanup | Scoped style updates, kept lorebook rows across chat changes and reduced hidden panel measurements. Preserved extension events and saved keys. |
 | 08 · Complete | Bounded chat rendering prototype | Compared 100 through 800 loaded messages with viewport rendering enabled. Covered anchoring, selection, Find, edits, swipes, jumps, media, complete history and assistant reads. |
-| 09 · Next | Streaming | Repeat the baseline after 03 and 08. Compare current coalescing with frame-aligned previews if delays persist. Verify Markdown, reasoning, Stop, disconnect, late writes and complete saves. |
-| 10 | Storage and indexes | Compare warm and cold reads, invalidation and recovery before any storage change. Preserve import and export formats. |
+| 09 · Complete | Streaming | Replayed steady and interrupted deliveries. Checked automatic scrolling, manual reading, Markdown, reasoning, Stop, disconnect, late writes and complete saves. The latency target remains open. |
+| 10 · Next | Storage and indexes | Compare warm and cold reads, invalidation and recovery before any storage change. Preserve import and export formats. |
 | 11 · Optional | Graphics foundation | Compare one isolated WebGL layer against 2D. Verify context-loss recovery and fallback. |
 | 12 · Optional | Eternal Library prototype | Compare the mirror and butterfly scene for input latency and frame pacing. |
 | 13 · Optional | Atmospheric effects | Check motion preferences, sustained cost and background suspension before wider use. |
