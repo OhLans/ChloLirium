@@ -1398,6 +1398,51 @@ test('Journal retains the Attic lighting and paused camera, then hands off an ac
     await expect(page.locator('.homeScene span')).toHaveText('Autumn Treetops');
 });
 
+for (const width of [1920, 390]) {
+    test(`Drawers overlay the Journal without moving text or resizing portraits at ${width}px`, async ({ page }) => {
+        test.setTimeout(60_000);
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 950 });
+        const home = page.locator('#chat > .welcomePanel');
+        await expect(home.locator('.homeCard')).toHaveCount(2);
+        await expect(home.locator('.homeJournal')).toBeVisible();
+        await home.evaluate(async panel => {
+            await document.fonts.ready;
+            // Let the rail offsets settle after changing the viewport.
+            await Promise.all(panel.getAnimations({ subtree: true })
+                .filter(anim => ['top', 'left'].includes(anim.transitionProperty))
+                .map(anim => anim.finished));
+        });
+        const layout = () => home.evaluate(panel => {
+            const parts = panel.querySelectorAll('.homeBrand, .homeStage, .homeJournal, .showRecentChats, .homeCard, .homeCardName, .homeScene span, .homeGuide');
+            return Array.from(parts, part => {
+                const { x, y, width, height } = part.getBoundingClientRect();
+                return { name: part.className, x, y, width, height };
+            });
+        });
+        async function checkDrawer(key, button, id) {
+            const before = await layout();
+            const toggle = page.locator(width === 390 ? `#${button} > .drawer-toggle` : `#rn-left-rail [data-rn-key="${key}"]`);
+            const drawer = page.locator('#' + id);
+            await toggle.click();
+            await expect(drawer).toHaveClass(/openDrawer/);
+            await drawer.evaluate(el => Promise.all(el.getAnimations().map(anim => anim.finished)));
+            await drawer.click({ trial: true });
+            expect(await layout(), key + ' open').toEqual(before);
+            await toggle.click();
+            await expect(drawer).toBeHidden();
+            expect(await layout(), key + ' closed').toEqual(before);
+        }
+
+        await checkDrawer('aiconfig', 'ai-config-button', 'left-nav-panel');
+        await checkDrawer('api', 'sys-settings-button', 'rm_api_block');
+        await home.locator('.hideRecentChats').click();
+        await checkDrawer('extensions', 'extensions-settings-button', 'rm_extensions_block');
+        await checkDrawer('quickreplies', 'chlo-quick-replies-button', 'chlo-quick-replies-drawer');
+        await home.locator('.showRecentChats').click();
+        await expect(home.locator('.homeJournal')).toBeVisible();
+    });
+}
+
 test('Journal keeps the selected scene, widgets and shortcuts across reload and phone width', async ({ page }) => {
     test.setTimeout(60_000);
     const home = page.locator('#chat > .welcomePanel');

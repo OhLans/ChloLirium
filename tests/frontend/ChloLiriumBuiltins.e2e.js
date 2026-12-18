@@ -1,4 +1,4 @@
-import { showMessageBar } from './frontent-test-utils.js';
+import { openDefaultChat, showMessageBar } from './frontent-test-utils.js';
 import { test, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, writeFile, copyFile, appendFile, rename, rm } from 'node:fs/promises';
@@ -508,6 +508,7 @@ test('Extensions hides optional tools and legacy connections on narrow screens u
 
 test('API Connections docks beside chat and keeps profiles and provider controls working', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1000 });
+    await openDefaultChat(page);
     let fakeKeySaved = false;
     await page.route('**/api/settings/save', route => route.fulfill({ status: 200 }));
     await page.route('**/api/secrets/write', async route => {
@@ -2005,6 +2006,7 @@ test('repeated class changes keep one focus reset handler and native buttons act
 
 test('Persona Management uses one docked banner drawer and preserves native edits', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 900 });
+    await openDefaultChat(page);
     const first = await page.evaluate(async () => {
         const { getUserAvatars, initPersona, setUserAvatar } = await import('/scripts/personas.js');
         const avatars = await getUserAvatars(false);
@@ -2128,13 +2130,7 @@ async function expectLorebookControlsOnOneLine(row) {
 
 test('Lorebook tabs keep one width beside centered and right-aligned chat', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 900 });
-    // The Journal fills the viewport regardless of the saved chat alignment.
-    await page.evaluate(async () => {
-        const ctx = SillyTavern.getContext();
-        await ctx.selectCharacterById(ctx.characters.findIndex(c => c.name === 'Seraphina'), { switchMenu: false });
-    });
-    await expect(page.locator('#chat > .mes').first()).toBeVisible();
-    await expect(page.locator('.chlo-transition')).toHaveCount(0);
+    await openDefaultChat(page);
     await page.evaluate(async () => {
         const { power_user } = await import('/scripts/power-user.js');
         power_user.chat_width = 48;
@@ -2768,6 +2764,8 @@ test('Lorebook entry dividers persist by book and page without changing entry or
 test('Lorebooks uses a docked library, compact entries, and a split editor with isolated drafts', async ({ page }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 1520, height: 900 });
+    const home = page.locator('#chat > .welcomePanel');
+    const before = await home.boundingBox();
     await page.locator('#rn-left-rail [data-rn-key="worldinfo"]').click();
     const drawer = page.locator('#WorldInfo');
     const library = drawer.getByRole('tabpanel', { name: 'Library' });
@@ -2823,9 +2821,9 @@ test('Lorebooks uses a docked library, compact entries, and a split editor with 
     const editor = drawer.getByRole('region', { name: 'Edit entry' });
     const content = editor.getByRole('textbox', { name: /Content/ });
     await expect(content).toHaveValue('Ships dock beneath the lanterns.');
-    const [listRect, editorRect, chatRect] = await Promise.all([entries.boundingBox(), editor.boundingBox(), page.locator('#sheld').boundingBox()]);
+    const [listRect, editorRect] = await Promise.all([entries.boundingBox(), editor.boundingBox()]);
     expect(editorRect.x).toBeGreaterThan(listRect.x + 250);
-    expect(chatRect.x).toBeGreaterThanOrEqual(editorRect.x + editorRect.width - 2);
+    expect(await home.boundingBox()).toEqual(before);
 
     await content.fill('Discard these words.');
     await editor.getByRole('button', { name: 'Cancel' }).click();
@@ -3049,6 +3047,7 @@ test('Lorebooks can attach a book to the current chat without activating it glob
 
 test('Compact Backgrounds gallery docks beside chat and keeps folder tools available', async ({ page }) => {
     await page.setViewportSize({ width: 1520, height: 900 });
+    await openDefaultChat(page);
     const rail = page.locator('#rn-left-rail');
     const nav = rail.locator('[data-rn-key="backgrounds"]');
     await nav.click();

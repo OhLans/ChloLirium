@@ -71,11 +71,9 @@ body #sheld:has(> #chat > .welcomePanel) {
 }
 
 @media (min-width: 1050px) {
-    /* Only the controls are inset. Both glass bars sit over the same artwork. */
+    /* Drawers overlay Home. Only the navigation bars offset its controls. */
     body.rivelle-navigator-enabled #sheld:has(> #chat > .welcomePanel) {
-        --home-dock: var(--chlo-chat-dock-edge, 0px);
-        inset: 0 0 0 var(--home-dock) !important;
-        width: calc(100% - var(--home-dock)) !important;
+        inset: 0 !important;
     }
 
     body.rivelle-navigator-enabled:not(.rn-collapsed) #chat > .welcomePanel {
@@ -88,7 +86,7 @@ body #sheld:has(> #chat > .welcomePanel) {
 
     body.rivelle-navigator-enabled #chat > .welcomePanel {
         .homeStage, .homeFooter, .homeHeader, #homeMenu {
-            left: calc(var(--edge) + max(0px, var(--home-left, 0px) - var(--home-dock)));
+            left: calc(var(--edge) + var(--home-left, 0px));
             transition: left var(--rn-slide), top var(--rn-slide);
         }
         .homeHeader { top: calc(var(--top) + var(--home-upper, 0px)); }
@@ -109,7 +107,7 @@ body #sheld:has(> #chat > .welcomePanel) {
 }
 .homeBackdrop { z-index: -1; }
 
-/* Bars and drawers only change the space reserved for the controls. */
+/* Keep the painting behind the full viewport, including the glass bars. */
 .homeVista, .chlo-painting {
     position: absolute;
     inset: -7px -7px auto;

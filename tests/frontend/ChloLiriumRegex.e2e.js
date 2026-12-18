@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openDefaultChat } from './frontent-test-utils.js';
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -102,6 +103,8 @@ test.afterEach(({ page }) => {
 
 test('Regex and AI Configuration slide out beside a visible rail and chat', async ({ page }) => {
     await ready(page);
+    await page.locator('#chat > .welcomePanel .homeOpen').first().waitFor({ timeout: 30_000 });
+    await openDefaultChat(page);
     const regexNav = page.locator('[data-rn-key="regex"]');
     const aiNav = page.locator('[data-rn-key="aiconfig"]');
     const rail = page.locator('#rn-left-rail');

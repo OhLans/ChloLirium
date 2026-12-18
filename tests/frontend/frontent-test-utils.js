@@ -49,6 +49,16 @@ export const testSetup = {
     },
 };
 
+/** Exercise chat docking in a conversation. On Home the same drawers overlay the Journal. */
+export async function openDefaultChat(page) {
+    await page.evaluate(async () => {
+        const ctx = SillyTavern.getContext();
+        await ctx.selectCharacterById(ctx.characters.findIndex(c => c.name === 'Seraphina'), { switchMenu: false });
+    });
+    await page.locator('#chat > .mes').first().waitFor();
+    await page.locator('.chlo-transition').waitFor({ state: 'detached' });
+}
+
 /** Open the real composer on the Journal when a test needs its chat tools. */
 export async function showMessageBar(page) {
     await page.locator('#preloader').waitFor({ state: 'detached' });
