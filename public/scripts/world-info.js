@@ -68,7 +68,9 @@ export const scan_state = {
 const lorebookDrafts = new WeakSet();
 let lorebookSelectionRequest = 0;
 let pendingLorebookSelection = Promise.resolve();
-let pendingLorebookEntrySave = Promise.resolve();
+const worldOperations = new Map();
+const delayedWorldSaves = new Map();
+const pendingWorldReads = new Map();
 let displayedLorebook = '';
 
 const WI_ENTRY_HEADER_TEMPLATE = $('#entry_edit_template .world_entry');
@@ -92,7 +94,6 @@ export let world_info_use_group_scoring = false;
 export let world_info_character_strategy = world_info_insertion_strategy.character_first;
 export let world_info_budget_cap = 0;
 export let world_info_max_recursion_steps = 0;
-const saveWorldDebounced = debounce(async (name, data) => await _save(name, data), debounce_timeout.relaxed);
 const saveSettingsDebounced = debounce(() => {
     Object.assign(world_info, { globalSelect: selected_world_info });
     saveSettings();
@@ -893,7 +894,7 @@ export const wi_anchor_position = {
  *
  * @type {StructuredCloneMap<string,object>}
  * */
-export const worldInfoCache = new StructuredCloneMap({ cloneOnGet: true, cloneOnSet: false });
+export const worldInfoCache = new StructuredCloneMap();
 
 /**
  * Gets the world info based on chat messages.
@@ -1329,7 +1330,7 @@ function registerWorldInfoSlashCommands() {
         const file = args.file;
         const key = args.key;
 
-        const data = await loadWorldInfo(file);
+        const { data, revision } = file && world_names.includes(file) ? await readForWorldEdit(file) : {};
 
         if (!data || !('entries' in data)) {
             toastr.warning('Valid World Info file name is required');
@@ -1349,7 +1350,7 @@ function registerWorldInfoSlashCommands() {
             entry.content = content;
         }
 
-        await saveWorldInfo(file, data);
+        await saveWorldInfo(file, data, true, { expectedRevision: revision });
         reloadEditor(file);
 
         return String(entry.uid);
@@ -1385,7 +1386,7 @@ function registerWorldInfoSlashCommands() {
 
         value = value.replace(/\\([{}|])/g, '$1');
 
-        const data = await loadWorldInfo(file);
+        const { data, revision } = file && world_names.includes(file) ? await readForWorldEdit(file) : {};
 
         if (!data || !('entries' in data)) {
             toastr.warning('Valid World Info file name is required');
@@ -1456,7 +1457,7 @@ function registerWorldInfoSlashCommands() {
                 }
         }
 
-        await saveWorldInfo(file, data);
+        await saveWorldInfo(file, data, true, { expectedRevision: revision });
         reloadEditor(file);
         return '';
     }
@@ -2036,7 +2037,7 @@ export async function showWorldEditor(name) {
         return;
     }
 
-    const wiData = await loadWorldInfo(name);
+    const wiData = await loadEditorBook(name);
     await displayWorldEntries(name, wiData);
 }
 
@@ -2057,20 +2058,61 @@ export async function loadWorldInfo(name) {
         return worldInfoCache.get(name);
     }
 
-    const response = await fetch('/api/worldinfo/get', {
-        method: 'POST',
-        headers: getRequestHeaders(),
-        body: JSON.stringify({ name: name }),
-        cache: 'no-cache',
-    });
+    // A cold read may finish after a refresh, import or save. Never let it
+    // replace a more recent snapshot or share an editable object with the cache.
+    let pending = pendingWorldReads.get(name);
+    if (!pending) {
+        pending = fetch('/api/worldinfo/get', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+            body: JSON.stringify({ name }),
+            cache: 'no-cache',
+        }).then(response => response.ok ? response.json() : null);
+        pendingWorldReads.set(name, pending);
+    }
+    try {
+        const data = await pending;
+        if (data && pendingWorldReads.get(name) === pending && !worldInfoCache.has(name)) {
+            worldInfoCache.set(name, data);
+        }
+        return worldInfoCache.get(name) ?? null;
+    } finally {
+        if (pendingWorldReads.get(name) === pending) pendingWorldReads.delete(name);
+    }
+}
 
-    if (response.ok) {
-        const data = await response.json();
+function invalidateWorldInfo(name) {
+    pendingWorldReads.delete(name);
+    worldInfoCache.delete(name);
+}
+
+// Keep writes and explicit reads of the same book in order. Separate books
+// must never cancel one another's pending saves.
+function queueWorldOperation(name, operation) {
+    const previous = worldOperations.get(name) ?? Promise.resolve();
+    const result = previous.then(operation);
+    const settled = result.catch(() => {}).finally(() => {
+        if (worldOperations.get(name) === settled) worldOperations.delete(name);
+    });
+    worldOperations.set(name, settled);
+    return result;
+}
+
+function readForWorldEdit(name) {
+    return queueWorldOperation(name, async () => {
+        await flushDelayedWorldSave(name);
+        return readWorldInfoRevision(name);
+    });
+}
+
+function loadEditorBook(name) {
+    return queueWorldOperation(name, async () => {
+        await flushDelayedWorldSave(name);
+        const { data } = await readWorldInfoRevision(name);
+        if (delayedWorldSaves.has(name)) return worldInfoCache.get(name);
         worldInfoCache.set(name, data);
         return data;
-    }
-
-    return null;
+    });
 }
 
 export async function readWorldInfoRevision(name, signal) {
@@ -2082,7 +2124,11 @@ export async function readWorldInfoRevision(name, signal) {
         signal,
     });
     if (!response.ok) throw new Error('Could not read the selected lorebook.');
-    return await response.json();
+    const result = await response.json();
+    if (!result?.data?.entries || typeof result.data.entries !== 'object' || !result.revision) {
+        throw new Error('Invalid lorebook or missing revision.');
+    }
+    return result;
 }
 
 export async function commitWorldInfoRevision(name, data, expectedRevision) {
@@ -2093,11 +2139,13 @@ export async function commitWorldInfoRevision(name, data, expectedRevision) {
     });
     if (response.status === 409) throw new Error('This lorebook changed before the memory could be saved. Review the current entries and try again.');
     if (!response.ok) throw new Error('The memory was not saved to the lorebook.');
+    const result = await response.json();
+    if (Array.isArray(result.chloEntryDividers)) data.chloEntryDividers = result.chloEntryDividers;
     await refreshCommittedWorldInfo(name, data);
 }
 
 export async function refreshCommittedWorldInfo(name, data) {
-    worldInfoCache.set(name, data);
+    await queueWorldOperation(name, () => worldInfoCache.set(name, data));
     await eventSource.emit(event_types.WORLDINFO_UPDATED, name, data);
     if (currentLorebookName() === name) {
         try {
@@ -2183,6 +2231,12 @@ function addMissingWorldInfoFields(data) {
     });
 
     return data;
+}
+
+function getEditorEntries(entries) {
+    const rows = Object.values(entries).filter(entry => entry && typeof entry === 'object' && !Array.isArray(entry));
+    for (const entry of rows) entry.displayIndex ??= entry.uid;
+    return addMissingWorldInfoFields(rows);
 }
 
 /**
@@ -2359,14 +2413,13 @@ function clearEntryList($list) {
 //MARK: displayWorldEntries
 async function displayWorldEntries(name, data, navigation = navigation_option.none, flashOnNav = true) {
     const request = lorebookSelectionRequest;
+    const searching = Boolean(worldInfoFilter.getFilterData(FILTER_TYPES.WORLD_INFO_SEARCH));
     updateEditor = async (navigation, flashOnNav = true, saved) => {
         if (saved) {
             if (!data || saved.name !== name || request !== lorebookSelectionRequest) return;
             // Existing entry editors still hold this object. Update their live
             // copy without resetting the search, page or any open draft.
-            const fresh = structuredClone(saved.data);
-            for (const key of Object.keys(data)) if (!Object.hasOwn(fresh, key)) delete data[key];
-            Object.assign(data, fresh);
+            replaceEditorBook(data, saved.data);
         }
         await displayWorldEntries(name, data, navigation, flashOnNav);
     };
@@ -2418,18 +2471,7 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
     verifyWorldInfoSearchSortRule();
 
     function getDataArray(callback) {
-        // Convert the data.entries object into an array
-        let entriesArray = Object.keys(data.entries).map(uid => {
-            const entry = data.entries[uid];
-            if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-                return null;
-            }
-            entry.displayIndex = entry.displayIndex ?? entry.uid;
-            return entry;
-        }).filter(entry => entry !== null);
-
-        // Apply the filter and do the chosen sorting
-        entriesArray = addMissingWorldInfoFields(entriesArray);
+        let entriesArray = getEditorEntries(data.entries);
         entriesArray = worldInfoFilter.applyFilters(entriesArray);
         entriesArray = sortWorldInfoEntries(entriesArray);
 
@@ -2437,7 +2479,7 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
         const keys = entriesArray.flatMap(entry => [...entry.key, ...entry.keysecondary]);
         updateWorldEntryKeyOptionsCache(keys, { reset: true });
 
-        updateLorebookEntryList(true, entriesArray.length, !!$('#world_info_search').val());
+        updateLorebookEntryList(true, entriesArray.length, searching);
 
         // Run the callback for printing this
         typeof callback === 'function' && callback(entriesArray);
@@ -2491,7 +2533,7 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
             entryDividers = renderEntryDividers(data, {
                 firstPage: pageNumber === 1,
                 lastPage: pageNumber * pageSize >= totalNumber,
-                searching: !!$('#world_info_search').val(),
+                searching,
                 save: change => saveLorebookEntryEdit(name, data, change),
             });
         },
@@ -2522,22 +2564,22 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
     });
 
     $('#world_popup_name_button').off('click').on('click', async () => {
-        await renameWorldInfo(name, data);
+        await renameWorldInfo(name);
     });
 
     $('#world_backfill_memos').off('click').on('click', async () => {
         let counter = 0;
-        for (const entry of Object.values(data.entries)) {
-            if (!entry.comment && Array.isArray(entry.key) && entry.key.length > 0) {
-                entry.comment = entry.key.join(', ').slice(0, MAX_COMMENT_LENGTH);
-                setWIOriginalDataValue(data, entry.uid, 'comment', entry.comment);
-                counter++;
+        const saved = await applyLorebookTool(name, data, next => {
+            for (const entry of Object.values(next.entries)) {
+                if (!entry.comment && Array.isArray(entry.key) && entry.key.length > 0) {
+                    setLorebookEntryFields(next, entry.uid, { comment: entry.key.join(', ').slice(0, MAX_COMMENT_LENGTH) });
+                    counter++;
+                }
             }
-        }
-
-        if (counter > 0) {
+            return counter > 0;
+        });
+        if (saved && counter) {
             toastr.info(`Backfilled ${counter} titles`);
-            await saveWorldInfo(name, data);
             updateEditor(navigation_option.previous);
         }
     });
@@ -2641,25 +2683,22 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
             toastr.warning(t`A starting value lower than the entry count has been chosen. All entries below that will default to 0.`, t`Apply Current Sorting`);
         }
 
-        // We need to sort the entries here, as the data source isn't sorted
-        const entries = Object.values(data.entries);
-        sortWorldInfoEntries(entries);
-
         let updated = 0;
-        entries.forEach((entry, index) => {
-            const newOrder = ascending
-                ? start + index * step
-                : Math.max(start - index * step, 0);
-            if (entry.order === newOrder) return;
-
-            entry.order = newOrder;
-            setWIOriginalDataValue(data, entry.uid, 'order', entry.order);
-            updated++;
+        const saved = await applyLorebookTool(name, data, next => {
+            // Only the new order should be written back, not UI defaults.
+            const entries = getEditorEntries(structuredClone(next.entries));
+            sortWorldInfoEntries(entries);
+            entries.forEach((entry, index) => {
+                const order = ascending ? start + index * step : Math.max(start - index * step, 0);
+                if (entry.order === order) return;
+                setLorebookEntryFields(next, entry.uid, { order });
+                updated++;
+            });
+            return updated > 0;
         });
-
+        if (!saved) return;
         if (updated > 0) {
             toastr.info(t`Updated ${updated} Order values`, t`Apply Current Sorting`);
-            await saveWorldInfo(name, data, true);
             updateEditor(navigation_option.previous);
         } else {
             toastr.info(t`All values up to date`, t`Apply Current Sorting`);
@@ -2684,7 +2723,7 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
         const finalName = await Popup.show.input('Create a new World Info?', 'Enter a name for the new file:', tempName);
 
         if (finalName) {
-            await saveWorldInfo(finalName, data, true);
+            await saveWorldInfo(finalName, await loadEditorBook(name), true, { checkResponse: true });
             await updateWorldInfoList();
 
             const selectedIndex = world_names.indexOf(finalName);
@@ -3486,11 +3525,12 @@ export async function getWorldEntry(name, data, entry, { split = false, actionsD
     headerTemplate.find('.duplicate_entry_button').data('uid', entry.uid).on('click', async function () {
         const uid = $(this).data('uid');
         if (!await beforeAction()) return;
-        const entryDup = duplicateWorldInfoEntry(actionsData, uid);
-        if (entryDup) {
-            await saveWorldInfo(name, actionsData);
-            updateEditor(entryDup.uid);
-        }
+        let entryDup;
+        const saved = await applyLorebookTool(name, actionsData, next => {
+            entryDup = duplicateWorldInfoEntry(next, uid);
+            return Boolean(entryDup);
+        });
+        if (saved && entryDup) updateEditor(entryDup.uid);
     });
     headerTemplate.find('.delete_entry_button').data('uid', entry.uid).on('click', async function (e) {
         e.stopPropagation();
@@ -3933,17 +3973,37 @@ function applyLorebookDraft(current, baseline, draft) {
     return result;
 }
 
+function replaceEditorBook(data, fresh) {
+    for (const key of Object.keys(data)) if (!Object.hasOwn(fresh, key)) delete data[key];
+    Object.assign(data, structuredClone(fresh));
+}
+
 function saveLorebookEntryEdit(name, data, change) {
-    // Row edits and editor drafts can be saved while both panes are open.
-    const saved = pendingLorebookEntrySave.then(async () => {
-        const next = worldInfoCache.get(name) ?? structuredClone(await loadWorldInfo(name));
-        if (!next?.entries) throw new Error('Could not read the lorebook');
-        change(next);
-        await _save(name, next, { checkResponse: true, updateCache: true });
-        Object.assign(data, next);
+    // Apply just this operation to the current file. A cached book can
+    // predate divider changes, even when its entry count is still correct.
+    return queueWorldOperation(name, async () => {
+        await flushDelayedWorldSave(name);
+        const { data: next, revision } = await readWorldInfoRevision(name);
+        const layoutChanged = JSON.stringify(data.chloEntryDividers) !== JSON.stringify(next.chloEntryDividers)
+            || JSON.stringify(Object.keys(data.entries)) !== JSON.stringify(Object.keys(next.entries));
+        if (change(next) === false) return;
+        await _save(name, next, { expectedRevision: revision, checkResponse: true });
+        replaceEditorBook(data, next);
+        if (layoutChanged && currentLorebookName() === name) {
+            await updateEditor(navigation_option.previous, false, { name, data: next });
+        }
     });
-    pendingLorebookEntrySave = saved.catch(() => {});
-    return saved;
+}
+
+async function applyLorebookTool(name, data, change) {
+    try {
+        await saveLorebookEntryEdit(name, data, change);
+        return currentLorebookName() === name;
+    } catch (error) {
+        console.error('Could not update lorebook entries', error);
+        toastr.error(t`Could not update the entries. Refresh the lorebook and try again.`);
+        return false;
+    }
 }
 
 async function removeLorebookEntry(name, data, uid) {
@@ -4312,51 +4372,75 @@ export function createWorldInfoEntry(_name, data) {
     return newEntry;
 }
 
-async function _save(name, data, { checkResponse = false, updateCache = false } = {}) {
-    // Prevent double saving if both immediate and debounced save are called
-    cancelDebounce(saveWorldDebounced);
-
+async function _save(name, data, { checkResponse = false, expectedRevision = undefined } = {}) {
     const response = await fetch('/api/worldinfo/edit', {
         method: 'POST',
         headers: getRequestHeaders(),
-        body: JSON.stringify({ name: name, data: data }),
+        body: JSON.stringify({ name, data, expectedRevision }),
     });
-    if (checkResponse && !response.ok) throw new Error(`Lorebook save failed: ${response.status}`);
-    if (updateCache) worldInfoCache.set(name, data);
+    if (!response.ok) {
+        if (checkResponse || response.status === 409) throw new Error(`Lorebook save failed: ${response.status}`);
+        toastr.error(t`Could not save this lorebook.`);
+        return;
+    }
+    // Older extensions may send only entries. The server preserves the saved
+    // dividers in that case and returns them for the next cached read.
+    const result = await response.json();
+    if (Array.isArray(result.chloEntryDividers)) data.chloEntryDividers = result.chloEntryDividers;
+    const pending = delayedWorldSaves.get(name);
+    if (!pending || pending.data === data) worldInfoCache.set(name, data);
     await eventSource.emit(event_types.WORLDINFO_UPDATED, name, data);
 }
 
-
-/**
- * Saves the world info
- *
- * This will also refresh the `worldInfoCache`.
- * Note, for performance reasons the saved cache will not make a deep clone of the data.
- * It is your responsibility to not modify the saved data object after calling this function, or there will be data inconsistencies.
- * Call `loadWorldInfoData` or query directly from cache if you need the object again.
- *
- * @param {string} name - The name of the world info
- * @param {any} data - The data to be saved
- * @param {boolean} [immediately=false] - Whether to save immediately or use debouncing
- * @param {{ checkResponse?: boolean }} [options] - Whether to report a rejected save
- * @return {Promise<void>} A promise that resolves when the world info is saved
- */
-export async function saveWorldInfo(name, data, immediately = false, options = {}) {
-    if (!name || !data || lorebookDrafts.has(data)) {
-        return;
-    }
-
-    // Update cache immediately, so any future call can pull from this
-    worldInfoCache.set(name, data);
-
-    if (immediately) {
-        return await _save(name, data, options);
-    }
-
-    saveWorldDebounced(name, data);
+async function flushDelayedWorldSave(name) {
+    const pending = delayedWorldSaves.get(name);
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    await _save(name, pending.data, { checkResponse: true });
+    if (delayedWorldSaves.get(name) === pending) delayedWorldSaves.delete(name);
 }
 
-async function renameWorldInfo(name, data) {
+/**
+ * Saves a complete world info snapshot. Delayed changes are immediately
+ * available to other readers of the same book, including slash commands.
+ * @param {string} name Name of the world to save
+ * @param {any} data World data
+ * @param {boolean} [immediately=false] Whether to save immediately
+ * @param {{ checkResponse?: boolean, expectedRevision?: string }} [options] Save checks
+ * @return {Promise<void>}
+ */
+export async function saveWorldInfo(name, data, immediately = false, options = {}) {
+    if (!name || !data || lorebookDrafts.has(data)) return;
+    const snapshot = structuredClone(data);
+    if (immediately && options.expectedRevision !== undefined) {
+        return queueWorldOperation(name, async () => {
+            await flushDelayedWorldSave(name);
+            await _save(name, snapshot, options);
+        });
+    }
+    const previous = delayedWorldSaves.get(name);
+    if (previous) clearTimeout(previous.timer);
+    if (immediately) {
+        delayedWorldSaves.delete(name);
+        return queueWorldOperation(name, () => _save(name, snapshot, options));
+    }
+
+    const preview = { ...snapshot };
+    if (!Object.hasOwn(preview, 'chloEntryDividers')) {
+        const dividers = worldInfoCache.get(name)?.chloEntryDividers;
+        if (dividers) preview.chloEntryDividers = dividers;
+    }
+    worldInfoCache.set(name, preview);
+    const timer = setTimeout(() => {
+        void queueWorldOperation(name, () => flushDelayedWorldSave(name)).catch(error => {
+            console.error('Could not save the lorebook', error);
+            toastr.error(t`Could not save this lorebook. Your changes are still in memory.`);
+        });
+    }, debounce_timeout.relaxed);
+    delayedWorldSaves.set(name, { data: snapshot, timer });
+}
+
+async function renameWorldInfo(name) {
     const oldName = name;
     const newName = await Popup.show.input('Rename World Info', 'Enter a new name:', oldName);
 
@@ -4372,7 +4456,7 @@ async function renameWorldInfo(name, data) {
     const entryPreviouslySelected = selected_world_info.findIndex((e) => e === oldName);
     const retargetPersonaLore = power_user.persona_description_lorebook === oldName;
 
-    await saveWorldInfo(newName, data, true);
+    await saveWorldInfo(newName, await loadEditorBook(oldName), true, { checkResponse: true });
     if (await deleteWorldInfo(oldName) && retargetLorebookLayout(oldName, newName)) refreshLorebookLibrary();
 
     await updateWorldInfoLinks(oldName, newName, { retargetPersonaLore });
@@ -4515,6 +4599,7 @@ export async function deleteWorldInfo(worldInfoName) {
         return false;
     }
 
+    await queueWorldOperation(worldInfoName, () => flushDelayedWorldSave(worldInfoName));
     const response = await fetch('/api/worldinfo/delete', {
         method: 'POST',
         headers: getRequestHeaders(),
@@ -4525,9 +4610,7 @@ export async function deleteWorldInfo(worldInfoName) {
         return false;
     }
 
-    if (worldInfoCache.has(worldInfoName)) {
-        worldInfoCache.delete(worldInfoName);
-    }
+    invalidateWorldInfo(worldInfoName);
 
     const existingWorldIndex = selected_world_info.findIndex((e) => e === worldInfoName);
     if (existingWorldIndex !== -1) {
@@ -4603,6 +4686,22 @@ export function getFreeWorldName(worldName = null, { stripIndex = true } = {}) {
     return undefined;
 }
 
+async function prepareWorldReplacement(name, actionName, interactive) {
+    let existing;
+    const allowed = await checkOverwriteExistingData('World Info', world_names, name, {
+        interactive, actionName, deleteAction: match => { existing = match; },
+    });
+    if (!allowed || !existing) return allowed;
+    if (existing === displayedLorebook && !await dismissLorebookEntry()) return false;
+    // The overwrite helper calls deleteAction synchronously. Finish any
+    // pending write before replacement and never race an import with a delete.
+    if (actionName === 'Import' && existing === name) {
+        await queueWorldOperation(existing, () => flushDelayedWorldSave(existing));
+        return true;
+    }
+    return deleteWorldInfo(existing);
+}
+
 /**
  * Creates a new world info/lorebook with the given name.
  * Checks if a world with the same name already exists, providing a warning or optionally a user confirmation dialog.
@@ -4621,12 +4720,8 @@ export async function createNewWorldInfo(worldName, { interactive = false } = {}
 
     const sanitizedWorldName = await getSanitizedFilename(worldName);
 
-    const allowed = await checkOverwriteExistingData('World Info', world_names, sanitizedWorldName, { interactive: interactive, actionName: 'Create', deleteAction: (existingName) => deleteWorldInfo(existingName) });
-    if (!allowed) {
-        return false;
-    }
-
-    await saveWorldInfo(worldName, worldInfoTemplate, true);
+    if (!await prepareWorldReplacement(sanitizedWorldName, 'Create', interactive)) return false;
+    await saveWorldInfo(worldName, worldInfoTemplate, true, { checkResponse: true });
     await updateWorldInfoList();
 
     const selectedIndex = world_names.indexOf(worldName);
@@ -6074,12 +6169,8 @@ export async function importWorldInfo(file) {
 
     const worldName = file.name.substr(0, file.name.lastIndexOf('.'));
     const sanitizedWorldName = await getSanitizedFilename(worldName);
-    const allowed = await checkOverwriteExistingData('World Info', world_names, sanitizedWorldName, { interactive: true, actionName: 'Import', deleteAction: (existingName) => deleteWorldInfo(existingName) });
-    if (!allowed) {
-        return false;
-    }
-
     try {
+        if (!await prepareWorldReplacement(sanitizedWorldName, 'Import', true)) return false;
         const result = await fetch('/api/worldinfo/import', {
             method: 'POST',
             headers: getRequestHeaders({ omitContentType: true }),
@@ -6094,6 +6185,7 @@ export async function importWorldInfo(file) {
         const data = await result.json();
 
         if (data.name) {
+            invalidateWorldInfo(data.name);
             await updateWorldInfoList();
 
             const newIndex = world_names.indexOf(data.name);
@@ -6116,6 +6208,7 @@ async function loadSelectedLorebook() {
         if (request === lorebookSelectionRequest) {
             const previousIndex = world_names.indexOf(displayedLorebook);
             $('#world_editor_select').val(previousIndex < 0 ? '' : previousIndex);
+            await updateEditor(navigation_option.previous, false);
         }
         return;
     }
@@ -6131,7 +6224,7 @@ async function loadSelectedLorebook() {
     updateLorebookEntryList(false, 0, false, t`Loading lorebook…`);
     $('#world_popup_entries_list, #world_info_pagination').empty();
     try {
-        const data = await loadWorldInfo(name);
+        const data = await loadEditorBook(name);
         if (request !== lorebookSelectionRequest) return;
         await displayWorldEntries(name, data);
         if (!data) updateLorebookEntryList(false, 0, false, t`Could not load this lorebook.`);
@@ -6231,8 +6324,8 @@ export async function moveWorldInfoEntry(sourceName, targetName, uid, { deleteOr
     const entryUidString = String(uid);
 
     try {
-        const sourceData = await loadWorldInfo(sourceName);
-        const targetData = await loadWorldInfo(targetName);
+        const { data: sourceData, revision: sourceRevision } = await readForWorldEdit(sourceName);
+        const { data: targetData, revision: targetRevision } = await readForWorldEdit(targetName);
 
         if (!sourceData || !sourceData.entries) {
             toastr.error(t`Failed to load data for source lorebook '${sourceName}'.`);
@@ -6274,10 +6367,12 @@ export async function moveWorldInfoEntry(sourceName, targetName, uid, { deleteOr
             console.debug(`[WI Move] Removed entry UID ${entryUidString} from source '${sourceName}'.`);
         }
 
-        await saveWorldInfo(targetName, targetData, true);
+        await saveWorldInfo(targetName, targetData, true, { expectedRevision: targetRevision });
         console.debug(`[WI Move] Saved target lorebook '${targetName}'.`);
-        await saveWorldInfo(sourceName, sourceData, true);
-        console.debug(`[WI Move] Saved source lorebook '${sourceName}'.`);
+        if (deleteOriginal) {
+            await saveWorldInfo(sourceName, sourceData, true, { expectedRevision: sourceRevision });
+            console.debug(`[WI Move] Saved source lorebook '${sourceName}'.`);
+        }
 
         console.log(`[WI Move] ${entryToMove.comment} ${deleteOriginal ? 'moved' : 'copied'} successfully to '${targetName}'.`);
 
@@ -6549,15 +6644,33 @@ export function initWorldInfo() {
     });
 
     const debouncedWorldInfoSearch = debounce((searchQuery, request) => {
-        if (request === lorebookSelectionRequest) worldInfoFilter.setFilterData(FILTER_TYPES.WORLD_INFO_SEARCH, searchQuery);
+        if (request === lorebookSelectionRequest && searchQuery === String($('#world_info_search').val()).trim()) {
+            worldInfoFilter.setFilterData(FILTER_TYPES.WORLD_INFO_SEARCH, searchQuery);
+        }
     });
     $('#world_info_search').on('input', function () {
-        const searchQuery = $(this).val();
-        debouncedWorldInfoSearch(searchQuery, lorebookSelectionRequest);
+        const searchQuery = String($(this).val()).trim();
+        if (!searchQuery) {
+            cancelDebounce(debouncedWorldInfoSearch);
+            worldInfoFilter.setFilterData(FILTER_TYPES.WORLD_INFO_SEARCH, '');
+        } else debouncedWorldInfoSearch(searchQuery, lorebookSelectionRequest);
     });
 
-    $('#world_refresh').on('click', () => {
-        updateEditor(navigation_option.previous);
+    $('#world_refresh').on('click', async () => {
+        const name = currentLorebookName();
+        const request = lorebookSelectionRequest;
+        if (!name || name !== displayedLorebook) return;
+        try {
+            const data = await loadEditorBook(name);
+            if (request !== lorebookSelectionRequest || currentLorebookName() !== name) return;
+            // Keep the separate entry draft mounted. Saving it later applies
+            // only edited fields to the latest file, including its dividers.
+            await updateEditor(navigation_option.previous, false, { name, data });
+        } catch (error) {
+            if (request !== lorebookSelectionRequest) return;
+            console.error('Could not refresh the lorebook', error);
+            toastr.error(t`Could not refresh this lorebook. The open copy and your draft are unchanged.`);
+        }
     });
 
     $('#world_info_sort_order').on('change', function () {

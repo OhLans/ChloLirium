@@ -147,14 +147,23 @@ router.post('/edit', (request, response) => {
     const filename = sanitize(`${request.body.name}.json`);
     const pathToFile = path.join(request.user.directories.worlds, filename);
 
-    if (request.body.expectedRevision !== undefined) {
+    const { data, expectedRevision } = request.body;
+    // Entry-only clients do not own the divider layout. An explicit array
+    // (including [] when deleting the last divider) is authoritative.
+    const missingLayout = !Object.hasOwn(data, 'chloEntryDividers');
+    const result = { ok: true };
+    if (expectedRevision !== undefined || (missingLayout && fs.existsSync(pathToFile))) {
         const current = readWorldInfoFile(request.user.directories, request.body.name, false);
-        if (!current || request.body.expectedRevision !== bookRevision(current)) {
+        if (expectedRevision !== undefined && (!current || expectedRevision !== bookRevision(current))) {
             return response.sendStatus(409);
+        }
+        if (missingLayout && Array.isArray(current?.chloEntryDividers)) {
+            data.chloEntryDividers = current.chloEntryDividers;
+            result.chloEntryDividers = current.chloEntryDividers;
         }
     }
 
-    writeFileAtomicSync(pathToFile, JSON.stringify(request.body.data, null, 4));
+    writeFileAtomicSync(pathToFile, JSON.stringify(data, null, 4));
 
-    return response.send({ ok: true });
+    return response.send(result);
 });

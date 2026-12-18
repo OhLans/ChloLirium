@@ -2399,6 +2399,237 @@ test('Lorebooks Library saves book and divider order across mouse, keyboard and 
     });
 });
 
+// Gaps in the UIDs and display indices are intentional. A divider follows its
+// entry's UID, regardless of sorting or a later insertion into a vacant slot.
+function dividedBook() {
+    const ids = [0, 9, 2, 1, 5, 4, 10, 8, 13, 14, 15];
+    const entries = Object.fromEntries(ids.map((uid, i) => [uid, {
+        uid, displayIndex: i < 9 ? i : i + 1, key: ['map'], keysecondary: [], comment: 'Station ' + uid, content: 'Notes ' + uid, order: 120 - i,
+    }]));
+    const chloEntryDividers = [0, 2, 4, 8, 14].map(anchor => ({
+        id: 'group-' + anchor, title: 'Route ' + anchor, anchor: String(anchor), side: 'before',
+    }));
+    return { entries, chloEntryDividers };
+}
+
+async function openDividerFixture(page, name, book) {
+    await page.evaluate(async ({ name, book }) => {
+        const wi = await import('/scripts/world-info.js');
+        const { accountStorage } = await import('/scripts/util/AccountStorage.js');
+        accountStorage.setItem('WI_PerPage', '25');
+        await wi.saveWorldInfo(name, book, true, { checkResponse: true });
+        await wi.updateWorldInfoList();
+        await wi.openWorldInfoEditor(name);
+        $('#world_info_sort_order').val('13').trigger('change');
+    }, { name, book });
+    await expect(page.locator('#world_popup_entries_list .world_entry')).toHaveCount(11);
+    return path.join(dataRoot, 'default-user/worlds', name + '.json');
+}
+
+test('Lorebook Refresh restores saved dividers without replacing an open draft', async ({ page }) => {
+    await page.setViewportSize({ width: 1520, height: 900 });
+    const name = 'Refresh test';
+    const book = dividedBook();
+    const file = await openDividerFixture(page, name, { entries: book.entries });
+    const rows = page.locator('#world_popup_entries_list');
+    const dividers = rows.locator('.chlo-lore-divider-title');
+    await expect(dividers).toHaveCount(0);
+    await rows.locator('[uid="0"] .chlo-lore-entry-button').click();
+    const editor = page.locator('#chlo-lore-editor');
+    const content = editor.getByRole('textbox', { name: /Content/ });
+    await content.fill('Keep this draft.');
+    book.entries[0].order = 47;
+    book.entries[16] = { uid: 16, comment: 'New station', content: 'Late addition', displayIndex: 9 };
+    await writeFile(file, JSON.stringify(book));
+    await page.getByLabel('Sort and manage').click();
+    await page.locator('#world_refresh').click();
+    await expect(dividers).toHaveText(book.chloEntryDividers.map(d => d.title));
+    await expect(rows.locator('.world_entry')).toHaveCount(12);
+    await expect(content).toHaveValue('Keep this draft.');
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(book);
+    await editor.getByRole('button', { name: 'Save entry' }).click();
+    await expect(editor).toBeHidden();
+    const saved = JSON.parse(await readFile(file, 'utf8'));
+    expect(saved.chloEntryDividers).toEqual(book.chloEntryDividers);
+    expect(saved.entries[0]).toMatchObject({ content: 'Keep this draft.', order: 47 });
+    expect(saved.entries[16].content).toBe('Late addition');
+});
+
+test('Lorebook row saves preserve newer divider anchors and unrelated saved entries', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const name = 'Updated dividers';
+    const book = dividedBook();
+    const file = await openDividerFixture(page, name, { entries: book.entries });
+    book.entries[2].content = 'Changed outside this tab';
+    await writeFile(file, JSON.stringify(book));
+    const list = page.locator('#world_popup_entries_list');
+    const saved = page.waitForResponse(r => r.url().endsWith('/api/worldinfo/edit') && r.ok());
+    await list.locator('[uid="0"]').getByRole('button', { name: 'Entry enabled' }).click();
+    await saved;
+    const updated = JSON.parse(await readFile(file, 'utf8'));
+    expect(updated.chloEntryDividers).toEqual(book.chloEntryDividers);
+    expect(updated.entries[2].content).toBe(book.entries[2].content);
+    expect(updated.entries[0].disable).toBe(true);
+    await expect(list.locator('.chlo-lore-divider-title')).toHaveCount(5);
+});
+
+test('Lorebook reimport replaces the same name without deleting the book or keeping a stale layout', async ({ page }) => {
+    const name = 'Layout import';
+    const book = dividedBook();
+    const file = await openDividerFixture(page, name, { entries: book.entries });
+    const rows = page.locator('#world_popup_entries_list');
+    const dividers = rows.locator('.chlo-lore-divider-title');
+    await expect(dividers).toHaveCount(0);
+    const deletions = [];
+    page.on('request', r => {
+        if (r.url().endsWith('/api/worldinfo/delete')) deletions.push(r.postDataJSON().name);
+    });
+    book.entries[16] = { uid: 16, comment: 'New station', content: 'Imported addition', displayIndex: 9 };
+    const imported = page.evaluate(async ({ name, book }) => {
+        const wi = await import('/scripts/world-info.js');
+        await wi.importWorldInfo(new File([JSON.stringify(book)], name + '.json', { type: 'application/json' }));
+    }, { name, book });
+    await page.locator('dialog[open] .popup-button-ok').click();
+    await imported;
+    await expect(rows.locator('.world_entry')).toHaveCount(12);
+    await expect(dividers).toHaveText(book.chloEntryDividers.map(d => d.title));
+    expect(deletions).toEqual([]);
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(book);
+    expect(await page.evaluate(async name => (await import('/scripts/world-info.js')).loadWorldInfo(name), name)).toEqual(book);
+});
+
+test('Lorebook entry-only saves keep dividers, separate pending books and allow explicit removal', async ({ page }) => {
+    const name = 'Partial updates';
+    const book = dividedBook();
+    const file = await openDividerFixture(page, name, book);
+    const results = await page.evaluate(async ({ name, entries }) => {
+        const wi = await import('/scripts/world-info.js');
+        const other = name + ' second';
+        await wi.saveWorldInfo(other, { entries }, true);
+        entries[0].content = 'First pending change';
+        await wi.saveWorldInfo(name, { entries });
+        entries[0].content = 'Other pending change';
+        await wi.saveWorldInfo(other, { entries });
+        const preview = await wi.loadWorldInfo(name);
+        preview.chloEntryDividers.pop();
+        const cached = await wi.loadWorldInfo(name);
+        return { count: cached.chloEntryDividers.length, text: cached.entries[0].content };
+    }, { name, entries: book.entries });
+    expect(results).toEqual({ count: 5, text: 'First pending change' });
+    const refresh = page.waitForResponse(r => r.url().endsWith('/api/worldinfo/get') && r.request().postDataJSON().name === name);
+    await page.locator('#world_refresh').evaluate(button => button.click());
+    await refresh;
+    const saved = JSON.parse(await readFile(file, 'utf8'));
+    expect(saved.chloEntryDividers).toEqual(book.chloEntryDividers);
+    expect(saved.entries[0].content).toBe('First pending change');
+    const other = path.join(dataRoot, 'default-user/worlds', name + ' second.json');
+    await expect.poll(async () => JSON.parse(await readFile(other, 'utf8')).entries[0].content).toBe('Other pending change');
+
+    // Empty search terms must not hide a divider. An actual search still should.
+    const entries = page.locator('#chlo-lore-entries');
+    await entries.getByRole('button', { name: 'Search entries', exact: true }).click();
+    const search = entries.getByRole('searchbox');
+    await search.fill('Station 1');
+    const dividers = entries.locator('.chlo-lore-divider-title');
+    await expect(dividers).toHaveCount(0);
+    await search.fill('   ');
+    await expect(dividers).toHaveCount(5);
+    await search.press('Escape');
+    await page.evaluate(async name => {
+        const wi = await import('/scripts/world-info.js');
+        const data = await wi.loadWorldInfo(name);
+        data.chloEntryDividers = [];
+        await wi.saveWorldInfo(name, data, true, { checkResponse: true });
+        await wi.openWorldInfoEditor(name);
+    }, name);
+    await expect(dividers).toHaveCount(0);
+    expect(JSON.parse(await readFile(file, 'utf8')).chloEntryDividers).toEqual([]);
+});
+
+test('Lorebook Refresh ignores late responses and failed reads, and stale saves keep drafts', async ({ page }) => {
+    await page.setViewportSize({ width: 1520, height: 900 });
+    const book = dividedBook();
+    const name = 'Conflicting revisions';
+    const file = await openDividerFixture(page, name, book);
+    const dividers = page.locator('#world_popup_entries_list .chlo-lore-divider-title');
+    await expect(dividers).toHaveCount(5);
+    await page.locator('#world_popup_entries_list [uid="0"] .chlo-lore-entry-button').click();
+    const editor = page.locator('#chlo-lore-editor');
+    const content = editor.getByRole('textbox', { name: /Content/ });
+    await content.fill('Draft pending review.');
+    await page.route('**/api/worldinfo/get', route => route.fulfill({ status: 404 }), { times: 1 });
+    const refresh = () => page.locator('#world_refresh').evaluate(button => button.click());
+    await refresh();
+    await expect(page.locator('#toast-container')).toContainText('Could not refresh');
+    await expect(content).toHaveValue('Draft pending review.');
+    await expect(dividers).toHaveCount(5);
+    await page.route('**/api/worldinfo/edit', async route => {
+        const body = route.request().postDataJSON();
+        expect(body.expectedRevision).toBeTruthy();
+        book.chloEntryDividers[0].title = 'Elsewhere';
+        await writeFile(file, JSON.stringify(book));
+        await route.continue();
+    }, { times: 1 });
+    const failure = page.waitForResponse(r => r.url().endsWith('/api/worldinfo/edit') && r.status() === 409);
+    await editor.getByRole('button', { name: 'Save entry' }).click();
+    await failure;
+    await expect(content).toHaveValue('Draft pending review.');
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(book);
+    await refresh();
+    await expect(dividers.first()).toHaveText('Elsewhere');
+    await expect(content).toHaveValue('Draft pending review.');
+    await editor.getByRole('button', { name: 'Cancel' }).click();
+
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    await page.route('**/api/worldinfo/get', async route => {
+        if (route.request().postDataJSON().name !== name) return route.continue();
+        await held;
+        await route.continue();
+    });
+    const started = page.waitForRequest(r => r.url().endsWith('/api/worldinfo/get'));
+    await refresh();
+    await started;
+    await page.evaluate(async () => (await import('/scripts/world-info.js')).openWorldInfoEditor('City notes'));
+    const returned = page.waitForResponse(r => r.url().endsWith('/api/worldinfo/get') && r.request().postDataJSON().name === name);
+    release();
+    await returned;
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(page.locator('#world_popup_entries_list')).toContainText('Harbor district');
+    await expect(dividers).toHaveCount(0);
+});
+
+test('Lorebook commands and moves use the saved layout of each book even with two stale caches', async ({ page }) => {
+    const source = 'SourceRoutes', target = 'DestinationRoutes';
+    const book = dividedBook();
+    await page.evaluate(async ({ source, target, entries }) => {
+        const wi = await import('/scripts/world-info.js');
+        for (const name of [source, target]) await wi.saveWorldInfo(name, { entries }, true);
+        await wi.updateWorldInfoList();
+    }, { source, target, entries: book.entries });
+    const file = name => path.join(dataRoot, 'default-user/worlds', name + '.json');
+    for (const name of [source, target]) await writeFile(file(name), JSON.stringify(book));
+    await page.evaluate(async source => {
+        const ctx = SillyTavern.getContext();
+        await ctx.executeSlashCommandsWithOptions('/setentryfield file=' + source + ' uid=2 field=content Updated', { handleExecutionErrors: false });
+    }, source);
+    const changed = JSON.parse(await readFile(file(source), 'utf8'));
+    expect(changed.entries[2].content).toBe('Updated');
+    expect(changed.chloEntryDividers).toEqual(book.chloEntryDividers);
+    const moved = await page.evaluate(async ({ source, target }) => {
+        const wi = await import('/scripts/world-info.js');
+        return wi.moveWorldInfoEntry(source, target, 2);
+    }, { source, target });
+    expect(moved).toBe(true);
+    const before = JSON.parse(await readFile(file(source), 'utf8'));
+    const after = JSON.parse(await readFile(file(target), 'utf8'));
+    expect(before.entries[2]).toBeUndefined();
+    expect(before.chloEntryDividers).toEqual(book.chloEntryDividers.map(d => d.anchor === '2' ? { ...d, anchor: null, side: 'after' } : d));
+    expect(after.chloEntryDividers).toEqual(book.chloEntryDividers);
+    expect(Object.values(after.entries)).toHaveLength(12);
+    expect(Object.values(after.entries).some(entry => entry.content === 'Updated')).toBe(true);
+});
+
 test('Lorebook entry dividers persist by book and page without changing entry order', async ({ page }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 1520, height: 900 });
