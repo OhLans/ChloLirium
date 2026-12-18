@@ -3425,14 +3425,16 @@ export function initDefaultSlashCommands() {
             const messageElement = document.querySelector(`#chat .mes[mesid="${messageIndex}"]`);
 
             if (messageElement instanceof HTMLElement && chatContainer instanceof HTMLElement) {
-                const elementRect = messageElement.getBoundingClientRect();
-                const containerRect = chatContainer.getBoundingClientRect();
-
-                const scrollPosition = elementRect.top - containerRect.top + chatContainer.scrollTop;
-                chatContainer.scrollTo({
-                    top: scrollPosition,
-                    behavior: 'smooth',
-                });
+                if (chatContainer.classList.contains('chlo-render-window')) {
+                    // A long smooth scroll would target a pixel in the estimated
+                    // history even as the browser replaces estimates with real sizes.
+                    messageElement.scrollIntoView({ block: 'start', behavior: 'instant' });
+                } else {
+                    const elementRect = messageElement.getBoundingClientRect();
+                    const containerRect = chatContainer.getBoundingClientRect();
+                    const scrollPosition = elementRect.top - containerRect.top + chatContainer.scrollTop;
+                    chatContainer.scrollTo({ top: scrollPosition, behavior: 'smooth' });
+                }
 
                 flashHighlight($(messageElement), 2000);
             } else {

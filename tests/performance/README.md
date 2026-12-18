@@ -27,6 +27,23 @@ The mixed workload opens the 800-message chat and delivers **80 synthetic SSE ch
 
 Targets set before the comparison: render 100 visible Persona choices with fewer than 700 total drawer descendants; read unchanged transcript and lorebook bodies zero times on warm listings; scan a missing word once per message and take less than half the baseline median. Ten drawer cycles should retain less than 5 MiB after collection, and the p95 synthetic chunk-to-frame time should stay below 125 ms on the reference runner. Report slow first loads, startup, chat switching and scroll tails alongside warm improvements. See the [first-pass results](../../docs/stabilization.md) and [current stabilization tracker](../../docs/stabilization-tracker.md).
 
+## Long chat rendering
+
+Run each command separately from the same checkout. Set `ST_BENCH_ROOT` to an earlier revision for a baseline using the same harness. Both revisions need their own installed dependencies. Use `--windowed` only with a revision supporting the experimental switch.
+
+    node tests/performance/stabilization.mjs --history
+    node tests/performance/stabilization.mjs --history --windowed
+    node tests/performance/stabilization.mjs --history --phone
+    node tests/performance/stabilization.mjs --history --phone --windowed
+
+For the mixed streaming and typing workload with the same rendering option, run `node tests/performance/stabilization.mjs --windowed --interact` without `--history`.
+
+This mode uses the Journal glass profile and an 800-message chapter in a fresh temporary profile. It opens 100 messages from Recent chats, then prepends 100, 200 and 400 more. Each step verifies the complete source length and the order of every loaded message. For 100 messages, `elapsedMs` runs through the first uncovered frame. Subsequent values measure the prepend through two animation frames. Treat those as different operations.
+
+At each step, `count` is the number of loaded rows. `active` counts message bodies Chromium reports as rendered via `checkVisibility({ contentVisibilityAuto: true })` near the end of the chat. The browser controls the distance around the viewport. All loaded nodes stay connected.
+
+`updateMs` records 14 frame intervals while applying successively longer last-message previews. Each preview uses the normal message update function. The test restores the original text, then records 24 intervals in `scrollMs` while scrolling up 160 CSS pixels per frame. Compare medians within each array across matching runs. These are local rendering measurements. This mode does not contact a provider, exercise the streaming queue or measure physical display refresh.
+
 ## Character library refresh
 
     node tests/performance/character-refresh.mjs

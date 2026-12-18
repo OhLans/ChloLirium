@@ -1233,6 +1233,18 @@ body .panelControlBar {
     content-visibility: auto;
 }
 
+/* Keep the real message nodes searchable and selectable. Reserve the tail
+ * for the live reply and its neighbours so jumps to the end and swipes
+ * never start with estimated heights immediately above the last message. */
+@supports (content-visibility: auto) and (contain-intrinsic-block-size: auto 50vh) {
+    #chat.chlo-render-window > .mes:nth-last-child(n + 7):not(.last_mes, :focus-within) {
+        flex-shrink: 0;
+        content-visibility: auto;
+        contain-intrinsic-block-size: auto 50vh;
+        overflow-clip-margin: 48px;
+    }
+}
+
 .mes {
     display: flex;
     align-items: flex-start;

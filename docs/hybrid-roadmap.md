@@ -1,8 +1,8 @@
 # Hybrid frontend roadmap
 
-Stages 01 through 07 complete · 18 December 2026 · [original audited revision](https://github.com/OhLans/ChloLirium/commit/157ebcd6d4cb9cc948ebd7557560341336cab260)
+Stages 01 through 08 complete · 18 December 2026 · [original audited revision](https://github.com/OhLans/ChloLirium/commit/157ebcd6d4cb9cc948ebd7557560341336cab260)
 
-Stage 01 recorded the original baseline. Stage 02 corrected the startup measurements and viewport coverage. Stage 03 removed the intermediate chapter load. Stage 04 aligned Home artwork on the way into chat and back. Stage 05 unified glass settings across Home and chat. Stage 06 coordinated animation and pointer updates. Stage 07 reduced style recalculation and drawer updates during chat changes. Stage 08 awaits a separate decision. Compare each change against the same workload.
+Stage 01 recorded the original baseline. Stage 02 corrected the startup measurements and viewport coverage. Stage 03 removed the intermediate chapter load. Stage 04 aligned Home artwork on the way into chat and back. Stage 05 unified glass settings across Home and chat. Stage 06 coordinated animation and pointer updates. Stage 07 reduced style recalculation and drawer updates during chat changes. Stage 08 added optional browser-managed rendering for long chats. Stage 09 awaits a separate decision. Compare each change against the same workload.
 
 Keep conversation text, editing, controls and accessibility in the DOM. Home already combines DOM artwork and controls with a 2D canvas. An optional graphics layer can be evaluated after the measured delays are addressed. Follow the [ownership map](architecture.md), the [performance fixture](../tests/performance/README.md) and [existing stabilization work](stabilization-tracker.md).
 
@@ -178,6 +178,45 @@ In a separate Chromium trace we counted `UpdateLayoutTree` events lasting over 2
 
 Lint and 683 unit tests passed. Of 28 focused browser cases, 27 passed together. The alignment check reproduced the same failure on Stage 06 because it measured the full-width Journal. It passed on rerun after opening a real fixture chat before checking the drawer at desktop, intermediate and phone widths. The checks also covered both manager portraits, Hotswap, glass, chat attachments, group controls, Memory, Quick Replies, prompt editing and Adaptive-P.
 
+## Stage 08 results
+
+To try the prototype, open **User Settings → Chat & Messages → History & Editing** and turn on **Optimize long chats (experimental)**. It is off by default. Changes apply immediately and survive a reload. **Messages to load** still sets the initial page size. Zero loads the whole chapter.
+
+The browser can skip layout and painting for distant messages using `content-visibility: auto`. Once a message has been drawn, the browser can reuse its measured height. We keep the newest six messages fully laid out to stabilise the live reply, its neighbours and the swipe controls. The browser decides how far beyond the viewport to work. A focused message stays active. The CSS requires support for both automatic content visibility and remembered intrinsic sizes.
+
+Every loaded message keeps its DOM identity, markup and controls. This preserves access to the text for selection, Find and extensions. The number of nodes and the cost of constructing them still grow with history. The transcript, provider context, assistant inputs and saved files follow the existing paths.
+
+Loading earlier replies and changing the switch use the first readable message to correct any residual movement after browser anchoring. With the switch enabled, `/chat-jump` goes directly to the target row because intermediate height estimates can move a fixed pixel destination. The regular mode retains smooth jumps.
+
+### Measurements
+
+We ran the [history fixture](../tests/performance/README.md#long-chat-rendering) twice per build and viewport, reversing the run order for the second pass. [Stage 07](https://github.com/OhLans/ChloLirium/commit/2bebea726ef15f7ade4c3de45a54b69d439251c3) used its default rendering. Stage 08 had the switch on. Both used Chromium 145.0.7632.6 and Node 24.24.0 with the same 800-message chapter and glass theme. Desktop was 1440 × 900 at 1×. Compact was a 390 × 844 touch viewport emulated at 3×.
+
+Each row reports median time between animation frames across 48 upward scroll steps of 160 CSS pixels and 28 separate updates to the latest message preview. Lower is better. Active counts the message bodies Chromium reported as rendered at the end of the chat. Stage 07 rendered every loaded row. Stage 08 rendered six in this fixture. Shorter replies can put more messages on screen at once.
+
+| Viewport | Loaded | Active 08 | Scroll 07 | Scroll 08 | Update 07 | Update 08 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Desktop | 100 | 6 | 47.5 ms | 28 ms | 69.5 ms | 50 ms |
+| Desktop | 200 | 6 | 55 ms | 33 ms | 80 ms | 51 ms |
+| Desktop | 400 | 6 | 121 ms | 34.5 ms | 137.5 ms | 72.5 ms |
+| Desktop | 800 | 6 | 366.5 ms | 34 ms | 337.5 ms | 84 ms |
+| Compact | 100 | 6 | 21 ms | 17 ms | 61.5 ms | 32 ms |
+| Compact | 200 | 6 | 39 ms | 16.5 ms | 84 ms | 37 ms |
+| Compact | 400 | 6 | 114.5 ms | 17 ms | 195 ms | 51.5 ms |
+| Compact | 800 | 6 | 450 ms | 17 ms | 400 ms | 99 ms |
+
+At 800 messages the longest observed scroll interval fell from 564 to 175 ms on desktop and from 574 to 88 ms in emulation. Slow frames remain. The desktop update median varied from 73 to 186 ms between the two optimized runs. Adding the final 400 messages still took 989–1,487 ms on desktop and 973–1,256 ms in emulation. Constructing the full history can still cause a visible pause.
+
+In a separate desktop streaming run with 100 messages loaded, the saved reply matched all 6,168 characters across 80 synthetic chunks. The 95th percentile from chunk to frame was 62 ms. All 14 draft keystrokes registered during the reply and the reading position moved 0 px. The 32 ms streaming interval is unchanged.
+
+### Behaviour checks
+
+At both widths we loaded 100 messages from a 160-message chapter and read all 160 through Damon's chapter reader. We checked the reading position across a prepend and delayed image load, selection across four messages, repeated jumps, editing in the middle and swiping the last reply in both directions. The saved switch and a page size of zero survived reload and loaded all 110 messages in a group chat.
+
+Chromium's scripted Find selected the correct offscreen text. It did not scroll in either mode in this headless test, so navigation was verified separately through `/chat-jump`. The browser's Ctrl+F toolbar and physical iPhone behaviour remain unverified.
+
+Lint, 688 unit tests and 23 focused browser cases passed across the initial run and reruns. Three test servers exceeded their startup deadlines during parallel builds. Those cases passed with fewer workers. The interrupted stream test also failed on Stage 07 because it tried to open a missing chapter while switching was locked. The fixture now creates the destination and simulates the send lock releasing before a late chunk. The assertion checks the exact saved text in that chapter. Production switching rules are unchanged.
+
 ## Work sequence and acceptance checks
 
 | Stage | Work | Evidence needed to proceed |
@@ -189,8 +228,8 @@ Lint and 683 unit tests passed. Of 28 focused browser cases, 27 passed together.
 | 05 · Complete | Shared glass | Checked menu, chat, bar and widget overrides, solid colors, blur controls and live changes to reduced transparency. |
 | 06 · Complete | Motion | Tested frame scheduling, drag and resize, live motion preferences, hidden tabs, Hotswap and independent bars. |
 | 07 · Complete | Component cleanup | Scoped style updates, kept lorebook rows across chat changes and reduced hidden panel measurements. Preserved extension events and saved keys. |
-| 08 · Next | Bounded chat rendering prototype | Compare 100 through 800 messages with a bounded alternative. Preserve scroll anchors, selection, find, edit, swipes, jumps, media, complete history and agent access. No change to model context. |
-| 09 | Streaming | Repeat the baseline after 03 and 08. Compare current coalescing with frame-aligned previews if delays persist. Verify Markdown, reasoning, Stop, disconnect, late writes and complete saves. |
+| 08 · Complete | Bounded chat rendering prototype | Compared 100 through 800 loaded messages with viewport rendering enabled. Covered anchoring, selection, Find, edits, swipes, jumps, media, complete history and assistant reads. |
+| 09 · Next | Streaming | Repeat the baseline after 03 and 08. Compare current coalescing with frame-aligned previews if delays persist. Verify Markdown, reasoning, Stop, disconnect, late writes and complete saves. |
 | 10 | Storage and indexes | Compare warm and cold reads, invalidation and recovery before any storage change. Preserve import and export formats. |
 | 11 · Optional | Graphics foundation | Compare one isolated WebGL layer against 2D. Verify context-loss recovery and fallback. |
 | 12 · Optional | Eternal Library prototype | Compare the mirror and butterfly scene for input latency and frame pacing. |

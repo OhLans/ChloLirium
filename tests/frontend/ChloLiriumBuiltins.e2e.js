@@ -1310,6 +1310,8 @@ test('stopped and disconnected streams persist their last bytes once and never w
         const idx = context().characters.findIndex(c => c.name === name);
         await context().selectCharacterById(idx);
         const avatar_url = context().characters[idx].avatar;
+        // Explicit chat selection requires an existing chapter.
+        await script.saveChat({ chatName: 'Other archive' });
         oai_settings.continue_postfix = '';
         oai_settings.stream_openai = true;
         oai_settings.chat_completion_source = 'openrouter';
@@ -1327,6 +1329,9 @@ test('stopped and disconnected streams persist their last bytes once and never w
                 if (ending === 'stop') script.stopGeneration();
                 else if (ending === 'disconnect') controller.error(new TypeError('Fixture connection lost'));
                 else if (ending === 'switch') {
+                    // Simulate the send lock being released while the transport
+                    // still has a late chunk. A locked switch would be ignored.
+                    script.setSendButtonState(false);
                     await context().openCharacterChat('Other archive');
                     controller.enqueue(enc.encode('data: {"choices":[{"index":0,"delta":{"content":"late frame"}}]}\n\n'));
                     controller.close();
@@ -1384,7 +1389,7 @@ test('stopped and disconnected streams persist their last bytes once and never w
     const moved = await run('normal', 'switch', 'Old chat only.');
     expect(moved.chat).toBe('Other archive');
     expect(moved.body).toBe('The archive is open.');
-    expect(moved.saved || '').not.toContain('late frame');
+    expect(moved.saved).toBe('The archive is open.');
 });
 
 test('a late chat read cannot replace the newer selection, and a failed read leaves the current file open', async ({ page }) => {

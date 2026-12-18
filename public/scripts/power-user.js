@@ -1,4 +1,5 @@
 import { systemMotion } from './chlolirium/motion.js';
+import { setChatRenderWindow } from './util/chat-render-window.js';
 import { appearanceOnlyKey, isThemeObject, readThemeImport, resolveThemeAppearance, themeAppearanceKey, themeDisplayName } from './chlolirium/user-settings/theme-data.js';
 import { applyChatAppearance, chatStyleClasses, normalizeChatAppearance } from './chlolirium/moonlit-echoes/src/services/chat-controls.js';
 import { settingsKey as moonlitSettingsKey } from './chlolirium/moonlit-echoes/src/services/settings-service.js';
@@ -143,6 +144,7 @@ export const power_user = {
     },
     markdown_escape_strings: '',
     chat_truncation: 100,
+    chat_render_window: false,
 
     fast_ui_mode: true,
     avatar_style: avatar_styles.ROUND,
@@ -1875,6 +1877,8 @@ export async function loadPowerUserSettings(settings, data) {
 
     $('#chat_truncation').val(power_user.chat_truncation);
     $('#chat_truncation_counter').val(power_user.chat_truncation);
+    $('#chat_render_window').prop('checked', power_user.chat_render_window);
+    setChatRenderWindow(document.getElementById('chat'), power_user.chat_render_window);
 
     $('#font_scale').val(power_user.font_scale);
     $('#font_scale_counter').val(power_user.font_scale);
@@ -3725,6 +3729,12 @@ jQuery(() => {
 
     $('#auto_scroll_chat_to_bottom').on('input', function () {
         power_user.auto_scroll_chat_to_bottom = !!$(this).prop('checked');
+        saveSettingsDebounced();
+    });
+
+    $('#chat_render_window').on('input', function () {
+        power_user.chat_render_window = this.checked;
+        setChatRenderWindow(document.getElementById('chat'), this.checked);
         saveSettingsDebounced();
     });
 

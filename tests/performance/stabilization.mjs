@@ -1,11 +1,12 @@
 // Opt-in benchmark. Only a temporary data root, local fixture images and a synthetic stream are used.
+import { configureHistory, measureHistory } from './history.mjs';
 import { measureStartup } from './startup.mjs';
 import { chromium } from '@playwright/test';
 import { imageSize } from 'image-size';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { performance } from 'node:perf_hooks';
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +26,10 @@ try {
     }
     const settings = JSON.parse(await readFile(path.join(root, 'default/content/settings.json'), 'utf8'));
     settings.firstRun = false;
+    const history = process.argv.includes('--history');
+    const windowed = process.argv.includes('--windowed');
+    if (windowed) settings.power_user.chat_render_window = true;
+    if (history) configureHistory(settings);
     settings.power_user.personas = {};
     for (let i = 0; i < sizes.personas; i++) {
         const name = 'Reader-' + i + '.png';
@@ -45,6 +50,11 @@ try {
         }));
         await writeFile(path.join(user, 'chats/Archive-0', 'Chapter-' + i + '.jsonl'), [header, ...lines].map(row => JSON.stringify(row)).join('\n'));
     }
+    if (history) {
+        // The large chapter was written first. Put it at the top of Recent chats.
+        const latest = new Date(Date.now() + 3000);
+        await utimes(path.join(user, 'chats/Archive-0/Chapter-0.jsonl'), latest, latest);
+    }
     await copyFile(path.join(root, 'default/config.yaml'), path.join(temp, 'config.yaml'));
     server = spawn(process.execPath, ['server.js', '--configPath', path.join(temp, 'config.yaml'), '--dataRoot', temp, '--port', String(port), '--listen', 'false', '--browserLaunchEnabled', 'false'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
     for (const pipe of [server.stdout, server.stderr]) pipe.on('data', chunk => { serverLog = (serverLog + chunk).slice(-6000); });
@@ -58,6 +68,26 @@ try {
     const viewport = phone ? { width: 390, height: 844 } : { width: 1440, height: 900 };
     const page = await browser.newPage({ viewport, isMobile: phone, hasTouch: phone, deviceScaleFactor: phone ? 3 : 1 });
     page.setDefaultTimeout(45000);
+    if (history) {
+        const results = await measureHistory(page, url, windowed);
+        console.log(JSON.stringify({ viewport, phoneEmulation: phone, sizes, chromium: browser.version(), node: process.version, ...results }));
+    } else {
+        await measureStabilization(page, viewport, phone);
+    }
+} catch (error) {
+    console.error(serverLog);
+    throw error;
+} finally {
+    await browser?.close();
+    if (server && server.exitCode === null && server.signalCode === null) {
+        const stopped = once(server, 'exit');
+        server.kill('SIGTERM');
+        await stopped;
+    }
+    await rm(temp, { recursive: true, force: true });
+}
+
+async function measureStabilization(page, viewport, phone) {
     const startupPortraits = new Set();
     let listMethod;
     page.on('request', request => {
@@ -126,7 +156,7 @@ try {
         }
         return samples;
     }, { sizes, listMethod });
-    const chatMs = await page.evaluate(async () => {
+    const chatMs = await page.evaluate(async windowed => {
         const ctx = SillyTavern.getContext();
         if (!ctx.characters.some(c => c.avatar === 'Archive-0.png')) await ctx.getCharacters();
         const index = SillyTavern.getContext().characters.findIndex(c => c.avatar === 'Archive-0.png');
@@ -140,11 +170,12 @@ try {
             times.push(Math.round(performance.now() - start));
         }
         if (ctx.chat.length !== 800) throw Error('Fixture chat missing');
+        if (windowed && !document.querySelector('#chat.chlo-render-window')) throw Error('Windowed layout was not enabled');
         const { accountStorage } = await import('/scripts/util/AccountStorage.js');
         accountStorage.setItem('Personas_PerPage', '100');
         await (await import('/scripts/personas.js')).getUserAvatars();
         return times;
-    });
+    }, process.argv.includes('--windowed'));
     const beforeMiB = await heap();
     const ui = await page.evaluate(async () => {
         const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
@@ -306,15 +337,4 @@ try {
     });
     if (thumbnailPixels[0] !== 96 || thumbnailPixels[1] !== 144) throw Error('Expected the default 96 × 144 thumbnail; received ' + thumbnailPixels.join(' × ') + '. Install dependencies inside the selected checkout.');
     console.log(JSON.stringify({ viewport, phoneEmulation: phone, sizes, chromium: browser.version(), node: process.version, thumbnailPixels, ...startup, listMethod, portraitsBeforeOpeningChat, steadyCharacters, libraries, firstRequestTiming, chatMs, ui, beforeMiB, afterMiB, coldPortraits, streamCharacters: stream.characters, chunkToFrameMs: stream.ms, interaction: stream.interaction }));
-} catch (error) {
-    console.error(serverLog);
-    throw error;
-} finally {
-    await browser?.close();
-    if (server && server.exitCode === null && server.signalCode === null) {
-        const stopped = once(server, 'exit');
-        server.kill('SIGTERM');
-        await stopped;
-    }
-    await rm(temp, { recursive: true, force: true });
 }

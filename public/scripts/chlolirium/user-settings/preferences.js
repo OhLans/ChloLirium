@@ -75,7 +75,8 @@ function populateChat(pages) {
     const history = group(pages['chat-history'], 'Opening a chat');
     nativeRange(history, 'chat_truncation', 'Messages to load');
     history.append(element('p', 'chlo-appearance-note', 'Set to 0 to load the entire chat.'));
-    switches(history, 'auto-load-chat-checkbox', 'auto_scroll_chat_to_bottom');
+    switches(history, 'auto-load-chat-checkbox', 'auto_scroll_chat_to_bottom', 'chat_render_window');
+    history.append(element('p', 'chlo-appearance-note', 'Draw messages near the screen first. Loaded text stays searchable. This does not change model context.'));
 
     const editing = group(pages['chat-history'], 'Editing messages');
     switches(editing, 'click_to_edit', 'auto_save_msg_edits', 'confirm_message_delete', 'auto_fix_generated_markdown');

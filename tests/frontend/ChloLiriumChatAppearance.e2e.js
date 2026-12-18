@@ -1685,6 +1685,158 @@ async function observeChapterOpens(page) {
 
 const openRecent = (page, file) => page.locator('.recentChat[data-file="' + file + '"]').evaluate(el => el.click());
 
+for (const width of [1440, 390]) {
+    test(`Long chat rendering keeps the transcript and reading position at ${width}px`, async ({ page }) => {
+        test.setTimeout(100_000);
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        const { folder, files } = await seedChapterPair(page, false);
+        const file = files[1];
+        let releaseImage;
+        const imageReady = new Promise(resolve => { releaseImage = resolve; });
+        await page.route('**/img/ai4.png?history-map', async route => {
+            await imageReady;
+            await route.continue();
+        });
+        const transcript = Array.from({ length: 160 }, (_, i) => ({
+            name: i % 2 ? 'Seraphina' : 'Writer', is_user: !(i % 2), send_date: '2026-01-02T10:00:00Z',
+            mes: 'Leaf-' + i + '. ' + 'The light was still on by the **river**. '.repeat(2 + (i * 13) % 39),
+        }));
+        transcript[58].mes += '\n\n![Map](/img/ai4.png?history-map)';
+        const last = transcript.at(-1);
+        Object.assign(last, { swipe_id: 0, swipes: [last.mes, 'Alternate ending.'], swipe_info: [{ extra: {} }, { extra: {} }] });
+        const header = { chat_metadata: { integrity: file }, user_name: 'Writer', character_name: 'Seraphina' };
+        await writeFile(path.join(folder, file + '.jsonl'), [header, ...transcript].map(row => JSON.stringify(row)).join('\n'));
+        const toggle = page.locator('#chat_render_window');
+        await expect(toggle).not.toBeChecked();
+        const change = () => toggle.evaluate(input => input.click());
+        await change();
+        const chat = page.locator('#chat');
+        const row = i => chat.locator(`:scope > .mes[mesid="${i}"]`);
+        const frames = () => page.evaluate(() => new Promise(resolve => {
+            let count = 0;
+            const tick = () => ++count === 6 ? resolve() : requestAnimationFrame(tick);
+            requestAnimationFrame(tick);
+        }));
+        const top = i => row(i).evaluate(el => el.getBoundingClientRect().top - el.parentElement.getBoundingClientRect().top);
+        const command = script => page.evaluate(text => SillyTavern.getContext().executeSlashCommandsWithOptions(text, {
+            handleParserErrors: false, handleExecutionErrors: false,
+        }).then(result => result.pipe), script);
+        await openRecent(page, file);
+        await expect(row(159)).toBeAttached();
+        await expect(page.locator('.chlo-transition')).toHaveCount(0);
+        await expect(chat.locator(':scope > .mes')).toHaveCount(100);
+        await expect(row(159)).toBeInViewport();
+        await expect.poll(() => row(60).locator('.mes_text').evaluate(el => el.checkVisibility({ contentVisibilityAuto: true }))).toBe(false);
+        const transcriptState = () => page.evaluate(async () => {
+            const { chapterTurns } = await import('/scripts/chlolirium/memory/assistant.js');
+            const { recallSession } = await import('/scripts/chlolirium/recall/generation.js');
+            const session = recallSession();
+            const turns = await chapterTurns(session, session.file);
+            return [SillyTavern.getContext().chat.length, turns.length, turns[0].text, turns.at(-1).text];
+        });
+        expect(await transcriptState()).toEqual([160, 160, transcript[0].mes, last.mes]);
+
+        // Prepend while the button is partly visible. Keep the old first row in place.
+        await chat.evaluate(el => { el.scrollTop = 9; });
+        await frames();
+        const before = await top(60);
+        await page.locator('#show_more_messages').click();
+        await expect(row(0)).toBeAttached();
+        await frames();
+        expect(Math.abs(await top(60) - before)).toBeLessThan(2);
+        await expect(chat.locator(':scope > .mes')).toHaveCount(160);
+        const image = row(58).locator('.mes_text img');
+        expect(await image.evaluate(img => img.complete)).toBe(false);
+        releaseImage();
+        await expect.poll(() => image.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+        await frames();
+        expect(Math.abs(await top(60) - before)).toBeLessThan(2);
+
+        for (const id of [106, 34, 138, 15]) {
+            await command('/chat-jump ' + id);
+            await expect(row(id)).toBeInViewport();
+            await frames();
+            expect(Math.abs(await top(id)), 'Jump to ' + id).toBeLessThan(3);
+        }
+        const selection = await page.evaluate(() => {
+            const get = i => document.querySelector('#chat .mes[mesid="' + i + '"] .mes_text');
+            const range = document.createRange();
+            range.setStart(get(15), 0);
+            range.setEnd(get(18), get(18).childNodes.length);
+            const selection = window.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+            return selection.toString();
+        });
+        expect(selection).toContain('Leaf-15.');
+        expect(selection).toContain('Leaf-18.');
+        await change();
+        await frames();
+        expect(await page.evaluate(() => window.getSelection().toString())).toBe(selection);
+        expect(Math.abs(await top(15))).toBeLessThan(3);
+        await expect(row(15)).toHaveCSS('content-visibility', 'visible');
+        await change();
+        await frames();
+        expect(Math.abs(await top(15))).toBeLessThan(3);
+
+        // Headless Chromium selects the match without scrolling. Verify that
+        // Find exposes the actual text node, then exercise the app's jump.
+        const match = await page.evaluate(() => {
+            const selection = window.getSelection();
+            selection.removeAllRanges();
+            if (!window.find('Leaf-127.', false, false, true)) return null;
+            return [selection.toString(), selection.anchorNode.parentElement.closest('.mes').getAttribute('mesid')];
+        });
+        expect(match).toEqual(['Leaf-127.', '127']);
+        await expect.poll(() => row(127).locator('.mes_text').evaluate(el => el.checkVisibility({ contentVisibilityAuto: true }))).toBe(true);
+        await page.evaluate(() => window.getSelection().removeAllRanges());
+        await command('/chat-jump 127');
+        await expect(row(127)).toBeInViewport();
+        await row(127).locator('.mes_edit').click();
+        await row(127).locator('.edit_textarea').fill('Edited in the middle.');
+        await row(127).locator('.mes_edit_done').click();
+        await expect(row(127).locator('.mes_text')).toHaveText('Edited in the middle.');
+        await command('/chat-jump 159');
+        await expect(row(159)).toBeInViewport();
+        await row(159).locator('.swipe_right').click();
+        await expect(row(159).locator('.mes_text')).toHaveText('Alternate ending.');
+        await row(159).locator('.swipe_left').click();
+        await expect(row(159).locator('.mes_text')).toContainText('Leaf-159.');
+        expect(await transcriptState()).toEqual([160, 160, transcript[0].mes, last.mes]);
+        expect(await page.evaluate(() => SillyTavern.getContext().chat[127].mes)).toBe('Edited in the middle.');
+    });
+}
+
+test('Long chat rendering is optional and keeps the saved message count across reload', async ({ page }) => {
+    const drawer = page.locator('#user-settings-block');
+    await page.locator('#rn-left-rail [data-rn-key="usersettings"]').click();
+    await drawer.getByRole('button', { name: /^Chat & Messages/ }).click();
+    await drawer.getByRole('button', { name: /^History & Editing/ }).click();
+    const toggle = drawer.getByRole('checkbox', { name: 'Optimize long chats (experimental)' });
+    await expect(toggle).not.toBeChecked();
+    const count = drawer.locator('#chat_truncation');
+    await count.fill('0');
+    await toggle.check();
+    await page.evaluate(async () => (await import('/script.js')).saveSettings());
+    await page.reload();
+    await waitReady(page);
+    await expect(drawer.locator('#chat_render_window')).toBeChecked();
+    await expect(count).toHaveValue('0');
+    await expect(page.locator('#chat')).toHaveClass(/chlo-render-window/);
+    const { files, folder } = await seedChapterPair(page, true);
+    const target = path.join(folder, files[1] + '.jsonl');
+    const [header, first, last] = (await readFile(target, 'utf8')).trimEnd().split('\n');
+    const middle = Array.from({ length: 108 }, (_, i) => JSON.stringify({ ...JSON.parse(first), mes: 'Group reply ' + i }));
+    await writeFile(target, [header, first, ...middle, last].join('\n'));
+    await openRecent(page, files[1]);
+    await expect(page.locator('#chat > .mes')).toHaveCount(110);
+    await expect(page.locator('#chat > #show_more_messages')).toHaveCount(0);
+    await expect(page.locator('#chat > .last_mes')).toContainText('Ending ' + files[1]);
+    await page.evaluate(async () => (await import('/script.js')).closeCurrentChat());
+    await expect(page.locator('#chat > .welcomePanel')).toBeVisible();
+    await expect(page.locator('#chat > .mes')).toHaveCount(0);
+});
+
 test('Character and group controls follow chat selection with their drawers closed', async ({ page }) => {
     const solo = await seedChapterPair(page, false);
     const team = await seedChapterPair(page, true);

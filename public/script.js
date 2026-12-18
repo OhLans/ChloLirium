@@ -168,7 +168,6 @@ import {
     isValidUrl,
     ensureImageFormatSupported,
     flashHighlight,
-    isElementInViewport,
     copyText,
     escapeHtml,
     saveBase64AsFile,
@@ -294,6 +293,7 @@ import { getSystemMessageByType, initSystemMessages, SAFETY_CHAT, sendSystemMess
 import { event_types, eventSource } from './scripts/events.js';
 import { initAccessibility } from './scripts/a11y.js';
 import { ChatStreamRenderQueue, patchChatStreamHtml } from './scripts/util/chat-stream-render.js';
+import { captureChatAnchor } from './scripts/util/chat-render-window.js';
 import { initDomHandlers } from './scripts/dom-handlers.js';
 import { SimpleMutex } from './scripts/util/SimpleMutex.js';
 import { AudioPlayer } from './scripts/audio-player.js';
@@ -1352,9 +1352,8 @@ export async function showMoreMessages(messagesToLoad = null) {
     }
 
     console.debug('Inserting messages before', messageId, 'count', count, 'chat length', chat.length);
-    const prevHeight = chatElement.prop('scrollHeight');
+    const restore = captureChatAnchor(chatElement[0]);
     const showMoreButton = $('#show_more_messages');
-    const isButtonInView = isElementInViewport(showMoreButton[0]);
 
     const firstId = clamp(messageId - count, 0, Infinity);
     const messageElements = [];
@@ -1375,12 +1374,8 @@ export async function showMoreMessages(messagesToLoad = null) {
         showMoreButton.remove();
     }
 
-    if (isButtonInView) {
-        const newHeight = chatElement.prop('scrollHeight');
-        chatElement.scrollTop(newHeight - prevHeight);
-    }
-
     applyStylePins();
+    restore();
     await eventSource.emit(event_types.MORE_MESSAGES_LOADED);
 }
 
