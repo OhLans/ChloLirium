@@ -1142,6 +1142,12 @@ function showSamplerControls(apiType = null) {
 
     if (!samplersActivatedManually?.length || !prioritizeManualSamplerSelect) return;
 
+    // showTypeSpecificControls restores the provider default on each pass.
+    // Keep an empty heading hidden without watching inline styles via :has().
+    if (!samplersActivatedManually.includes('adaptive_target') && !samplersActivatedManually.includes('adaptive_decay')) {
+        $('#adaptive_p_block').hide();
+    }
+
     $('#textgenerationwebui_api-settings [data-tg-samplers], #textgenerationwebui_api [data-tg-samplers]').each(function () {
         const tgSamplers = $(this).attr('data-tg-samplers').split(',').map(x => x.trim()).filter(str => str !== '');
 

@@ -146,8 +146,12 @@ function clearPages() {
     for (const dialog of tool.querySelectorAll('dialog')) releaseTool(dialog);
     for (const page of pages.values()) page.controller.abort();
     pages.clear();
+    // A closed workspace usually has no page content to keep through a slide.
+    // Skip getAnimations() in that case, after releasing every subscription.
+    const containers = root.querySelectorAll('[data-page].mw-scroll, .mw-page > *');
+    if (![...containers].some(el => el.hasChildNodes())) return;
     afterSlideOut(root, () => {
-        for (const el of root.querySelectorAll('[data-page].mw-scroll, .mw-page > *')) el.replaceChildren();
+        for (const el of containers) el.replaceChildren();
     });
 }
 

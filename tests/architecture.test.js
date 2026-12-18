@@ -43,6 +43,13 @@ test('storage has no HTTP/view dependencies; only universal contracts cross the 
     expect(formerRegistry).toBe(integratedFeatures);
 });
 
+test('built-in selectors keep inline style changes local to their component', () => {
+    // A style attribute inside :has() makes unrelated inline writes (including
+    // the camera transform) invalidate ancestor selectors throughout the app.
+    const sheets = ['public/design', 'public/scripts/chlolirium'].flatMap(dir => files(dir, /\.css$/));
+    expect(sheets.filter(file => /:has\([^{};]*\[style\b/i.test(read(file).replace(/\/\*[\s\S]*?\*\//g, '')))).toEqual([]);
+});
+
 test('native persona control IDs have a single owner; the shell only hosts the panel', () => {
     const ids = text => Array.from(text.matchAll(/\sid="([^"]+)"/g), match => match[1]);
     const shell = new Set(ids(read('public/index.html')));

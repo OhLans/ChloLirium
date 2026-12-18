@@ -576,6 +576,11 @@ test('existing linked replies retain IDs, chains, hidden actions and advanced ic
     await editor.getByRole('button', { name: 'Advanced editor' }).click();
     await expect(page.locator('#qr--modal-message')).toBeVisible();
     await expect(page.locator('#qr--autoExec')).toBeVisible();
+    const modal = page.locator('#qr--modalEditor');
+    await modal.evaluate(el => el.classList.add('qr--isExecuting'));
+    await expect(page.locator('#qr--autoExec')).toBeHidden();
+    await modal.evaluate(el => el.classList.remove('qr--isExecuting'));
+    await expect(page.locator('#qr--autoExec')).toBeVisible();
     await expect(page.locator('#qr--ctxEditor .qr--ctxItem')).toHaveCount(1);
     await page.locator('#qr--modal-icon').click();
     const picker = page.locator('.chlo-qr-picker');

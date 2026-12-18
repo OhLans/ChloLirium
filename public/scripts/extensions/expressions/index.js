@@ -500,21 +500,14 @@ async function moduleWorker({ newChat = false } = {}) {
     }
 
     const vnMode = isVisualNovelMode();
-    const vnWrapperVisible = $('#visual-novel-wrapper').is(':visible');
-
-    if (vnMode) {
-        $('#expression-wrapper').hide();
-        $('#visual-novel-wrapper').show();
-    } else {
-        $('#expression-wrapper').show();
-        $('#visual-novel-wrapper').hide();
-    }
-
-    const vnStateChanged = vnMode !== vnWrapperVisible;
-
-    if (vnStateChanged) {
+    // Both wrappers are flex containers. The inactive wrapper alone gets an
+    // inline override. No need to measure the chat on every worker tick.
+    const vnWrapper = document.getElementById('visual-novel-wrapper');
+    if (vnWrapper && vnMode !== (vnWrapper.style.display !== 'none')) {
+        $('#expression-wrapper').css('display', vnMode ? 'none' : '');
+        vnWrapper.style.display = vnMode ? '' : 'none';
         lastMessage = null;
-        $('#visual-novel-wrapper').empty();
+        $(vnWrapper).empty();
         $('#expression-holder').css({ top: '', left: '', right: '', bottom: '', height: '', width: '', margin: '' });
     }
 
@@ -529,8 +522,7 @@ async function moduleWorker({ newChat = false } = {}) {
 
     const offlineMode = $('.expression_settings .offline_mode');
     if (!modules.includes('classify') && extension_settings.expressions.api == EXPRESSION_API.extras) {
-        $('#open_chat_expressions').show();
-        $('#no_chat_expressions').hide();
+        showChatExpressions(true);
         offlineMode.css('display', 'block');
         lastCharacter = context.groupId || context.characterId;
 
@@ -542,7 +534,7 @@ async function moduleWorker({ newChat = false } = {}) {
         return;
     } else {
         // force reload expressions list on connect to API
-        if (offlineMode.is(':visible')) {
+        if (offlineMode[0]?.style.display !== 'none' && offlineMode.is(':visible')) {
             expressionsList = null;
             spriteCache = {};
             expressionsList = await getExpressionsList();
@@ -1226,13 +1218,17 @@ function getLastCharacterMessage({ characterName = '' } = {}) {
     return { mes: '', name: null, original_avatar: null, force_avatar: null };
 }
 
+function showChatExpressions(active) {
+    $('#open_chat_expressions').css('display', active ? '' : 'none');
+    $('#no_chat_expressions').css('display', active ? 'none' : '');
+}
+
 function removeExpression() {
     lastMessage = null;
-    $('img.expression').off('error');
-    $('img.expression').prop('src', '');
-    $('img.expression').removeClass('default');
-    $('#open_chat_expressions').hide();
-    $('#no_chat_expressions').show();
+    const images = $('img.expression');
+    images.off('error').removeClass('default');
+    images.filter('[src]:not([src=""])').prop('src', '');
+    showChatExpressions(false);
 }
 
 /**
@@ -1290,8 +1286,7 @@ async function drawSpritesList(spriteFolderName, labels, sprites) {
     /** @type {Expression[]} */
     let validExpressions = [];
 
-    $('#no_chat_expressions').hide();
-    $('#open_chat_expressions').show();
+    showChatExpressions(true);
     $('#image_list').empty();
     $('#image_list').data('name', spriteFolderName);
     $('#image_list_header_name').text(spriteFolderName);
@@ -2302,7 +2297,7 @@ export async function init() {
         $(document).on('click', '.expression_list_upload', onClickExpressionUpload);
         $(document).on('click', '.expression_list_delete', onClickExpressionDelete);
         $(window).on('resize', () => updateVisualNovelModeDebounced());
-        $('#open_chat_expressions').hide();
+        showChatExpressions(false);
 
         await renderAdditionalExpressionSettings();
         $('#expression_api').val(extension_settings.expressions.api ?? EXPRESSION_API.none);
@@ -2348,12 +2343,6 @@ export async function init() {
         removeExpression();
         spriteCache = {};
         lastExpression = {};
-
-        //clear expression
-        let imgElement = document.getElementById('expression-image');
-        if (imgElement && imgElement instanceof HTMLImageElement) {
-            imgElement.src = '';
-        }
 
         setExpressionOverrideHtml(true); // force-clear, as the character might not have an override defined
 

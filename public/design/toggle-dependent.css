@@ -306,7 +306,8 @@ body.documentstyle #chat .last_mes .mes_text {
     min-height: 70px;
 }
 
-body.documentstyle #chat .last_mes:has(> .del_checkbox[style*="display: block"]) .mes_text {
+/* Keep the legacy block checkbox override local to its following message. */
+body.documentstyle #chat .last_mes > .del_checkbox[style*="display: block"] ~ .mes_block .mes_text {
     margin-left: 0px;
 }
 
@@ -516,10 +517,6 @@ label[for="bind_preset_to_connection"]:has(input:checked) {
 }
 
 #openai_settings:has(#openai_function_calling:not(:checked)) #tool_call_recurse_limit_block {
-    display: none;
-}
-
-#adaptive_p_block:has([data-tg-samplers="adaptive_target"][style*="display: none"]):has([data-tg-samplers="adaptive_decay"][style*="display: none"]) {
     display: none;
 }
 

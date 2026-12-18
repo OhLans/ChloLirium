@@ -2059,6 +2059,13 @@ async function expectLorebookControlsOnOneLine(row) {
 
 test('Lorebook tabs keep one width beside centered and right-aligned chat', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 900 });
+    // The Journal fills the viewport regardless of the saved chat alignment.
+    await page.evaluate(async () => {
+        const ctx = SillyTavern.getContext();
+        await ctx.selectCharacterById(ctx.characters.findIndex(c => c.name === 'Seraphina'), { switchMenu: false });
+    });
+    await expect(page.locator('#chat > .mes').first()).toBeVisible();
+    await expect(page.locator('.chlo-transition')).toHaveCount(0);
     await page.evaluate(async () => {
         const { power_user } = await import('/scripts/power-user.js');
         power_user.chat_width = 48;
@@ -2674,8 +2681,37 @@ test('Lorebooks opens a linked book and uses a single-pane editor on narrow scre
 });
 
 
+test('Adaptive-P follows provider support and manual sampler choices', async ({ page }) => {
+    const states = await page.evaluate(async () => {
+        const { showTGSamplerControls } = await import('/scripts/textgen-settings.js');
+        const { setApiSamplersState, toggleSamplerManualPriority } = await import('/scripts/samplerSelect.js');
+        const block = document.getElementById('adaptive_p_block');
+        const displayed = api => {
+            showTGSamplerControls(api);
+            return [block, ...block.querySelectorAll('[data-tg-samplers]')].map(el => getComputedStyle(el).display !== 'none');
+        };
+        const api = 'llamacpp';
+        toggleSamplerManualPriority(true, api);
+        setApiSamplersState('temperature', true, api);
+        const none = displayed(api);
+        setApiSamplersState('adaptive_target', true, api);
+        const target = displayed(api);
+        setApiSamplersState('adaptive_target', false, api);
+        setApiSamplersState('adaptive_decay', true, api);
+        const decay = displayed(api);
+        toggleSamplerManualPriority(false, api);
+        return { none, target, decay, all: displayed(api), unsupported: displayed('mancer')[0] };
+    });
+    expect(states).toEqual({
+        none: [false, false, false], target: [true, true, false], decay: [true, false, true],
+        all: [true, true, true], unsupported: false,
+    });
+});
+
 test('Lorebooks can attach a book to the current chat without activating it globally', async ({ page }) => {
     await page.setViewportSize({ width: 1520, height: 900 });
+    const row = await page.locator('.chlo-lore-book[data-lorebook="City notes"]').elementHandle();
+    const option = await page.locator('#chlo-lore-chat-book option[value="City notes"]').elementHandle();
     await page.evaluate(async () => {
         const ctx = SillyTavern.getContext();
         const form = new FormData();
@@ -2694,6 +2730,11 @@ test('Lorebooks can attach a book to the current chat without activating it glob
     await settingsTab.click();
     const attached = settings.getByLabel('Lorebook attached to this chat');
     await expect(attached).toBeEnabled();
+    await attached.selectOption('City notes');
+    expect(await row.evaluate(el => el.isConnected)).toBe(true);
+    expect(await option.evaluate(el => el.isConnected)).toBe(true);
+    await attached.selectOption('');
+    await expect(drawer.locator('.chlo-lore-book[data-lorebook="City notes"] .chlo-lore-badge')).toHaveCount(0);
     await attached.selectOption('City notes');
     await drawer.getByRole('tab', { name: 'Library' }).click();
     await expect(library.getByRole('button', { name: 'City notes This chat' })).toBeVisible();

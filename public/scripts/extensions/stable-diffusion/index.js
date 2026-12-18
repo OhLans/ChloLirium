@@ -877,7 +877,7 @@ async function onChatChanged() {
         return;
     }
 
-    $('#sd_character_prompt_block').show();
+    $('#sd_character_prompt_block').css('display', '');
 
     const key = getCharaFilename(this_chid);
     let characterPrompt = key ? (extension_settings.sd.character_prompts[key] || '') : '';

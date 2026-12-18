@@ -359,7 +359,7 @@
     }
 }
 
-.completion_prompt_manager_popup_entry_form_control:has(#completion_prompt_manager_popup_entry_form_prompt:disabled)>div:first-child::after {
+.completion_prompt_manager_popup_entry_form_control:has(#completion_prompt_manager_popup_entry_form_prompt:disabled) > .flex-container[external_piece_text]::after {
     content: attr(external_piece_text);
     display: block;
     width: 100%;

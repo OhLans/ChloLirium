@@ -1,8 +1,8 @@
 # Hybrid frontend roadmap
 
-Stages 01 through 06 complete · 18 December 2026 · [original audited revision](https://github.com/OhLans/ChloLirium/commit/157ebcd6d4cb9cc948ebd7557560341336cab260)
+Stages 01 through 07 complete · 18 December 2026 · [original audited revision](https://github.com/OhLans/ChloLirium/commit/157ebcd6d4cb9cc948ebd7557560341336cab260)
 
-Stage 01 recorded the original baseline. Stage 02 corrected the startup measurements and viewport coverage. Stage 03 removed the intermediate chapter load. Stage 04 aligned Home artwork on the way into chat and back. Stage 05 unified glass settings across Home and chat. Stage 06 coordinated animation and pointer updates. Stage 07 awaits a separate decision. Compare each change against the same workload.
+Stage 01 recorded the original baseline. Stage 02 corrected the startup measurements and viewport coverage. Stage 03 removed the intermediate chapter load. Stage 04 aligned Home artwork on the way into chat and back. Stage 05 unified glass settings across Home and chat. Stage 06 coordinated animation and pointer updates. Stage 07 reduced style recalculation and drawer updates during chat changes. Stage 08 awaits a separate decision. Compare each change against the same workload.
 
 Keep conversation text, editing, controls and accessibility in the DOM. Home already combines DOM artwork and controls with a 2D canvas. An optional graphics layer can be evaluated after the measured delays are addressed. Follow the [ownership map](architecture.md), the [performance fixture](../tests/performance/README.md) and [existing stabilization work](stabilization-tracker.md).
 
@@ -159,6 +159,25 @@ We then traced one desktop opening per bar combination and revision using Chromi
 
 Lint, 682 unit tests and 32 browser cases passed with disposable profiles. These covered Journal controls, failed and delayed artwork, Hotswap, both manager portraits, independent bars, Damon, Story Tracker and Lavender Milk.
 
+## Stage 07 results
+
+We reproduced a long pause by changing just the composer's opacity with 100 messages on screen. Two CSS selectors watched inline styles through `:has()`. Disabling both in the test stopped unrelated writes from triggering widespread style recalculation. Document spacing now follows its own checkbox and the sampler selector updates Adaptive-P visibility directly. Memory, Quick Replies, prompt hints and assistant notes now target specific elements.
+
+Changing chats updates the attachment controls and affected lorebook badges in place. The library still rebuilds when its contents or global settings change. The navigation rail reads both themed portraits before updating them. The expression, guidance and image prompt controls restore their default display without measuring hidden panels. Memory releases subscriptions even when there is no page content to animate out.
+
+We repeated the Stage 06 trip from Beyond the Gates to the 800-message chapter and back with 100 messages mounted. We ran [Stage 06](https://github.com/OhLans/ChloLirium/commit/d0ef92ca2446ac3bc74dd1877441c43014065c14) and Stage 07 in both orders, with eight round trips per revision and viewport. Each desktop batch exercised all four combinations of the two retractable bars. Each compact batch repeated the same touch layout four times. Timing ends at the first uncovered frame. The last two columns show the longest interval between frame callbacks across both directions.
+
+| Viewport | Median open 06 | Median open 07 | Median return 06 | Median return 07 | Longest gap 06 | Longest gap 07 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Desktop 1440 × 900 | 3,133 ms | 1,954 ms | 1,397 ms | 1,012 ms | 911 ms | 771 ms |
+| Compact 390 × 844 | 2,845 ms | 1,749 ms | 1,323 ms | 924 ms | 942 ms | 535 ms |
+
+All 1,103 Stage 07 cover samples contained the selected painting with full viewport coverage. The maximum measured crop or return offset was 0 px. Each opening retained the 68% card tint and the expected message blur of 12 px on desktop or 3 px on compact. These are synthetic headless Chromium measurements. The compact view emulates touch at a device pixel ratio of 3. Physical iPhone performance remains unmeasured.
+
+In a separate Chromium trace we counted `UpdateLayoutTree` events lasting over 2.5 ms and touching more than 5,000 elements. From the open action until the return action, the four desktop bar combinations produced 19, 17, 16 and 21 events on Stage 06 and 1, 2, 3 and 3 on Stage 07. That is 73 down to 9 in total. Median cumulative time in all `UpdateLayoutTree` events per opening fell from 1,458 ms to 601 ms under tracing. Some remaining work coincides with the chat resize observer reading geometry to maintain scroll position. Use this as a comparison point for Stage 08.
+
+Lint and 683 unit tests passed. Of 28 focused browser cases, 27 passed together. The alignment check reproduced the same failure on Stage 06 because it measured the full-width Journal. It passed on rerun after opening a real fixture chat before checking the drawer at desktop, intermediate and phone widths. The checks also covered both manager portraits, Hotswap, glass, chat attachments, group controls, Memory, Quick Replies, prompt editing and Adaptive-P.
+
 ## Work sequence and acceptance checks
 
 | Stage | Work | Evidence needed to proceed |
@@ -169,8 +188,8 @@ Lint, 682 unit tests and 32 browser cases passed with disposable profiles. These
 | 04 · Complete | Home and chat handoff | Checked the crop, camera, lighting and first and last covered frames in both directions. Verified independent bars, return to the same painting and recovery from slow or failed images. |
 | 05 · Complete | Shared glass | Checked menu, chat, bar and widget overrides, solid colors, blur controls and live changes to reduced transparency. |
 | 06 · Complete | Motion | Tested frame scheduling, drag and resize, live motion preferences, hidden tabs, Hotswap and independent bars. |
-| 07 · Next | Component cleanup | Remove duplicate work only after checking extensions, selectors, saved keys and event consumers. Update ownership and boundary tests with any move. |
-| 08 | Bounded chat rendering prototype | Compare 100 through 800 messages with a bounded alternative. Preserve scroll anchors, selection, find, edit, swipes, jumps, media, complete history and agent access. No change to model context. |
+| 07 · Complete | Component cleanup | Scoped style updates, kept lorebook rows across chat changes and reduced hidden panel measurements. Preserved extension events and saved keys. |
+| 08 · Next | Bounded chat rendering prototype | Compare 100 through 800 messages with a bounded alternative. Preserve scroll anchors, selection, find, edit, swipes, jumps, media, complete history and agent access. No change to model context. |
 | 09 | Streaming | Repeat the baseline after 03 and 08. Compare current coalescing with frame-aligned previews if delays persist. Verify Markdown, reasoning, Stop, disconnect, late writes and complete saves. |
 | 10 | Storage and indexes | Compare warm and cold reads, invalidation and recovery before any storage change. Preserve import and export formats. |
 | 11 · Optional | Graphics foundation | Compare one isolated WebGL layer against 2D. Verify context-loss recovery and fallback. |

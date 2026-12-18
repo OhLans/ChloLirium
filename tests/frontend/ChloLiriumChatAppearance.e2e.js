@@ -1685,6 +1685,31 @@ async function observeChapterOpens(page) {
 
 const openRecent = (page, file) => page.locator('.recentChat[data-file="' + file + '"]').evaluate(el => el.click());
 
+test('Character and group controls follow chat selection with their drawers closed', async ({ page }) => {
+    const solo = await seedChapterPair(page, false);
+    const team = await seedChapterPair(page, true);
+    const panels = () => page.evaluate(() => {
+        const displayed = id => getComputedStyle(document.getElementById(id)).display !== 'none';
+        return {
+            character: displayed('chara_cfg_container'),
+            group: displayed('groupchat_cfg_use_chara_container'),
+            prompt: displayed('sd_character_prompt_block'),
+            single: displayed('expression-wrapper'),
+            novel: displayed('visual-novel-wrapper'),
+        };
+    });
+    await page.evaluate(async () => { (await import('/scripts/power-user.js')).power_user.waifuMode = true; });
+    await openRecent(page, team.files[1]);
+    await expect.poll(panels).toEqual({ character: false, group: true, prompt: false, single: false, novel: true });
+    await page.evaluate(async () => (await import('/script.js')).closeCurrentChat());
+    await openRecent(page, solo.files[1]);
+    await expect.poll(panels).toEqual({ character: true, group: false, prompt: true, single: true, novel: false });
+    await expect(page.locator('#open_chat_expressions')).not.toHaveCSS('display', 'none');
+    await page.evaluate(async () => (await import('/script.js')).closeCurrentChat());
+    await expect(page.locator('#open_chat_expressions')).toHaveCSS('display', 'none');
+    await expect(page.locator('#no_chat_expressions')).not.toHaveCSS('display', 'none');
+});
+
 for (const group of [false, true]) {
     const kind = group ? 'group' : 'character';
     test('Recent chats reads and activates exactly the selected ' + kind + ' chapter once', async ({ page }) => {

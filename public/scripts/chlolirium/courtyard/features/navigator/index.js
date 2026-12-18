@@ -236,17 +236,19 @@ function buildManagerDuplicates() {
     });
 }
 
-function syncManagerDuplicate(item) {
+function readManagerPortrait(item) {
     const source = $(item.nativeToggle);
-    const target = $(`[data-rn-manager-duplicate="${item.key}"]`);
-    if (!source || !target) return;
-
-    const avatar = source.classList.contains('stcs--char')
+    const avatar = source?.classList.contains('stcs--char')
         ? getComputedStyle(source).getPropertyValue('--stcs--avatar').trim()
         : '';
+    return { key: item.key, source, avatar };
+}
 
-    const hasPortrait = Boolean(source.classList.contains('stcs--char') && avatar && avatar !== 'none');
+function syncManagerDuplicate({ key, source, avatar }) {
+    const target = $(`[data-rn-manager-duplicate="${key}"]`);
+    if (!source || !target) return;
 
+    const hasPortrait = Boolean(avatar && avatar !== 'none');
     toggleClass(target, 'stcs--char', hasPortrait);
 
     if (hasPortrait) {
@@ -267,7 +269,8 @@ function syncManagerDuplicate(item) {
 }
 
 function syncManagerDuplicates() {
-    LEFT_MANAGER_DUPLICATES.forEach(syncManagerDuplicate);
+    // Read both themed portraits before changing either rail button.
+    LEFT_MANAGER_DUPLICATES.map(readManagerPortrait).forEach(syncManagerDuplicate);
 }
 
 

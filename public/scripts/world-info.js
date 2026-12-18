@@ -24,7 +24,7 @@ import { StructuredCloneMap } from './util/StructuredCloneMap.js';
 import { renderTemplateAsync } from './templates.js';
 import { t } from './i18n.js';
 import { accountStorage } from './util/AccountStorage.js';
-import { initLorebookDrawer, refreshLorebookLibrary, showLorebookEntriesTab, updateLorebookEntryList, createLorebookRow, mountLorebookEntry, dismissLorebookEntry, renderEntryDividers } from './chlolirium/lorebooks/drawer.js';
+import { initLorebookDrawer, refreshLorebookLibrary, refreshChatLorebook, showLorebookEntriesTab, updateLorebookEntryList, createLorebookRow, mountLorebookEntry, dismissLorebookEntry, renderEntryDividers } from './chlolirium/lorebooks/drawer.js';
 import { releaseEntryDividerAnchor } from './chlolirium/lorebooks/entry-dividers.js';
 import { retargetLorebookLayout } from './chlolirium/lorebooks/library-dividers.js';
 import { getOrCreatePersonaDescriptor, setPersonaDescription, user_avatar } from './personas.js';
@@ -6164,7 +6164,7 @@ function setChatLorebook(name) {
     else delete chat_metadata[METADATA_KEY];
     $('.chat_lorebook_button').toggleClass('world_set', !!name);
     saveMetadata();
-    refreshLorebookLibrary();
+    refreshChatLorebook();
 }
 
 /**
@@ -6391,7 +6391,7 @@ export function initWorldInfo() {
         getChatBook: () => ({ name: chat_metadata[METADATA_KEY], hasChat: !!getCurrentChatId() }),
         setChatBook: setChatLorebook,
     });
-    eventSource.on(event_types.CHAT_CHANGED, refreshLorebookLibrary);
+    eventSource.on(event_types.CHAT_CHANGED, refreshChatLorebook);
     eventSource.on(event_types.WORLDINFO_SETTINGS_UPDATED, refreshLorebookLibrary);
     $('#world_info').on('mousedown change', async function (e) {
         // If there's no world names, don't do anything

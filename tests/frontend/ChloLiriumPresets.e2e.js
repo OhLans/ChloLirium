@@ -520,6 +520,12 @@ test('native prompt edit form stays within the drawer and saves roles, content a
     await block.locator('.prompt-manager-edit-action').click();
     const popup = page.locator('#left-nav-panel #completion_prompt_manager_popup');
     await expect(popup).toBeVisible();
+    const promptField = popup.locator('#completion_prompt_manager_popup_entry_form_prompt');
+    const hint = popup.locator('[external_piece_text]');
+    await promptField.evaluate(el => { el.disabled = true; });
+    await expect.poll(() => hint.evaluate(el => getComputedStyle(el, '::after').content)).toContain(await hint.getAttribute('external_piece_text'));
+    await promptField.evaluate(el => { el.disabled = false; });
+    await expect.poll(() => hint.evaluate(el => getComputedStyle(el, '::after').content)).toBe('none');
     await expect(page.locator('#completion_prompt_manager')).toBeHidden();
     await expect(page.locator('#chlo-preset-editor-header')).toBeHidden();
     const panel = await page.locator('#left-nav-panel').boundingBox();

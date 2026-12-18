@@ -156,21 +156,11 @@ function onCfgMenuItemClick() {
     $('#options').stop().fadeOut(animation_duration);
 }
 
-async function onChatChanged() {
+function onChatChanged() {
     loadSettings();
-    await modifyCharaHtml();
-}
-
-// Rearrange the panel if a group chat is present
-async function modifyCharaHtml() {
-    if (selected_group) {
-        $('#chara_cfg_container').hide();
-        $('#groupchat_cfg_use_chara_container').show();
-    } else {
-        $('#chara_cfg_container').show();
-        $('#groupchat_cfg_use_chara_container').hide();
-        // TODO: Remove chat checkbox here
-    }
+    // Restore the stylesheet default without asking jQuery to measure a hidden drawer.
+    $('#chara_cfg_container').css('display', selected_group ? 'none' : '');
+    $('#groupchat_cfg_use_chara_container').css('display', selected_group ? '' : 'none');
 }
 
 // Reloads chat-specific settings
@@ -375,9 +365,7 @@ export function initCfg() {
     $('#option_toggle_CFG').on('click', onCfgMenuItemClick);
 
     // Hook events
-    eventSource.on(event_types.CHAT_CHANGED, async () => {
-        await onChatChanged();
-    });
+    eventSource.on(event_types.CHAT_CHANGED, onChatChanged);
 }
 
 export const cfgType = {

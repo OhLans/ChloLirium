@@ -9,6 +9,7 @@ const byId = id => document.getElementById(id);
 const drawer = () => byId('WorldInfo');
 let editor = null;
 let renderLibrary = () => {};
+export let refreshChatLorebook = () => {};
 let entryDividerPage = null;
 
 function node(tag, className, text) {
@@ -168,11 +169,18 @@ export function initLorebookDrawer({ getChatBook, setChatBook }) {
         writeLorebookDividers(dividers.reverse());
     }
 
+    let attached = '';
+    const globalBooks = () => new Set(Array.from(globalSelect.selectedOptions, option => option.text));
+    function updateBadge(title, name, global) {
+        const badges = [name === attached ? t`This chat` : '', global.has(name) ? t`Global` : ''].filter(Boolean);
+        title.querySelector('.chlo-lore-badge')?.remove();
+        if (badges.length) title.append(node('small', 'chlo-lore-badge', badges.join(' · ')));
+    }
+
     function renderBooks() {
         if (draggingLibraryRow) return;
-        const { name, hasChat } = getChatBook();
         const options = libraryOptions(bookSelect);
-        const global = new Set(Array.from(globalSelect.selectedOptions, option => option.text));
+        const global = globalBooks();
         const query = search.value.trim().toLocaleLowerCase();
         const matches = options.filter(option => option.text.toLocaleLowerCase().includes(query));
         byId('chlo-lore-global-count').textContent = global.size ? `· ${global.size}` : '';
@@ -199,8 +207,7 @@ export function initLorebookDrawer({ getChatBook, setChatBook }) {
             button.type = 'button';
             button.dataset.lorebook = option.text;
             const title = node('span', 'chlo-lore-book-title', option.text);
-            const badges = [hasChat && option.text === name ? t`This chat` : '', global.has(option.text) ? t`Global` : ''].filter(Boolean);
-            if (badges.length) title.append(node('small', 'chlo-lore-badge', badges.join(' · ')));
+            updateBadge(title, option.text, global);
             const handle = icon('book-open', 'chlo-lore-row-icon');
             handle.title = t`Drag to move or use Alt + Up or Down`;
             button.append(handle, title, icon('chevron-right'));
@@ -246,22 +253,39 @@ export function initLorebookDrawer({ getChatBook, setChatBook }) {
         list.querySelector(`[data-divider-id="${id}"] .chlo-lore-divider-handle`)?.focus();
     });
 
-    renderLibrary = () => {
+    function syncAttachment() {
         const { name, hasChat } = getChatBook();
+        const next = hasChat && name ? name : '';
+        if (chatSelect.value !== next) chatSelect.value = next;
+        if (chatSelect.selectedIndex < 0) chatSelect.value = '';
+        attached = chatSelect.value;
+        if (chatSelect.disabled !== !hasChat) chatSelect.disabled = !hasChat;
+        if (openChat.hidden !== !attached) openChat.hidden = !attached;
+        const hint = hasChat ? t`An attached book applies to this chat only.` : t`Open a chat to attach a lorebook.`;
+        if (note.textContent !== hint) note.textContent = hint;
+    }
+
+    // Chat navigation changes the attachment, not the book list, order or filter.
+    refreshChatLorebook = () => {
+        const previous = attached;
+        syncAttachment();
+        if (attached === previous) return;
+        const global = globalBooks();
+        for (const book of [previous, attached]) {
+            if (!book) continue;
+            const title = list.querySelector(`[data-lorebook="${CSS.escape(book)}"] .chlo-lore-book-title`);
+            if (title) updateBadge(title, book, global);
+        }
+    };
+
+    renderLibrary = () => {
         const options = Array.from(bookSelect.options).filter(option => option.value !== '');
-        const attached = options.find(option => option.text === name);
         chatSelect.replaceChildren(new Option(t`No lorebook attached`, ''), ...options.map(option => new Option(option.text, option.text)));
-        chatSelect.disabled = !hasChat;
-        chatSelect.value = attached ? name : '';
-        openChat.hidden = !hasChat || !attached;
-        note.textContent = hasChat ? t`An attached book applies to this chat only.` : t`Open a chat to attach a lorebook.`;
+        syncAttachment();
         renderBooks();
     };
 
-    chatSelect.addEventListener('change', () => {
-        setChatBook(chatSelect.value);
-        renderLibrary();
-    });
+    chatSelect.addEventListener('change', () => setChatBook(chatSelect.value));
     openChat.addEventListener('click', () => {
         const attached = Array.from(bookSelect.options).find(option => option.value && option.text === getChatBook().name);
         if (attached) openBook(attached);
