@@ -1,7 +1,7 @@
 import { systemMotion } from './chlolirium/motion.js';
 import { setChatRenderWindow } from './util/chat-render-window.js';
 import { appearanceOnlyKey, isThemeObject, readThemeImport, resolveThemeAppearance, themeAppearanceKey, themeDisplayName } from './chlolirium/user-settings/theme-data.js';
-import { applyChatAppearance, chatStyleClasses, normalizeChatAppearance } from './chlolirium/moonlit-echoes/src/services/chat-controls.js';
+import { applyChatAppearance, chatStyleClasses, normalizeChatAppearance, resolveChatStyle } from './chlolirium/moonlit-echoes/src/services/chat-controls.js';
 import { settingsKey as moonlitSettingsKey } from './chlolirium/moonlit-echoes/src/services/settings-service.js';
 import { getToolbarPlacement, setToolbarPlacement, toolbarPlacementKey } from './chlolirium/chat-toolbar/placement.js';
 import { applyIdentityAppearance, identityAppearanceSnapshot } from './chlolirium/identity-switch/index.js';
@@ -113,7 +113,7 @@ const avatar_styles = {
 };
 
 export const chat_styles = {
-    DEFAULT: 0,
+    DEFAULT: 5,
     BUBBLES: 1,
     DOCUMENT: 2,
 };
@@ -146,7 +146,7 @@ export const power_user = {
     chat_truncation: 100,
     chat_render_window: false,
 
-    fast_ui_mode: true,
+    fast_ui_mode: false,
     avatar_style: avatar_styles.ROUND,
     chat_display: chat_styles.DEFAULT,
     toastr_position: defaultToastPosition,
@@ -1119,7 +1119,7 @@ function applyAvatarStyle() {
 
 function applyChatDisplay() {
     const style = Number(power_user.chat_display);
-    power_user.chat_display = Number.isInteger(style) && chatStyleClasses[style] ? style : chat_styles.DEFAULT;
+    power_user.chat_display = resolveChatStyle(style);
     $('#chat_display').val(power_user.chat_display).prop('selected', true);
 
     document.body.classList.remove(...chatStyleClasses);
@@ -1516,11 +1516,11 @@ function applyThemeState(theme) {
 function mergeThemeState(base, preset) {
     const next = { ...base, ...preset };
     const savedStyle = Number(next.chat_display);
-    const style = chatStyleClasses[savedStyle] ? savedStyle : chat_styles.DEFAULT;
+    const style = resolveChatStyle(savedStyle);
     next.chat_display = style;
     const hasLayout = isThemeObject(preset.chat_appearance);
     const layout = hasLayout ? preset.chat_appearance : base.chat_appearance;
-    next.chat_appearance = normalizeChatAppearance(layout, style, next.hideChatAvatars_enabled);
+    next.chat_appearance = normalizeChatAppearance(layout, savedStyle, next.hideChatAvatars_enabled);
     next.chat_appearance.speakerDefaults ??= base.chat_appearance.speakerDefaults;
     if (!hasLayout && typeof preset.hideChatAvatars_enabled === 'boolean' && style !== chat_styles.DOCUMENT) {
         if (preset.hideChatAvatars_enabled) next.chat_appearance.hideAvatars[style] = true;
@@ -1751,6 +1751,7 @@ export async function loadPowerUserSettings(settings, data) {
         power_user.chat_display = chat_styles.DEFAULT;
     }
     power_user.chat_appearance = normalizeChatAppearance(settings.power_user?.chat_appearance, power_user.chat_display, power_user.hideChatAvatars_enabled);
+    power_user.chat_display = resolveChatStyle(power_user.chat_display);
 
     if (typeof power_user.waifuMode !== 'boolean') {
         power_user.waifuMode = false;
@@ -3858,6 +3859,7 @@ jQuery(() => {
         power_user.chat_appearance ??= normalizeChatAppearance(null, power_user.chat_display, power_user.hideChatAvatars_enabled);
         power_user.chat_appearance.hideAvatars[power_user.chat_display] = this.checked;
         applyChatAppearance(power_user);
+        window.updateAvatars?.();
         saveSettingsDebounced();
     });
 

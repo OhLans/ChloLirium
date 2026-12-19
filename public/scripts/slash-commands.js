@@ -1435,7 +1435,7 @@ export function initDefaultSlashCommands() {
         name: 'flat',
         callback: setFlatModeCallback,
         aliases: ['default'],
-        helpString: t`Sets the message style to flat chat mode.`,
+        helpString: t`Switch to Hush (formerly Flat).`,
     }));
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
         name: 'continue',

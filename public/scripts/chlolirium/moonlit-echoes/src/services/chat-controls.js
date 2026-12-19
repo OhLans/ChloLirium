@@ -1,8 +1,14 @@
 import { normalizeSpeakerDefaults } from '../../../speaker-styles/model.js';
+import { artStyles, illustrated, normalizeChatArt } from './chat-art.js';
 
-export const chatStyleClasses = ['flatchat', 'bubblechat', 'documentstyle', 'echostyle', 'whisperstyle', 'hushstyle', 'ripplestyle', 'tidestyle'];
-export const chatSurfaceChoices = [3, 4, 6];
-const alwaysDetached = [1, 7];
+// Preserve the public numeric IDs. Zero was Flat and now opens Hush.
+export function resolveChatStyle(style) {
+    return Number.isInteger(style) && style > 0 && style < chatStyleClasses.length ? style : 5;
+}
+
+export const chatStyleClasses = ['flatchat', 'bubblechat', 'documentstyle', 'echostyle', 'whisperstyle', 'hushstyle', 'ripplestyle', 'tidestyle', 'veilstyle'];
+export const chatSurfaceChoices = artStyles;
+const alwaysDetached = [1, 5, 7];
 
 export const chatSizeControls = {
     height: { min: 50, max: 100, fallback: 100, suffix: '%' },
@@ -42,14 +48,20 @@ export function normalizeChatAppearance(value, style, legacyHide) {
     const surface = {};
     const hideAvatars = {};
     for (const id of chatSurfaceChoices) {
-        if (saved?.surface?.[id] === 'cards') surface[id] = 'cards';
+        const choice = saved?.surface?.[id];
+        if (!saved || choice === 'cards' || (id === 8 && choice !== 'canvas')) surface[id] = 'cards';
     }
     for (let id = 0; id < chatStyleClasses.length; id++) {
         if (saved?.hideAvatars?.[id] === true) hideAvatars[id] = true;
     }
-    if (!saved && legacyHide === true) hideAvatars[style === 2 ? 3 : (chatStyleClasses[style] ? style : 0)] = true;
+    if (style === 0 && hideAvatars[0]) hideAvatars[5] = true;
+    if (!saved && legacyHide === true) hideAvatars[style === 2 ? 3 : resolveChatStyle(style)] = true;
 
-    const appearance = { surface, hideAvatars, position: saved?.position === 'right' ? 'right' : 'center' };
+    // Older themes stored only Cards choices. An explicit Canvas entry
+    // distinguishes a saved Veil choice from a theme predating that style.
+    if (!surface[8]) surface[8] = 'canvas';
+    const dim = Number.isFinite(saved?.dim) ? Math.max(0, Math.min(100, Math.round(saved.dim))) : 21;
+    const appearance = { ...normalizeChatArt(saved), dim, surface, hideAvatars, position: saved?.position === 'right' ? 'right' : 'center' };
     appearance.messageControls = normalizeMessageControls(saved?.messageControls);
     if (saved && Object.hasOwn(saved, 'speakerDefaults')) appearance.speakerDefaults = normalizeSpeakerDefaults(saved.speakerDefaults);
     for (const [key, { min, max, fallback }] of Object.entries(chatSizeControls)) {
@@ -71,7 +83,8 @@ export function applyChatAppearance(settings) {
     const style = settings.chat_display;
     const appearance = normalizeChatAppearance(settings.chat_appearance, style, settings.hideChatAvatars_enabled);
     settings.chat_appearance = appearance;
-    const hide = appearance.hideAvatars[style] === true;
+    const hide = illustrated(style) || appearance.hideAvatars[style] === true;
+    document.body.style.setProperty('--chlo-scenery-dim', appearance.dim + '%');
     settings.hideChatAvatars_enabled = hide;
     document.body.classList.toggle('hideChatAvatars', hide);
     document.body.dataset.chatSurface = chatSurfaceForStyle(appearance, style);
@@ -80,7 +93,7 @@ export function applyChatAppearance(settings) {
     const checkbox = document.getElementById('hideChatAvatarsEnabled');
     if (checkbox instanceof HTMLInputElement) {
         checkbox.checked = hide;
-        checkbox.disabled = style === 2;
+        checkbox.disabled = style === 2 || illustrated(style);
     }
 
     const shell = document.getElementById('sheld');

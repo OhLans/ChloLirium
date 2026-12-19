@@ -4,7 +4,8 @@ import { getThemeCharacter, power_user, setCharacterTheme } from '../../power-us
 import { toolbarPlacementSetting } from '../chat-toolbar/placement.js';
 import { mountTrackerAppearanceControls } from '../story-tracker/appearance.js';
 import { mountSpeakerStyleSettings } from '../speaker-styles/settings.js';
-import { addChatSurfaceControl, addChatWindowControls, addMessageBadgeControls } from './chat-appearance.js';
+import { mountArtControls } from './chat-art-editor.js';
+import { addGlassControls, addChatSurfaceControl, addChatWindowControls, addMessageBadgeControls } from './chat-appearance.js';
 import { byId, button, check, element, group, icon, labelInput, move, nativeRange, selectRow } from './components.js';
 import { themeDisplayName } from './theme-data.js';
 
@@ -329,6 +330,7 @@ export function populateAppearance(pages, navRow, navigate) {
     const avatars = group(chat, 'Avatars');
     selectRow(avatars, 'avatar_style', 'Avatar shape');
     move(avatars, check('hideChatAvatarsEnabled'));
+    mountArtControls(avatars);
     const avatarDetails = fold(avatars, 'More avatar options').body;
     move(avatarDetails, source.querySelector(':scope > label'));
     add(avatarDetails, 'hideAvatarBorder');
@@ -355,6 +357,7 @@ export function populateAppearance(pages, navRow, navigate) {
     add(background, 'customCSS-bg-opacity', 'Wallpaper opacity');
     add(background, 'customCSS-bg-blur', 'Wallpaper blur');
     add(background, 'sheldBlurStrength', 'Chat panel blur');
+    addGlassControls(background);
     nativeRange(background, 'blur_strength', 'Menu blur');
     move(background, check('fast_ui_mode'));
     const phone = fold(layout, 'On phones').body;

@@ -25,12 +25,12 @@ body.no-blur {
 
 #sheld {
     --chlo-chat-panel-tint: var(--sheldBackgroundColor, var(--chlo-panel-tint));
-    --chlo-chat-strength: var(--sheldBlurStrength, 5);
+    --chlo-chat-strength: var(--sheldBlurStrength, 3);
     --chlo-chat-panel-blur: var(--chlo-filter-override, blur(calc(var(--chlo-chat-strength) * 1px)));
 }
 
 @media (max-width: 1000px) {
-    #sheld { --chlo-chat-strength: var(--mobileSheldBlurStrength, 0); }
+    #sheld { --chlo-chat-strength: var(--mobileSheldBlurStrength, 3); }
 }
 
 @media (prefers-reduced-transparency: reduce) {

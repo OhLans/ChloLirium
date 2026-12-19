@@ -5,6 +5,8 @@ import {
     applyChatAppearance, chatAppearanceChanged, chatSizeControls, chatSurfaceChoices, chatSurfaceForStyle,
     messageControlRanges, messageFadeCurves,
 } from '../moonlit-echoes/src/services/chat-controls.js';
+import { getSettings as getThemeSettings } from '../moonlit-echoes/src/services/settings-service.js';
+import { updateSettingsUI } from '../moonlit-echoes/src/ui/settings-factory.js';
 import { rgbaToHex } from '../moonlit-echoes/src/utils/color.js';
 import { button, element, labelInput } from './components.js';
 
@@ -54,6 +56,35 @@ function range(root, key, title, definitions = chatSizeControls, settings = () =
 function saveLayout() {
     applyChatAppearance(power_user);
     saveSettingsDebounced();
+}
+
+export function addGlassControls(root) {
+    range(root, 'dim', t`Dim scenery`, { dim: { min: 0, max: 100, suffix: '%' } });
+    const restore = button(t`Use Atelier glass`, async () => {
+        const { applyThemeSetting } = await import('../moonlit-echoes/index.js');
+        const values = {
+            sheldBackgroundColor: 'rgba(32, 30, 30, 0.68)',
+            sheldBlurStrength: '3',
+            mobileSheldBlurStrength: '3',
+            'customCSS-bg-blur': '0',
+            'customCSS-bg-opacity': '1',
+        };
+        Object.assign(getThemeSettings(), values);
+        for (const [key, value] of Object.entries(values)) applyThemeSetting(key, value);
+        updateSettingsUI(new Set(Object.keys(values)));
+        const noBlur = document.getElementById('fast_ui_mode');
+        if (noBlur.checked) noBlur.click();
+        for (const speaker of ['user', 'bot']) {
+            const picker = document.getElementById(speaker + '-mes-blur-tint-color-picker');
+            const rgba = 'rgba(0, 0, 0, 0)';
+            picker.setAttribute('color', rgba);
+            picker.dispatchEvent(new CustomEvent('change', { detail: { rgba } }));
+        }
+        power_user.chat_appearance.dim = 21;
+        saveLayout();
+    });
+    restore.title = t`Use 68% charcoal, 3 px desktop and mobile blur, clear message tints, and dim the original wallpaper by 21%.`;
+    root.append(restore);
 }
 
 export function addChatSurfaceControl(reading) {

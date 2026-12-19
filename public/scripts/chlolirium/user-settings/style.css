@@ -499,3 +499,82 @@
     outline: 2px solid var(--settings-accent);
     outline-offset: 2px;
 }
+
+/* The in-chat editor is a modal, independent of drawer placement and width. */
+dialog.chlo-art-editor {
+    --settings-line: color-mix(in srgb, currentColor 20%, transparent);
+    --settings-accent: var(--customThemeColor, var(--SmartThemeQuoteColor));
+    --settings-surface: color-mix(in srgb, currentColor 6%, transparent);
+    color: var(--SmartThemeBodyColor);
+    background-color: var(--chlo-panel-tint);
+    backdrop-filter: var(--chlo-panel-filter);
+    border: 1px solid var(--settings-line);
+    border-radius: 20px;
+    box-shadow: 0 16px 70px #0006;
+    width: min(390px, 96dvw);
+    max-width: 96dvw;
+    max-height: 92dvh;
+    padding: 18px;
+    margin: auto;
+    font: inherit;
+    text-align: start;
+    overflow: hidden;
+    &[open] { display: flex; flex-direction: column; gap: 12px; }
+    &::backdrop { background: #08060657; }
+    :is([hidden], [role="status"]:empty) { display: none; }
+    h2 { font-size: 1.18em; margin: 0; }
+    .chlo-art-content { display: grid; gap: 12px; }
+    section.chlo-art-content {
+        display: flex;
+        flex-direction: column;
+        flex: 0 1 auto;
+        min-height: 0;
+        overflow: auto;
+        scrollbar-width: thin;
+        padding: 3px 6px 6px 3px;
+        overscroll-behavior: contain;
+        > * { flex-shrink: 0; }
+    }
+    .chlo-art-choices, footer, .chlo-art-color { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .chlo-art-choices button { flex: auto; }
+    .chlo-settings-button { min-height: 34px; }
+    .chlo-art-color { justify-content: space-between; }
+    .chlo-settings-button[aria-pressed="true"], footer button:last-child {
+        background: color-mix(in srgb, var(--settings-accent) 32%, transparent);
+        border-color: var(--settings-accent);
+    }
+    footer button:first-child { margin-inline-end: auto; }
+    output, small, [role="status"] { font-size: .9em; opacity: .84; }
+    input[type="range"] { grid-area: track; width: 100%; margin: 4px 0; accent-color: var(--settings-accent); }
+    .chlo-frame-preview {
+        position: relative;
+        margin: 20px auto;
+        width: 90px;
+        height: 90px;
+        background: center 26% / cover no-repeat;
+        border-radius: 50%;
+    }
+    .chlo-art-crop {
+        position: relative;
+        background: #0003;
+        touch-action: none;
+        height: var(--chlo-art-height);
+        cursor: grab;
+        border-radius: 10px;
+        overflow: hidden;
+        &:active { cursor: grabbing; }
+        &.figure { width: 130px; height: 175px; margin: auto; }
+        &::before, &::after { position: absolute; inset: 0; content: ""; }
+        &::before {
+            background: var(--chlo-art-source) var(--chlo-art-x) var(--chlo-art-y) / calc(100% * var(--chlo-art-zoom)) auto no-repeat;
+            transform: scaleX(var(--chlo-art-flip));
+            mask-image: linear-gradient(to var(--chlo-art-side), transparent, black var(--chlo-art-fade));
+            opacity: var(--chlo-art-opacity);
+        }
+        &::after {
+            background: linear-gradient(#fff5 1px, transparent 1px), linear-gradient(90deg, #fff5 1px, transparent 1px);
+            background-size: calc(100% / 3) calc(100% / 3);
+            border: 1px solid #fff4;
+        }
+    }
+}

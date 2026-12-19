@@ -122,7 +122,7 @@ export const themeCustomSettings = [
         'type': 'color',
         'varId': 'sheldBackgroundColor',
         'displayText': t`Chat Field Background Color`,
-        'default': 'rgba(0, 0, 0, 0.2)',
+        'default': 'rgba(32, 30, 30, 0.68)',
         'category': 'theme-colors',
         'description': t`Background color of the chat field (#sheld)`,
     },
@@ -227,7 +227,7 @@ export const themeCustomSettings = [
         'type': 'slider',
         'varId': 'customCSS-bg-blur',
         'displayText': t`Background Blur Intensity`,
-        'default': '3',
+        'default': '0',
         'min': 0,
         'max': 10,
         'step': 1,
@@ -249,7 +249,7 @@ export const themeCustomSettings = [
         'type': 'slider',
         'varId': 'sheldBlurStrength',
         'displayText': t`Chat Field Background Blur Intensity`,
-        'default': '5',
+        'default': '3',
         'min': 0,
         'max': 10,
         'step': 1,
@@ -260,7 +260,7 @@ export const themeCustomSettings = [
         'type': 'slider',
         'varId': 'mobileSheldBlurStrength',
         'displayText': t`Mobile Chat Field Background Blur Intensity`,
-        'default': '0',
+        'default': '3',
         'min': 0,
         'max': 10,
         'step': 1,
@@ -705,24 +705,7 @@ export const themeCustomSettings = [
         'default': false,
         'category': 'chat-echo',
         'description': t`Hide user message illustrations in Echo style`,
-        'cssBlock': `
-            body.echostyle #chat {
-                .mes[is_user="true"] {
-                    .name_text {
-                            display: inline-block !important;
-                            margin-right: 5px;
-                        }
-                    .mes_text,
-                        .last_mes .mes_text {
-                            padding: 10px 20px !important;
-                            min-height: unset !important;
-                        }
-                    .mes_text::before {
-                        display: none !important;
-                    }
-                }
-            }
-        `,
+        'cssBlock': 'body.echostyle #chat .mes[is_user="true"] { --chlo-portrait-width: 0px !important; --chlo-portrait-min: 0px !important; }',
     },
     {
         'type': 'checkbox',
@@ -731,30 +714,7 @@ export const themeCustomSettings = [
         'default': false,
         'category': 'chat-echo',
         'description': t`Hide message background illustrations on mobile for the Echo style`,
-        'cssBlock': `
-            body.echostyle #chat {
-                @media screen and (max-width: 1000px) {
-                    .mes[is_user="true"],
-                    .mes[is_user="false"] {
-                        .mes_text,
-                        .last_mes .mes_text {
-                            padding: 10px 20px !important;
-                            min-height: unset !important;
-                        }
-                    }
-                    .mes_text::before {
-                        display: none !important;
-                    }
-                }
-
-                .ch_name {
-                    .name_text {
-                        display: inline-block !important;
-                        margin-right: 5px;
-                    }
-                }
-            }
-        `,
+        'cssBlock': '@media (max-width: 1000px) { body.echostyle #chat .mes { --chlo-portrait-width: 0px !important; --chlo-portrait-min: 0px !important; } }',
     },
 
     // Whisper Style Settings (chat-whisper) 低語聊天風格
@@ -762,7 +722,7 @@ export const themeCustomSettings = [
         'type': 'text',
         'varId': 'customWhisperAvatarWidth',
         'displayText': t`[Whisper] Message Background Avatar Width`,
-        'default': '50%',
+        'default': '100%',
         'category': 'chat-whisper',
         'description': t`Width of character avatars in the message background for the Whisper style`,
     },
@@ -813,20 +773,7 @@ export const themeCustomSettings = [
         'default': false,
         'category': 'chat-ripple',
         'description': t`Hide user avatars in the message for the Ripple style`,
-        'cssBlock': `
-            body.ripplestyle #chat .mes[is_user="true"] {
-                .mesAvatarWrapper {
-                    margin-top: 35px;
-                    top: 35px;
-                }
-                .avatar {
-                    display: none !important;
-                }
-                .mes_timer {
-                    margin-left: 10px;
-                }
-            }
-        `,
+        'cssBlock': 'body.ripplestyle #chat .mes[is_user="true"] { --chlo-portrait-width: 0px !important; }',
     },
 
     // - - - - - - - - - - - - - - - - - - -

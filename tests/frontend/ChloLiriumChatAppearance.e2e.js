@@ -29,7 +29,7 @@ test.beforeAll(async () => {
         fitting: 'classic',
     };
     Object.assign(settings.power_user, {
-        chat_display: 3, hideChatAvatars_enabled: true, fast_ui_mode: false, mesIDDisplay_enabled: true,
+        chat_display: 3, hideChatAvatars_enabled: true, chat_appearance: { surface: {}, hideAvatars: { 3: true } }, fast_ui_mode: false, mesIDDisplay_enabled: true,
         message_token_count_enabled: true, chat_width: 52,
     });
     settings.extension_settings.SillyTavernMoonlitEchoesTheme = {
@@ -634,7 +634,7 @@ test('character themes keep the active theme and its live settings as the fallba
     await expect(height).toHaveValue('88');
 });
 
-test('Echo, Whisper and Ripple remember their surfaces and retain artwork and independent avatars after reload', async ({ page }) => {
+test('Illustrated styles remember their surfaces and keep the two portrait layouts free of icons', async ({ page }) => {
     await seedConversation(page);
     const drawer = await openAppearance(page);
     const style = drawer.getByRole('combobox', { name: 'Chat style', exact: true });
@@ -662,10 +662,10 @@ test('Echo, Whisper and Ripple remember their surfaces and retain artwork and in
     await expect(last).toHaveCSS('backdrop-filter', 'blur(12px)');
     await expect(last.locator('.mes_text')).toHaveCSS('border-top-width', '0px');
     await style.selectOption('Ripple');
-    await expect(last.locator('.avatar')).toBeVisible();
+    await expect(last.locator('.avatar')).toBeHidden();
     await expect(surface.getByRole('button', { name: 'Canvas' })).toHaveAttribute('aria-pressed', 'true');
     await surface.getByRole('button', { name: 'Cards' }).click();
-    await expect(last.locator('.avatar')).toBeVisible();
+    await expect(last.locator('.avatar')).toBeHidden();
     await expect(last).toHaveCSS('backdrop-filter', 'blur(12px)');
     await expect(last.locator('.mes_text')).toHaveCSS('border-top-width', '0px');
     await page.setViewportSize({ width: 390, height: 844 });
@@ -678,13 +678,17 @@ test('Echo, Whisper and Ripple remember their surfaces and retain artwork and in
         const data = JSON.parse(await readFile(path.join(dataRoot, 'default-user/settings.json'), 'utf8'));
         const prefs = data.power_user.chat_appearance;
         return [data.power_user.chat_display, prefs?.surface, prefs?.hideAvatars];
-    }).toEqual([3, { 3: 'cards', 4: 'cards', 6: 'cards' }, { 3: true }]);
+    }).toEqual([3, { 3: 'cards', 4: 'cards', 6: 'cards', 8: 'cards' }, { 3: true }]);
     await page.reload();
     await waitReady(page);
     await openAppearance(page);
     await expect(hide).toBeChecked();
     await expect(surface.getByRole('button', { name: 'Cards' })).toHaveAttribute('aria-pressed', 'true');
     await style.selectOption('Ripple');
+    await expect(hide).toBeChecked();
+    await expect(hide).toBeDisabled();
+    await style.selectOption('Veil');
+    await expect(hide).toBeEnabled();
     await expect(hide).not.toBeChecked();
 });
 
@@ -774,8 +778,10 @@ test('Tide and Bubbles have distinct layouts, a detached composer, and readable 
     await expect(turn.locator('.avatar')).toBeVisible();
     const text = turn.locator('.mes_text');
     await expect(text.locator('p')).toHaveCount(3);
+    await expect(text.locator('p').first()).toHaveCSS('backdrop-filter', 'blur(12px)');
     await expect(text.locator('p').first()).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await style.selectOption('Bubbles');
+    await expect(text).toHaveCSS('backdrop-filter', 'blur(12px)');
     await expect(text).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(text.locator('p').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(turn.locator('.ch_name .mesIDDisplay')).toHaveText(String(lastId));
@@ -2500,4 +2506,146 @@ test('Journal keeps an opaque scene under fast successive steps and drops supers
     await expect(scene).toHaveText('Lantern Bridge');
     await expect(art.locator('img')).toHaveCount(1);
     expect(await page.evaluate(() => !!window.extraLayers)).toBe(false);
+});
+
+test('Atelier glass and avatar decorations follow both speakers across style changes and reload', async ({ page }) => {
+    test.slow();
+    await seedConversation(page);
+    const drawer = await openAppearance(page);
+    const style = drawer.getByRole('combobox', { name: 'Chat style', exact: true });
+    const turn = page.locator('#chat > .mes').last();
+    const persona = page.locator('#chat > .mes[is_user="true"]').last();
+    const dialog = page.getByRole('dialog', { name: 'Avatar decorations' });
+    const btn = name => dialog.getByRole('button', { name, exact: true });
+    await style.selectOption('Hush');
+    await drawer.getByRole('button', { name: 'Use Atelier glass' }).click();
+    await expect(turn).toHaveCSS('background-color', 'rgba(32, 30, 30, 0.68)');
+    await expect(turn).toHaveCSS('backdrop-filter', 'blur(3px)');
+    await expect(drawer.getByRole('slider', { name: 'Dim scenery' })).toHaveValue('21');
+    await drawer.getByRole('button', { name: 'Avatar decorations' }).click();
+    for (const motif of ['Moonlight', 'Rose garden', 'Butterfly', 'Wisteria', 'Golden thread', 'Black feathers', 'Stardust', 'Frost']) {
+        await btn(motif).click();
+        await expect(dialog.locator('.chlo-frame-preview .chlo-frame')).toHaveAttribute('data-design', motif);
+    }
+    await btn('On hover').click();
+    await btn('Apply to both').click();
+    await btn('Persona').click();
+    await btn('Still').click();
+    await btn('Save').click();
+    await expect(turn.locator('.chlo-frame')).toHaveAttribute('data-design', 'Frost');
+    await expect(turn.locator('.chlo-frame .halo')).toHaveCSS('animation-play-state', 'paused');
+    await expect(persona.locator('.chlo-frame .halo')).toHaveCSS('animation-name', 'none');
+    await expect(drawer).toBeVisible();
+    for (const name of ['Whisper', 'Veil', 'Tide', 'Bubbles']) {
+        await style.selectOption(name);
+        await expect(turn.locator('.chlo-frame')).toHaveCount(1);
+    }
+    await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
+    await expect(drawer).toBeHidden();
+    const avatar = turn.locator('.avatar');
+    await avatar.hover();
+    const halo = turn.locator('.chlo-frame .halo');
+    await expect(halo).toHaveCSS('animation-play-state', 'running');
+    await expect.poll(() => halo.evaluate(el => el.getAnimations().some(animation => animation.playState === 'running'))).toBe(true);
+    await page.mouse.move(1, 1);
+    await expect(turn.locator('.chlo-frame .halo')).toHaveCSS('animation-play-state', 'paused');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(turn.locator('.chlo-frame .halo')).toHaveCSS('animation-name', 'none');
+    await expect.poll(async () => {
+        const saved = JSON.parse(await readFile(path.join(dataRoot, 'default-user/settings.json'), 'utf8'));
+        return saved.power_user.chat_appearance.decorations.character.design;
+    }).toBe('Frost');
+    await page.reload();
+    await waitReady(page);
+    await seedConversation(page);
+    await expect(turn.locator('.chlo-frame')).toHaveAttribute('data-design', 'Frost');
+    await expect(persona.locator('.chlo-frame')).toHaveAttribute('data-play', 'still');
+    await expect(turn.locator('.mes_text')).toHaveCSS('backdrop-filter', 'blur(3px)');
+
+    // Scroll a long reply out of view. The frame host stays put while its
+    // animation releases the SVG, then mounts exactly once on return.
+    await turn.locator('.mes_text').evaluate(node => node.append(' A line of story.'.repeat(600)));
+    const chat = page.locator('#chat');
+    await chat.evaluate(node => { node.scrollTop = node.scrollHeight; });
+    await expect(halo).toHaveCount(0);
+    await expect(turn.locator('.chlo-frame')).toHaveCount(1);
+    await avatar.scrollIntoViewIfNeeded();
+    await expect(halo).toHaveCount(1);
+});
+
+test('In-chat artwork editor keeps banners independent and portraits confined to the active turn', async ({ page }) => {
+    test.slow();
+    await seedConversation(page);
+    const drawer = await openAppearance(page);
+    const style = drawer.getByRole('combobox', { name: 'Chat style', exact: true });
+    const turn = page.locator('#chat > .mes').last();
+    const persona = page.locator('#chat > .mes[is_user="true"]').last();
+    await style.selectOption('Veil');
+    await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
+    const banner = el => el.evaluate(node => getComputedStyle(node, '::before').backgroundImage);
+    const before = await banner(persona);
+    await turn.getByRole('button', { name: 'Adjust character artwork' }).click();
+    const editor = page.getByRole('dialog', { name: 'Banners' });
+    await editor.getByRole('button', { name: 'Roses' }).click();
+    await editor.getByRole('slider', { name: 'Zoom' }).press('End');
+    await editor.getByRole('button', { name: 'Save' }).click();
+    await expect.poll(() => banner(turn)).toContain('roses.webp');
+    expect(await banner(persona)).toBe(before);
+    await expect(turn.locator('.avatar img')).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await turn.getByRole('button', { name: 'Adjust character artwork' }).click();
+    await expect(editor.getByRole('slider', { name: 'Zoom' })).toHaveValue('300');
+    await editor.getByRole('button', { name: 'Reset' }).click();
+    await editor.getByRole('button', { name: 'Cancel' }).click();
+    expect(await banner(turn)).toContain('roses.webp');
+    await openAppearance(page);
+    await style.selectOption('Ripple');
+    await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
+    await expect(turn.locator('.avatar')).toBeHidden();
+    await expect(turn.locator('.chlo-artwork')).toHaveCount(1);
+    expect(await turn.evaluate(node => getComputedStyle(node.querySelector('.chlo-artwork'), '::before').position)).toBe('sticky');
+    await turn.locator('.mes_text').evaluate(node => node.append(' A line of story.'.repeat(350)));
+    const bounds = await turn.evaluate(node => {
+        const chat = document.getElementById('chat');
+        chat.scrollTop += node.getBoundingClientRect().top - chat.getBoundingClientRect().top + 200;
+        const art = node.querySelector('.chlo-artwork').getBoundingClientRect();
+        return { width: art.width, below: art.bottom - node.getBoundingClientRect().bottom, scroll: chat.scrollWidth - chat.clientWidth };
+    });
+    expect(bounds.width).toBeGreaterThan(40);
+    expect(bounds.below).toBeLessThanOrEqual(1);
+    expect(bounds.scroll).toBeLessThanOrEqual(1);
+});
+
+test('clean profile starts with Atelier glass and Echo reveals its original portrait during streaming', async ({ page }) => {
+    test.slow();
+    const defaults = JSON.parse(await readFile(path.join(root, 'default/content/settings.json'), 'utf8'));
+    defaults.firstRun = false;
+    await writeFile(path.join(dataRoot, 'default-user/settings.json'), JSON.stringify(defaults));
+    await page.reload();
+    await waitReady(page);
+    await seedConversation(page);
+    await expect(page.locator('body')).toHaveClass(/echostyle/);
+    await expect(page.locator('body')).toHaveAttribute('data-chat-surface', 'cards');
+    const text = page.locator('#chat > .mes').last().locator('.mes_text');
+    await expect(text).toHaveCSS('background-color', 'rgba(32, 30, 30, 0.68)');
+    await expect(text).toHaveCSS('backdrop-filter', 'blur(3px)');
+    await expect(page.locator('#bg1')).toHaveCSS('filter', /brightness\(0.79\)/);
+    const sizes = await text.evaluate(async node => {
+        const sample = () => {
+            const css = getComputedStyle(node, '::before');
+            return { height: parseFloat(css.height), position: css.backgroundPosition, width: css.width };
+        };
+        node.innerText = 'Good morning.';
+        const short = sample();
+        for (let i = 0; i < 10; i++) {
+            node.append(' Clouds rolled over the lake, casting shadows across the water.'.repeat(3));
+            await new Promise(resolve => requestAnimationFrame(resolve));
+        }
+        return [short, sample()];
+    });
+    expect(sizes[1].height).toBeGreaterThan(sizes[0].height);
+    expect(sizes[1].width).toBe(sizes[0].width);
+    expect(sizes[1].position).toBe(sizes[0].position);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(text).toHaveCSS('backdrop-filter', 'blur(3px)');
 });

@@ -52,6 +52,13 @@ export function initializeSlashCommands() {
     }));
 
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
+        name: 'veilstyle',
+        description: t`Switch to Veil chat style`,
+        callback: () => switchChatStyle('veilstyle', '8'),
+        helpString: t`Switch to Veil chat style`,
+    }));
+
+    SlashCommandParser.addCommandObject(SlashCommand.fromProps({
         name: 'tidestyle',
         description: t`Switch to Tide chat style`,
         callback: () => switchChatStyle('tidestyle', '7'),
@@ -67,9 +74,9 @@ export function initializeSlashCommands() {
 
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
         name: 'moonlit-flat',
-        description: t`Switch to Flat chat style`,
-        callback: () => switchChatStyle('flatchat', '0'),
-        helpString: t`Switch to Flat chat style`,
+        description: t`Switch to Hush chat style (formerly Flat)`,
+        callback: () => switchChatStyle('hushstyle', '5'),
+        helpString: t`Switch to Hush chat style (formerly Flat)`,
     }));
 
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({

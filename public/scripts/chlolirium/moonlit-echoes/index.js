@@ -35,7 +35,7 @@ function initThemeUI() {
     applyAppearanceStyles(getExtensionSettings());
     renderThemeSettings();
     initChatDisplaySwitcher();
-    initAvatarInjector();
+    initAvatarInjector(power_user);
 
     registerThemeAppearance({
         capture: () => appearanceSnapshot(getExtensionSettings(), themeCustomSettings),
@@ -164,7 +164,7 @@ function initChatDisplaySwitcher() {
     // Older builds restored a browser-only chat style over the account value.
     // Adopt it once, then let the native UI theme own this setting.
     const legacyStyle = localStorage.getItem('savedChatStyle');
-    const savedStyle = legacyStyle ?? String(power_user.chat_display);
+    const savedStyle = legacyStyle === '0' ? '5' : legacyStyle ?? String(power_user.chat_display);
     if (chatDisplaySelect.value !== savedStyle && [...chatDisplaySelect.options].some(option => option.value === savedStyle)) {
         chatDisplaySelect.value = savedStyle;
         chatDisplaySelect.dispatchEvent(new Event('change'));

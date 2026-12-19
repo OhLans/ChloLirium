@@ -1,3 +1,5 @@
+import { observeFrames } from '../ui/avatar-frames.js';
+import { syncArtSources, updateArtwork } from '../ui/chat-artwork.js';
 import { getSettings as getExtensionSettings } from '../services/settings-service.js';
 
 function getAvatarSources(src) {
@@ -54,25 +56,59 @@ function applyAvatarSources(mes, img, preferOriginal) {
  * Injects avatar URLs into message elements so they can be used in CSS.
  * @returns {function} Function to manually trigger avatar updates.
  */
-export function initAvatarInjector() {
+export function initAvatarInjector(settings) {
     const chat = document.getElementById('chat');
+    const frames = observeFrames(chat);
+    function sizePortrait(img) {
+        if (!img.naturalHeight || !img.naturalWidth) return;
+        const mes = img.closest('.mes');
+        const ratio = String(img.naturalWidth / img.naturalHeight);
+        if (mes && mes.style.getPropertyValue('--mes-art-ratio') !== ratio) mes.style.setProperty('--mes-art-ratio', ratio);
+    }
+    chat?.addEventListener('load', event => {
+        if (event.target.matches?.('.mesAvatarWrapper .avatar img')) sizePortrait(event.target);
+    }, true);
     function update(messages) {
         const preferOriginal = getExtensionSettings()?.useOriginalAvatarImages === true
-            || document.body.classList.contains('ripplestyle');
+            || document.body.matches('.ripplestyle, .echostyle, .veilstyle');
         for (const mes of messages) {
             const img = mes.querySelector('.mesAvatarWrapper .avatar img');
-            if (img) applyAvatarSources(mes, img, preferOriginal);
+            if (!img) continue;
+            applyAvatarSources(mes, img, preferOriginal);
+            if (img.complete) sizePortrait(img);
+            if (!settings?.chat_appearance?.decorations) continue;
+            const role = mes.getAttribute('is_user') === 'true' ? 'persona' : 'character';
+            updateArtwork(mes, settings, role);
+            const visible = !settings.hideChatAvatars_enabled && settings.chat_display !== 2 && !mes.matches('.smallSysMes, [is_system="true"]');
+            frames.update(img.parentElement, visible ? settings.chat_appearance.decorations[role] : null);
         }
     }
 
     // Public theme switches explicitly refresh every visible message. Ordinary streamed
     // text, reasoning and timer updates cannot change anyone's portrait.
-    const updateAvatars = () => update(chat?.querySelectorAll(':scope > .mes') ?? []);
+    const updateAvatars = () => {
+        if (!chat) return;
+        syncArtSources(chat, settings);
+        update(chat.querySelectorAll(':scope > .mes'));
+    };
     updateAvatars();
     if (chat) {
         new MutationObserver(records => {
             const changed = new Set();
-            for (const { target, addedNodes } of records) {
+            for (const { target, addedNodes, removedNodes, attributeName } of records) {
+                if (attributeName === 'is_user' || attributeName === 'is_system') {
+                    if (target.parentElement === chat) changed.add(target);
+                    continue;
+                }
+                if (removedNodes.length && (target === chat || target.matches?.('.mes, .mesAvatarWrapper'))) {
+                    for (const node of removedNodes) {
+                        if (!(node instanceof Element) || node.isConnected) continue;
+                        if (node.matches('.mes, .mesAvatarWrapper')) {
+                            const host = node.querySelector('.avatar');
+                            if (host) frames.clear(host);
+                        } else if (node.matches('.avatar')) frames.clear(node);
+                    }
+                }
                 if (target === chat) {
                     for (const node of addedNodes) if (node instanceof Element && node.matches('.mes')) changed.add(node);
                 } else if (target instanceof Element) {
@@ -83,7 +119,7 @@ export function initAvatarInjector() {
                 }
             }
             if (changed.size) update(changed);
-        }).observe(chat, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'data-src'] });
+        }).observe(chat, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'data-src', 'is_user', 'is_system'] });
     }
     window.updateAvatars = updateAvatars;
     return updateAvatars;
