@@ -566,10 +566,12 @@ dialog.chlo-art-editor {
         &.figure { width: 130px; height: 175px; margin: auto; }
         &::before, &::after { position: absolute; inset: 0; content: ""; }
         &::before {
-            background: var(--chlo-art-source) var(--chlo-art-x) var(--chlo-art-y) / calc(100% * var(--chlo-art-zoom)) auto no-repeat;
             transform: scaleX(var(--chlo-art-flip));
-            mask-image: linear-gradient(to var(--chlo-art-side), transparent, black var(--chlo-art-fade));
             opacity: var(--chlo-art-opacity);
+        }
+        &.figure::before {
+            background: var(--chlo-art-source) var(--chlo-art-x) var(--chlo-art-y) / calc(100% * var(--chlo-art-zoom)) auto no-repeat;
+            mask-image: linear-gradient(to var(--chlo-art-side), transparent, black var(--chlo-art-fade));
         }
         &::after {
             background: linear-gradient(#fff5 1px, transparent 1px), linear-gradient(90deg, #fff5 1px, transparent 1px);

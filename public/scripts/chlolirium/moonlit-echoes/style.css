@@ -1164,8 +1164,6 @@ body:is(.whisperstyle, .veilstyle) #chat .mes:not(.smallSysMes) {
         height: min(100%, var(--chlo-art-height, 96px));
         border-radius: inherit;
         pointer-events: none;
-        mask-image: linear-gradient(to var(--chlo-art-side), #0002, black var(--chlo-art-fade)), linear-gradient(black 15%, transparent);
-        mask-composite: intersect;
     }
     .chlo-artwork { position: absolute; inset: 0 0 auto auto; width: var(--chlo-banner); }
     .chlo-art-adjust { top: 4px; right: 6px; }
@@ -1194,8 +1192,18 @@ body.ripplestyle #chat .mes .chlo-artwork::before {
     mask-composite: intersect;
 }
 
-body:is(.veilstyle, .whisperstyle) #chat .mes:not(.smallSysMes)::before {
-    background: var(--chlo-art-source, var(--mes-avatar-url)) var(--chlo-art-x) var(--chlo-art-y) / calc(100% * var(--chlo-art-zoom)) auto no-repeat;
+/* Keep the editor and chat on the same fade. Ease to zero on the two
+   exposed edges, leaving the other two flush with the card. */
+body:is(.veilstyle, .whisperstyle) #chat .mes:not(.smallSysMes)::before,
+dialog.chlo-art-editor .chlo-art-crop:not(.figure)::before {
+    --chlo-feather: rgb(0 0 0 / 7%), rgb(0 0 0 / 26%), rgb(0 0 0 / 50%), rgb(0 0 0 / 74%), rgb(0 0 0 / 93%);
+    mask-image:
+        linear-gradient(to var(--chlo-art-side), transparent, var(--chlo-feather), black var(--chlo-art-fade)),
+        linear-gradient(to top, transparent, var(--chlo-feather), black 85%);
+    mask-composite: intersect;
+    /* A wide image must reach the end of the fade even on a narrow phone. */
+    --chlo-cover-width: max(100%, var(--chlo-art-height) * var(--chlo-art-ratio));
+    background: var(--chlo-art-source, var(--mes-avatar-url)) var(--chlo-art-x) var(--chlo-art-y) / calc(var(--chlo-cover-width) * var(--chlo-art-zoom)) auto no-repeat;
 }
 
 body.echostyle #chat .mes:not(.smallSysMes) .mes_text::before,

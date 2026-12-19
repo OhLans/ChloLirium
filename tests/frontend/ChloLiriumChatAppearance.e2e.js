@@ -2595,6 +2595,43 @@ test('Atelier glass and avatar decorations follow both speakers across style cha
     await expect(halo).toHaveCount(1);
 });
 
+test('Veil and Whisper banners fade into the card on both speakers', async ({ page }) => {
+    await seedConversation(page);
+    // White artwork on black glass exposes a seam even where a dark photo hides it.
+    await page.addStyleTag({ content: `
+        body[data-chat-surface]:is(.veilstyle, .whisperstyle) #chat > .mes[is_user] {
+            --customWhisperAvatarWidth: 50%;
+            background: black !important;
+        }
+        #chat > .mes[is_user] > * { visibility: hidden; }
+        #chat > .mes[is_user]::before { background-image: linear-gradient(white, white) !important; }
+    ` });
+    for (const style of ['Veil', 'Whisper']) {
+        const drawer = await openAppearance(page);
+        await drawer.getByRole('combobox', { name: 'Chat style', exact: true }).selectOption(style);
+        await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
+        await expect(drawer).toBeHidden();
+        for (const user of [false, true]) {
+            const turn = page.locator(`#chat > .mes[is_user="${user}"]`).last();
+            const [width, height] = await turn.evaluate(node => {
+                const art = getComputedStyle(node, '::before');
+                return [Math.round(parseFloat(art.width)), Math.round(parseFloat(art.height))];
+            });
+            const png = await turn.screenshot();
+            const [solid, side, bottom] = await page.evaluate(async ({ png, width, height, onLeft }) => {
+                const image = await createImageBitmap(new Blob([png], { type: 'image/png' }));
+                const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d');
+                ctx.drawImage(image, 0, 0);
+                const sample = (inset, y) => ctx.getImageData(onLeft ? inset : image.width - 1 - inset, y, 1, 1).data[0];
+                return [sample(24, 20), sample(width - 3, 20), sample(24, height - 3)];
+            }, { png: new Uint8Array(png), width, height, onLeft: style === 'Veil' && user });
+            expect(solid).toBeGreaterThan(100);
+            expect(side).toBeLessThan(5);
+            expect(bottom).toBeLessThan(5);
+        }
+    }
+});
+
 test('In-chat artwork editor keeps banners independent and portraits confined to the active turn', async ({ page }) => {
     test.slow();
     await seedConversation(page);
