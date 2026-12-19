@@ -2635,6 +2635,10 @@ test('Veil and Whisper banners fade into the card on both speakers', async ({ pa
 test('Echo and Ripple keep the preview fade on both portrait edges after flipping and saving', async ({ page }) => {
     await seedConversation(page);
     const mask = art => art.evaluate(node => getComputedStyle(node, '::before').maskImage);
+    const corners = (art, pseudo = '::before') => art.evaluate((node, pseudo) => {
+        const css = getComputedStyle(node, pseudo);
+        return [css.borderTopLeftRadius, css.borderTopRightRadius, css.borderBottomRightRadius, css.borderBottomLeftRadius];
+    }, pseudo);
     const editor = page.getByRole('dialog', { name: 'Portraits' });
     const preview = editor.locator('.chlo-art-crop');
     for (const [style, speaker, selector] of [['Echo', 'character', '.mes_text'], ['Ripple', 'persona', '.chlo-artwork']]) {
@@ -2647,6 +2651,9 @@ test('Echo and Ripple keep the preview fade on both portrait edges after flippin
         // A square portrait ends before the bottom of the editor grid.
         await turn.evaluate(node => node.style.setProperty('--mes-art-ratio', '1'));
         await turn.getByRole('button', { name: `Adjust ${speaker} artwork` }).click();
+        const outer = style === 'Echo' ? ['0px', '16px', '16px', '0px'] : ['16px', '0px', '0px', '16px'];
+        expect(await corners(portrait)).toEqual(outer);
+        expect(await corners(preview, null)).toEqual(outer);
         const original = await mask(portrait);
         expect(original.match(/linear-gradient/g)).toHaveLength(2);
         expect(await mask(preview)).toBe(original);
@@ -2660,8 +2667,11 @@ test('Echo and Ripple keep the preview fade on both portrait edges after flippin
         await editor.getByRole('button', { name: 'Flip image' }).click();
         const flipped = await mask(preview);
         expect(flipped).not.toBe(adjusted);
+        expect(await corners(preview, null)).toEqual(outer);
         await editor.getByRole('button', { name: 'Save' }).click();
         await expect.poll(() => mask(portrait)).toBe(flipped);
+        // The image flips in chat, so its physical radii swap before the transform.
+        expect(await corners(portrait)).toEqual([outer[1], outer[0], outer[3], outer[2]]);
     }
 });
 

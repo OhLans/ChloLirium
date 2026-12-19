@@ -81,6 +81,10 @@ function cropControls(body, art, style, src, role) {
     crop.setAttribute('role', 'group');
     crop.setAttribute('aria-label', 'Drag or use arrow keys to position artwork');
     crop.classList.toggle('figure', illustrated(style));
+    if (illustrated(style)) {
+        crop.classList.toggle('on-right', !left);
+        crop.style.setProperty('--chlo-chat-corners', (power_user.chat_appearance.corners ?? 16) + 'px');
+    }
     crop.style.setProperty('--mes-avatar-url', 'url(' + JSON.stringify(src) + ')');
     const paint = () => paintArtwork(crop, art);
     body.append(crop);
