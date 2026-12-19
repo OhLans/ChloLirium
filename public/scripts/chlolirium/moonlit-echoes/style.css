@@ -1207,7 +1207,6 @@ body:is(.veilstyle, .whisperstyle) #chat .mes:not(.smallSysMes)::before {
 
 body.hushstyle #chat .mes:not(.smallSysMes) {
     .ch_name { min-height: 23px; margin-bottom: 6px; }
-    &[is_user="true"] { width: 93%; margin-inline-start: auto !important; }
 }
 
 #chat .mes .chlo-art-adjust {

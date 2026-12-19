@@ -2508,6 +2508,28 @@ test('Journal keeps an opaque scene under fast successive steps and drops supers
     expect(await page.evaluate(() => !!window.extraLayers)).toBe(false);
 });
 
+test('Hush aligns both speakers’ cards and content at desktop and phone widths', async ({ page }) => {
+    await seedConversation(page, true);
+    const drawer = await openAppearance(page);
+    await drawer.getByRole('combobox', { name: 'Chat style', exact: true }).selectOption('Hush');
+    await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
+    await expect(drawer).toBeHidden();
+
+    for (const viewport of [{ width: 1920, height: 950 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(viewport);
+        await expect.poll(() => page.locator('#chat > .mes').evaluateAll(turns => {
+            const edges = turn => {
+                const { left, right } = turn.getBoundingClientRect();
+                const starts = ['.avatar', '.name_text', '.mes_text'].map(selector => turn.querySelector(selector).getBoundingClientRect().left);
+                return [left, right, ...starts];
+            };
+            const persona = edges(turns.at(-2));
+            const character = edges(turns.at(-1));
+            return Math.max(...persona.map((x, i) => Math.abs(x - character[i])));
+        })).toBeLessThan(1);
+    }
+});
+
 test('Atelier glass and avatar decorations follow both speakers across style changes and reload', async ({ page }) => {
     test.slow();
     await seedConversation(page);
