@@ -565,13 +565,12 @@ dialog.chlo-art-editor {
         &:active { cursor: grabbing; }
         &.figure { width: 130px; height: 175px; margin: auto; }
         &::before, &::after { position: absolute; inset: 0; content: ""; }
-        &::before {
-            transform: scaleX(var(--chlo-art-flip));
-            opacity: var(--chlo-art-opacity);
-        }
+        /* End the fade at the image edge, even if the portrait is shorter than the grid. */
         &.figure::before {
-            background: var(--chlo-art-source) var(--chlo-art-x) var(--chlo-art-y) / calc(100% * var(--chlo-art-zoom)) auto no-repeat;
-            mask-image: linear-gradient(to var(--chlo-art-side), transparent, black var(--chlo-art-fade));
+            bottom: auto;
+            width: 100%;
+            aspect-ratio: var(--chlo-art-ratio);
+            max-height: 100%;
         }
         &::after {
             background: linear-gradient(#fff5 1px, transparent 1px), linear-gradient(90deg, #fff5 1px, transparent 1px);

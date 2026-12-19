@@ -2632,6 +2632,39 @@ test('Veil and Whisper banners fade into the card on both speakers', async ({ pa
     }
 });
 
+test('Echo and Ripple keep the preview fade on both portrait edges after flipping and saving', async ({ page }) => {
+    await seedConversation(page);
+    const mask = art => art.evaluate(node => getComputedStyle(node, '::before').maskImage);
+    const editor = page.getByRole('dialog', { name: 'Portraits' });
+    const preview = editor.locator('.chlo-art-crop');
+    for (const [style, speaker, selector] of [['Echo', 'character', '.mes_text'], ['Ripple', 'persona', '.chlo-artwork']]) {
+        if (style === 'Ripple') await page.setViewportSize({ width: 390, height: 844 });
+        const drawer = await openAppearance(page);
+        await drawer.getByRole('combobox', { name: 'Chat style', exact: true }).selectOption(style);
+        await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
+        const turn = page.locator(`#chat > .mes[is_user="${speaker === 'persona'}"]`).last();
+        const portrait = turn.locator(selector);
+        // A square portrait ends before the bottom of the editor grid.
+        await turn.evaluate(node => node.style.setProperty('--mes-art-ratio', '1'));
+        await turn.getByRole('button', { name: `Adjust ${speaker} artwork` }).click();
+        const original = await mask(portrait);
+        expect(original.match(/linear-gradient/g)).toHaveLength(2);
+        expect(await mask(preview)).toBe(original);
+        expect(await preview.evaluate(node => {
+            const image = getComputedStyle(node, '::before');
+            return image.height === image.width;
+        })).toBe(true);
+        await editor.getByRole('slider', { name: 'Edge fade' }).press('ArrowRight');
+        const adjusted = await mask(preview);
+        expect(adjusted).not.toBe(original);
+        await editor.getByRole('button', { name: 'Flip image' }).click();
+        const flipped = await mask(preview);
+        expect(flipped).not.toBe(adjusted);
+        await editor.getByRole('button', { name: 'Save' }).click();
+        await expect.poll(() => mask(portrait)).toBe(flipped);
+    }
+});
+
 test('In-chat artwork editor keeps banners independent and portraits confined to the active turn', async ({ page }) => {
     test.slow();
     await seedConversation(page);

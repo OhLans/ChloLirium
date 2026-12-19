@@ -6,10 +6,10 @@ import { paintFrame } from '../moonlit-echoes/src/ui/avatar-frames.js';
 import { paintArtwork } from '../moonlit-echoes/src/ui/chat-artwork.js';
 import { button, element } from './components.js';
 
-function imageFor(role) {
+function latestTurn(role) {
     const speaker = role === 'persona' ? 'true' : 'false';
     const nodes = document.querySelectorAll('#chat > .mes[is_user="' + speaker + '"]:not(.smallSysMes, [is_system="true"])');
-    return nodes[nodes.length - 1]?.dataset.avatarOriginal || '/img/ai4.png';
+    return nodes[nodes.length - 1];
 }
 
 // Bound each theme asset. Decoding and re-encoding also strips metadata,
@@ -161,7 +161,7 @@ function frameControls(body, fx, src) {
     paint();
 }
 
-function openEditor(frames, initialRole = 'character', portrait) {
+function openEditor(frames, initialRole = 'character', initialTurn) {
     const style = power_user.chat_display;
     const appearance = power_user.chat_appearance;
     const draft = structuredClone(frames ? appearance.decorations : appearance.illustrations[style]);
@@ -178,7 +178,8 @@ function openEditor(frames, initialRole = 'character', portrait) {
     function draw() {
         const entry = draft[role];
         content.replaceChildren();
-        const src = role === initialRole && portrait ? portrait : imageFor(role);
+        const turn = role === initialRole && initialTurn?.dataset.avatarOriginal ? initialTurn : latestTurn(role);
+        const src = turn?.dataset.avatarOriginal || '/img/ai4.png';
         if (frames) frameControls(content, entry, src);
         else {
             choices(content, 'Artwork', [['portrait', 'Portrait'], ['magnolias', 'Magnolias'], ['roses', 'Roses']], entry.image ? '' : entry.source, source => {
@@ -186,6 +187,7 @@ function openEditor(frames, initialRole = 'character', portrait) {
                 entry.image = '';
                 draw();
             });
+            if (illustrated(style)) content.style.setProperty('--mes-art-ratio', turn?.style.getPropertyValue('--mes-art-ratio') || '');
             cropControls(content, entry, style, src, role);
         }
         const file = element('input');
@@ -264,6 +266,6 @@ export function mountArtControls(root) {
         if (!target || !artStyles.includes(power_user.chat_display)) return;
         event.stopPropagation();
         const turn = target.closest('.mes');
-        openEditor(false, turn.getAttribute('is_user') === 'true' ? 'persona' : 'character', turn.dataset.avatarOriginal);
+        openEditor(false, turn.getAttribute('is_user') === 'true' ? 'persona' : 'character', turn);
     });
 }
