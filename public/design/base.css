@@ -1286,13 +1286,6 @@ body .panelControlBar {
     margin-bottom: var(--mes-right-spacing);
 }
 
-/* Animate the message and its portrait together. */
-.slide {
-    animation: slide calc(var(--slide-mes-x-duration, var(--animation-duration, 125ms))) ease-in-out forwards;
-    -webkit-animation: slide calc(var(--slide-mes-x-duration, var(--animation-duration, 125ms))) ease-in-out forwards;
-    will-change: transform;
-}
-
 .chlo-message-identity {
     display: flex;
     flex-wrap: wrap;

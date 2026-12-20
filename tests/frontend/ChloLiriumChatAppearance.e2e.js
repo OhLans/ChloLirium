@@ -106,8 +106,8 @@ async function importAppearanceTheme(page, theme) {
     await expect(page.locator('#themes option').filter({ hasText: theme.name })).toHaveCount(1);
 }
 
-async function seedConversation(page, withAlternates = false, withReasoning = false) {
-    return page.evaluate(async ({ alternates, reasoning }) => {
+async function seedConversation(page, withAlternates = false, withReasoning = false, repeats = 11) {
+    return page.evaluate(async ({ alternates, reasoning, repeats }) => {
         const app = await import('/script.js');
         await app.getCharacters();
         const ctx = SillyTavern.getContext();
@@ -119,7 +119,7 @@ async function seedConversation(page, withAlternates = false, withReasoning = fa
             ['Seraphina', false, 'I left the lantern for you.\n\n"The rain will pass."\n\n*There is tea on the stove.*', 1252],
         ];
         if (alternates) {
-            const long = 'The rain fell across the whole street, leaving each window dark but one. '.repeat(11).trim();
+            const long = 'The rain fell across the whole street, leaving each window dark but one. '.repeat(repeats).trim();
             turns.unshift(['Seraphina', false, long, 1213]);
             turns[1][2] = long;
             turns[2][2] = long + '\n\nThe lantern is still lit.';
@@ -143,7 +143,7 @@ async function seedConversation(page, withAlternates = false, withReasoning = fa
         }
         if (alternates) app.showSwipeButtons();
         return app.chat.length - 1;
-    }, { alternates: withAlternates, reasoning: withReasoning });
+    }, { alternates: withAlternates, reasoning: withReasoning, repeats });
 }
 
 const canvas = page => page.locator('#sheld').evaluate(shell => {
@@ -926,6 +926,60 @@ test('Older reply counts and live swipe controls have their own space below the 
     await last.locator('.swipe_left').click();
     await expect(last.locator('.swipes-counter')).toHaveText('1/2');
     await expect(last.locator('.mes_text')).toContainText('The lantern is still lit.');
+});
+
+test('Saved swipes move the new reply once and keep the chat anchored across surfaces', async ({ page }) => {
+    test.setTimeout(120_000);
+    // Keep the chat scrollable even when the last reply is a single line.
+    await seedConversation(page, true, false, 50);
+    const chat = page.locator('#chat');
+    const change = (direction, forceDuration) => chat.evaluate(async (chat, { direction, forceDuration }) => {
+        const { swipe, chat: messages } = await import('/script.js');
+        const row = chat.querySelector('.last_mes');
+        const text = row.querySelector('.mes_text');
+        chat.scrollTop = chat.scrollHeight;
+        // Hold the first entrance through the reversal to catch queued motion.
+        await swipe(null, direction, { forceDuration });
+        const moves = row.getAnimations({ subtree: true }).filter(animation =>
+            animation.effect.target.matches('.mes, .mes_block, .mesAvatarWrapper, .mes_text') &&
+            animation.effect.getKeyframes().some(frame => frame.translate || frame.transform));
+        const offsets = moves.map(animation => {
+            animation.pause();
+            const start = parseFloat(animation.effect.getKeyframes()[0].translate);
+            return animation.effect.target === text && Math.abs(start) <= 16 ? Math.sign(start) : 'full slide';
+        });
+        return {
+            id: messages.at(-1).swipe_id, offsets,
+            // Short replies can end above the portrait. The chat itself must stay at the bottom.
+            pinned: Math.abs(chat.scrollHeight - chat.scrollTop - chat.clientHeight) < 1,
+            alternate: text.textContent.includes('The lamp never went out.'),
+        };
+    }, { direction, forceDuration });
+
+    const styles = ['Echo', 'Ripple', 'Whisper', 'Veil', 'Hush', 'Tide', 'Bubbles'].map(name => ({ name, surfaces: ['cards', 'canvas', 'air'] }));
+    styles.push({ name: 'Document', surfaces: ['canvas'] });
+    for (const width of [1920, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const { name, surfaces } of styles) {
+            await page.locator('#chat_display').evaluate((select, name) => {
+                select.value = Array.from(select.options).find(option => option.label === name).value;
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+            }, name);
+            for (const surface of surfaces) {
+                await page.evaluate(async surface => {
+                    const { changeLook } = await import('/scripts/chlolirium/user-settings/atelier-state.js');
+                    changeLook({ surface });
+                }, surface);
+                await expect(page.locator('body')).toHaveAttribute('data-chat-surface', surface);
+                const label = name + ' ' + surface + ' at ' + width;
+                expect(await change('right', 1500), label).toEqual({ id: 1, offsets: [1], pinned: true, alternate: true });
+                expect(await change('left', 1500), label).toEqual({ id: 0, offsets: [-1], pinned: true, alternate: false });
+            }
+        }
+    }
+    expect(await change('right', 0)).toEqual({ id: 1, offsets: [], pinned: true, alternate: true });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    expect(await change('left', 1500)).toEqual({ id: 0, offsets: [], pinned: true, alternate: false });
 });
 
 test('docked Top Info Bar uses one surface with legacy theme CSS at desktop and phone width', async ({ page }) => {

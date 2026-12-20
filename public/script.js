@@ -294,6 +294,7 @@ import { event_types, eventSource } from './scripts/events.js';
 import { initAccessibility } from './scripts/a11y.js';
 import { ChatStreamFollower, ChatStreamRenderQueue, patchChatStreamHtml } from './scripts/util/chat-stream-render.js';
 import { captureChatAnchor } from './scripts/util/chat-render-window.js';
+import { reducedMotion } from './scripts/chlolirium/motion.js';
 import { initDomHandlers } from './scripts/dom-handlers.js';
 import { SimpleMutex } from './scripts/util/SimpleMutex.js';
 import { AudioPlayer } from './scripts/audio-player.js';
@@ -9958,8 +9959,6 @@ export async function swipe(event, direction, { source, repeated, message = chat
 
     const thisMesDiv = chatElement.children('.mes').filter(`[mesid="${mesId}"]`);
     const thisMesText = thisMesDiv.find('.mes_block .mes_text');
-    const thisMesDivHeight = thisMesDiv[0]?.scrollHeight;
-    const thisMesTextHeight = thisMesText[0]?.scrollHeight;
     if (![thisMesDiv.length, thisMesText.length].every(num => num > 0)) {
         console.error(`Message #${mesId}'s DOM element is not valid.`);
         return;
@@ -9989,9 +9988,7 @@ export async function swipe(event, direction, { source, repeated, message = chat
 
     const swipeDuration = forceDuration ?? getSwipeDuration(animation_duration);
 
-    //The offscreen messages may be visible if the user resizes the viewport during a swipe.
-    const thisMesDivWidth = thisMesDiv.width() + 30;
-    let swipeRange = (direction === SWIPE_DIRECTION.RIGHT) ? -thisMesDivWidth : thisMesDivWidth;
+    const swipeSign = direction === SWIPE_DIRECTION.RIGHT ? 1 : -1;
 
     /**
      * Waits for the generation to end, reverts the swipe if swipe_id has not changed.
@@ -10022,7 +10019,7 @@ export async function swipe(event, direction, { source, repeated, message = chat
         if (clampedId == originalSwipeId && source != SWIPE_SOURCE.DELETE) {
             try {
                 //Shake 700/140=5px
-                shakeElement(thisMesDiv, -swipeRange / 140, animation_duration, 'ease-in');
+                shakeElement(thisMesDiv, swipeSign * (thisMesDiv.width() + 30) / 140, animation_duration, 'ease-in');
                 //Flash red.
                 const flashTime = Math.max(animation_duration * 2, 100);
                 await Promise.race([thisMesDiv.find('.swipes-counter').animate({ color: 'red' }, flashTime).animate({ color: '' }).promise(), createTimeout(flashTime * 4, `The shake animation did not end within ${flashTime * 4}ms`)].filter(Boolean));
@@ -10068,7 +10065,7 @@ export async function swipe(event, direction, { source, repeated, message = chat
             //Update the chat.
             await loadFromSwipeId(mesId, newSwipeId);
             //Transition to the new chat.
-            await animateSwipe();
+            await renderSwipe();
         }
         await endSwipe();
     }
@@ -10116,172 +10113,54 @@ export async function swipe(event, direction, { source, repeated, message = chat
         return true;
     }
 
-    /**
-     * Animates a swipe for all messages >= mesId.
-     * @param {number} mesId
-     * @param {object} params
-     * @param {string} [params.xStart='opx']
-     * @param {string} [params.xEnd='0px']
-     * @param {number} [params.duration=animation_duration]
-     * @param {string} [params.classes=''] Additional CSS classes to target during the swipe.
-     * @param {boolean} [params.freeze=true] When true, do not remove the class from the animation, leaving it stuck at xEnd.
-     * @returns {Promise<boolean|Function>} endSlide unfreezes the messages from xEnd.
-     */
-    async function animateSwipeTransition(mesId, { xStart = '0px', xEnd = '0px', duration = animation_duration, classes = '', freeze = false } = {}) {
-        // If the animation_duration is zero, the 'animationend' promise will never resolve.
-        //Skip the animation if it's faster than 50ms.
-        if (duration <= 50) return;
-
-        //Select MAXIMUM_ANIMATED messages after mesId. Ideally, only visible messages would be animated.
-        const MAXIMUM_ANIMATED = 100;
-
-        const messages = chatElement.children('.mes');
-        const firstDisplayedMesId = Number(messages.first().attr('mesid'));
-
-        const swipedMessagesDiv = messages.filter((index, div) => {
-            // const messageId = Number($(div).attr('mesid')); //Slower.
-            //This assumes the messages are in order and their Id's are accurate.
-            const divMessageId = firstDisplayedMesId + index;
-
-            return (divMessageId < mesId + MAXIMUM_ANIMATED && divMessageId >= mesId);
-        });
-        if (swipedMessagesDiv.length > 0) {
-            let swipeClasses = '.mes_block, .mesAvatarWrapper';
-            swipeClasses += classes;
-
-            //Select only the target classes.
-            const swipedElementsDiv = swipedMessagesDiv.children(swipeClasses);
-            if (swipedElementsDiv.length > 0) {
-                //This is a global variable, only one swipe transition can occur concurrently.
-                document.documentElement.style.setProperty('--slide-mes-x-start', xStart);
-                document.documentElement.style.setProperty('--slide-mes-x-end', xEnd);
-                document.documentElement.style.setProperty('--slide-mes-x-duration', `${duration}ms`);
-
-                //The class must be removed to unfreze previous slides.
-                swipedElementsDiv.removeClass('slide');
-                //CSS starts the animation.
-                void swipedElementsDiv[0].offsetWidth;
-                swipedElementsDiv.addClass('slide');
-
-                const endSlide = () => {
-                    //Remove the style when done.
-                    swipedElementsDiv.removeClass('slide');
-
-                    document.documentElement.style.setProperty('--slide-mes-x-start', '');
-                    document.documentElement.style.setProperty('--slide-mes-x-end', '');
-                    document.documentElement.style.setProperty('--slide-mes-duration', '');
-                    return true;
-                };
-                //Wait for the animation's end. https://developer.mozilla.org/en-US/docs/Web/API/Animation/finished
-                const animations = swipedElementsDiv[0]?.getAnimations() ?? [];
-                const animation = animations.filter((a) => a instanceof globalThis.CSSAnimation && a.animationName == 'slide')[0];
-                try {
-                    await Promise.race([animation?.finished, createTimeout(duration * 2, `The ${duration}ms swipe animation has not ended after ${duration * 2}ms. It has been skipped.`)].filter(Boolean));
-                } catch (error) {
-                    console.warn(error);
-                }
-
-                //If not frozen, end the slide now.
-                return freeze ? endSlide : endSlide();
-            }
+    // The existing row stays mounted. Start one short entrance at the text
+    // swap, before token counting or extension hooks can yield a painted frame.
+    function animateSwipeText() {
+        const text = thisMesText[0];
+        for (const animation of text.getAnimations()) {
+            if (animation.id === 'chlo-swipe') animation.cancel();
         }
-        console.warn(`No animatable messages were found after message #${mesId}.`);
-        return false;
-    }
+        if (swipeDuration <= 50 || document.hidden || reducedMotion()) return;
 
-    function getMessageBottomHeight(thisMesDiv) {
-        const thisMesRect = thisMesDiv[0].getBoundingClientRect();
-        //Scroll position + Chat height = Bottom of chat height.
-        const chatBottom = chatElement.scrollTop() - chatElement.height();
-        //Message offset from viewport top + height = Bottom of message offset.
-        const messageBottom = thisMesRect.top + thisMesDiv.height();
-        // Bottom of chat + Bottom of message offset = target scroll position.
-        const scrollHeight = (chatBottom + messageBottom);
-        return scrollHeight;
-    }
-
-    function expandNewMessage(thisMesDiv) {
-        //Only scroll if the view is not near the bottom.
-        const is_animation_scroll = (chatElement.scrollTop() >= (chatElement.prop('scrollHeight') - chatElement.outerHeight()) - 10);
-
-        let new_height = thisMesDivHeight - (thisMesTextHeight - thisMesText[0].scrollHeight);
-        if (new_height < 103) new_height = 103;
-
-        //Keep the swipe buttons at the same height when scrolling is finished.
-
-        //Expand new message.
-        thisMesDiv.animate({ height: new_height + 'px' }, {
-            duration: 0, //used to be 100 //Disabled on Cohee's request. https://github.com/SillyTavern/SillyTavern/pull/4610/files#r2408731744
-            queue: false,
-            progress: function (animation, progress, remainingMs) {
-                if (is_animation_scroll) chatElement.scrollTop(getMessageBottomHeight(thisMesDiv));
-            },
-            complete: function () {
-                thisMesDiv.css('height', 'auto');
-                //Correct height auto offset.
-                if (is_animation_scroll) chatElement.scrollTop(getMessageBottomHeight(thisMesDiv));
-            },
+        text.animate([{ translate: `${swipeSign * 12}px` }, { translate: '0px' }], {
+            id: 'chlo-swipe', duration: swipeDuration, easing: 'ease-out',
         });
     }
 
-    /**
-     * Anime a swipe, optionally running a generation.
-     * @param {boolean} run_generate
-     * @param {boolean} [skipSwipeOut=false]
-     */
-    async function animateSwipe(run_generate = false, skipSwipeOut = false) {
-        if (!skipSwipeOut) {
-            //Swipe out.
-            await animateSwipeTransition(mesId, { xEnd: `${swipeRange}px`, duration: swipeDuration });
-        }
-
-
-        if (run_generate) {
+    async function renderSwipe(runGenerate = false) {
+        if (runGenerate) {
             await updateSwipeCounter(mesId);
-            //shows "..." while generating
-            thisMesDiv.find('.mes_text').html('...');
-            // resets the timer
-            thisMesDiv.find('.mes_timer').html('');
+            thisMesText.text('...');
+            thisMesDiv.find('.mes_timer').text('');
             renderMessageTokenCount(thisMesDiv.find('.tokenCounterDisplay')[0], 0);
             updateReasoningUI(thisMesDiv, { reset: true });
-        } else {
-            //console.log('showing previously generated swipe candidate, or "..."');
-            //console.log('onclick right swipe calling addOneMessage');
-
-            //Only scroll when swiping the last message.
-            const scroll = (mesId == chat.length - 1);
-            //The swipe buttons will be refreshed in endSwipe(), refreshing them now will cause flickering.
-            addOneMessage(chat[mesId], { type: 'swipe', forceId: mesId, scroll: scroll, showSwipes: false });
-
-            if (power_user.message_token_count_enabled) {
-                if (!chat[mesId].extra) {
-                    chat[mesId].extra = {};
-                }
-
-                const tokenCountText = (chat[mesId]?.extra?.reasoning || '') + chat[mesId].mes;
-                const tokenCount = await getTokenCountAsync(tokenCountText, 0);
-                chat[mesId].extra.token_count = tokenCount;
-                renderMessageTokenCount(thisMesDiv.find('.tokenCounterDisplay')[0], tokenCount);
-            }
-        }
-
-        //Animate expanding to the new message height.
-        thisMesDiv.css('height', thisMesDivHeight);
-        expandNewMessage(thisMesDiv);
-
-        if (run_generate) {
             appendMediaToMessage(chat[mesId], thisMesDiv);
+        } else {
+            // Let the new content determine the height once. Anchor the last
+            // reply in the same frame without resizing the row a second time.
+            const last = mesId === chat.length - 1;
+            updateMessageElement(chat[mesId], {
+                messageId: mesId,
+                messageElement: thisMesDiv,
+                adjustMediaScroll: last ? SCROLL_BEHAVIOR.ADJUST : SCROLL_BEHAVIOR.NONE,
+            });
+            if (last) scrollChatToBottom();
+        }
+        animateSwipeText();
+
+        if (!runGenerate && power_user.message_token_count_enabled) {
+            chat[mesId].extra ??= {};
+            const tokenCountText = (chat[mesId].extra.reasoning || '') + chat[mesId].mes;
+            const tokenCount = await getTokenCountAsync(tokenCountText, 0);
+            chat[mesId].extra.token_count = tokenCount;
+            renderMessageTokenCount(thisMesDiv.find('.tokenCounterDisplay')[0], tokenCount);
         }
 
-        await eventSource.emit(event_types.MESSAGE_SWIPED, (mesId));
-
-        if (run_generate && !is_send_press) {
+        await eventSource.emit(event_types.MESSAGE_SWIPED, mesId);
+        if (runGenerate && !is_send_press) {
             is_send_press = true;
             generation = Generate('swipe');
         }
-
-        //Swipe in from the opposite side.
-        await animateSwipeTransition(mesId, { xStart: `${-swipeRange}px`, xEnd: `${0}px`, duration: swipeDuration });
     }
 
     if (mesId === Number(this_edit_mes_id)) {
@@ -10371,9 +10250,7 @@ export async function swipe(event, direction, { source, repeated, message = chat
             } else if (overswipe == OVERSWIPE_BEHAVIOR.REGENERATE) {
                 //Regenerate the message
                 clearMessageData(chat[mesId]);
-                let run_generate = true;
-                //Generate.
-                await animateSwipe(run_generate);
+                await renderSwipe(true);
                 await endSwipe();
                 return;
             } else if (overswipe == OVERSWIPE_BEHAVIOR.LOOP || overswipe == OVERSWIPE_BEHAVIOR.PRISTINE_GREETING) {
