@@ -1056,12 +1056,6 @@ body[data-chat-surface="cards"]:is(.whisperstyle, .veilstyle, .ripplestyle, .hus
     border-radius: var(--chlo-chat-corners, 16px);
 }
 
-body[data-chat-surface="canvas"]:is(.hushstyle, .whisperstyle, .veilstyle, .ripplestyle, .echostyle) #chat .mes:not(.smallSysMes) {
-    margin-block: 0 !important;
-    background: var(--chlo-message-tint) !important;
-    & + .mes:not(.lastInContext) { border-top: 1px solid var(--chlo-chat-line); }
-}
-
 /* No transform, transition or offset tied to text height. Echo reveals
    more of the original, top-aligned image as new lines arrive. */
 body.echostyle #chat .mes:not(.smallSysMes) {
@@ -1115,11 +1109,6 @@ body.echostyle #chat .mes:not(.smallSysMes) {
         --chlo-portrait-min: 0px;
         .chlo-artwork { display: none; }
     }
-}
-
-body.echostyle[data-chat-surface="canvas"] #chat .mes:not(.smallSysMes) {
-    padding-block: 16px;
-    .ch_name { padding-inline: var(--chlo-padding); }
 }
 
 /* A real sticky child is constrained by its own row, including on mobile.
@@ -2897,9 +2886,84 @@ body.reduced-motion .chlo-frame, .chlo-frame[data-play="still"] {
     }
     &.atelier-include::after { bottom: 0; }
 }
-body.atelier-scene:not(:has(#chat > .welcomePanel)) {
-    #bg1 { background: var(--atelier-scene) center center / cover no-repeat !important; }
-    #bg_custom { visibility: hidden; }
+/* The five page layouts share one inset sheet. The sheet follows the
+   scrollport while the composer, wallpaper and message content stay separate. */
+body[data-chat-surface="canvas"]:is(.hushstyle, .whisperstyle, .veilstyle, .ripplestyle, .echostyle)
+#sheld:not(:has(> #chat > .welcomePanel)) {
+    --page-inset: var(--atelier-padding, clamp(12px, var(--customMesPadding, 20px), 36px));
+    --page-gap: calc(10px + var(--atelier-spacing, 16px));
+    --page-edge: 10px;
+    --page-radius: var(--chlo-chat-corners, 16px);
+    padding-inline: var(--page-edge);
+    &::before {
+        inset: var(--atelier-top, 0) var(--page-edge) var(--atelier-bottom, 0);
+        border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 21%, transparent);
+        border-radius: var(--page-radius);
+        box-shadow: 0 5px 16px #10090d19;
+    }
+    > #form_sheld { margin-block-start: var(--chlo-composer-gap, 16px); }
+    > #chat {
+        margin-top: var(--page-edge);
+        padding: var(--page-inset) !important;
+        border-radius: var(--page-radius);
+        scrollbar-gutter: stable both-edges;
+        scrollbar-width: thin;
+    }
+    > #chat > .mes:not(.smallSysMes) {
+        --turn-start: var(--page-gap);
+        --turn-end: var(--page-gap);
+        /* The empty selection placeholder would consume a flex gap even
+           after leaving bulk selection, when its display is set inline. */
+        & > .for_checkbox:empty { display: none !important; }
+        &:first-child { --turn-start: 0px; }
+        &:last-child { --turn-end: 0px; }
+        margin-block: 0 !important;
+        padding: var(--turn-start) 0 var(--turn-end);
+        border: 0;
+        border-radius: 0;
+        background: none !important;
+        box-shadow: none !important;
+        & + .mes:not(.smallSysMes, .lastInContext) { border-top: 1px solid var(--chlo-chat-line); }
+        &.lastInContext::after { top: 0; }
+    }
+    @media (max-width: 1000px) {
+        --page-edge: 5px;
+        --page-inset: calc(var(--atelier-padding, 16px) * .7);
+        --page-gap: calc(8px + var(--atelier-spacing, 16px) * .7);
+    }
+}
+body.echostyle[data-chat-surface="canvas"] #sheld #chat .mes:not(.smallSysMes) {
+    .ch_name { padding-inline: 3px; margin-block-end: 7px; text-shadow: none; }
+    .mes_text {
+        padding: 0 calc(var(--chlo-portrait-width) + var(--page-inset) * .75) 0 0 !important;
+        border-radius: 0;
+    }
+    &[is_user="true"] .mes_text { padding-inline: calc(var(--chlo-portrait-width) + var(--page-inset) * .75) 0 !important; }
+    &:is([is_system="true"], :has(.edit_textarea)) .mes_text { padding: 0 !important; }
+}
+body.ripplestyle[data-chat-surface="canvas"] #sheld #chat .mes:not(.smallSysMes) .mes_block {
+    padding: 0 0 0 var(--page-inset);
+}
+body:is(.whisperstyle, .veilstyle)[data-chat-surface="canvas"] #sheld #chat .mes:not(.smallSysMes) {
+    --chlo-header: max(calc(var(--custom-ChatAvatar, 40px) * var(--icon-height, 1) + 8px), calc(var(--chlo-art-height, 96px) - 5px));
+    --name-indent: calc(var(--custom-ChatAvatar, 40px) * var(--icon-width, 1) + 20px);
+    &::before, .chlo-artwork { top: var(--turn-start); }
+    &::before { border-radius: 0 var(--page-radius) 0 0; }
+    /* Reserve the avatar column in the heading alone. Both speakers' prose
+       starts on the same line as the divider, even in mirrored Veil. */
+    .mesAvatarWrapper { position: absolute; top: var(--turn-start); z-index: 1; }
+    .ch_name { margin-block-end: 13px; padding-inline-start: var(--name-indent); }
+}
+body.big-avatars:is(.whisperstyle, .veilstyle)[data-chat-surface="canvas"] #sheld {
+    --icon-width: var(--big-avatar-width-factor);
+    --icon-height: var(--big-avatar-height-factor);
+}
+body.hideChatAvatars:is(.whisperstyle, .veilstyle)[data-chat-surface="canvas"] #sheld #chat .mes:not(.smallSysMes) {
+    --name-indent: 0px;
+}
+body.veilstyle[data-chat-surface="canvas"] #sheld #chat .mes[is_user="true"]:not(.smallSysMes) {
+    &::before { border-radius: var(--page-radius) 0 0; }
+    .ch_name { padding-inline: 24px var(--name-indent); }
 }
 
 body[data-chat-surface="air"] #chat .mes:not(.smallSysMes) {

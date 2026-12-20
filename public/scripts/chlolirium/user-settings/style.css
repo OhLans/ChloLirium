@@ -581,19 +581,24 @@ dialog.chlo-art-editor {
 }
 
 /* The same panel is mounted in both the wand shortcut and User Settings. */
-.atelier, .atelier-top, .atelier-pane, .atelier-stack, .atelier-list {
+.atelier, .atelier-top, .atelier-pane, .atelier-stack {
     display: grid;
     gap: 10px;
     grid-template-columns: minmax(0, 1fr);
     min-width: 0;
 }
 .atelier-top { gap: 7px; }
-.atelier-row, .atelier-value, .atelier-swatches { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.atelier-row, .atelier-value { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .atelier-row { min-height: 31px; }
 .atelier-row > :first-child { margin: 0 auto 0 0; min-width: 0; overflow-wrap: anywhere; }
 .atelier-row > .chlo-appearance-segments { flex: 1; }
 .atelier-row > .chlo-settings-button { padding: 5px 8px; }
-.atelier-row > .chlo-appearance-segments button { flex: auto; }
+.atelier-row > .chlo-appearance-segments button { flex: 1 1 0; padding-inline: 3px; }
+.atelier > .atelier-row > .chlo-settings-button { flex: 0 0 34px; min-height: 34px; padding: 0; }
+.atelier .chlo-settings-button { margin: 0; line-height: 1.25; }
+.atelier .chlo-appearance-segments > button { display: grid; place-items: center; }
+.atelier .chlo-appearance-choice > label, .atelier .chlo-appearance-slider > label { margin: 0; }
+.atelier-mini.chlo-settings-button img { display: block; }
 .atelier-top .chlo-appearance-surface > span { display: none; }
 .atelier-top .chlo-appearance-surface .chlo-appearance-segments { flex: 1; gap: 6px; padding: 3px; }
 .atelier-mini.chlo-settings-button { width: 52px; padding: 2px; border: 0; background: none; }
@@ -601,7 +606,7 @@ dialog.chlo-art-editor {
 .atelier-styles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .atelier-styles button { flex-direction: column; padding: 10px; }
 .atelier-styles img { height: 55px; max-width: 100%; }
-.atelier-presets, .atelier-scenes { display: flex; gap: 6px; padding-bottom: 4px; overflow-x: auto; scrollbar-width: thin; }
+.atelier-presets { display: flex; gap: 6px; padding-bottom: 4px; overflow-x: auto; scrollbar-width: thin; }
 .atelier-presets button.chlo-settings-button {
     flex: 0 0 calc((100% - 18px) / 4);
     min-width: 0;
@@ -622,23 +627,23 @@ dialog.chlo-art-editor {
     height: 44px;
     border-radius: 7px;
     margin-bottom: 4px;
-    font-family: Georgia, serif;
+    font: 600 21px/1 Georgia, serif;
+    box-shadow: inset 0 0 0 1px var(--settings-line);
+    position: relative;
 }
-.atelier-presets .chlo-settings-button[aria-pressed=true],
-.atelier-scenes .chlo-settings-button[aria-pressed=true] {
+.atelier-presets button span::after {
+    content: "";
+    background: var(--sample-accent);
+    width: 22px;
+    height: 2px;
+    position: absolute;
+    bottom: 5px;
+    border-radius: 2px;
+}
+.atelier-presets .chlo-settings-button[aria-pressed=true] {
     border-color: var(--settings-accent);
     box-shadow: inset 0 0 0 1px var(--settings-accent);
 }
-.atelier-scenes button.chlo-settings-button {
-    background-size: cover;
-    background-position: center;
-    flex: 1;
-    font-size: .78em;
-    min-width: 35px;
-    min-height: 44px;
-    padding: 3px;
-}
-.atelier-scenes button.chlo-settings-button:first-child { flex-basis: 48px; }
 .atelier-tabs.chlo-appearance-segments {
     position: sticky;
     top: 0;
@@ -647,55 +652,89 @@ dialog.chlo-art-editor {
     background: color-mix(in srgb, var(--chlo-panel-tint) 93%, var(--SmartThemeBodyColor) 7%);
     backdrop-filter: var(--chlo-panel-filter);
 }
-.atelier-tabs .chlo-settings-button { flex: auto; min-width: 0; padding: 6px 1px; font-size: min(.87em, 13px); }
-.atelier .atelier-target { justify-content: space-between; text-align: left; overflow-wrap: anywhere; }
-.atelier-target::after { content: "⌄"; }
+.atelier-tabs .chlo-settings-button { flex: 1 1 0; min-width: 0; padding: 6px 0; font-size: min(.87em, 13px); }
 .atelier > small { margin: -4px 0 0; }
 .atelier .chlo-appearance-group { gap: 8px; }
-.atelier-value { grid-area: value; font-size: .9em; }
+/* Keep values aligned when a reset button appears during a drag. */
+.atelier-value { grid-area: value; font-size: .9em; min-height: 24px; font-variant-numeric: tabular-nums; }
 .atelier-value output { min-width: 40px; text-align: end; }
 .atelier-value .atelier-inherit { min-height: 23px; padding: 3px 6px; font-size: .8em; background: transparent; border: 0; }
-#user-settings-block .atelier-row > select { max-width: 44%; margin: 0; }
+#user-settings-block .atelier-row > select { width: 46%; min-width: 0; margin: 0; }
 #user-settings-block .atelier-row > input[type="checkbox"] {
+    /* Moonlit checkboxes are round, centered and vertically offset. A
+       switch needs a fixed track and a thumb with two distinct endpoints. */
     appearance: none;
-    background: var(--settings-surface);
-    border: 1px solid var(--settings-line);
+    box-sizing: border-box;
+    background: color-mix(in srgb, currentColor 14%, transparent);
+    border: 1px solid var(--settings-line) !important;
     box-shadow: none;
-    width: 35px;
-    height: 21px;
-    border-radius: 12px;
-    padding: 2px;
+    width: 36px;
+    height: 20px;
+    border-radius: 10px !important;
+    padding: 0;
     margin: 0;
-    display: flex;
-    align-items: center;
+    position: relative;
+    display: block;
     cursor: pointer;
     flex: none;
+    transform: none;
+    filter: none;
+    color: var(--SmartThemeBodyColor);
+    outline: none;
+    transition: background-color .15s ease;
 }
 #user-settings-block .atelier-row > input[type="checkbox"]::before {
     content: "";
+    position: absolute;
+    inset: 2px auto auto 2px;
     transform: none;
-    width: 15px;
-    height: 15px;
-    background: currentColor;
+    width: 14px;
+    height: 14px;
+    background: var(--SmartThemeBodyColor);
     border-radius: 50%;
     clip-path: none;
-    opacity: .8;
+    opacity: .85;
     box-shadow: none;
 }
-#user-settings-block .atelier-row > input[type="checkbox"]:checked { background: var(--settings-accent); }
-#user-settings-block .atelier-row > input[type="checkbox"]:checked::before { margin-left: auto; background: #221c20; }
-.atelier-row input[type=color] { width: 29px; height: 27px; padding: 2px; margin: 0; }
-.atelier-swatches button.chlo-settings-button { width: 20px; min-height: 20px; height: 20px; padding: 0; border-radius: 50%; }
-.atelier-swatches button[aria-pressed=true] { outline: 1px solid currentColor; outline-offset: 1px; }
-.atelier-list button { white-space: normal; text-align: start; justify-content: start; overflow-wrap: anywhere; }
-.atelier :is(input, button, select, summary) { scroll-margin-block: 51px 15px; }
-@media (max-width: 400px) {
-    .atelier-tabs .chlo-settings-button { font-size: .79em; }
-    .atelier-presets button.chlo-settings-button { font-size: min(.8em, 12px); }
-    .atelier-swatches { gap: 3px; }
-    .atelier-swatches button.chlo-settings-button { width: 17px; min-height: 17px; height: 17px; }
+#user-settings-block .atelier-row > input[type="checkbox"]:checked { background-color: var(--settings-accent) !important; }
+#user-settings-block .atelier-row > input[type="checkbox"]:checked::before {
+    transform: translateX(16px);
+    background-color: #221c20;
+    opacity: 1;
 }
-.atelier [role=status]:empty { display: none; }
+@media (prefers-reduced-motion: reduce) {
+    #user-settings-block .atelier-row > input[type="checkbox"],
+    #user-settings-block .atelier-row > input[type="checkbox"]::before { transition: none; }
+}
+#user-settings-block .atelier input[type="color"],
+dialog.chlo-art-editor .chlo-art-color > input[type="color"] {
+    appearance: none;
+    box-sizing: border-box;
+    width: 42px;
+    height: 26px;
+    padding: 2px;
+    margin: 0;
+    border: 1px solid var(--settings-line);
+    background: var(--settings-surface);
+    border-radius: 7px;
+    flex: none;
+    cursor: pointer;
+    &::-webkit-color-swatch-wrapper { padding: 0; }
+    &::-webkit-color-swatch { border: 0; border-radius: 4px; }
+    &::-moz-color-swatch { border: 0; border-radius: 4px; }
+}
+#user-settings-block .atelier-row > input:is([type="checkbox"], [type="color"]):focus-visible {
+    outline: 2px solid var(--settings-accent);
+    outline-offset: 3px;
+}
+.atelier :is(input, button, select, summary) { scroll-margin-block: 51px 15px; }
+.atelier { container-type: inline-size; }
+@container (max-width: 310px) {
+    .atelier-tabs .chlo-settings-button { font-size: min(.79em, 12px); flex-basis: auto; }
+    .atelier > .atelier-row > .chlo-appearance-segments { font-size: .9em; }
+    .atelier > .atelier-row > .chlo-settings-button { flex-basis: 30px; }
+    .atelier-presets button.chlo-settings-button { font-size: min(.8em, 12px); }
+}
 dialog.chlo-art-editor .chlo-art-crop.icon {
     width: 140px;
     height: 140px;

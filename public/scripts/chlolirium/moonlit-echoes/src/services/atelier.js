@@ -1,7 +1,6 @@
-import { artwork, artStyles, decoration, raster, speakers } from './chat-art.js';
+import { artwork, artStyles, decoration, speakers } from './chat-art.js';
 
 export const surfaces = ['canvas', 'cards', 'air'];
-export const scenes = ['lake', 'rose', 'moon', 'paper', 'bloom'];
 export const scenePath = '/scripts/chlolirium/moonlit-echoes/theme/atelier/';
 export const fonts = {
     Lora: 'AtelierLora, Georgia, serif', Georgia: 'Georgia, serif', Garamond: 'AtelierGaramond, Georgia, serif',
@@ -9,12 +8,12 @@ export const fonts = {
 };
 
 export const looks = [
-    ['Atelier', 'lake', '#251e21', 68, 3, 21, '#fff4ea', '#f6d4c3', 'Lora'],
-    ['Rosewater', 'rose', '#492631', 64, 7, 23, '#fff3f1', '#ffcfda', 'Garamond'],
-    ['Midnight', 'moon', '#121827', 81, 10, 26, '#eef2ff', '#bbd3ff', 'Lora'],
-    ['Paper', 'paper', '#f7ebd8', 94, 2, 24, '#36291f', '#733f31', 'Georgia'],
-].map(([name, wall, tint, opacity, blur, dim, ink, accent, font]) => ({
-    name, values: { wall, tint, opacity, blur, dim, ink, accent, font, glass: true, sceneBlur: 0, wallOpacity: 100,
+    ['Atelier', '#251e21', 68, 3, 21, '#fff4ea', '#f6d4c3', 'Lora'],
+    ['Rosewater', '#492631', 64, 7, 23, '#fff3f1', '#ffcfda', 'Garamond'],
+    ['Midnight', '#121827', 81, 10, 26, '#eef2ff', '#bbd3ff', 'Lora'],
+    ['Paper', '#f7ebd8', 94, 2, 24, '#36291f', '#733f31', 'Georgia'],
+].map(([name, tint, opacity, blur, dim, ink, accent, font]) => ({
+    name, values: { tint, opacity, blur, dim, ink, accent, font, glass: true,
         bold: false, italic: false, fontSize: font === 'Garamond' ? 20 : 16, nameFont: 'Garamond', nameSize: 21 },
 }));
 
@@ -31,13 +30,13 @@ export const limits = {
     avatarSize: [26, 84], badge: [0, 100], fadeIn: [0, 1500], fadeOut: [0, 1500],
 };
 const options = {
-    surface: surfaces, shape: [0, 1, 2, 3], wall: ['original', ...scenes], font: Object.keys(fonts), nameFont: Object.keys(fonts),
+    surface: surfaces, shape: [0, 1, 2, 3], font: Object.keys(fonts), nameFont: Object.keys(fonts),
     fadeCurve: ['ease', 'linear', 'ease-in', 'ease-out', 'ease-in-out'], align: ['left', 'center', 'justify'], position: ['left', 'center', 'right'],
 };
 const flags = ['areaOn', 'areaComposer', 'glass', 'follow', 'bold', 'italic', 'showNames', 'fade', 'showAvatar', 'hover', 'showTitle', 'marks', 'quick', 'nums', 'tokens', 'time'];
 
 // Theme imports, account patches and saved looks pass through the same
-// allowlist. Scene URLs and font stacks are always chosen by the app.
+// allowlist. Background images belong to the background picker, including for old presets.
 export function cleanLook(raw, style) {
     const out = {};
     if (!raw || typeof raw !== 'object') return out;
@@ -49,7 +48,6 @@ export function cleanLook(raw, style) {
         if (typeof raw[key] === 'string' && /^#[\da-f]{6}$/i.test(raw[key])) out[key] = raw[key];
     }
     for (const [key, valid] of Object.entries(options)) if (valid.includes(raw[key])) out[key] = raw[key];
-    if (raster(raw.wall)) out.wall = raw.wall;
     for (const role of speakers) {
         if (raw[role + 'Icon']) out[role + 'Icon'] = artwork(3, raw[role + 'Icon'], role);
         if (raw[role + 'Frame']) out[role + 'Frame'] = decoration(role, raw[role + 'Frame']);
@@ -58,32 +56,24 @@ export function cleanLook(raw, style) {
     return out;
 }
 
-export function chatKey(avatar, group, file) {
-    if (!file || (!avatar && !group)) return '';
-    return JSON.stringify([group ? 'group' : 'character', String(group || avatar), String(file).replace(/\.jsonl$/i, '')]);
-}
-
-// A temporary preview can target another conversation without loading its
-// history, disturbing the draft or persisting an editor selection.
-export const preview = { active: '', target: '', scope: '', label: '' };
-export function layers(settings, style = settings.chat_display) {
-    const db = settings.chat_atelier;
-    const key = preview.target || preview.active;
-    const byStyle = db?.styles?.[style] || {};
-    const byChat = db?.chats?.[key]?.[style] || {};
-    const scope = preview.scope || ((Object.keys(byChat).length || db?.selected?.[key] === style) ? 'chat' : Object.keys(byStyle).length ? 'style' : 'shared');
-    return { key, scope, byChat, byStyle };
+// Shared can be previewed while editing a customized style. No conversation
+// identifier participates in rendering, even on profiles with older settings.
+export const preview = { scope: '', style: null };
+export function layers(settings) {
+    const style = settings.chat_display;
+    const byStyle = cleanLook(settings.chat_atelier?.styles?.[style], style);
+    const editing = preview.style === style && preview.scope;
+    return { scope: editing || (Object.keys(byStyle).length ? 'style' : 'shared'), byStyle };
 }
 
 export function resolveLook(settings) {
     const style = settings.chat_display;
-    const { byStyle, byChat, scope } = layers(settings);
+    const { byStyle, scope } = layers(settings);
     const shared = settings.chat_appearance;
     const values = {
         ...areaDefaults, ...shared.atelier, dim: shared.dim,
         surface: shared.surface[style] ?? ([1, 5, 7].includes(style) ? 'cards' : 'canvas'),
-        ...scope !== 'shared' && cleanLook(byStyle, style),
-        ...scope === 'chat' && cleanLook(byChat, style),
+        ...scope === 'style' && byStyle,
     };
     if (style === 2) values.surface = 'canvas';
     values.areaOn ??= values.surface === 'air';
@@ -111,8 +101,7 @@ export function effectiveAppearance(settings, look = resolveLook(settings)) {
 
 export function paintLook(shell, v) {
     const body = document.body;
-    const air = v.surface === 'air';
-    const paper = air && v.wall === 'paper';
+    const paper = v.surface === 'air' && v.tint === '#f7ebd8';
     const px = n => n === undefined ? null : n + 'px';
     // Keep an inherited alpha live when only the RGB swatch changes.
     const color = 'var(--sheldBackgroundColor, rgb(32 30 30 / 68%))';
@@ -141,8 +130,6 @@ export function paintLook(shell, v) {
         font: v.font, size: v.fontSize, align: v.align, ink: v.ink, accent: v.accent, names: v.nameFont || v.nameSize,
         spacing: v.spacing !== undefined, hiddenMarks: v.marks === false, hideCopy: v.quick === false,
     })) shell.classList.toggle('atelier-' + key, Boolean(flag));
-    const wall = scenes.includes(v.wall) ? scenePath + v.wall + '.webp' : raster(v.wall);
-    body.style.setProperty('--atelier-scene', wall ? 'url("' + wall + '")' : '');
     for (const role of speakers) {
         const icon = v[role + 'Icon'];
         shell.classList.toggle('atelier-icon-' + role, !!icon);
@@ -154,5 +141,4 @@ export function paintLook(shell, v) {
     }
     body.style.setProperty('--atelier-scene-blur', v.sceneBlur ?? '');
     body.style.setProperty('--atelier-scene-opacity', v.wallOpacity === undefined ? '' : v.wallOpacity / 100);
-    body.classList.toggle('atelier-scene', !!wall);
 }

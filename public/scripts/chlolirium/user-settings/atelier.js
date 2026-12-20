@@ -1,10 +1,9 @@
 import { eventSource, event_types } from '../../../script.js';
 import { power_user as prefs } from '../../power-user.js';
 import { chatAppearanceChanged } from '../moonlit-echoes/src/services/chat-controls.js';
-import { fonts, limits, preview, scenePath, scenes } from '../moonlit-echoes/src/services/atelier.js';
-import { imageData } from './chat-art-editor.js';
+import { fonts, limits } from '../moonlit-echoes/src/services/atelier.js';
 import { addChatSurfaceControl } from './chat-appearance.js';
-import { addStylePreview, chooseTarget, presetRail } from './atelier-library.js';
+import { addStylePreview, presetRail } from './atelier-library.js';
 import { attachAtelier, changeLook, chatName, chooseScope, currentValues, historyAvailable, ownValues, resetLook, scope, styleName, travel } from './atelier-state.js';
 import { button, element, group, labelInput, selectRow } from './components.js';
 
@@ -29,22 +28,17 @@ export function mountAtelier(root) {
     const bar = element('div', 'atelier-row');
     const pick = element('div', 'chlo-appearance-segments');
     const shared = button('Shared', () => chooseScope('shared'));
-    const custom = button('Custom', () => {
-        if (scope().scope !== 'shared') return chooseTarget();
-        chooseScope(preview.active ? 'chat' : 'style');
-    });
+    const custom = button('Custom', () => chooseScope('style'));
     pick.append(shared, custom);
     const undo = button('Undo appearance change', () => travel(false), 'rotate-left');
     const redo = button('Redo appearance change', () => travel(true), 'rotate-right');
     const reset = button('Reset appearance', () => {
-        const name = scope().scope === 'shared' ? 'shared appearance' : 'custom appearance for ' + target.textContent;
+        const name = scope().scope === 'shared' ? 'shared appearance' : 'custom appearance for ' + styleName();
         if (window.confirm('Reset ' + name + '? Your saved presets will stay available.')) resetLook();
     }, 'arrow-rotate-left');
-    const target = button('Choose chat', chooseTarget);
-    target.classList.add('atelier-target');
     const note = element('small', 'chlo-appearance-note');
     bar.append(pick, undo, redo, reset);
-    panel.append(tabs, bar, target, note);
+    panel.append(tabs, bar, note);
     const sections = {};
     for (const title of ['Glass', 'Artwork', 'Reading', 'Layout', 'Details']) {
         const section = element('div', 'atelier-pane');
@@ -102,19 +96,7 @@ export function mountAtelier(root) {
     }
     const slide = (parent, key, title, unit) => field(parent, key, title, 'range', unit);
     const toggle = (parent, key, title) => field(parent, key, title, 'checkbox');
-    const color = (parent, key, title, colors) => {
-        const row = field(parent, key, title, 'color');
-        const palette = element('div', 'atelier-swatches');
-        for (const hex of colors) {
-            const swatch = button(hex, () => changeLook({ [key]: hex }));
-            swatch.setAttribute('aria-label', title + ' ' + hex);
-            swatch.style.backgroundColor = hex;
-            swatch.textContent = '';
-            palette.append(swatch);
-            updates.push(v => setPressed(swatch, v[key] === hex));
-        }
-        row.lastElementChild.before(palette);
-    };
+    const color = (parent, key, title) => field(parent, key, title, 'color');
     const area = group(sections.Glass, 'Reading area');
     toggle(area, 'areaOn', 'Chat area blur');
     const effect = element('div', 'atelier-stack');
@@ -132,44 +114,8 @@ export function mountAtelier(root) {
     panels.append(glass);
     slide(glass, 'opacity', 'Panel opacity');
     slide(glass, 'blur', 'Panel blur', ' px');
-    color(glass, 'tint', 'Tint', ['#251e21', '#492631', '#283630', '#121827', '#121214', '#f7ebd8']);
-    const wallpaper = group(sections.Glass, 'Wallpaper');
-    const strip = element('div', 'atelier-scenes');
-    for (const [i, id] of ['original', ...scenes].entries()) {
-        const title = ['Current background', 'Lake', 'Roses', 'Midnight', 'Paper', 'Magnolias'][i];
-        const pic = button(title, () => changeLook({ wall: id }));
-        pic.title = title;
-        pic.setAttribute('aria-label', title + ' wallpaper');
-        pic.textContent = i ? '' : 'Original';
-        if (i) pic.style.backgroundImage = 'url("' + scenePath + id + '.webp")';
-        strip.append(pic);
-        updates.push(v => setPressed(pic, v.wall === id));
-    }
-    const file = element('input');
-    file.type = 'file';
-    file.accept = 'image/png,image/webp,image/jpeg,image/avif';
-    file.hidden = true;
-    const upload = button('Choose image', () => file.click());
-    const status = element('small');
-    status.setAttribute('role', 'status');
-    file.onchange = async () => {
-        if (!file.files.length) return;
-        try {
-            upload.disabled = true;
-            const before = scope();
-            const style = prefs.chat_display;
-            const { image } = await imageData(file.files[0], false);
-            if (style !== prefs.chat_display || before.scope !== scope().scope || before.key !== scope().key) return;
-            changeLook({ wall: image });
-            status.textContent = '';
-        } catch (error) {
-            status.textContent = error.message;
-        } finally {
-            file.value = '';
-            upload.disabled = false;
-        }
-    };
-    wallpaper.append(strip, file, upload, status, button('Use inherited wallpaper', () => changeLook({ wall: undefined })));
+    color(glass, 'tint', 'Tint');
+    const wallpaper = group(sections.Glass, 'Background effects');
     slide(wallpaper, 'dim', 'Dim scenery');
     slide(wallpaper, 'sceneBlur', 'Wallpaper blur', ' px');
     slide(wallpaper, 'wallOpacity', 'Wallpaper opacity');
@@ -179,7 +125,7 @@ export function mountAtelier(root) {
     slide(text, 'fontSize', 'Text size', ' px');
     slide(text, 'line', 'Line height');
     slide(text, 'para', 'Paragraph gap', ' px');
-    color(text, 'ink', 'Text color', ['#fff4ea', '#fff3f1', '#eef2ff', '#ffffff', '#36291f']);
+    color(text, 'ink', 'Text color');
     toggle(text, 'italic', 'Italicize dialogue');
     toggle(text, 'bold', 'Bold text');
     field(text, 'align', 'Alignment', 'select', '', ['left', 'center', 'justify']);
@@ -187,7 +133,7 @@ export function mountAtelier(root) {
     toggle(names, 'showNames', 'Show names');
     field(names, 'nameFont', 'Name font', 'select', '', Object.keys(fonts));
     slide(names, 'nameSize', 'Name size', ' px');
-    color(names, 'accent', 'Accent', ['#f6d4c3', '#ffcfda', '#bbd3ff', '#f6e2ae', '#733f31']);
+    color(names, 'accent', 'Accent');
     const options = group(sections.Artwork, 'Framing');
     const portrait = slide(options, 'portraitWidth', 'Portrait width');
     const height = slide(options, 'portraitHeight', 'Maximum height', ' px');
@@ -210,6 +156,12 @@ export function mountAtelier(root) {
     slide(space, 'pad', 'Message padding', ' px');
     const surfaceReset = button('Use inherited surface', () => changeLook({ surface: undefined }));
     panel.querySelector('.chlo-appearance-surface').after(surfaceReset);
+    function syncTitle(v) {
+        const chat = document.getElementById('chat');
+        if (v.showTitle) chat.dataset.atelierTitle = chatName();
+        else delete chat.dataset.atelierTitle;
+    }
+    eventSource.on(event_types.CHAT_CHANGED, () => syncTitle(currentValues()));
     function sync() {
         const v = currentValues();
         const own = ownValues();
@@ -221,20 +173,13 @@ export function mountAtelier(root) {
             column.style.gap = Math.round(v.spacing / 5) + 'px';
             column.lastChild.style.width = v.inputWidth + '%';
         }
-        const chat = document.getElementById('chat');
-        if (v.showTitle) chat.dataset.atelierTitle = chatName();
-        else delete chat.dataset.atelierTitle;
-        const { scope: kind, key } = scope();
+        syncTitle(v);
         const style = prefs.chat_display;
-        const isShared = kind === 'shared';
-        const isPreview = kind === 'chat' && key !== preview.active;
+        const isShared = scope().scope === 'shared';
         setPressed(shared, isShared);
         setPressed(custom, !isShared);
-        target.hidden = isShared;
-        target.textContent = kind === 'style' ? 'All chats using ' + styleName() : chatName();
-        target.title = 'Choose a chat or all chats using this style';
-        note.textContent = isPreview ? 'Previewing this look on the open chat. Close settings to return.' : isShared
-            ? 'Shared defaults · Custom settings take priority.' : 'Only changed values override inherited settings.';
+        note.textContent = isShared ? 'Shared defaults for all styles. Custom values take priority.'
+            : 'Only ' + styleName() + ' changes. Other settings follow Shared.';
         undo.disabled = !historyAvailable(false);
         redo.disabled = !historyAvailable(true);
         effect.hidden = !v.areaOn;

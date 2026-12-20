@@ -1,9 +1,8 @@
-import { characters, getRequestHeaders, saveSettingsDebounced } from '../../../script.js';
-import { groups } from '../../group-chats.js';
+import { saveSettingsDebounced } from '../../../script.js';
 import { power_user } from '../../power-user.js';
-import { chatKey, cleanLook, looks, preview, scenePath, scenes } from '../moonlit-echoes/src/services/atelier.js';
+import { cleanLook, fonts, looks, scenePath } from '../moonlit-echoes/src/services/atelier.js';
 import { chatAppearanceChanged } from '../moonlit-echoes/src/services/chat-controls.js';
-import { changeLook, chooseScope, currentValues, savedPresets, styleName } from './atelier-state.js';
+import { changeLook, currentValues, savedPresets } from './atelier-state.js';
 import { button, element, labelInput } from './components.js';
 
 function sheet(title) {
@@ -56,55 +55,6 @@ export function addStylePreview(select) {
     };
     document.addEventListener(chatAppearanceChanged, sync);
     sync();
-}
-
-export async function chooseTarget() {
-    const { dialog, body } = sheet('Customize ' + styleName());
-    body.append(button('All chats using ' + styleName(), () => {
-        chooseScope('style');
-        dialog.close();
-    }));
-    const search = element('input', 'text_pole');
-    search.type = 'search';
-    search.placeholder = 'Search chats or characters';
-    labelInput(search, 'Find a chat');
-    const list = element('div', 'atelier-list');
-    const note = element('small', '', 'Loading chats…');
-    body.append(search, list, note);
-    search.focus();
-    const options = new Map();
-    if (preview.active) options.set(preview.active, 'Current chat · ' + JSON.parse(preview.active)[2]);
-    function render() {
-        const query = search.value.toLowerCase().trim();
-        list.replaceChildren();
-        for (const [key, title] of options) {
-            if (!title.toLowerCase().includes(query)) continue;
-            const row = button(title, () => {
-                chooseScope('chat', key, title);
-                dialog.close();
-            });
-            row.setAttribute('aria-pressed', String(key === (preview.target || preview.active)));
-            list.append(row);
-        }
-        note.textContent = list.childElementCount ? 'Preview uses the open conversation. Your messages and draft stay in place.' : 'No matching chats.';
-    }
-    search.oninput = render;
-    render();
-    try {
-        const res = await fetch('/api/chats/recent', { method: 'POST', headers: getRequestHeaders(), body: JSON.stringify({ namesOnly: true }) });
-        if (!res.ok) throw new Error();
-        const people = new Map(characters.map(c => [c.avatar, c.name]));
-        const teams = new Map(groups.map(g => [String(g.id), g.name]));
-        for (const file of await res.json()) {
-            const key = chatKey(file.avatar, file.group, file.file_name);
-            if (!key || options.has(key)) continue;
-            const owner = file.group ? teams.get(String(file.group)) : people.get(file.avatar);
-            options.set(key, (owner || file.group || file.avatar) + ' · ' + file.file_name.replace(/\.jsonl$/i, ''));
-        }
-        if (dialog.open) render();
-    } catch {
-        note.textContent = 'Could not list chats. Close and reopen to retry.';
-    }
 }
 
 function namePreset(source, rename = false) {
@@ -172,10 +122,13 @@ export function presetRail(root) {
         rail.replaceChildren();
         for (const preset of [...looks, ...savedPresets()]) {
             const choice = button(preset.name, () => changeLook(cleanLook(preset.values, power_user.chat_display)));
-            const thumb = element('span');
-            const wall = preset.values.wall;
-            if (scenes.includes(wall)) thumb.style.backgroundImage = 'url("' + scenePath + wall + '.webp")';
-            else thumb.textContent = 'Aa';
+            const thumb = element('span', '', 'Aa');
+            const sample = cleanLook(preset.values, power_user.chat_display);
+            thumb.setAttribute('aria-hidden', 'true');
+            thumb.style.backgroundColor = sample.tint || '';
+            thumb.style.color = sample.ink || '';
+            thumb.style.fontFamily = fonts[sample.font] || '';
+            thumb.style.setProperty('--sample-accent', sample.accent || 'currentColor');
             choice.title = preset.name;
             choice.setAttribute('aria-label', preset.name);
             choice.prepend(thumb);
@@ -188,7 +141,7 @@ export function presetRail(root) {
     return values => {
         const items = [...looks, ...savedPresets()];
         for (const [i, node] of [...rail.children].entries()) {
-            const matches = Object.entries(items[i].values).every(([k, v]) => typeof v === 'object'
+            const matches = Object.entries(cleanLook(items[i].values, power_user.chat_display)).every(([k, v]) => typeof v === 'object'
                 ? JSON.stringify(v) === JSON.stringify(values[k]) : values[k] === v);
             node.setAttribute('aria-pressed', String(matches));
         }

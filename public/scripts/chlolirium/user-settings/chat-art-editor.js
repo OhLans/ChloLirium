@@ -15,7 +15,7 @@ function latestTurn(role) {
 
 // Bound each theme asset. Decoding and re-encoding also strips metadata,
 // embedded animation and any markup from externally supplied images.
-export async function imageData(file, frame) {
+async function imageData(file, frame) {
     if (!file || !/^image\/(png|jpeg|webp|avif)$/i.test(file.type) || file.size > 16 * 1024 * 1024) {
         throw new Error('Choose a PNG, JPEG, WebP or AVIF under 16 MB.');
     }

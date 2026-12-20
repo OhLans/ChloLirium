@@ -1117,14 +1117,8 @@ function applyAvatarStyle() {
     $('#avatar_style').val(power_user.avatar_style).prop('selected', true);
 }
 
-let sharedChatStyle;
-export function previewChatDisplay(style) {
-    applyChatDisplay(style ?? sharedChatStyle ?? power_user.chat_display);
-}
-
-function applyChatDisplay(transient) {
-    if (transient === undefined) sharedChatStyle = resolveChatStyle(Number(power_user.chat_display));
-    const style = Number(transient ?? power_user.chat_display);
+function applyChatDisplay() {
+    const style = Number(power_user.chat_display);
     power_user.chat_display = resolveChatStyle(style);
     $('#chat_display').val(power_user.chat_display).prop('selected', true);
 
@@ -2682,7 +2676,6 @@ export async function saveTheme(name = undefined, theme = undefined, { select = 
 /** Snapshot the current interface in one native theme file. */
 export function getThemeObject(name) {
     const theme = getBaseThemeObject(name);
-    theme.chat_display = sharedChatStyle ?? power_user.chat_display;
     if (themeAppearance) theme[themeAppearanceKey] = themeAppearance.capture();
     theme.chat_appearance = normalizeChatAppearance(power_user.chat_appearance, power_user.chat_display, power_user.hideChatAvatars_enabled);
     theme.chat_appearance.speakerDefaults ??= normalizeSpeakerDefaults();
@@ -2721,12 +2714,7 @@ function getNewTheme(parsed) {
 export function getThemeSettingsForSave() {
     const storage = accountStorage.getState();
     const base = themeBeforeCharacter;
-    if (!base) {
-        const account = sharedChatStyle && sharedChatStyle !== power_user.chat_display
-            ? { ...power_user, chat_display: sharedChatStyle, hideChatAvatars_enabled: !!power_user.chat_appearance?.hideAvatars?.[sharedChatStyle] }
-            : power_user;
-        return { power_user: account, extension_settings, accountStorage: storage, background: background_settings };
-    }
+    if (!base) return { power_user, extension_settings, accountStorage: storage, background: background_settings };
     const tracker = extension_settings[trackerSettingsKey];
     return {
         power_user: {

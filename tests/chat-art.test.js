@@ -1,4 +1,4 @@
-import { chatKey, cleanLook, effectiveAppearance, layers, preview, resolveLook } from '../public/scripts/chlolirium/moonlit-echoes/src/services/atelier.js';
+import { cleanLook, effectiveAppearance, layers, preview, resolveLook } from '../public/scripts/chlolirium/moonlit-echoes/src/services/atelier.js';
 import { readFileSync } from 'node:fs';
 import { chatSurfaceForStyle, chatStyleClasses, normalizeChatAppearance, resolveChatStyle } from '../public/scripts/chlolirium/moonlit-echoes/src/services/chat-controls.js';
 import { artwork, decoration, designs, normalizeChatArt } from '../public/scripts/chlolirium/moonlit-echoes/src/services/chat-art.js';
@@ -64,38 +64,36 @@ test('all seven named layouts preserve all three surfaces without changing Docum
     }
 });
 
-test('Atelier overrides inherit field by field and stay with the owner, chapter and style', () => {
-    const key = chatKey('author.png', null, 'Chapter.jsonl');
-    expect(key).toBe(chatKey('author.png', null, 'Chapter'));
-    expect(key).not.toBe(chatKey('other.png', null, 'Chapter'));
-    expect(key).not.toBe(chatKey('', 'author.png', 'Chapter'));
+test('Atelier inherits field by field by style and ignores obsolete thread overrides', () => {
     const shared = normalizeChatAppearance({ atelier: { areaDim: 55, opacity: 69 } }, 7);
     const settings = { chat_display: 7, chat_appearance: shared, chat_atelier: {
-        styles: { 7: { surface: 'air', opacity: 45, areaDim: 33 } },
-        chats: { [key]: { 7: { areaDim: 0, areaOn: false, height: 62, characterFrame: { design: 'Frost' } } } },
+        styles: { 7: { surface: 'air', opacity: 45, areaDim: 0, areaOn: false, height: 62, characterFrame: { design: 'Frost' } } },
+        chats: { old: { 7: { opacity: 95 } } }, selected: { old: 3 },
     } };
     try {
-        preview.active = key;
-        expect(layers(settings).scope).toBe('chat');
+        expect(layers(settings).scope).toBe('style');
         expect(resolveLook(settings)).toMatchObject({ areaOn: false, areaDim: 0, surface: 'air', opacity: 45 });
         const result = effectiveAppearance(settings);
         expect(result.decorations.character.design).toBe('Frost');
         expect(result.height).toBe(62);
         expect(shared.height).toBe(100);
         expect(shared.decorations.character.design).toBe('Moonlight');
-        preview.scope = 'shared';
+        Object.assign(preview, { style: 7, scope: 'shared' });
         expect(resolveLook(settings)).toMatchObject({ opacity: 69, areaDim: 55, surface: 'cards' });
         preview.scope = '';
-        preview.active = chatKey('other.png', null, 'Chapter');
-        expect(resolveLook(settings)).toMatchObject({ areaDim: 33, areaOn: true });
+        shared.atelier.areaBlur = 17;
+        expect(resolveLook(settings)).toMatchObject({ areaBlur: 17, opacity: 45 });
         settings.chat_display = 5;
-        expect(resolveLook(settings)).toMatchObject({ areaDim: 55, areaOn: false });
+        expect(layers(settings).scope).toBe('shared');
+        expect(resolveLook(settings)).toMatchObject({ areaDim: 55, opacity: 69, areaOn: false });
     } finally {
-        preview.active = preview.scope = '';
+        preview.style = null;
+        preview.scope = '';
     }
 });
 
 test('saved looks reject untrusted artwork and CSS and clamp visual controls', () => {
+    expect(cleanLook({ wall: 'lake', tint: '#123456' }, 3)).toEqual({ tint: '#123456' });
     const values = cleanLook({ wall: 'javascript:alert(0)', ink: 'url(https://example.com)', font: 'hostile',
         surface: 'unknown', areaSoft: -3, areaBlur: 99, opacity: 0, wallpaper: 'private', areaOn: '0',
         characterIcon: { image: 'data:image/svg+xml;base64,AAAA' }, personaArt: { image: 'https://example.org/a.png' } }, 3);

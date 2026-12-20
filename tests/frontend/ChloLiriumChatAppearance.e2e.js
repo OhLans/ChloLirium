@@ -656,6 +656,7 @@ test('Illustrated styles remember their surfaces and keep the two portrait layou
     await expect(last.locator('.avatar')).toBeHidden();
     const echoArt = await last.locator('.mes_text').evaluate(node => getComputedStyle(node, '::before').backgroundImage);
     expect(echoArt).toContain('url(');
+    await drawer.getByRole('button', { name: 'Custom', exact: true }).click();
     await surface.getByRole('button', { name: 'Cards' }).click();
     await expect.poll(async () => (await canvas(page)).content).toBe('none');
     await expect.poll(() => last.locator('.mes_text').evaluate(node => getComputedStyle(node, '::before').backgroundImage)).toBe(echoArt);
@@ -667,6 +668,7 @@ test('Illustrated styles remember their surfaces and keep the two portrait layou
     await expect(surface.getByRole('button', { name: 'Canvas' })).toHaveAttribute('aria-pressed', 'true');
     await expect(hide).not.toBeChecked();
     await expect.poll(() => last.evaluate(node => getComputedStyle(node, '::before').backgroundImage)).toContain('url(');
+    await drawer.getByRole('button', { name: 'Custom', exact: true }).click();
     await surface.getByRole('button', { name: 'Cards' }).click();
     await expect.poll(async () => (await canvas(page)).content).toBe('none');
     await expect(last).toHaveCSS('backdrop-filter', 'blur(12px)');
@@ -674,6 +676,7 @@ test('Illustrated styles remember their surfaces and keep the two portrait layou
     await style.selectOption('Ripple');
     await expect(last.locator('.avatar')).toBeHidden();
     await expect(surface.getByRole('button', { name: 'Canvas' })).toHaveAttribute('aria-pressed', 'true');
+    await drawer.getByRole('button', { name: 'Custom', exact: true }).click();
     await surface.getByRole('button', { name: 'Cards' }).click();
     await expect(last.locator('.avatar')).toBeHidden();
     await expect(last).toHaveCSS('backdrop-filter', 'blur(12px)');
@@ -687,8 +690,8 @@ test('Illustrated styles remember their surfaces and keep the two portrait layou
     await expect.poll(async () => {
         const data = JSON.parse(await readFile(path.join(dataRoot, 'default-user/settings.json'), 'utf8'));
         const prefs = data.power_user.chat_appearance;
-        return [data.power_user.chat_display, prefs?.surface, prefs?.hideAvatars];
-    }).toEqual([3, { 3: 'cards', 4: 'cards', 6: 'cards', 8: 'cards' }, { 3: true }]);
+        return [data.power_user.chat_display, prefs?.surface, prefs?.hideAvatars, data.power_user.chat_atelier?.styles];
+    }).toEqual([3, { 8: 'cards' }, { 3: true }, { 3: { surface: 'cards' }, 4: { surface: 'cards' }, 6: { surface: 'cards' } }]);
     await page.reload();
     await waitReady(page);
     await openAppearance(page);
@@ -2629,6 +2632,7 @@ test('Veil and Whisper banners fade into the card on both speakers', async ({ pa
     for (const style of ['Veil', 'Whisper']) {
         const drawer = await openAppearance(page);
         await drawer.getByRole('combobox', { name: 'Chat style', exact: true }).selectOption(style);
+        await drawer.getByRole('button', { name: 'Cards', exact: true }).click();
         await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
         await expect(drawer).toBeHidden();
         for (const user of [false, true]) {
@@ -2795,12 +2799,77 @@ test('Atelier preview handles all seven styles on every surface', async ({ page 
                     return [cs('::before').content, cs('::after').backdropFilter, getComputedStyle(panel).backdropFilter];
                 });
                 expect(look, name + ' ' + value).toEqual([value === 'Canvas' ? '""' : 'none', value === 'Air' ? 'blur(6px)' : 'none', value === 'Cards' ? 'blur(3px)' : 'none']);
+                if (value === 'Canvas' && !['Tide', 'Bubbles'].includes(name)) {
+                    await expect.poll(() => shell.evaluate(el => {
+                        const sheet = getComputedStyle(el, '::before');
+                        const chat = el.querySelector('#chat');
+                        const outer = el.getBoundingClientRect();
+                        const inner = chat.getBoundingClientRect();
+                        const turns = [...chat.querySelectorAll(':scope > .mes')].slice(-2);
+                        return {
+                            inset: parseFloat(sheet.borderRadius) > 0 && inner.left > outer.left,
+                            followsChat: Math.abs(outer.bottom - inner.bottom - parseFloat(sheet.bottom)) < 1
+                                && Math.abs(inner.top - outer.top - parseFloat(sheet.top)) < 1,
+                            aligned: turns.every(row => {
+                                const css = getComputedStyle(row);
+                                const text = row.querySelector('.mes_text').getBoundingClientRect();
+                                const rect = row.getBoundingClientRect();
+                                return css.borderRadius === '0px' && css.marginTop === '0px'
+                                    && css.backgroundColor === 'rgba(0, 0, 0, 0)'
+                                    && (!document.body.matches('.whisperstyle, .veilstyle')
+                                        || (Math.abs(text.left - rect.left) < 1 && Math.abs(text.right - rect.right) < 1));
+                            }),
+                            divider: getComputedStyle(turns.at(-1)).borderTopWidth,
+                        };
+                    }), { message: name + ' Canvas at ' + width }).toEqual({ inset: true, followsChat: true, aligned: true, divider: '1px' });
+                }
             }
         }
     }
 });
 
-test('Atelier scopes follow the chosen chat, preserve drafts and keep saved looks out of theme exports', async ({ page }) => {
+test('Atelier controls align on desktop and phone and presets leave the background alone', async ({ page }) => {
+    await seedConversation(page);
+    const drawer = await openAppearance(page);
+    const action = name => drawer.getByRole('button', { name, exact: true }).click();
+    const background = () => page.locator('#bg1').evaluate(node => getComputedStyle(node).backgroundImage);
+    const before = await background();
+    await action('Rosewater');
+    expect(await background()).toBe(before);
+    await expect(drawer.locator('.atelier-presets img, .atelier-swatches, .atelier-wall, .atelier-target')).toHaveCount(0);
+    await expect(drawer.getByRole('button', { name: /Choose image|inherited wallpaper/ })).toHaveCount(0);
+    await expect(drawer.locator('#atelier-tint')).toHaveValue('#492631');
+    await action('Reading');
+    await drawer.locator('#atelier-ink').fill('#e8effe');
+    await drawer.locator('#atelier-accent').fill('#ffc0cb');
+    for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        const labels = await drawer.locator('.atelier-tabs button, .atelier > .atelier-row .chlo-appearance-segments button').evaluateAll(buttons =>
+            buttons.filter(button => {
+                const range = document.createRange();
+                range.selectNodeContents(button);
+                return range.getClientRects().length === 1 && button.scrollWidth <= button.clientWidth;
+            }).map(button => button.textContent));
+        expect(labels, 'Unbroken labels at ' + width).toEqual(['Glass', 'Artwork', 'Reading', 'Layout', 'Details', 'Shared', 'Custom']);
+        for (const key of ['ink', 'accent', 'italic', 'bold']) {
+            const control = drawer.locator('#atelier-' + key);
+            const checkbox = ['italic', 'bold'].includes(key);
+            const geometry = await control.evaluate(input => {
+                const row = input.parentElement.getBoundingClientRect();
+                const rect = input.getBoundingClientRect();
+                const thumb = getComputedStyle(input, '::before');
+                return [Math.round(row.right - rect.right), Math.round(rect.top + rect.height / 2 - row.top - row.height / 2),
+                    rect.width, rect.height, getComputedStyle(input).borderRadius,
+                    input.type === 'checkbox' ? [thumb.width, thumb.height] : input.parentElement.querySelectorAll('button:not([hidden])').length];
+            });
+            expect(geometry, key + ' at ' + width).toEqual(checkbox ? [0, 0, 36, 20, '10px', ['14px', '14px']] : [0, 0, 42, 26, '7px', 1]);
+        }
+    }
+    await expect(drawer.locator('#atelier-ink')).toHaveValue('#e8effe');
+    await expect(drawer.locator('#atelier-accent')).toHaveValue('#ffc0cb');
+});
+
+test('Atelier scopes follow styles across conversations, preserve drafts and keep saved looks out of theme exports', async ({ page }) => {
     page.setDefaultTimeout(7500);
     test.setTimeout(120000);
     const { files, folder } = await seedChapterPair(page, false);
@@ -2820,23 +2889,19 @@ test('Atelier scopes follow the chosen chat, preserve drafts and keep saved look
     await action('Cards');
     await slider('Panel opacity').fill('64');
     await action('Custom');
-    await drawer.locator('.atelier-target').click();
-    const dialog = page.getByRole('dialog', { name: 'Customize Echo' });
-    await dialog.getByRole('button', { name: 'All chats using Echo' }).click();
+    await expect(drawer.locator('.atelier-target')).toHaveCount(0);
     await slider('Panel opacity').fill('43');
-    await drawer.locator('.atelier-target').click();
-    await dialog.getByRole('searchbox').fill(files[1]);
-    await dialog.getByRole('button').filter({ hasText: files[1] }).click();
-    await expect(slider('Panel opacity')).toHaveValue('43');
     await slider('Panel opacity').fill('0');
     await action('Undo appearance change');
     await expect(slider('Panel opacity')).toHaveValue('43');
     await action('Redo appearance change');
     await expect(slider('Panel opacity')).toHaveValue('0');
     await action('Reset Panel opacity');
-    await expect(slider('Panel opacity')).toHaveValue('43');
+    await expect(slider('Panel opacity')).toHaveValue('64');
+    await slider('Panel opacity').fill('43');
     await style.selectOption('Tide');
     await expect(slider('Panel opacity')).toHaveValue('64');
+    await action('Custom');
     await action('Air');
     await slider('Blur strength').fill('11');
     await check('Include composer').check();
@@ -2848,8 +2913,8 @@ test('Atelier scopes follow the chosen chat, preserve drafts and keep saved look
     await action('Quiet reader');
     await expect(slider('Blur strength')).toHaveValue('11');
     await action('Close chat appearance');
-    await expect(page.locator('body')).toHaveClass(/echostyle/);
-    await expect(page.locator('body')).toHaveAttribute('data-chat-surface', 'cards');
+    await expect(page.locator('body')).toHaveClass(/tidestyle/);
+    await expect(page.locator('body')).toHaveAttribute('data-chat-surface', 'air');
     expect(await page.evaluate(async () => (await import('/script.js')).getCurrentChatId())).toEqual(files[0]);
     await expect(draft).toHaveValue('An unsent thought');
     expect(await readFile(path.join(folder, files[1] + '.jsonl'), 'utf8')).toBe(source);
@@ -2861,14 +2926,28 @@ test('Atelier scopes follow the chosen chat, preserve drafts and keep saved look
     await expect(page.locator('body')).toHaveAttribute('data-chat-surface', 'air');
     await expect(page.locator('#sheld')).toHaveCSS('--atelier-area-blur', '11px');
     const theme = await page.evaluate(async () => (await import('/scripts/power-user.js')).getThemeObject('Export'));
-    expect(theme.chat_display).toBe(3);
+    expect(theme.chat_display).toBe(7);
+    expect(theme.chat_appearance.surface[3]).toBe('cards');
     expect(JSON.stringify(theme)).not.toContain('Quiet reader');
     expect(JSON.stringify(theme)).not.toContain(files[1]);
     await open(files[0]);
-    await expect(page.locator('body')).toHaveClass(/echostyle/);
+    await expect(page.locator('body')).toHaveClass(/tidestyle/);
+    await expect(page.locator('body')).toHaveAttribute('data-chat-surface', 'air');
     await openAppearance(page);
+    await style.selectOption('Echo');
     await expect(slider('Panel opacity')).toHaveValue('43');
     await expect(drawer.getByRole('button', { name: 'Quiet reader' })).toBeVisible();
+    await action('Shared');
+    await slider('Panel opacity').fill('70');
+    await slider('Panel blur').fill('6');
+    await style.selectOption('Hush');
+    await expect(slider('Panel opacity')).toHaveValue('70');
+    await expect(slider('Panel blur')).toHaveValue('6');
+    await style.selectOption('Echo');
+    await expect(slider('Panel opacity')).toHaveValue('43');
+    await expect(slider('Panel blur')).toHaveValue('6');
+    await action('Reset Panel opacity');
+    await expect(slider('Panel opacity')).toHaveValue('70');
 });
 
 test('Atelier keeps desktop and phone glass local, resizes with the composer and edits avatars from settings', async ({ page }) => {
@@ -2881,8 +2960,8 @@ test('Atelier keeps desktop and phone glass local, resizes with the composer and
     await action('Preview chat styles');
     await page.getByRole('dialog', { name: 'Choose a chat style' }).getByRole('button', { name: 'Hush' }).click();
     await action('Cards');
-    await action('Tint #283630');
-    // Sample the actual panel paint. Changing the swatch alone must preserve
+    await drawer.locator('#atelier-tint').fill('#283630');
+    // Sample the actual panel paint. Changing the tint alone must preserve
     // the theme's opacity, even when the underlying theme changes again.
     const pixel = () => shell.evaluate(el => {
         const ctx = document.createElement('canvas').getContext('2d');

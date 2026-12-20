@@ -1005,13 +1005,6 @@ router.post('/recent', async function (request, response) {
 
             return b.mtime - a.mtime;
         }).slice(0, max);
-        // The appearance picker needs identities only. Avoid parsing every
-        // transcript and sending its last message to build the list.
-        if (request.body.namesOnly === true) {
-            return response.send(recentChats.filter(file => file.groupId || file.pngFile).map(file => ({
-                file_name: path.basename(file.filePath), avatar: file.pngFile, group: file.groupId,
-            })));
-        }
         const jsonFilesPromise = recentChats.map((file) => {
             const withMetadata = !!request.body.metadata;
             return file.groupId
