@@ -153,23 +153,27 @@ const canvas = page => page.locator('#sheld').evaluate(shell => {
 
 async function checkCanvasEdges(page, name, width) {
     const shell = page.locator('#sheld');
-    const edges = await shell.evaluate(el => {
+    const { borders, ...edges } = await shell.evaluate(el => {
         const sheet = getComputedStyle(el, '::before');
         const frame = el.getBoundingClientRect();
         const chat = getComputedStyle(el.querySelector('#chat'));
         return {
             square: sheet.borderRadius === '0px' && sheet.borderTopWidth === '0px' && sheet.boxShadow === 'none',
             edges: [sheet.top, sheet.right, sheet.bottom, sheet.left],
-            dividers: [...el.querySelectorAll('#chat > .mes:not(.smallSysMes, .lastInContext)')].some(row => {
+            borders: [...el.querySelectorAll('#chat > .mes:not(.smallSysMes, .lastInContext)')].map(row => {
                 const css = getComputedStyle(row);
-                return css.borderTopWidth !== '0px' || css.borderBottomWidth !== '0px';
+                return [css.borderTopWidth, css.borderRightWidth, css.borderBottomWidth, css.borderLeftWidth];
             }),
             bottomGap: Math.round(window.innerHeight - frame.bottom),
             filter: sheet.backdropFilter, mask: sheet.maskImage, textMask: chat.maskImage, gutter: chat.scrollbarGutter,
         };
     });
+    const framed = ['Ripple', 'Whisper', 'Veil', 'Hush'].includes(name);
+    for (const border of borders) {
+        expect(border, name + ' Canvas at ' + width).toEqual(Array(4).fill(framed ? '1px' : '0px'));
+    }
     expect(edges, name + ' Canvas at ' + width).toEqual({
-        square: true, edges: Array(4).fill('0px'), dividers: false, bottomGap: 0,
+        square: true, edges: Array(4).fill('0px'), bottomGap: 0,
         filter: 'none', mask: 'none', textMask: 'none', gutter: name === 'Echo' ? 'stable' : 'auto',
     });
     await expect(page.locator('#chat')).toHaveCSS('scrollbar-color', / rgba\(0, 0, 0, 0\)$/);
@@ -2811,7 +2815,7 @@ test('clean profile starts with Atelier glass and Echo reveals its original port
     await expect(text).toHaveCSS('backdrop-filter', 'blur(3px)');
 });
 
-test('Canvas clips short Echo portraits and fits Ripple portraits to the message height', async ({ page }) => {
+test('Canvas clips short Echo portraits and reserves space for the Ripple portrait', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 950 });
     await seedConversation(page);
     const drawer = await openAppearance(page);
@@ -2852,15 +2856,14 @@ test('Canvas clips short Echo portraits and fits Ripple portraits to the message
     expect(echo.tall).toBeLessThanOrEqual(300);
     await style.selectOption('Ripple');
     const portrait = turn.locator('.chlo-artwork');
+    await portrait.evaluate(el => el.style.setProperty('--chlo-art-ratio', '0.5'));
     await expect.poll(() => portrait.evaluate(el => {
         const art = getComputedStyle(el, '::before');
         const row = el.closest('.mes').getBoundingClientRect();
-        // Short replies use the available row instead of forcing a 2:3 portrait.
-        const fits = Math.abs(parseFloat(art.height) - row.height) < 1 && row.height < 270;
-        return [art.width, art.position, fits];
-    })).toEqual(['180px', 'sticky', true]);
+        const bounds = el.getBoundingClientRect();
+        return [art.width, art.height, art.position, bounds.top - row.top, row.bottom - bounds.bottom];
+    })).toEqual(['180px', '270px', 'sticky', 1, 1]);
     await turn.evaluate(row => {
-        row.querySelector('.chlo-artwork').style.setProperty('--chlo-art-ratio', '0.5');
         row.querySelector('.mes_text').append(' Clouds rolled over the lake.'.repeat(120));
     });
     await expect.poll(() => portrait.evaluate(el => getComputedStyle(el, '::before').height)).toBe('360px');
@@ -2976,6 +2979,33 @@ test('Veil Canvas lines up with the preset drawer below the top bar without movi
     expect(await first.boundingBox()).toEqual(before);
 });
 
+test('Ripple Canvas keeps a single gap below the name when the thought control is hidden', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 950 });
+    await seedConversation(page, false, true);
+    const drawer = await openAppearance(page);
+    await drawer.locator('#chat_display').selectOption('Ripple');
+    await drawer.getByRole('button', { name: 'Canvas', exact: true }).click();
+    await drawer.getByRole('button', { name: 'Details', exact: true }).click();
+    await drawer.getByText('Message badges & buttons', { exact: true }).click();
+    await drawer.getByRole('checkbox', { name: 'Reveal on hover' }).check();
+    await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
+    const turns = page.locator('#chat > .mes');
+    const thought = turns.last().locator('.mes_reasoning_details');
+    const chip = thought.locator('.mes_reasoning_header');
+    await page.mouse.move(1, 1);
+    await expect(thought).toHaveCSS('opacity', '0');
+    const gaps = () => turns.evaluateAll(rows => rows.slice(-2).map(row =>
+        row.querySelector('.mes_text').getBoundingClientRect().top - row.querySelector('.ch_name').getBoundingClientRect().bottom));
+    await expect.poll(gaps).toEqual([16, 16]);
+    await turns.last().locator('.name_text').hover();
+    await expect(thought).toHaveCSS('opacity', '1');
+    await expect.poll(gaps).toEqual([16, 16]);
+    await chip.click();
+    await expect(thought.locator('.mes_reasoning')).toBeVisible();
+    await chip.click();
+    await expect.poll(gaps).toEqual([16, 16]);
+});
+
 test('Ripple Canvas uses the full scroll area and respects the adjustable composer gap', async ({ page }) => {
     await seedConversation(page, true);
     await page.evaluate(async () => (await import('/scripts/chlolirium/chat-toolbar/placement.js')).setToolbarPlacement('top'));
@@ -3004,10 +3034,24 @@ test('Ripple Canvas uses the full scroll area and respects the adjustable compos
         const gap = drawer.getByRole('slider', { name: 'Composer gap', exact: true });
         await height.press('Home');
         await gap.fill('16');
-        await expect.poll(gaps).toEqual([0, 0, 16, 0, tail, 0]);
+        await expect.poll(gaps).toEqual([0, 0, 16, 8, tail + 8, 0]);
         await height.press('End');
         await gap.fill('24');
-        await expect.poll(gaps).toEqual([0, 0, 24, 0, tail, 0]);
+        await expect.poll(gaps).toEqual([0, 0, 24, 8, tail + 8, 0]);
+    }
+    const spacing = drawer.getByRole('slider', { name: 'Message spacing', exact: true });
+    const cardGap = () => page.locator('#chat > .mes').last().evaluate(row =>
+        row.getBoundingClientRect().top - row.previousElementSibling.getBoundingClientRect().bottom);
+    await expect(spacing).toHaveValue('16');
+    for (const style of ['Whisper', 'Veil', 'Hush', 'Ripple']) {
+        await drawer.locator('#chat_display').selectOption(style);
+        await drawer.getByRole('button', { name: 'Canvas', exact: true }).click();
+        await expect(spacing).toHaveValue(style === 'Ripple' ? '16' : '10');
+        await expect.poll(cardGap).toBe(style === 'Ripple' ? 16 : 10);
+    }
+    for (const value of [0, 24]) {
+        await spacing.fill(String(value));
+        await expect.poll(cardGap).toBe(value);
     }
 });
 
@@ -3112,9 +3156,10 @@ test('Atelier preview handles all seven styles on every surface', async ({ page 
                         return {
                             topGap: getComputedStyle(chat).marginTop,
                             composerGap: Math.round(composer.top - inner.bottom),
+                            cardGap: turns[1].getBoundingClientRect().top - turns[0].getBoundingClientRect().bottom,
                             aligned: turns.every(row => {
                                 const css = getComputedStyle(row);
-                                if (css.backgroundColor !== 'rgba(0, 0, 0, 0)' || css.marginTop !== '0px') return false;
+                                if (css.backgroundColor !== 'rgba(0, 0, 0, 0)' || css.boxShadow !== 'none') return false;
                                 if (document.body.matches('.echostyle, .ripplestyle')) return true;
                                 const text = row.querySelector('.mes_text').getBoundingClientRect();
                                 const header = row.querySelector('.ch_name').getBoundingClientRect();
@@ -3142,6 +3187,7 @@ test('Atelier preview handles all seven styles on every surface', async ({ page 
                         };
                     }), { message: name + ' Canvas at ' + width }).toEqual({
                         topGap: name === 'Echo' ? (width === 390 ? '5px' : '10px') : '0px', composerGap: 16,
+                        cardGap: name === 'Echo' ? 0 : name === 'Ripple' ? 16 : 10,
                         aligned: true,
                         underlines: name === 'Ripple' ? Array(2).fill(['1px', 'solid', 45, true]) : [null, null],
                     });

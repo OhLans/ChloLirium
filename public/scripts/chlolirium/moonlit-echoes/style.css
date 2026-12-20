@@ -2925,11 +2925,17 @@ body[data-chat-surface="canvas"]:is(.hushstyle, .whisperstyle, .veilstyle, .ripp
     margin-block-start: var(--chlo-composer-gap, 16px);
 }
 
-/* Use each style's own padded row and artwork. Only an explicit spacing
-   setting should separate adjacent messages on the sheet. */
+/* Frame the same rows that hold the artwork and panel blur in Cards.
+   The space between them shows the continuous canvas underneath. */
 body[data-chat-surface="canvas"]:is(.hushstyle, .whisperstyle, .veilstyle, .ripplestyle)
-#chat .mes:not(.smallSysMes) {
-    margin-block: 0 !important;
+#chat > .mes:not(.smallSysMes) {
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent) !important;
+}
+
+/* Ripple uses the shared 8px on each side. The other three use the
+   original 10px between turns unless Message spacing is set. */
+body[data-chat-surface="canvas"]:is(.hushstyle, .whisperstyle, .veilstyle) #chat > .mes:not(.smallSysMes) {
+    margin-block: 10px 0 !important;
 }
 
 body.echostyle[data-chat-surface="canvas"] #sheld:not(:has(> #chat > .welcomePanel)) {
@@ -2986,9 +2992,44 @@ body.echostyle[data-chat-surface="canvas"] #sheld #chat > .mes:not(.smallSysMes)
     }
 }
 
-body.ripplestyle[data-chat-surface="canvas"] #chat .mes:not(.smallSysMes) {
-    /* Ripple's single name rule used the text color at 45% opacity. */
-    .ch_name { border-bottom-color: color-mix(in srgb, var(--SmartThemeBodyColor) 45%, transparent); }
+body.ripplestyle[data-chat-surface="canvas"] #chat > .mes:not(.smallSysMes) {
+    /* Reserve the portrait inside a short card. Taller art can follow a
+       long reply, still respecting the user's height limit and crop. */
+    .chlo-artwork::before { min-height: min(150cqw, var(--chlo-portrait-height)); }
+    .mes_block { padding-inline-start: var(--atelier-padding, 12px); }
+    .ch_name {
+        border-bottom-color: color-mix(in srgb, var(--SmartThemeBodyColor) 45%, transparent);
+        margin-block-end: 16px;
+    }
+}
+
+/* A collapsed thought hidden on hover would still reserve a blank line
+   below Ripple's underline. Give it a slot between the name and actions.
+   Open thoughts and touch controls keep their normal full-width row. */
+@media (hover: hover) and (pointer: fine) {
+    body.ripplestyle[data-chat-surface="canvas"] #chat.chlo-message-controls-on-hover
+    > .mes.reasoning:not(.smallSysMes) > .mes_block:has(> .mes_reasoning_details:not([open])):not(:has(.edit_textarea)) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) fit-content(36%) auto;
+        align-content: start;
+        column-gap: 8px;
+        > * { grid-column: 1 / -1; }
+        > .ch_name {
+            display: grid;
+            grid-template-columns: subgrid;
+            grid-row: 1;
+            .mes_buttons { grid-column: 3; }
+        }
+        > .mes_reasoning_details {
+            grid-area: 1 / 2;
+            align-self: start;
+            min-width: 0;
+            margin: 0;
+            .mes_reasoning_summary { margin: 0; }
+            .mes_reasoning_header_block, .mes_reasoning_header { min-width: 0; }
+            .mes_reasoning_header_title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        }
+    }
 }
 
 body[data-chat-surface="air"] #chat .mes:not(.smallSysMes) {

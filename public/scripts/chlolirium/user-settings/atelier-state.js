@@ -56,11 +56,13 @@ export function currentValues() {
     const look = resolveLook(prefs);
     const current = effectiveAppearance(prefs, look);
     const style = prefs.chat_display;
+    // Whisper, Hush and Veil have a smaller default gap on the continuous sheet.
+    const spacing = look.surface === 'canvas' && [4, 5, 8].includes(style) ? 10 : 16;
     const values = {
         glass: true, opacity: Math.round(getAlphaFromRgba(tint) * 100),
         tint: rgbaToHex(tint) || '#201e1e', blur: Number(theme[matchMedia('(max-width: 1000px)').matches ? 'mobileSheldBlurStrength' : 'sheldBlurStrength'] ?? 3),
         wallOpacity: Math.round(Number(theme['customCSS-bg-opacity'] ?? 1) * 100), sceneBlur: Number(theme['customCSS-bg-blur'] ?? 0),
-        width: prefs.chat_width, spacing: 16, pad: 16, line: 153, para: 10, fontSize: parseInt(theme.messageTextFontSize) || 15,
+        width: prefs.chat_width, spacing, pad: 16, line: 153, para: 10, fontSize: parseInt(theme.messageTextFontSize) || 15,
         nameSize: 16, ink: rgbaToHex(prefs.main_text_color) || '#fff4ea', accent: rgbaToHex(prefs.quote_color) || '#f6d4c3',
         align: 'left', showNames: true, marks: true, quick: true, follow: true, showAvatar: !current.hideAvatars[style],
         avatarSize: parseInt(theme['custom-ChatAvatar']) || 40, portraitHeight: parseInt(theme['custom-EchoAvatarHeight']) || 300,
