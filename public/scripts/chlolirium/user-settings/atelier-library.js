@@ -1,6 +1,6 @@
 import { saveSettingsDebounced } from '../../../script.js';
 import { power_user } from '../../power-user.js';
-import { cleanLook, fonts, looks, scenePath } from '../moonlit-echoes/src/services/atelier.js';
+import { cleanLook, looks, scenePath } from '../moonlit-echoes/src/services/atelier.js';
 import { chatAppearanceChanged } from '../moonlit-echoes/src/services/chat-controls.js';
 import { changeLook, currentValues, savedPresets } from './atelier-state.js';
 import { button, element, labelInput } from './components.js';
@@ -122,13 +122,11 @@ export function presetRail(root) {
         rail.replaceChildren();
         for (const preset of [...looks, ...savedPresets()]) {
             const choice = button(preset.name, () => changeLook(cleanLook(preset.values, power_user.chat_display)));
-            const thumb = element('span', '', 'Aa');
-            const sample = cleanLook(preset.values, power_user.chat_display);
-            thumb.setAttribute('aria-hidden', 'true');
-            thumb.style.backgroundColor = sample.tint || '';
-            thumb.style.color = sample.ink || '';
-            thumb.style.fontFamily = fonts[sample.font] || '';
-            thumb.style.setProperty('--sample-accent', sample.accent || 'currentColor');
+            // Only bundled artwork belongs on these buttons, even for imported looks.
+            const sample = looks.find(look => look.values.tint === preset.values?.tint);
+            const thumb = element('img');
+            thumb.alt = '';
+            thumb.src = scenePath + (sample?.thumbnail ?? 'bloom') + '.webp';
             choice.title = preset.name;
             choice.setAttribute('aria-label', preset.name);
             choice.prepend(thumb);

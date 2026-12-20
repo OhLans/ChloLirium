@@ -8,12 +8,12 @@ export const fonts = {
 };
 
 export const looks = [
-    ['Atelier', '#251e21', 68, 3, 21, '#fff4ea', '#f6d4c3', 'Lora'],
-    ['Rosewater', '#492631', 64, 7, 23, '#fff3f1', '#ffcfda', 'Garamond'],
-    ['Midnight', '#121827', 81, 10, 26, '#eef2ff', '#bbd3ff', 'Lora'],
-    ['Paper', '#f7ebd8', 94, 2, 24, '#36291f', '#733f31', 'Georgia'],
-].map(([name, tint, opacity, blur, dim, ink, accent, font]) => ({
-    name, values: { tint, opacity, blur, dim, ink, accent, font, glass: true,
+    ['Atelier', 'lake', '#251e21', 68, 3, 21, '#fff4ea', '#f6d4c3', 'Lora'],
+    ['Rosewater', 'rose', '#492631', 64, 7, 23, '#fff3f1', '#ffcfda', 'Garamond'],
+    ['Midnight', 'moon', '#121827', 81, 10, 26, '#eef2ff', '#bbd3ff', 'Lora'],
+    ['Paper', 'paper', '#f7ebd8', 94, 2, 24, '#36291f', '#733f31', 'Georgia'],
+].map(([name, thumbnail, tint, opacity, blur, dim, ink, accent, font]) => ({
+    name, thumbnail, values: { tint, opacity, blur, dim, ink, accent, font, glass: true,
         bold: false, italic: false, fontSize: font === 'Garamond' ? 20 : 16, nameFont: 'Garamond', nameSize: 21 },
 }));
 

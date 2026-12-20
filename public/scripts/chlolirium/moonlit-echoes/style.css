@@ -784,6 +784,23 @@ input[type="range"] {
     }
 }
 
+/* A thin native scrollbar needs an explicit transparent track on Windows.
+   Keep the thumb available on touch screens and honor forced colors. */
+body:is([data-chat-surface="cards"], [data-chat-surface="air"],
+    [data-chat-surface="canvas"]:is(.hushstyle, .whisperstyle, .veilstyle, .ripplestyle, .echostyle))
+#sheld:where(:not(:has(> #chat > .welcomePanel))) > #chat {
+    scrollbar-width: thin;
+    scrollbar-gutter: stable both-edges;
+
+    @media (forced-colors: none) {
+        scrollbar-color: color-mix(in srgb, var(--customScrollbarColor, var(--SmartThemeBodyColor)) 62%, transparent) transparent;
+
+        @media (hover: hover) {
+            &:not(:hover, :focus-within) { scrollbar-color: transparent transparent; }
+        }
+    }
+}
+
 /* The welcome panel owns its layout even when the next chat uses cards. */
 body:is([data-chat-surface="cards"], [data-chat-surface="air"]) #sheld:where(:not(:has(> #chat > .welcomePanel))) {
     --chlo-detached-gap: var(--chlo-composer-gap, 16px);
@@ -798,16 +815,6 @@ body:is([data-chat-surface="cards"], [data-chat-surface="air"]) #sheld:where(:no
         mask-image: none;
         -webkit-mask-image: none;
         overflow-y: auto;
-        scrollbar-width: thin;
-        scrollbar-gutter: stable both-edges;
-
-        @media (hover: hover) and (forced-colors: none) {
-            scrollbar-color: transparent transparent;
-
-            &:is(:hover, :focus-within) {
-                scrollbar-color: color-mix(in srgb, var(--customScrollbarColor, var(--SmartThemeBodyColor)) 62%, transparent) transparent;
-            }
-        }
     }
 
     > #form_sheld { margin-block-end: var(--chlo-detached-gap); }
@@ -2906,8 +2913,6 @@ body[data-chat-surface="canvas"]:is(.hushstyle, .whisperstyle, .veilstyle, .ripp
         margin-top: var(--page-edge);
         padding: var(--page-inset) !important;
         border-radius: var(--page-radius);
-        scrollbar-gutter: stable both-edges;
-        scrollbar-width: thin;
     }
     > #chat > .mes:not(.smallSysMes) {
         --turn-start: var(--page-gap);

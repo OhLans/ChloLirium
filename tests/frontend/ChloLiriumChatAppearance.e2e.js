@@ -2800,6 +2800,11 @@ test('Atelier preview handles all seven styles on every surface', async ({ page 
                 });
                 expect(look, name + ' ' + value).toEqual([value === 'Canvas' ? '""' : 'none', value === 'Air' ? 'blur(6px)' : 'none', value === 'Cards' ? 'blur(3px)' : 'none']);
                 if (value === 'Canvas' && !['Tide', 'Bubbles'].includes(name)) {
+                    await expect(page.locator('#chat')).toHaveCSS('scrollbar-color', / rgba\(0, 0, 0, 0\)$/);
+                    if (width === 1440) {
+                        await page.locator('#chat').hover();
+                        await expect(page.locator('#chat')).toHaveCSS('scrollbar-color', /^(?!rgba\(0, 0, 0, 0\) ).+ rgba\(0, 0, 0, 0\)$/);
+                    }
                     await expect.poll(() => shell.evaluate(el => {
                         const sheet = getComputedStyle(el, '::before');
                         const chat = el.querySelector('#chat');
@@ -2834,9 +2839,17 @@ test('Atelier controls align on desktop and phone and presets leave the backgrou
     const action = name => drawer.getByRole('button', { name, exact: true }).click();
     const background = () => page.locator('#bg1').evaluate(node => getComputedStyle(node).backgroundImage);
     const before = await background();
-    await action('Rosewater');
-    expect(await background()).toBe(before);
-    await expect(drawer.locator('.atelier-presets img, .atelier-swatches, .atelier-wall, .atelier-target')).toHaveCount(0);
+    for (const [name, image] of [['Atelier', 'lake'], ['Midnight', 'moon'], ['Paper', 'paper'], ['Rosewater', 'rose']]) {
+        const preset = drawer.locator('.atelier-presets').getByRole('button', { name, exact: true });
+        await expect(preset).toHaveText(name);
+        const thumb = preset.locator('img');
+        await expect(thumb).toHaveAttribute('src', '/scripts/chlolirium/moonlit-echoes/theme/atelier/' + image + '.webp');
+        await expect.poll(() => thumb.evaluate(el => el.naturalWidth)).toBeGreaterThan(0);
+        await preset.click();
+        await expect(preset).toHaveAttribute('aria-pressed', 'true');
+        expect(await background()).toBe(before);
+    }
+    await expect(drawer.locator('.atelier-swatches, .atelier-scenes, .atelier-target')).toHaveCount(0);
     await expect(drawer.getByRole('button', { name: /Choose image|inherited wallpaper/ })).toHaveCount(0);
     await expect(drawer.locator('#atelier-tint')).toHaveValue('#492631');
     await action('Reading');
@@ -2909,6 +2922,9 @@ test('Atelier scopes follow styles across conversations, preserve drafts and kee
     await action('Save as');
     await page.getByRole('textbox', { name: 'Preset name' }).fill('Quiet reader');
     await page.getByRole('button', { name: 'Save preset' }).click();
+    const saved = drawer.locator('.atelier-presets').getByRole('button', { name: 'Quiet reader' });
+    await expect(saved).toHaveText('Quiet reader');
+    await expect(saved.locator('img')).toHaveAttribute('src', /\/bloom\.webp$/);
     await slider('Blur strength').fill('2');
     await action('Quiet reader');
     await expect(slider('Blur strength')).toHaveValue('11');
