@@ -153,7 +153,6 @@ const canvas = page => page.locator('#sheld').evaluate(shell => {
 
 async function checkCanvasEdges(page, name, width) {
     const shell = page.locator('#sheld');
-    const gutters = { Echo: 'stable', Ripple: 'stable', Whisper: 'stable both-edges', Veil: 'stable both-edges', Hush: 'stable both-edges' };
     const edges = await shell.evaluate(el => {
         const sheet = getComputedStyle(el, '::before');
         const frame = el.getBoundingClientRect();
@@ -171,7 +170,7 @@ async function checkCanvasEdges(page, name, width) {
     });
     expect(edges, name + ' Canvas at ' + width).toEqual({
         square: true, edges: Array(4).fill('0px'), dividers: false, bottomGap: 0,
-        filter: 'none', mask: 'none', textMask: 'none', gutter: gutters[name] ?? 'auto',
+        filter: 'none', mask: 'none', textMask: 'none', gutter: name === 'Echo' ? 'stable' : 'auto',
     });
     await expect(page.locator('#chat')).toHaveCSS('scrollbar-color', / rgba\(0, 0, 0, 0\)$/);
     if (width === 1440) {
@@ -2812,7 +2811,7 @@ test('clean profile starts with Atelier glass and Echo reveals its original port
     await expect(text).toHaveCSS('backdrop-filter', 'blur(3px)');
 });
 
-test('Canvas keeps the original portrait area on short turns and reveals longer Echo artwork', async ({ page }) => {
+test('Canvas clips short Echo portraits and fits Ripple portraits to the message height', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 950 });
     await seedConversation(page);
     const drawer = await openAppearance(page);
@@ -2855,8 +2854,11 @@ test('Canvas keeps the original portrait area on short turns and reveals longer 
     const portrait = turn.locator('.chlo-artwork');
     await expect.poll(() => portrait.evaluate(el => {
         const art = getComputedStyle(el, '::before');
-        return [art.width, Math.round(parseFloat(art.height)), art.position];
-    })).toEqual(['180px', 270, 'sticky']);
+        const row = el.closest('.mes').getBoundingClientRect();
+        // Short replies use the available row instead of forcing a 2:3 portrait.
+        const fits = Math.abs(parseFloat(art.height) - row.height) < 1 && row.height < 270;
+        return [art.width, art.position, fits];
+    })).toEqual(['180px', 'sticky', true]);
     await turn.evaluate(row => {
         row.querySelector('.chlo-artwork').style.setProperty('--chlo-art-ratio', '0.5');
         row.querySelector('.mes_text').append(' Clouds rolled over the lake.'.repeat(120));
@@ -2974,7 +2976,7 @@ test('Veil Canvas lines up with the preset drawer below the top bar without movi
     expect(await first.boundingBox()).toEqual(before);
 });
 
-test('Ripple Canvas keeps both ends clear when scrolling and resizing the composer', async ({ page }) => {
+test('Ripple Canvas uses the full scroll area and respects the adjustable composer gap', async ({ page }) => {
     await seedConversation(page, true);
     await page.evaluate(async () => (await import('/scripts/chlolirium/chat-toolbar/placement.js')).setToolbarPlacement('top'));
     const drawer = await openAppearance(page);
@@ -2993,26 +2995,27 @@ test('Ripple Canvas keeps both ends clear when scrolling and resizing the compos
         const first = chat.querySelector('.mes').getBoundingClientRect().top - box.top;
         chat.scrollTop = chat.scrollHeight;
         const last = box.bottom - chat.querySelector('.mes:last-child').getBoundingClientRect().bottom;
-        return [frame.top + parseFloat(glass.top) - top, box.top - top, form.top - box.bottom, first, last, window.innerHeight - frame.bottom + parseFloat(glass.bottom)].map(Math.round);
+        return [frame.top + parseFloat(glass.top) - top, box.top - top, form.top - box.bottom, first, last, window.innerHeight - frame.bottom + parseFloat(glass.bottom)]
+            .map(distance => Math.abs(distance) < 0.5 ? 0 : Math.round(distance));
     });
-    for (const [width, above, inset] of [[1920, 10, 15], [390, 5, 11]]) {
+    for (const [width, tail] of [[1920, 5], [390, 0]]) {
         await page.setViewportSize({ width, height: 900 });
         const height = drawer.getByRole('slider', { name: 'Composer height', exact: true });
         const gap = drawer.getByRole('slider', { name: 'Composer gap', exact: true });
         await height.press('Home');
         await gap.fill('16');
-        await expect.poll(gaps).toEqual([0, above, 16, inset, inset, 0]);
+        await expect.poll(gaps).toEqual([0, 0, 16, 0, tail, 0]);
         await height.press('End');
         await gap.fill('24');
-        await expect.poll(gaps).toEqual([0, above, 24, inset, inset, 0]);
+        await expect.poll(gaps).toEqual([0, 0, 24, 0, tail, 0]);
     }
 });
 
-test('Message glass matches Cards at 75% opacity in every Canvas layout', async ({ page }) => {
+test('Canvas applies the base tint once and reserves the original highlight for Tide and Bubbles', async ({ page }) => {
     test.setTimeout(120_000);
     await seedConversation(page, true);
     // Fine stripes expose missing blur. A blank sample inside a real paragraph
-    // also catches stacked base tints, missing speaker tints and pale overlays.
+    // also catches stacked base tints and missing speaker tints.
     await page.addStyleTag({ content: `
         #bg1 {
             background: repeating-linear-gradient(90deg, black 0 4px, white 4px 8px) !important;
@@ -3020,10 +3023,13 @@ test('Message glass matches Cards at 75% opacity in every Canvas layout', async 
             filter: none !important;
         }
         #chat { --SmartThemeBotMesBlurTintColor: rgba(0, 0, 0, .2); }
+        #chat > .mes:last-child .mes_text, #chat > .mes:last-child .mes_text > p:last-child {
+            color: rgb(220 220 210) !important;
+        }
         #chat > .mes:last-child .mes_text > p:last-child {
             min-height: 100px;
             min-width: 90px;
-            color: transparent !important;
+            font-size: 0 !important;
             text-shadow: none !important;
         }
     ` });
@@ -3051,9 +3057,11 @@ test('Message glass matches Cards at 75% opacity in every Canvas layout', async 
             };
         }, new Uint8Array(png));
     };
+    // Tide and Bubbles mix in 5% of the text color before the speaker tint.
+    const expectedHighlight = { Echo: 0, Ripple: 0, Whisper: 0, Veil: 0, Hush: 0, Tide: 7, Bubbles: 7 };
     for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 900 });
-        for (const name of ['Echo', 'Ripple', 'Whisper', 'Veil', 'Hush', 'Tide', 'Bubbles']) {
+        for (const [name, highlight] of Object.entries(expectedHighlight)) {
             // Keep the drawer closed so it never covers the sample on phones.
             await page.locator('#chat_display').evaluate((select, name) => {
                 select.value = Array.from(select.options).find(option => option.label === name).value;
@@ -3064,7 +3072,7 @@ test('Message glass matches Cards at 75% opacity in every Canvas layout', async 
             const label = name + ' at ' + width + ' ' + JSON.stringify({ cards, sheet });
             // Average red after blur, 75% #201e1e and 20% black is about 45.
             expect.soft(Math.abs(cards.mean - 45), label).toBeLessThanOrEqual(3);
-            expect.soft(Math.abs(sheet.mean - cards.mean), label).toBeLessThanOrEqual(2);
+            expect.soft(Math.abs(sheet.mean - cards.mean - highlight), label).toBeLessThanOrEqual(2);
             expect.soft(Math.max(cards.contrast, sheet.contrast), label).toBeLessThan(14);
         }
     }
@@ -3106,13 +3114,17 @@ test('Atelier preview handles all seven styles on every surface', async ({ page 
                             composerGap: Math.round(composer.top - inner.bottom),
                             aligned: turns.every(row => {
                                 const css = getComputedStyle(row);
+                                if (css.backgroundColor !== 'rgba(0, 0, 0, 0)' || css.marginTop !== '0px') return false;
+                                if (document.body.matches('.echostyle, .ripplestyle')) return true;
                                 const text = row.querySelector('.mes_text').getBoundingClientRect();
-                                const rect = row.getBoundingClientRect();
-                                return css.backgroundColor === 'rgba(0, 0, 0, 0)'
-                                    && (document.body.matches('.echostyle, .ripplestyle')
-                                        || (css.borderRadius === '0px' && css.marginTop === '0px'))
-                                    && (!document.body.matches('.whisperstyle, .veilstyle')
-                                        || (Math.abs(text.left - rect.left) < 1 && Math.abs(text.right - rect.right) < 1));
+                                const header = row.querySelector('.ch_name').getBoundingClientRect();
+                                const avatar = row.querySelector('.mesAvatarWrapper').getBoundingClientRect();
+                                const mirrored = document.body.matches('.veilstyle') && row.matches('[is_user="true"]');
+                                const besideAvatar = mirrored ? text.right <= avatar.left : text.left >= avatar.right;
+                                const banner = getComputedStyle(row, '::before');
+                                return besideAvatar && Math.abs(text.left - header.left) < 1 && Math.abs(text.right - header.right) < 1
+                                    && parseFloat(css.borderRadius) > 0 && parseFloat(css.paddingLeft) > 0
+                                    && (document.body.matches('.hushstyle') || banner.top === '0px');
                             }),
                             underlines: turns.map(row => {
                                 const header = row.querySelector('.ch_name');
@@ -3129,7 +3141,7 @@ test('Atelier preview handles all seven styles on every surface', async ({ page 
                             }),
                         };
                     }), { message: name + ' Canvas at ' + width }).toEqual({
-                        topGap: width === 390 ? '5px' : '10px', composerGap: 16,
+                        topGap: name === 'Echo' ? (width === 390 ? '5px' : '10px') : '0px', composerGap: 16,
                         aligned: true,
                         underlines: name === 'Ripple' ? Array(2).fill(['1px', 'solid', 45, true]) : [null, null],
                     });
