@@ -126,7 +126,7 @@ export function paintLook(shell, v) {
     }
     for (const [key, flag] of Object.entries({
         focus: v.areaOn, include: v.areaComposer, still: v.follow === false, anonymous: v.showNames === false,
-        bold: v.bold, italic: v.italic, fade: v.fade, line: v.line, para: v.para !== undefined,
+        bold: v.bold, italic: v.italic, fade: v.fade, 'no-fade': v.fade === false, line: v.line, para: v.para !== undefined,
         font: v.font, size: v.fontSize, align: v.align, ink: v.ink, accent: v.accent, names: v.nameFont || v.nameSize,
         spacing: v.spacing !== undefined, hiddenMarks: v.marks === false, hideCopy: v.quick === false,
     })) shell.classList.toggle('atelier-' + key, Boolean(flag));

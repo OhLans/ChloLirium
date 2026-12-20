@@ -2894,18 +2894,19 @@ body.reduced-motion .chlo-frame, .chlo-frame[data-play="still"] {
     }
     &.atelier-include::after { bottom: 0; }
 }
-/* Keep the square glass aligned with the scrollport as the composer grows.
-   The vertical gaps live outside the glass and stay put while scrolling. */
+/* Keep the space above the transcript inside the square Canvas. The glass
+   starts below the header in either toolbar placement and ends above the composer. */
 body[data-chat-surface="canvas"]:is(.hushstyle, .whisperstyle, .veilstyle, .ripplestyle, .echostyle)
 #sheld:not(:has(> #chat > .welcomePanel)) {
     --page-inset: var(--atelier-padding, clamp(12px, var(--customMesPadding, 20px), 36px));
+    --page-leading: 10px;
     &::before {
-        inset-block: var(--atelier-top, 0) var(--atelier-bottom, 0);
+        inset-block: max(0px, var(--atelier-top, 0px) - var(--page-leading)) var(--atelier-bottom, 0px);
         border-radius: 0;
     }
     > #form_sheld { margin-block-start: var(--chlo-composer-gap, 16px); }
     > #chat {
-        margin-block-start: 10px;
+        margin-block-start: var(--page-leading);
         padding-block: var(--page-inset) !important;
         > .mes:not(.smallSysMes) {
             > .for_checkbox:empty { display: none !important; }
@@ -2915,20 +2916,34 @@ body[data-chat-surface="canvas"]:is(.hushstyle, .whisperstyle, .veilstyle, .ripp
     }
     @media (max-width: 1000px) {
         --page-inset: calc(var(--atelier-padding, 16px) * .7);
-        > #chat { margin-block-start: 5px; }
+        --page-leading: 5px;
     }
 }
 
 /* Portrait layouts use their native row spacing. Reserve just the scrollbar
    side of the reading area so Echo's percentage is based on the full row. */
 body[data-chat-surface="canvas"]:is(.echostyle, .ripplestyle)
-#sheld:not(:has(> #chat > .welcomePanel)) > #chat {
-    scrollbar-gutter: stable;
+#sheld:not(:has(> #chat > .welcomePanel)) {
+    /* Messages fade at both ends. Use only the lower half of the same
+       mask on the glass so it stays solid all the way up to the header. */
+    &.atelier-no-fade { --customCSS-ChatGradientBlur: none; }
+    &::before {
+        mask-image: var(--customCSS-ChatGradientBlur);
+        mask-size: 100% 200%;
+        mask-position: bottom;
+    }
+    > #chat { scrollbar-gutter: stable; }
 }
 
-body.echostyle[data-chat-surface="canvas"] #chat .mes:not(.smallSysMes) {
-    .ch_name { padding-inline: 10px; margin-block-end: 13px; text-shadow: none; }
-    .mes_text { background-color: var(--chlo-message-tint); }
+/* Echo Canvas paints the speaker tint once, behind the name and illustration
+   together. Keep the space inside the tint and use the page inset at either end. */
+body.echostyle[data-chat-surface="canvas"] #sheld #chat > .mes:not(.smallSysMes) {
+    background: var(--chlo-message-tint) !important;
+    margin-block: 0 !important;
+    padding-block: calc(8px + var(--atelier-spacing, 16px) / 2);
+    &:first-child { padding-block-start: 0; }
+    &:last-child { padding-block-end: 0; }
+    .ch_name { padding-inline: var(--chlo-padding); }
     @media (min-width: 1001px) {
         &:not([is_system="true"], :has(.edit_textarea)) { --chlo-portrait-min: 200px; }
     }
@@ -2936,6 +2951,8 @@ body.echostyle[data-chat-surface="canvas"] #chat .mes:not(.smallSysMes) {
 
 body.ripplestyle[data-chat-surface="canvas"] #chat .mes:not(.smallSysMes) {
     background-color: var(--chlo-message-tint) !important;
+    /* Ripple's single name rule used the text color at 45% opacity. */
+    .ch_name { border-bottom-color: color-mix(in srgb, var(--SmartThemeBodyColor) 45%, transparent); }
     /* Reserve the original 2:3 portrait space on short turns without
        cropping taller artwork on long turns or exceeding the user's limit. */
     .chlo-artwork::before { min-height: min(150cqw, var(--chlo-portrait-height)); }
@@ -3007,7 +3024,8 @@ body[data-chat-surface="air"].tidestyle #chat .mes[is_user="true"]:not(.smallSys
 }
 
 body.ripplestyle #sheld.atelier-still #chat .mes .chlo-artwork::before { position: relative; }
-#sheld.atelier-fade > #chat:not(:has(> .welcomePanel)) {
+#sheld.atelier-fade > #chat:not(:has(> .welcomePanel)),
+body[data-chat-surface="canvas"]:is(.echostyle, .ripplestyle) #sheld.atelier-fade:not(:has(> #chat > .welcomePanel))::before {
     mask-image: linear-gradient(transparent, black 19px, black calc(100% - 19px), transparent) !important;
 }
 #chat .mes:not(.smallSysMes) {

@@ -2808,7 +2808,7 @@ test('Canvas keeps the original portrait area on short turns and reveals longer 
     });
     expect(echo.radius).toBe('0px');
     expect(echo.inset).toBeLessThanOrEqual(36);
-    expect(echo.gap).toBe(16);
+    expect(echo.gap).toBe(0);
     expect(echo.width).toBe(Math.round(echo.rowWidth * 0.2));
     expect(echo.short).toBe(200);
     expect(echo.tall).toBeGreaterThan(echo.short);
@@ -2826,6 +2826,87 @@ test('Canvas keeps the original portrait area on short turns and reveals longer 
     await expect.poll(() => portrait.evaluate(el => getComputedStyle(el, '::before').height)).toBe('360px');
     await shell.evaluate(el => el.style.setProperty('--atelier-limit', '150px'));
     await expect.poll(() => portrait.evaluate(el => getComputedStyle(el, '::before').height)).toBe('150px');
+});
+
+test('Echo Canvas keeps each speaker tint continuous from name to artwork on desktop and phone', async ({ page }) => {
+    await seedConversation(page);
+    const drawer = await openAppearance(page);
+    await drawer.locator('#chat_display').selectOption('Echo');
+    await drawer.getByRole('button', { name: 'Canvas', exact: true }).click();
+    const chat = page.locator('#chat');
+    await chat.evaluate(el => {
+        el.style.setProperty('--SmartThemeUserMesBlurTintColor', 'rgba(42, 30, 36, 0.14)');
+        el.style.setProperty('--SmartThemeBotMesBlurTintColor', 'rgba(28, 32, 38, 0.12)');
+    });
+    const turns = chat.locator(':scope > .mes');
+    for (const width of [1920, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        const [user, character] = (await turns.all()).slice(-2);
+        await expect(user).toHaveCSS('background-color', 'rgba(42, 30, 36, 0.14)');
+        await expect(character).toHaveCSS('background-color', 'rgba(28, 32, 38, 0.12)');
+        for (const turn of [user, character]) {
+            await expect(turn.locator('.mes_text')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+            await expect(turn.locator('.ch_name')).toHaveCSS('margin-bottom', '10px');
+        }
+        await expect(user).toHaveCSS('padding-bottom', '16px');
+        await expect(character).toHaveCSS('padding-top', '16px');
+    }
+    await drawer.getByRole('button', { name: 'Layout', exact: true }).click();
+    await drawer.getByRole('slider', { name: 'Message spacing', exact: true }).fill('24');
+    await expect(turns.last()).toHaveCSS('padding-top', '20px');
+    await expect(turns.last()).toHaveCSS('margin-top', '0px');
+});
+
+test('Echo and Ripple fade the Canvas glass with the scrolling messages and keep the composer clear', async ({ page }) => {
+    await seedConversation(page, true);
+    const drawer = await openAppearance(page);
+    const shell = page.locator('#sheld');
+    const fade = drawer.getByRole('checkbox', { name: 'Fade chat edges', exact: true });
+    const edges = () => shell.evaluate(el => {
+        const chat = el.querySelector('#chat');
+        const glass = getComputedStyle(el, '::before').maskImage;
+        const text = getComputedStyle(chat).maskImage;
+        return [glass === text, glass.startsWith('linear-gradient('), getComputedStyle(el.querySelector('#form_sheld')).maskImage];
+    });
+    await drawer.getByRole('button', { name: 'Details', exact: true }).click();
+    for (const [name, width] of [['Echo', 1440], ['Ripple', 390]]) {
+        await page.setViewportSize({ width, height: 900 });
+        await drawer.locator('#chat_display').selectOption(name);
+        await drawer.getByRole('button', { name: 'Custom', exact: true }).click();
+        await drawer.getByRole('button', { name: 'Canvas', exact: true }).click();
+        await expect(fade).toBeChecked();
+        await expect.poll(edges).toEqual([true, true, 'none']);
+        await page.locator('#chat').evaluate(chat => { chat.scrollTop = (chat.scrollHeight - chat.clientHeight) / 2; });
+        await fade.uncheck();
+        await expect.poll(edges).toEqual([true, false, 'none']);
+        await fade.check();
+        await expect.poll(edges).toEqual([true, true, 'none']);
+        await drawer.getByRole('button', { name: 'Reset Fade chat edges', exact: true }).click();
+        await expect.poll(edges).toEqual([true, true, 'none']);
+    }
+});
+
+test('Veil Canvas lines up with the preset drawer below the top bar without moving the first message', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 950 });
+    await seedConversation(page, true);
+    await page.evaluate(async () => (await import('/scripts/chlolirium/chat-toolbar/placement.js')).setToolbarPlacement('top'));
+    const drawer = await openAppearance(page);
+    await drawer.locator('#chat_display').selectOption('Veil');
+    await drawer.getByRole('button', { name: 'Canvas', exact: true }).click();
+    await drawer.getByRole('button', { name: 'Close chat appearance', exact: true }).click();
+    const chat = page.locator('#chat');
+    await chat.evaluate(el => { el.scrollTop = 0; });
+    const first = chat.locator(':scope > .mes').first();
+    const before = await first.boundingBox();
+    await page.locator('#rn-left-rail [data-rn-key="aiconfig"]').click();
+    await expect(page.locator('#left-nav-panel')).toHaveClass(/openDrawer/);
+    await expect.poll(() => page.locator('#sheld').evaluate(el => {
+        const glassTop = el.getBoundingClientRect().top + parseFloat(getComputedStyle(el, '::before').top);
+        const drawerTop = document.getElementById('left-nav-panel').getBoundingClientRect().top;
+        const barEnd = document.getElementById('rn-top-bar').getBoundingClientRect().bottom;
+        return [glassTop - drawerTop, glassTop - barEnd].map(x => Math.round(Math.abs(x)));
+    })).toEqual([0, 0]);
+    expect(await first.boundingBox()).toEqual(before);
 });
 
 test('Ripple Canvas keeps both ends clear when scrolling and resizing the composer', async ({ page }) => {
@@ -2847,7 +2928,7 @@ test('Ripple Canvas keeps both ends clear when scrolling and resizing the compos
         const first = chat.querySelector('.mes').getBoundingClientRect().top - box.top;
         chat.scrollTop = chat.scrollHeight;
         const last = box.bottom - chat.querySelector('.mes:last-child').getBoundingClientRect().bottom;
-        return [frame.top + parseFloat(glass.top) - top, form.top - frame.bottom + parseFloat(glass.bottom), first, last].map(Math.round);
+        return [frame.top + parseFloat(glass.top) - top, box.top - top, form.top - frame.bottom + parseFloat(glass.bottom), first, last].map(Math.round);
     });
     for (const [width, above, inset] of [[1920, 10, 15], [390, 5, 11]]) {
         await page.setViewportSize({ width, height: 900 });
@@ -2855,10 +2936,10 @@ test('Ripple Canvas keeps both ends clear when scrolling and resizing the compos
         const gap = drawer.getByRole('slider', { name: 'Composer gap', exact: true });
         await height.press('Home');
         await gap.fill('16');
-        await expect.poll(gaps).toEqual([above, 16, inset, inset]);
+        await expect.poll(gaps).toEqual([0, above, 16, inset, inset]);
         await height.press('End');
         await gap.fill('24');
-        await expect.poll(gaps).toEqual([above, 24, inset, inset]);
+        await expect.poll(gaps).toEqual([0, above, 24, inset, inset]);
     }
 });
 
@@ -2901,8 +2982,9 @@ test('Atelier preview handles all seven styles on every surface', async ({ page 
                         const turns = [...el.querySelectorAll('#chat > .mes')].slice(-2);
                         return {
                             square: sheet.borderRadius === '0px' && sheet.borderTopWidth === '0px' && sheet.boxShadow === 'none',
+                            softGlass: sheet.maskImage.startsWith('linear-gradient('),
                             fullWidth: sheet.left === '0px' && sheet.right === '0px',
-                            followsChat: Math.abs(outer.top + parseFloat(sheet.top) - inner.top) < 1
+                            followsChat: Math.abs(outer.top + parseFloat(sheet.top) + parseFloat(getComputedStyle(chat).marginTop) - inner.top) < 1
                                 && Math.abs(outer.bottom - parseFloat(sheet.bottom) - inner.bottom) < 1,
                             topGap: getComputedStyle(chat).marginTop,
                             composerGap: Math.round(composer.top - inner.bottom),
@@ -2917,13 +2999,25 @@ test('Atelier preview handles all seven styles on every surface', async ({ page 
                                         || (Math.abs(text.left - rect.left) < 1 && Math.abs(text.right - rect.right) < 1));
                             }),
                             divider: getComputedStyle(turns.at(-1)).borderTopWidth,
-                            underlines: turns.map(row => getComputedStyle(row.querySelector('.ch_name')).borderBottomWidth),
+                            underlines: turns.map(row => {
+                                const header = row.querySelector('.ch_name');
+                                const line = getComputedStyle(header);
+                                if (line.borderBottomWidth === '0px') return null;
+                                const bounds = header.getBoundingClientRect();
+                                const column = row.querySelector('.mes_text').getBoundingClientRect();
+                                const fits = Math.abs(bounds.left - column.left) < 1 && Math.abs(bounds.right - column.right) < 1;
+                                const pixel = new OffscreenCanvas(1, 1).getContext('2d');
+                                pixel.fillStyle = line.borderBottomColor;
+                                pixel.fillRect(0, 0, 1, 1);
+                                const opacity = Math.round(pixel.getImageData(0, 0, 1, 1).data[3] * 100 / 255);
+                                return [line.borderBottomWidth, line.borderBottomStyle, opacity, fits];
+                            }),
                         };
                     }), { message: name + ' Canvas at ' + width }).toEqual({
-                        square: true, fullWidth: true, followsChat: true,
+                        square: true, softGlass: portrait, fullWidth: true, followsChat: true,
                         topGap: width === 390 ? '5px' : '10px', composerGap: 16,
                         aligned: true, divider: portrait ? '0px' : '1px',
-                        underlines: name === 'Ripple' ? ['1px', '1px'] : ['0px', '0px'],
+                        underlines: name === 'Ripple' ? Array(2).fill(['1px', 'solid', 45, true]) : [null, null],
                     });
                 }
             }
