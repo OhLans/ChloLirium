@@ -1,7 +1,7 @@
 import { eventSource, event_types, getCurrentChatId, saveSettingsDebounced } from '../../../script.js';
 import { power_user as prefs } from '../../power-user.js';
 import { applyChatAppearance, chatAppearanceChanged, chatSizeControls, chatSurfaceChoices } from '../moonlit-echoes/src/services/chat-controls.js';
-import { artStyles, illustrated, speakers } from '../moonlit-echoes/src/services/chat-art.js';
+import { artStyles, speakers } from '../moonlit-echoes/src/services/chat-art.js';
 import { cleanLook, effectiveAppearance, layers, preview, resolveLook } from '../moonlit-echoes/src/services/atelier.js';
 import { getSettings } from '../moonlit-echoes/src/services/settings-service.js';
 import { getAlphaFromRgba, rgbaToHex } from '../moonlit-echoes/src/utils/color.js';
@@ -63,7 +63,6 @@ export function currentValues() {
         width: prefs.chat_width, spacing: 16, pad: 16, line: 153, para: 10, fontSize: parseInt(theme.messageTextFontSize) || 15,
         nameSize: 16, ink: rgbaToHex(prefs.main_text_color) || '#fff4ea', accent: rgbaToHex(prefs.quote_color) || '#f6d4c3',
         align: 'left', showNames: true, marks: true, quick: true, follow: true, showAvatar: !current.hideAvatars[style],
-        fade: illustrated(style) && look.surface === 'canvas' && theme['customCSS-ChatGradientBlur'] !== 'none',
         avatarSize: parseInt(theme['custom-ChatAvatar']) || 40, portraitHeight: parseInt(theme['custom-EchoAvatarHeight']) || 300,
         portraitWidth: style === 6 ? 21 : parseInt(theme['custom-EchoAvatarWidth']) || 25,
         bannerWidth: style === 8 ? 65 : parseInt(theme.customWhisperAvatarWidth) || 100,

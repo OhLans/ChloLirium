@@ -786,8 +786,7 @@ input[type="range"] {
 
 /* A thin native scrollbar needs an explicit transparent track on Windows.
    Keep the thumb available on touch screens and honor forced colors. */
-body:is([data-chat-surface="cards"], [data-chat-surface="air"],
-    [data-chat-surface="canvas"]:is(.hushstyle, .whisperstyle, .veilstyle, .ripplestyle, .echostyle))
+body[data-chat-surface]
 #sheld:where(:not(:has(> #chat > .welcomePanel))) > #chat {
     scrollbar-width: thin;
     scrollbar-gutter: stable both-edges;
@@ -2894,16 +2893,28 @@ body.reduced-motion .chlo-frame, .chlo-frame[data-play="still"] {
     }
     &.atelier-include::after { bottom: 0; }
 }
-/* Keep the space above the transcript inside the square Canvas. The glass
-   starts below the header in either toolbar placement and ends above the composer. */
+/* The canvas spans the whole chat window, including the composer. The
+   transcript can scroll and resize without moving either edge of the tint. */
+body[data-chat-surface="canvas"]:not(.movingUI, .waifuMode) #sheld:not(:has(> #chat > .welcomePanel)) {
+    --chlo-chat-available-height: calc(100dvh - var(--chlo-chat-top));
+    bottom: 0;
+}
+body[data-chat-surface="canvas"] #sheld:not(:has(> #chat > .welcomePanel)) {
+    &::before {
+        border-radius: 0;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+    > #chat {
+        mask-image: none;
+        -webkit-mask-image: none;
+    }
+}
+
 body[data-chat-surface="canvas"]:is(.hushstyle, .whisperstyle, .veilstyle, .ripplestyle, .echostyle)
 #sheld:not(:has(> #chat > .welcomePanel)) {
     --page-inset: var(--atelier-padding, clamp(12px, var(--customMesPadding, 20px), 36px));
     --page-leading: 10px;
-    &::before {
-        inset-block: max(0px, var(--atelier-top, 0px) - var(--page-leading)) var(--atelier-bottom, 0px);
-        border-radius: 0;
-    }
     > #form_sheld { margin-block-start: var(--chlo-composer-gap, 16px); }
     > #chat {
         margin-block-start: var(--page-leading);
@@ -2924,28 +2935,42 @@ body[data-chat-surface="canvas"]:is(.hushstyle, .whisperstyle, .veilstyle, .ripp
    side of the reading area so Echo's percentage is based on the full row. */
 body[data-chat-surface="canvas"]:is(.echostyle, .ripplestyle)
 #sheld:not(:has(> #chat > .welcomePanel)) {
-    /* Messages fade at both ends. Use only the lower half of the same
-       mask on the glass so it stays solid all the way up to the header. */
-    &.atelier-no-fade { --customCSS-ChatGradientBlur: none; }
-    &::before {
-        mask-image: var(--customCSS-ChatGradientBlur);
-        mask-size: 100% 200%;
-        mask-position: bottom;
-    }
     > #chat { scrollbar-gutter: stable; }
 }
 
-/* Echo Canvas paints the speaker tint once, behind the name and illustration
-   together. Keep the space inside the tint and use the page inset at either end. */
+/* Echo frames the portrait and prose together, leaving the speaker and
+   controls on the canvas. Clip short turns without shrinking the portrait. */
+body.echostyle[data-chat-surface="canvas"] :is(#sheld, dialog.chlo-art-editor) {
+    --chlo-chat-corners: 10px;
+}
 body.echostyle[data-chat-surface="canvas"] #sheld #chat > .mes:not(.smallSysMes) {
-    background: var(--chlo-message-tint) !important;
+    --echo-inset: var(--atelier-padding, 20px);
     margin-block: 0 !important;
     padding-block: calc(8px + var(--atelier-spacing, 16px) / 2);
     &:first-child { padding-block-start: 0; }
     &:last-child { padding-block-end: 0; }
-    .ch_name { padding-inline: var(--chlo-padding); }
-    @media (min-width: 1001px) {
-        &:not([is_system="true"], :has(.edit_textarea)) { --chlo-portrait-min: 200px; }
+    .ch_name { padding-inline: 10px; margin-block-end: 16px; }
+    .mes_text {
+        box-sizing: border-box;
+        width: 100%;
+        overflow: clip;
+        border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
+        border-radius: var(--chlo-chat-corners);
+        background-color: var(--chlo-message-tint);
+        box-shadow: 3px 3px 8px rgb(0 0 0 / 3%);
+        padding: var(--atelier-padding, min(16px, var(--echo-inset))) var(--echo-inset) !important;
+    }
+    &:not([is_system="true"], :has(.edit_textarea)) {
+        &[is_user="true"] .mes_text { padding-inline-start: var(--chlo-portrait-width) !important; }
+        &:not([is_user="true"]) .mes_text { padding-inline-end: var(--chlo-portrait-width) !important; }
+        @media (min-width: 1001px) { --chlo-portrait-min: 200px; }
+    }
+    .mes_text::before {
+        max-height: var(--chlo-portrait-limit);
+    }
+    @media (max-width: 1000px) {
+        --echo-inset: var(--atelier-padding, 12px);
+        .ch_name { margin-block-end: 10px; }
     }
 }
 
@@ -3024,8 +3049,7 @@ body[data-chat-surface="air"].tidestyle #chat .mes[is_user="true"]:not(.smallSys
 }
 
 body.ripplestyle #sheld.atelier-still #chat .mes .chlo-artwork::before { position: relative; }
-#sheld.atelier-fade > #chat:not(:has(> .welcomePanel)),
-body[data-chat-surface="canvas"]:is(.echostyle, .ripplestyle) #sheld.atelier-fade:not(:has(> #chat > .welcomePanel))::before {
+#sheld.atelier-fade > #chat:not(:has(> .welcomePanel)) {
     mask-image: linear-gradient(transparent, black 19px, black calc(100% - 19px), transparent) !important;
 }
 #chat .mes:not(.smallSysMes) {

@@ -101,6 +101,7 @@ export function effectiveAppearance(settings, look = resolveLook(settings)) {
 
 export function paintLook(shell, v) {
     const body = document.body;
+    const detached = v.surface !== 'canvas';
     const paper = v.surface === 'air' && v.tint === '#f7ebd8';
     const px = n => n === undefined ? null : n + 'px';
     // Keep an inherited alpha live when only the RGB swatch changes.
@@ -125,8 +126,8 @@ export function paintLook(shell, v) {
         else shell.style.setProperty(key, String(val));
     }
     for (const [key, flag] of Object.entries({
-        focus: v.areaOn, include: v.areaComposer, still: v.follow === false, anonymous: v.showNames === false,
-        bold: v.bold, italic: v.italic, fade: v.fade, 'no-fade': v.fade === false, line: v.line, para: v.para !== undefined,
+        focus: detached && v.areaOn, include: detached && v.areaComposer, still: v.follow === false, anonymous: v.showNames === false,
+        bold: v.bold, italic: v.italic, fade: detached && v.fade, line: v.line, para: v.para !== undefined,
         font: v.font, size: v.fontSize, align: v.align, ink: v.ink, accent: v.accent, names: v.nameFont || v.nameSize,
         spacing: v.spacing !== undefined, hiddenMarks: v.marks === false, hideCopy: v.quick === false,
     })) shell.classList.toggle('atelier-' + key, Boolean(flag));

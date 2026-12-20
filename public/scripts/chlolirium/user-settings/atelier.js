@@ -113,7 +113,7 @@ export function mountAtelier(root) {
     const glass = element('div', 'atelier-stack');
     panels.append(glass);
     slide(glass, 'opacity', 'Panel opacity');
-    slide(glass, 'blur', 'Panel blur', ' px');
+    const panelBlur = slide(glass, 'blur', 'Panel blur', ' px');
     color(glass, 'tint', 'Tint');
     const wallpaper = group(sections.Glass, 'Background effects');
     slide(wallpaper, 'dim', 'Dim scenery');
@@ -142,7 +142,7 @@ export function mountAtelier(root) {
     const avatar = slide(options, 'avatarSize', 'Icon size', ' px');
     const conversation = group(sections.Details, 'Conversation');
     toggle(conversation, 'showTitle', 'Chapter title');
-    toggle(conversation, 'fade', 'Fade chat edges');
+    const fade = toggle(conversation, 'fade', 'Fade chat edges');
     toggle(conversation, 'marks', 'Checkpoint buttons');
     toggle(conversation, 'quick', 'Copy button');
     const diagram = element('div', 'atelier-diagram');
@@ -182,6 +182,7 @@ export function mountAtelier(root) {
             : 'Only ' + styleName() + ' changes. Other settings follow Shared.';
         undo.disabled = !historyAvailable(false);
         redo.disabled = !historyAvailable(true);
+        area.hidden = panelBlur.hidden = fade.hidden = v.surface === 'canvas';
         effect.hidden = !v.areaOn;
         warning.hidden = !document.body.classList.contains('no-blur') && !matchMedia('(prefers-reduced-transparency: reduce)').matches;
         panels.hidden = v.surface === 'air';

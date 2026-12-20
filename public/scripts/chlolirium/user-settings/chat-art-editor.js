@@ -85,7 +85,8 @@ function cropControls(body, art, style, src, role, icon) {
     crop.classList.toggle('figure', illustrated(style));
     if (illustrated(style)) {
         crop.classList.toggle('on-right', !left);
-        crop.style.setProperty('--chlo-chat-corners', (effectiveAppearance(power_user).corners ?? 16) + 'px');
+        const corners = effectiveAppearance(power_user).corners;
+        if (corners !== null) crop.style.setProperty('--chlo-chat-corners', corners + 'px');
     }
     crop.style.setProperty('--mes-avatar-url', 'url(' + JSON.stringify(src) + ')');
     const paint = () => paintArtwork(crop, art);
