@@ -181,7 +181,7 @@ export function addChatWindowControls(size, composer, addChatWidth) {
     range(composer, 'inputHeight', t`Composer height`);
     range(composer, 'inputCorners', t`Composer corner radius`);
     range(composer, 'inputGap', t`Composer gap`);
-    composer.append(element('small', 'chlo-appearance-note', t`Composer gap applies to styles without a canvas.`));
+    composer.append(element('small', 'chlo-appearance-note', t`On Canvas, the gap applies to Echo, Ripple, Whisper, Veil and Hush.`));
     const reset = button(t`Reset chat layout`, () => {
         const changes = { position: 'center', width: undefined };
         for (const [key, { fallback }] of Object.entries(chatSizeControls)) changes[key] = fallback;

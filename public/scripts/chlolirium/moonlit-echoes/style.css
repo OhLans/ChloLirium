@@ -2894,12 +2894,29 @@ body.reduced-motion .chlo-frame, .chlo-frame[data-play="still"] {
     }
     &.atelier-include::after { bottom: 0; }
 }
-/* Canvas uses the entire chat backdrop, including the space behind the
-   composer. Corner controls still apply to the artwork and message bodies. */
+/* Keep the square glass aligned with the scrollport as the composer grows.
+   The vertical gaps live outside the glass and stay put while scrolling. */
 body[data-chat-surface="canvas"]:is(.hushstyle, .whisperstyle, .veilstyle, .ripplestyle, .echostyle)
 #sheld:not(:has(> #chat > .welcomePanel)) {
-    &::before { border-radius: 0; }
-    > #chat > .mes:not(.smallSysMes) > .for_checkbox:empty { display: none !important; }
+    --page-inset: var(--atelier-padding, clamp(12px, var(--customMesPadding, 20px), 36px));
+    &::before {
+        inset-block: var(--atelier-top, 0) var(--atelier-bottom, 0);
+        border-radius: 0;
+    }
+    > #form_sheld { margin-block-start: var(--chlo-composer-gap, 16px); }
+    > #chat {
+        margin-block-start: 10px;
+        padding-block: var(--page-inset) !important;
+        > .mes:not(.smallSysMes) {
+            > .for_checkbox:empty { display: none !important; }
+            &:first-child { margin-block-start: 0 !important; }
+            &:last-child { margin-block-end: 0 !important; }
+        }
+    }
+    @media (max-width: 1000px) {
+        --page-inset: calc(var(--atelier-padding, 16px) * .7);
+        > #chat { margin-block-start: 5px; }
+    }
 }
 
 /* Portrait layouts use their native row spacing. Reserve just the scrollbar
@@ -2926,10 +2943,9 @@ body.ripplestyle[data-chat-surface="canvas"] #chat .mes:not(.smallSysMes) {
 
 body[data-chat-surface="canvas"]:is(.hushstyle, .whisperstyle, .veilstyle)
 #sheld:not(:has(> #chat > .welcomePanel)) {
-    --page-inset: var(--atelier-padding, clamp(12px, var(--customMesPadding, 20px), 36px));
     --page-gap: calc(10px + var(--atelier-spacing, 16px));
     --page-radius: var(--chlo-chat-corners, 16px);
-    > #chat { padding: var(--page-inset) !important; }
+    > #chat { padding-inline: var(--page-inset) !important; }
     > #chat > .mes:not(.smallSysMes) {
         --turn-start: var(--page-gap);
         --turn-end: var(--page-gap);
@@ -2945,7 +2961,6 @@ body[data-chat-surface="canvas"]:is(.hushstyle, .whisperstyle, .veilstyle)
         &.lastInContext::after { top: 0; }
     }
     @media (max-width: 1000px) {
-        --page-inset: calc(var(--atelier-padding, 16px) * .7);
         --page-gap: calc(8px + var(--atelier-spacing, 16px) * .7);
     }
 }

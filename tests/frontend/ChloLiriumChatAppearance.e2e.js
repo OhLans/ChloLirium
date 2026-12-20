@@ -2828,6 +2828,40 @@ test('Canvas keeps the original portrait area on short turns and reveals longer 
     await expect.poll(() => portrait.evaluate(el => getComputedStyle(el, '::before').height)).toBe('150px');
 });
 
+test('Ripple Canvas keeps both ends clear when scrolling and resizing the composer', async ({ page }) => {
+    await seedConversation(page, true);
+    await page.evaluate(async () => (await import('/scripts/chlolirium/chat-toolbar/placement.js')).setToolbarPlacement('top'));
+    const drawer = await openAppearance(page);
+    await drawer.locator('#chat_display').selectOption('Ripple');
+    await drawer.getByRole('button', { name: 'Canvas', exact: true }).click();
+    await drawer.getByRole('button', { name: 'Layout', exact: true }).click();
+    const shell = page.locator('#sheld');
+    const gaps = () => shell.evaluate(el => {
+        const chat = el.querySelector('#chat');
+        const glass = getComputedStyle(el, '::before');
+        const frame = el.getBoundingClientRect();
+        const top = Math.max(frame.top, document.getElementById('chlo-toolbar-native-slot').getBoundingClientRect().bottom);
+        const form = el.querySelector('#form_sheld').getBoundingClientRect();
+        const box = chat.getBoundingClientRect();
+        chat.scrollTop = 0;
+        const first = chat.querySelector('.mes').getBoundingClientRect().top - box.top;
+        chat.scrollTop = chat.scrollHeight;
+        const last = box.bottom - chat.querySelector('.mes:last-child').getBoundingClientRect().bottom;
+        return [frame.top + parseFloat(glass.top) - top, form.top - frame.bottom + parseFloat(glass.bottom), first, last].map(Math.round);
+    });
+    for (const [width, above, inset] of [[1920, 10, 15], [390, 5, 11]]) {
+        await page.setViewportSize({ width, height: 900 });
+        const height = drawer.getByRole('slider', { name: 'Composer height', exact: true });
+        const gap = drawer.getByRole('slider', { name: 'Composer gap', exact: true });
+        await height.press('Home');
+        await gap.fill('16');
+        await expect.poll(gaps).toEqual([above, 16, inset, inset]);
+        await height.press('End');
+        await gap.fill('24');
+        await expect.poll(gaps).toEqual([above, 24, inset, inset]);
+    }
+});
+
 test('Atelier preview handles all seven styles on every surface', async ({ page }) => {
     test.setTimeout(120000);
     await seedConversation(page, true);
@@ -2860,10 +2894,18 @@ test('Atelier preview handles all seven styles on every surface', async ({ page 
                     const portrait = ['Echo', 'Ripple'].includes(name);
                     await expect.poll(() => shell.evaluate(el => {
                         const sheet = getComputedStyle(el, '::before');
+                        const outer = el.getBoundingClientRect();
+                        const chat = el.querySelector('#chat');
+                        const inner = chat.getBoundingClientRect();
+                        const composer = el.querySelector('#form_sheld').getBoundingClientRect();
                         const turns = [...el.querySelectorAll('#chat > .mes')].slice(-2);
                         return {
                             square: sheet.borderRadius === '0px' && sheet.borderTopWidth === '0px' && sheet.boxShadow === 'none',
-                            fullSize: [sheet.top, sheet.right, sheet.bottom, sheet.left].every(edge => edge === '0px'),
+                            fullWidth: sheet.left === '0px' && sheet.right === '0px',
+                            followsChat: Math.abs(outer.top + parseFloat(sheet.top) - inner.top) < 1
+                                && Math.abs(outer.bottom - parseFloat(sheet.bottom) - inner.bottom) < 1,
+                            topGap: getComputedStyle(chat).marginTop,
+                            composerGap: Math.round(composer.top - inner.bottom),
                             aligned: turns.every(row => {
                                 const css = getComputedStyle(row);
                                 const text = row.querySelector('.mes_text').getBoundingClientRect();
@@ -2878,7 +2920,9 @@ test('Atelier preview handles all seven styles on every surface', async ({ page 
                             underlines: turns.map(row => getComputedStyle(row.querySelector('.ch_name')).borderBottomWidth),
                         };
                     }), { message: name + ' Canvas at ' + width }).toEqual({
-                        square: true, fullSize: true, aligned: true, divider: portrait ? '0px' : '1px',
+                        square: true, fullWidth: true, followsChat: true,
+                        topGap: width === 390 ? '5px' : '10px', composerGap: 16,
+                        aligned: true, divider: portrait ? '0px' : '1px',
                         underlines: name === 'Ripple' ? ['1px', '1px'] : ['0px', '0px'],
                     });
                 }
