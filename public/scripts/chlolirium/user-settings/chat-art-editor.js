@@ -1,6 +1,7 @@
-import { saveSettingsDebounced } from '../../../script.js';
+import { changeLook } from './atelier-state.js';
+import { effectiveAppearance } from '../moonlit-echoes/src/services/atelier.js';
 import { power_user } from '../../power-user.js';
-import { applyChatAppearance, chatAppearanceChanged } from '../moonlit-echoes/src/services/chat-controls.js';
+import { chatAppearanceChanged } from '../moonlit-echoes/src/services/chat-controls.js';
 import { artStyles, artwork, decoration, designs, illustrated, speakers } from '../moonlit-echoes/src/services/chat-art.js';
 import { paintFrame } from '../moonlit-echoes/src/ui/avatar-frames.js';
 import { paintArtwork } from '../moonlit-echoes/src/ui/chat-artwork.js';
@@ -14,7 +15,7 @@ function latestTurn(role) {
 
 // Bound each theme asset. Decoding and re-encoding also strips metadata,
 // embedded animation and any markup from externally supplied images.
-async function imageData(file, frame) {
+export async function imageData(file, frame) {
     if (!file || !/^image\/(png|jpeg|webp|avif)$/i.test(file.type) || file.size > 16 * 1024 * 1024) {
         throw new Error('Choose a PNG, JPEG, WebP or AVIF under 16 MB.');
     }
@@ -73,9 +74,10 @@ function slider(parent, obj, key, title, min, max, paint, units = '%') {
     return sync;
 }
 
-function cropControls(body, art, style, src, role) {
+function cropControls(body, art, style, src, role, icon) {
     const crop = element('div', 'chlo-art-crop');
     crop.tabIndex = 0;
+    crop.classList.toggle('icon', icon);
     const left = style === 6 || (role === 'persona' && [3, 8].includes(style));
     crop.style.setProperty('--chlo-art-side', left ? 'var(--chlo-art-left)' : 'var(--chlo-art-right)');
     crop.setAttribute('role', 'group');
@@ -83,7 +85,7 @@ function cropControls(body, art, style, src, role) {
     crop.classList.toggle('figure', illustrated(style));
     if (illustrated(style)) {
         crop.classList.toggle('on-right', !left);
-        crop.style.setProperty('--chlo-chat-corners', (power_user.chat_appearance.corners ?? 16) + 'px');
+        crop.style.setProperty('--chlo-chat-corners', (effectiveAppearance(power_user).corners ?? 16) + 'px');
     }
     crop.style.setProperty('--mes-avatar-url', 'url(' + JSON.stringify(src) + ')');
     const paint = () => paintArtwork(crop, art);
@@ -94,8 +96,8 @@ function cropControls(body, art, style, src, role) {
         slider(body, art, 'y', 'Vertical position', 0, 100, paint),
     ];
     if (!illustrated(style)) slider(body, art, 'height', 'Banner height', 78, 180, paint, ' px');
-    slider(body, art, 'fade', 'Edge fade', 2, 100, paint);
-    slider(body, art, 'opacity', 'Art opacity', 10, 100, paint);
+    if (!icon) slider(body, art, 'fade', 'Edge fade', 2, 100, paint);
+    if (!icon) slider(body, art, 'opacity', 'Art opacity', 10, 100, paint);
     choices(body, 'Orientation', [[false, 'Original'], [true, 'Flip image']], art.flip, value => {
         art.flip = value;
         paint();
@@ -165,13 +167,15 @@ function frameControls(body, fx, src) {
     paint();
 }
 
-function openEditor(frames, initialRole = 'character', initialTurn) {
+function openEditor(frames, initialRole = 'character', initialTurn, icon = false) {
     const style = power_user.chat_display;
-    const appearance = power_user.chat_appearance;
-    const draft = structuredClone(frames ? appearance.decorations : appearance.illustrations[style]);
+    const appearance = effectiveAppearance(power_user);
+    const original = icon ? Object.fromEntries(speakers.map(who => [who, appearance[who + 'Icon'] || artwork(3, { y: 50 }, who)]))
+        : frames ? appearance.decorations : appearance.illustrations[style];
+    const draft = structuredClone(original);
     let role = initialRole;
     const dialog = element('dialog', 'chlo-art-editor');
-    const title = frames ? 'Avatar decorations' : illustrated(style) ? 'Portraits' : 'Banners';
+    const title = icon ? 'Avatar framing' : frames ? 'Avatar decorations' : illustrated(style) ? 'Portraits' : 'Banners';
     dialog.setAttribute('aria-label', title);
     const header = element('header', 'chlo-art-content');
     header.append(element('h2', '', title));
@@ -186,13 +190,17 @@ function openEditor(frames, initialRole = 'character', initialTurn) {
         const src = turn?.dataset.avatarOriginal || '/img/ai4.png';
         if (frames) frameControls(content, entry, src);
         else {
-            choices(content, 'Artwork', [['portrait', 'Portrait'], ['magnolias', 'Magnolias'], ['roses', 'Roses']], entry.image ? '' : entry.source, source => {
+            if (!icon) choices(content, 'Artwork', [['portrait', 'Portrait'], ['magnolias', 'Magnolias'], ['roses', 'Roses']], entry.image ? '' : entry.source, source => {
                 entry.source = source;
                 entry.image = '';
                 draw();
             });
             if (illustrated(style)) content.style.setProperty('--mes-art-ratio', turn?.style.getPropertyValue('--mes-art-ratio') || '');
-            cropControls(content, entry, style, src, role);
+            if (icon && entry.image) content.append(button('Use original avatar', () => {
+                entry.image = '';
+                draw();
+            }));
+            cropControls(content, entry, icon ? 3 : style, src, role, icon);
         }
         const file = element('input');
         file.type = 'file';
@@ -229,16 +237,15 @@ function openEditor(frames, initialRole = 'character', initialTurn) {
         draw();
     });
     footer.append(button('Reset', () => {
-        draft[role] = frames ? decoration(role) : artwork(style, null, role);
+        draft[role] = icon ? artwork(3, { y: 50 }, role) : frames ? decoration(role) : artwork(style, null, role);
         status.textContent = '';
         draw();
     }), button('Cancel', () => dialog.close()), button('Save', () => {
-        const current = power_user.chat_appearance;
-        if (frames) current.decorations = draft;
-        else current.illustrations[style] = draft;
-        applyChatAppearance(power_user);
-        window.updateAvatars?.();
-        saveSettingsDebounced();
+        const changes = {};
+        for (const who of speakers) {
+            if (JSON.stringify(original[who]) !== JSON.stringify(draft[who])) changes[who + (icon ? 'Icon' : frames ? 'Frame' : 'Art')] = draft[who];
+        }
+        if (Object.keys(changes).length) changeLook(changes);
         dialog.close();
     }));
     dialog.append(header, content, status, footer);
@@ -257,9 +264,11 @@ export function mountArtControls(root) {
     const art = button('Portraits', () => {
         if (artStyles.includes(power_user.chat_display)) openEditor(false);
     });
-    root.append(art, frames);
+    const framing = button('Avatar framing', () => openEditor(false, 'character', null, true));
+    root.append(art, framing, frames);
     const sync = () => {
         const style = power_user.chat_display;
+        framing.hidden = frames.hidden = illustrated(style) || style === 2;
         art.hidden = !artStyles.includes(style);
         art.textContent = illustrated(style) ? 'Portraits' : 'Banners';
     };

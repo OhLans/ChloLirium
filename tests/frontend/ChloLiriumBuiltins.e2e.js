@@ -3234,6 +3234,7 @@ async function openToolbarPlacement(page) {
     await page.locator('#user-settings-button > .drawer-toggle').evaluate(button => button.click());
     await drawer.getByRole('button', { name: /^Interface/ }).click();
     await drawer.getByRole('button', { name: /^Chat Interface/ }).click();
+    await drawer.getByRole('button', { name: 'Layout', exact: true }).click();
     return drawer.getByRole('combobox', { name: 'Top Info Bar placement' });
 }
 

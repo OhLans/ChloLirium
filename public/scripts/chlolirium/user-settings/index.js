@@ -1,3 +1,4 @@
+import { finishPreview } from './atelier-state.js';
 import { eventSource, event_types } from '../../../script.js';
 import { t } from '../../i18n.js';
 import { getAppliedThemeName } from '../../power-user.js';
@@ -34,7 +35,7 @@ function expandParents(node, page) {
 
 function isSearchable(node, page) {
     for (let parent = node; parent && parent !== page; parent = parent.parentElement) {
-        if (parent.hidden || parent.classList.contains('displayNone')) return false;
+        if ((parent.hidden && !parent.dataset.atelierTab) || parent.classList.contains('displayNone')) return false;
         if (parent.style.display === 'none' && !parent.classList.contains('inline-drawer-content')) return false;
     }
     return !node.hasAttribute('data-for') && node.dataset.settingsSearch !== 'ignore';
@@ -100,6 +101,7 @@ export function initUserSettings() {
     }
 
     function openPage(id, { focus = true } = {}) {
+        if (!['appearance-interface', 'shortcut-interface', 'appearance-chat'].includes(id)) finishPreview();
         current = id;
         const shortcut = isAppearanceShortcut(id);
         heading.textContent = shortcut ? t`Chat appearance` : names[id] ?? 'User Settings';
@@ -113,7 +115,7 @@ export function initUserSettings() {
         close.setAttribute('aria-label', shortcut ? t`Close chat appearance` : t`Close User Settings`);
         close.title = close.getAttribute('aria-label');
         for (const [key, tab] of appearanceTabButtons) tab.setAttribute('aria-pressed', String(key === id));
-        const visible = id === 'shortcut-interface' || id === 'appearance-interface' ? ['appearance-chat', 'appearance-layout']
+        const visible = id === 'shortcut-interface' || id === 'appearance-interface' ? ['appearance-chat']
             : id === 'shortcut-colors' ? ['appearance-colors'] : [id];
         for (const [key, page] of Object.entries(pages)) page.hidden = !visible.includes(key);
         themeLabel.textContent = themeDisplayName(getAppliedThemeName()) || 'Themes';
@@ -128,6 +130,8 @@ export function initUserSettings() {
 
     function reveal(node, page) {
         navigate(page, { focus: false });
+        const tab = node.closest('[data-atelier-tab]')?.dataset.atelierTab;
+        if (tab) pages[page].querySelector('[data-atelier-open="' + tab + '"]')?.click();
         expandParents(node, pages[page]);
         if (node.tagName === 'SUMMARY' && node.parentElement.tagName === 'DETAILS') node.parentElement.open = true;
         node.focus({ preventScroll: true });

@@ -1,5 +1,6 @@
 import { normalizeSpeakerDefaults } from '../../../speaker-styles/model.js';
-import { artStyles, illustrated, normalizeChatArt } from './chat-art.js';
+import { cleanLook, effectiveAppearance, paintLook, resolveLook, surfaces } from './atelier.js';
+import { illustrated, normalizeChatArt } from './chat-art.js';
 
 // Preserve the public numeric IDs. Zero was Flat and now opens Hush.
 export function resolveChatStyle(style) {
@@ -7,8 +8,7 @@ export function resolveChatStyle(style) {
 }
 
 export const chatStyleClasses = ['flatchat', 'bubblechat', 'documentstyle', 'echostyle', 'whisperstyle', 'hushstyle', 'ripplestyle', 'tidestyle', 'veilstyle'];
-export const chatSurfaceChoices = artStyles;
-const alwaysDetached = [1, 5, 7];
+export const chatSurfaceChoices = [3, 6, 4, 8, 5, 7, 1];
 
 export const chatSizeControls = {
     height: { min: 50, max: 100, fallback: 100, suffix: '%' },
@@ -49,7 +49,10 @@ export function normalizeChatAppearance(value, style, legacyHide) {
     const hideAvatars = {};
     for (const id of chatSurfaceChoices) {
         const choice = saved?.surface?.[id];
-        if (!saved || choice === 'cards' || (id === 8 && choice !== 'canvas')) surface[id] = 'cards';
+        if (choice === 'air') surface[id] = choice;
+        else if ([1, 5, 7].includes(id)) {
+            if (choice === 'canvas') surface[id] = choice;
+        } else if (!saved || choice === 'cards' || (id === 8 && choice !== 'canvas')) surface[id] = 'cards';
     }
     for (let id = 0; id < chatStyleClasses.length; id++) {
         if (saved?.hideAvatars?.[id] === true) hideAvatars[id] = true;
@@ -61,7 +64,8 @@ export function normalizeChatAppearance(value, style, legacyHide) {
     // distinguishes a saved Veil choice from a theme predating that style.
     if (!surface[8]) surface[8] = 'canvas';
     const dim = Number.isFinite(saved?.dim) ? Math.max(0, Math.min(100, Math.round(saved.dim))) : 21;
-    const appearance = { ...normalizeChatArt(saved), dim, surface, hideAvatars, position: saved?.position === 'right' ? 'right' : 'center' };
+    const appearance = { ...normalizeChatArt(saved), dim, surface, hideAvatars, position: ['left', 'right'].includes(saved?.position) ? saved.position : 'center' };
+    if (saved?.atelier) appearance.atelier = cleanLook(saved.atelier);
     appearance.messageControls = normalizeMessageControls(saved?.messageControls);
     if (saved && Object.hasOwn(saved, 'speakerDefaults')) appearance.speakerDefaults = normalizeSpeakerDefaults(saved.speakerDefaults);
     for (const [key, { min, max, fallback }] of Object.entries(chatSizeControls)) {
@@ -72,7 +76,9 @@ export function normalizeChatAppearance(value, style, legacyHide) {
 }
 
 export function chatSurfaceForStyle(appearance, style) {
-    return alwaysDetached.includes(style) || (chatSurfaceChoices.includes(style) && appearance.surface[style] === 'cards') ? 'cards' : 'canvas';
+    if (!chatSurfaceChoices.includes(style)) return 'canvas';
+    const value = appearance.surface[style];
+    return surfaces.includes(value) ? value : [1, 5, 7].includes(style) ? 'cards' : 'canvas';
 }
 
 export const chatAppearanceChanged = 'chlo:chat-appearance-changed';
@@ -81,8 +87,9 @@ export const chatAppearanceChanged = 'chlo:chat-appearance-changed';
  * the live value for the selected style, including for installed add-ons. */
 export function applyChatAppearance(settings) {
     const style = settings.chat_display;
-    const appearance = normalizeChatAppearance(settings.chat_appearance, style, settings.hideChatAvatars_enabled);
-    settings.chat_appearance = appearance;
+    settings.chat_appearance = normalizeChatAppearance(settings.chat_appearance, style, settings.hideChatAvatars_enabled);
+    const look = resolveLook(settings);
+    const appearance = effectiveAppearance(settings, look);
     const hide = illustrated(style) || appearance.hideAvatars[style] === true;
     document.body.style.setProperty('--chlo-scenery-dim', appearance.dim + '%');
     settings.hideChatAvatars_enabled = hide;
@@ -97,6 +104,7 @@ export function applyChatAppearance(settings) {
     }
 
     const shell = document.getElementById('sheld');
+    if (shell) paintLook(shell, look);
     const controls = appearance.messageControls;
     const properties = {
         '--chlo-chat-height-scale': appearance.height / 100,

@@ -107,8 +107,8 @@ input[type='checkbox'] {
 
 /* Background Effect 背景模糊 */
 #bg1, #bg_custom {
-    opacity: var(--customCSS-bg-opacity , 1);
-    filter: blur(calc(var(--customCSS-bg-blur, 0) * 1px)) brightness(calc(100% - var(--chlo-scenery-dim, 21%))) !important;
+    opacity: var(--atelier-scene-opacity, var(--customCSS-bg-opacity, 1));
+    filter: blur(calc(var(--atelier-scene-blur, var(--customCSS-bg-blur, 0)) * 1px)) brightness(calc(100% - var(--chlo-scenery-dim, 21%))) !important;
 }
 
 /* Hyperlinks 超連結 */
@@ -785,7 +785,7 @@ input[type="range"] {
 }
 
 /* The welcome panel owns its layout even when the next chat uses cards. */
-body[data-chat-surface="cards"] #sheld:where(:not(:has(> #chat > .welcomePanel))) {
+body:is([data-chat-surface="cards"], [data-chat-surface="air"]) #sheld:where(:not(:has(> #chat > .welcomePanel))) {
     --chlo-detached-gap: var(--chlo-composer-gap, 16px);
     background: none;
     -webkit-backdrop-filter: none;
@@ -827,7 +827,13 @@ body[data-chat-surface="cards"] #sheld:where(:not(:has(> #chat > .welcomePanel))
 
 @media (min-width: 1001px) {
     body:not(.movingUI, .waifuMode) #sheld {
-        width: min(var(--sheldWidth), calc(100dvw - 2 * var(--chlo-settings-inset)));
+        width: min(var(--atelier-width, var(--sheldWidth)), calc(100dvw - 2 * var(--chlo-settings-inset)));
+    }
+
+    body[data-chat-position="left"]:not(.movingUI, .waifuMode) #sheld {
+        left: max(16px, var(--chlo-settings-inset));
+        right: auto;
+        margin-inline: 0;
     }
 
     body[data-chat-position="right"]:not(.movingUI, .waifuMode) {
@@ -838,7 +844,7 @@ body[data-chat-surface="cards"] #sheld:where(:not(:has(> #chat > .welcomePanel))
             left: auto;
             right: var(--chlo-chat-end-offset);
             margin-inline: 0;
-            width: min(var(--sheldWidth), calc(100dvw - var(--chlo-settings-inset) - var(--chlo-chat-end-offset)));
+            width: min(var(--atelier-width, var(--sheldWidth)), calc(100dvw - var(--chlo-settings-inset) - var(--chlo-chat-end-offset)));
         }
     }
 }
@@ -1001,7 +1007,7 @@ body[data-chat-surface="cards"] #sheld:where(:not(:has(> #chat > .welcomePanel))
     --chlo-message-tint: var(--SmartThemeBotMesBlurTintColor);
     flex-shrink: 0;
     --chlo-chat-line: color-mix(in srgb, var(--SmartThemeBodyColor) 21%, transparent);
-    --chlo-padding: clamp(12px, var(--customMesPadding, 20px), 36px);
+    --chlo-padding: var(--atelier-padding, clamp(12px, var(--customMesPadding, 20px), 36px));
     &[is_user="true"] { --chlo-message-tint: var(--SmartThemeUserMesBlurTintColor); }
 }
 
@@ -1050,7 +1056,7 @@ body[data-chat-surface="cards"]:is(.whisperstyle, .veilstyle, .ripplestyle, .hus
     border-radius: var(--chlo-chat-corners, 16px);
 }
 
-body[data-chat-surface="canvas"]:is(.whisperstyle, .veilstyle, .ripplestyle, .echostyle) #chat .mes:not(.smallSysMes) {
+body[data-chat-surface="canvas"]:is(.hushstyle, .whisperstyle, .veilstyle, .ripplestyle, .echostyle) #chat .mes:not(.smallSysMes) {
     margin-block: 0 !important;
     background: var(--chlo-message-tint) !important;
     & + .mes:not(.lastInContext) { border-top: 1px solid var(--chlo-chat-line); }
@@ -1059,15 +1065,15 @@ body[data-chat-surface="canvas"]:is(.whisperstyle, .veilstyle, .ripplestyle, .ec
 /* No transform, transition or offset tied to text height. Echo reveals
    more of the original, top-aligned image as new lines arrive. */
 body.echostyle #chat .mes:not(.smallSysMes) {
-    --chlo-portrait-width: min(38%, var(--custom-EchoAvatarWidth, 25%));
+    --chlo-portrait-width: min(38%, var(--atelier-portrait, var(--custom-EchoAvatarWidth, 25%)));
     --chlo-portrait-min: 126px;
-    --chlo-portrait-limit: var(--custom-EchoAvatarHeight, 300px);
+    --chlo-portrait-limit: var(--atelier-limit, var(--custom-EchoAvatarHeight, 300px));
     --chlo-art-side: var(--chlo-art-right, right);
     padding: 0;
     gap: 0;
     @media (max-width: 1000px) {
-        --chlo-portrait-width: min(36%, var(--custom-EchoAvatarMobileWidth, 25%));
-        --chlo-portrait-limit: var(--custom-EchoAvatarMobileHeight, 250px);
+        --chlo-portrait-width: min(36%, var(--atelier-portrait, var(--custom-EchoAvatarMobileWidth, 25%)));
+        --chlo-portrait-limit: var(--atelier-limit, var(--custom-EchoAvatarMobileHeight, 250px));
         --chlo-portrait-min: 94px;
     }
     .mesAvatarWrapper { position: absolute; inset: auto 0 0 auto; }
@@ -1119,13 +1125,13 @@ body.echostyle[data-chat-surface="canvas"] #chat .mes:not(.smallSysMes) {
 /* A real sticky child is constrained by its own row, including on mobile.
    The text remains in the same column after the portrait stops. */
 body.ripplestyle #chat .mes:not(.smallSysMes) {
-    --chlo-portrait-width: min(32%, var(--customRippleAvatarWidth, 180px));
+    --chlo-portrait-width: min(32%, var(--atelier-portrait, var(--customRippleAvatarWidth, 180px)));
     --chlo-art-side: var(--chlo-art-left, left);
     display: grid;
     grid-template-columns: var(--chlo-portrait-width) minmax(0, 1fr);
     gap: 0;
     padding: 0;
-    @media (max-width: 1000px) { --chlo-portrait-width: min(29%, var(--customRippleAvatarMobileWidth, 100px)); }
+    @media (max-width: 1000px) { --chlo-portrait-width: min(29%, var(--atelier-portrait, var(--customRippleAvatarMobileWidth, 100px))); }
     .mes_block { grid-area: 1 / 2; padding: var(--chlo-padding); }
     .mesAvatarWrapper { position: absolute; bottom: 0; left: 0; }
     .ch_name { padding-block-end: 10px; border-bottom: 1px solid var(--chlo-chat-line); }
@@ -1141,7 +1147,7 @@ body.ripplestyle #chat .mes:not(.smallSysMes) {
             position: sticky;
             top: 0;
             width: 100%;
-            height: min(100%, 100cqw / var(--chlo-art-ratio, .667), 56dvh);
+            height: min(100%, 100cqw / var(--chlo-art-ratio, .667), 56dvh, var(--atelier-limit, 100dvh));
         }
         .chlo-art-adjust { top: 8px; left: 8px; }
     }
@@ -1151,7 +1157,7 @@ body.ripplestyle #chat .mes:not(.smallSysMes) {
 /* The mirrored banner keeps its own crop, separate from the icon. */
 body:is(.whisperstyle, .veilstyle) #chat .mes:not(.smallSysMes) {
     --chlo-art-side: var(--chlo-art-right, right);
-    --chlo-banner: min(100%, var(--customWhisperAvatarWidth, 100%));
+    --chlo-banner: min(100%, var(--atelier-banner, var(--customWhisperAvatarWidth, 100%)));
     --chlo-header: max(40px, calc(var(--chlo-art-height, 96px) - 2 * var(--chlo-padding)));
     &::before {
         content: "";
@@ -1172,7 +1178,7 @@ body:is(.whisperstyle, .veilstyle) #chat .mes:not(.smallSysMes) {
 }
 
 body.veilstyle #chat .mes:not(.smallSysMes) {
-    --chlo-banner: 65%;
+    --chlo-banner: var(--atelier-banner, 65%);
     &[is_user="true"] {
         --chlo-art-side: var(--chlo-art-left, left);
         &, .ch_name, .chlo-message-meta, .chlo-message-identity > .alignItemsBaseline { flex-direction: row-reverse; }
@@ -1231,7 +1237,8 @@ dialog.chlo-art-editor .chlo-art-crop::before {
     --chlo-feather: rgb(0 0 0 / 7%), rgb(0 0 0 / 26%), rgb(0 0 0 / 50%), rgb(0 0 0 / 74%), rgb(0 0 0 / 93%);
     mask-image:
         linear-gradient(to var(--chlo-art-side), transparent, var(--chlo-feather), black var(--chlo-art-fade, 25%)),
-        linear-gradient(to top, transparent, var(--chlo-feather), black var(--chlo-bottom-fade, min(30%, 56px)));
+        linear-gradient(to top, transparent, var(--chlo-feather), black var(--chlo-bottom-fade, min(30%, 56px)))
+        var(--atelier-outer-fade, );
     mask-composite: intersect;
     background: var(--chlo-art-source, var(--mes-avatar-url)) var(--chlo-art-x, 50%) var(--chlo-art-y, 0%) / calc(var(--chlo-cover-width, 100%) * var(--chlo-art-zoom, 1)) auto no-repeat;
     opacity: var(--chlo-art-opacity, .96);
@@ -1459,6 +1466,20 @@ body.tidestyle #chat .mes:not(.smallSysMes) .mes_text:not(:empty, :has(> *)),
 body.tidestyle #chat .mes:not(.smallSysMes) .mes_text > :is(p, pre, blockquote, ul, ol, table, div, details, figure, h1, h2, h3, h4, h5, h6) {
     backdrop-filter: var(--chlo-chat-panel-blur);
     -webkit-backdrop-filter: var(--chlo-chat-panel-blur);
+    body[data-chat-surface="canvas"] & {
+        background-color: color-mix(in srgb, currentColor 5%, transparent);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        box-shadow: none;
+    }
+    body[data-chat-surface="air"] & {
+        background: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        box-shadow: none;
+        border-color: transparent;
+        padding-block: 0 !important;
+    }
     --chlo-thread-radius: var(--chlo-chat-corners, 18px);
     box-sizing: border-box;
     background-color: var(--chlo-chat-panel-tint);
@@ -1470,7 +1491,7 @@ body.tidestyle #chat .mes:not(.smallSysMes) .mes_text > :is(p, pre, blockquote, 
 
 body.bubblechat #chat .mes:not(.smallSysMes) .mes_text:not(:empty),
 body.tidestyle #chat .mes:not(.smallSysMes) .mes_text:not(:empty, :has(> *)) {
-    padding: 9px 13px !important;
+    padding: var(--atelier-padding, 9px) var(--atelier-padding, 13px) !important;
 
     > :first-child { margin-block-start: 0; }
     > :last-child { margin-block-end: 0; }
@@ -1481,7 +1502,7 @@ body.tidestyle #chat .mes:not(.smallSysMes) .mes_text > :is(p, pre, blockquote, 
     width: fit-content;
     max-width: 100%;
     margin: 0 0 5px !important;
-    padding: 6px 12px !important;
+    padding: var(--atelier-padding, 6px) var(--atelier-padding, 12px) !important;
 
     &:last-child { margin-bottom: 0 !important; }
     &:is(ul, ol) { padding-inline-start: 2em !important; }
@@ -2835,4 +2856,123 @@ body.reduced-motion .chlo-frame, .chlo-frame[data-play="still"] {
         --chlo-static: none;
         --chlo-burst: none !important;
     }
+}
+
+@font-face { font-family: AtelierGaramond; src: url("theme/atelier/CormorantGaramond_400Regular.ttf"); font-weight: 400; font-style: normal; font-display: swap; }
+
+@font-face { font-family: AtelierGaramond; src: url("theme/atelier/CormorantGaramond_700Bold.ttf"); font-weight: 700; font-style: normal; font-display: swap; }
+
+@font-face { font-family: AtelierGaramond; src: url("theme/atelier/CormorantGaramond_400Regular_Italic.ttf"); font-weight: 400; font-style: italic; font-display: swap; }
+
+@font-face { font-family: AtelierInter; src: url("theme/atelier/Inter_400Regular.ttf"); font-weight: 400; font-style: normal; font-display: swap; }
+
+@font-face { font-family: AtelierInter; src: url("theme/atelier/Inter_700Bold.ttf"); font-weight: 700; font-style: normal; font-display: swap; }
+
+@font-face { font-family: AtelierLora; src: url("theme/atelier/Lora_400Regular.ttf"); font-weight: 400; font-style: normal; font-display: swap; }
+
+@font-face { font-family: AtelierLora; src: url("theme/atelier/Lora_700Bold.ttf"); font-weight: 700; font-style: normal; font-display: swap; }
+
+@font-face { font-family: AtelierLora; src: url("theme/atelier/Lora_400Regular_Italic.ttf"); font-weight: 400; font-style: italic; font-display: swap; }
+
+/* Everything stays attached to the live chat window. Only its scrollport
+   changes size as the composer grows, never on a scroll or stream token. */
+#sheld.atelier-focus:not(:has(> #chat > .welcomePanel)) {
+    overflow: visible;
+    &::after {
+        content: "";
+        z-index: -2;
+        pointer-events: none;
+        position: absolute;
+        inset: var(--atelier-top, 0) calc(-1 * var(--atelier-spread)) var(--atelier-bottom, 0);
+        background: rgb(17 10 18 / var(--atelier-dim));
+        backdrop-filter: var(--chlo-filter-override, blur(var(--atelier-area-blur)));
+        -webkit-backdrop-filter: var(--chlo-filter-override, blur(var(--atelier-area-blur)));
+        --fx: min(var(--atelier-soft), 45%);
+        --fy: min(var(--atelier-soft), 74px, 25%);
+        --fade-x: transparent, #0002 calc(.23 * var(--fx)), #000d calc(.77 * var(--fx)), black var(--fx);
+        --fade-y: transparent, #0002 calc(.23 * var(--fy)), #000d calc(.77 * var(--fy)), black var(--fy);
+        mask-image: linear-gradient(to right, var(--fade-x)), linear-gradient(to left, var(--fade-x)),
+            linear-gradient(to bottom, var(--fade-y)), linear-gradient(to top, var(--fade-y));
+        mask-composite: intersect;
+    }
+    &.atelier-include::after { bottom: 0; }
+}
+body.atelier-scene:not(:has(#chat > .welcomePanel)) {
+    #bg1 { background: var(--atelier-scene) center center / cover no-repeat !important; }
+    #bg_custom { visibility: hidden; }
+}
+
+body[data-chat-surface="air"] #chat .mes:not(.smallSysMes) {
+    --atelier-outer-fade: , linear-gradient(to var(--chlo-art-side), black 82%, transparent),
+        linear-gradient(to bottom, transparent, black min(16px, 14%));
+    background: none !important;
+    box-shadow: none !important;
+    border-color: transparent;
+    .mes_text, .name_text { text-shadow: 0 1px 3px #10090ed9, 0 1px 11px #10090e99; }
+    .mes_text, .ch_name { background: none !important; box-shadow: none !important; }
+    .ch_name { border-color: transparent; }
+}
+body[data-chat-surface="air"].tidestyle #chat .mes:not(.smallSysMes) .mes_text > p {
+    border-inline-start: 2px solid color-mix(in srgb, var(--atelier-accent, currentColor) 25%, transparent);
+    border-radius: 0;
+    margin-block: .55em !important;
+}
+body[data-chat-surface="air"].tidestyle #chat .mes[is_user="true"]:not(.smallSysMes) .mes_text > p {
+    border-inline: none;
+    border-inline-end: 2px solid color-mix(in srgb, var(--atelier-accent, currentColor) 25%, transparent);
+}
+
+body.ripplestyle #sheld.atelier-still #chat .mes .chlo-artwork::before { position: relative; }
+#sheld.atelier-fade > #chat:not(:has(> .welcomePanel)) {
+    mask-image: linear-gradient(transparent, black 19px, black calc(100% - 19px), transparent) !important;
+}
+#chat .mes:not(.smallSysMes) {
+    #sheld.atelier-font & .mes_text { font-family: var(--atelier-font) !important; }
+    #sheld.atelier-size & .mes_text { font-size: var(--atelier-size) !important; }
+    #sheld.atelier-line & .mes_text, #sheld.atelier-line & .mes_text p { line-height: var(--atelier-line) !important; }
+    #sheld.atelier-para & .mes_text p { margin-block: 0 !important; }
+    #sheld.atelier-para & .mes_text p + p { margin-block-start: var(--atelier-para) !important; }
+    #sheld.atelier-ink & .mes_text { color: var(--atelier-ink) !important; }
+    #sheld.atelier-accent & :is(.name_text, .mes_text q) { color: var(--atelier-accent) !important; }
+    #sheld.atelier-align & .mes_text { text-align: var(--atelier-align) !important; }
+    #sheld.atelier-bold & .mes_text { font-weight: bold; }
+    #sheld.atelier-italic & .mes_text q { font-style: italic; }
+    #sheld.atelier-anonymous & .name_text { display: none; }
+    #sheld.atelier-names & .name_text {
+        font-family: var(--atelier-name-font, inherit) !important;
+        font-size: var(--atelier-name-size, inherit) !important;
+    }
+    #sheld.atelier-spacing & { margin-block: calc(var(--atelier-spacing) / 2) !important; }
+}
+#sheld.atelier-hiddenMarks #chat :is(.mes_create_bookmark, .mes_bookmark) { display: none !important; }
+#sheld #chat[data-atelier-title]:not(:has(> .welcomePanel))::before {
+    content: attr(data-atelier-title);
+    display: block;
+    flex: none;
+    font: 2em/1.2 AtelierGaramond, Georgia, serif;
+    text-align: center;
+    overflow-wrap: anywhere;
+    color: var(--atelier-ink, inherit);
+    padding-block: 1em;
+    text-shadow: 0 1px 5px #1119;
+}
+#sheld.atelier-hideCopy #chat .mes_copy { display: none !important; }
+#sheld.atelier-icon-character #chat .mes[is_user="false"]:not([is_system="true"]) .mesAvatarWrapper .avatar img {
+    --icon-scale: var(--atelier-character-zoom);
+    content: var(--atelier-character-image, normal);
+    object-position: var(--atelier-character-position);
+    transform: scaleX(var(--atelier-character-flip)) scale(var(--icon-scale));
+}
+#sheld.atelier-icon-persona #chat .mes[is_user="true"] .mesAvatarWrapper .avatar img {
+    --icon-scale: var(--atelier-persona-zoom);
+    content: var(--atelier-persona-image, normal);
+    object-position: var(--atelier-persona-position);
+    transform: scaleX(var(--atelier-persona-flip)) scale(var(--icon-scale));
+}
+body.square-avatars #sheld { --avatar-corner: 0px; }
+body.rounded-avatars #sheld, body.big-avatars #sheld { --avatar-corner: 18%; }
+#sheld.atelier-icon-character #chat .mes[is_user="false"]:not([is_system="true"]) .mesAvatarWrapper .avatar img,
+#sheld.atelier-icon-persona #chat .mes[is_user="true"] .mesAvatarWrapper .avatar img {
+    object-fit: cover;
+    clip-path: inset(calc(50% - 50% / var(--icon-scale, 1)) round var(--avatar-corner, 50%));
 }

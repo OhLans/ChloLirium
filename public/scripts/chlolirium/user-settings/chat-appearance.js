@@ -1,13 +1,14 @@
-import { eventSource, event_types, saveSettingsDebounced } from '../../../script.js';
+import { eventSource, event_types } from '../../../script.js';
 import { t } from '../../i18n.js';
 import { power_user, resetChatWidth } from '../../power-user.js';
 import {
-    applyChatAppearance, chatAppearanceChanged, chatSizeControls, chatSurfaceChoices, chatSurfaceForStyle,
+    chatAppearanceChanged, chatSizeControls, chatSurfaceChoices,
     messageControlRanges, messageFadeCurves,
 } from '../moonlit-echoes/src/services/chat-controls.js';
 import { getSettings as getThemeSettings } from '../moonlit-echoes/src/services/settings-service.js';
 import { updateSettingsUI } from '../moonlit-echoes/src/ui/settings-factory.js';
 import { rgbaToHex } from '../moonlit-echoes/src/utils/color.js';
+import { badgeKeys, changeLook, currentValues, scope } from './atelier-state.js';
 import { button, element, labelInput } from './components.js';
 
 function choose(root, title, choices, getValue, setValue) {
@@ -19,9 +20,10 @@ function choose(root, title, choices, getValue, setValue) {
     group.append(...controls);
     row.append(element('span', '', title), group);
     root.append(row);
-    const sync = () => controls.forEach((item, index) => {
-        item.setAttribute('aria-pressed', String(getValue() === choices[index][0]));
-    });
+    const sync = () => {
+        const current = getValue();
+        controls.forEach((item, index) => item.setAttribute('aria-pressed', String(current === choices[index][0])));
+    };
     document.addEventListener(chatAppearanceChanged, sync);
     sync();
     return row;
@@ -40,27 +42,22 @@ function range(root, key, title, definitions = chatSizeControls, settings = () =
     row.append(element('span', '', title), value, input);
     root.append(row);
     const sync = () => {
-        const current = settings()[key];
+        const current = definitions === chatSizeControls ? currentValues()[key] : settings()[key];
         input.value = String(current ?? 12);
         value.value = current === null ? t`Style default` : key === 'inputHeight' && current === 0 ? t`Auto` : `${current}${suffix}`;
         input.setAttribute('aria-valuetext', value.value);
     };
     input.addEventListener('input', () => {
-        settings()[key] = input.valueAsNumber;
-        saveLayout();
+        if (definitions === chatSizeControls) return changeLook({ [key]: input.valueAsNumber }, input);
+        changeLook({ [badgeKeys[key]]: input.valueAsNumber }, input);
     });
     document.addEventListener(chatAppearanceChanged, sync);
     sync();
 }
 
-function saveLayout() {
-    applyChatAppearance(power_user);
-    saveSettingsDebounced();
-}
-
 export function addGlassControls(root) {
-    range(root, 'dim', t`Dim scenery`, { dim: { min: 0, max: 100, suffix: '%' } });
     const restore = button(t`Use Atelier glass`, async () => {
+        if (scope().scope !== 'shared') return changeLook({ tint: '#201e1e', opacity: 68, blur: 3, dim: 21, sceneBlur: 0, wallOpacity: 100, glass: true });
         const { applyThemeSetting } = await import('../moonlit-echoes/index.js');
         const values = {
             sheldBackgroundColor: 'rgba(32, 30, 30, 0.68)',
@@ -80,20 +77,15 @@ export function addGlassControls(root) {
             picker.setAttribute('color', rgba);
             picker.dispatchEvent(new CustomEvent('change', { detail: { rgba } }));
         }
-        power_user.chat_appearance.dim = 21;
-        saveLayout();
+        changeLook({ tint: undefined, opacity: undefined, blur: undefined, dim: 21, sceneBlur: undefined, wallOpacity: undefined, glass: true });
     });
     restore.title = t`Use 68% charcoal, 3 px desktop and mobile blur, clear message tints, and dim the original wallpaper by 21%.`;
     root.append(restore);
 }
 
 export function addChatSurfaceControl(reading) {
-    const choice = choose(reading, t`Chat surface`, [['canvas', t`Canvas`], ['cards', t`Cards`]],
-        () => chatSurfaceForStyle(power_user.chat_appearance, power_user.chat_display),
-        value => {
-            power_user.chat_appearance.surface[power_user.chat_display] = value;
-            saveLayout();
-        });
+    const choice = choose(reading, 'Chat surface', [['canvas', 'Canvas'], ['cards', 'Cards'], ['air', 'Air']],
+        () => currentValues().surface, value => changeLook({ surface: value }));
     choice.classList.add('chlo-appearance-surface');
     const sync = () => { choice.hidden = !chatSurfaceChoices.includes(power_user.chat_display); };
     document.addEventListener(chatAppearanceChanged, sync);
@@ -101,11 +93,11 @@ export function addChatSurfaceControl(reading) {
 }
 
 export function addMessageBadgeControls(root) {
-    const settings = () => power_user.chat_appearance.messageControls;
-    const update = (key, value) => {
-        settings()[key] = value;
-        saveLayout();
+    const settings = () => {
+        const current = currentValues();
+        return Object.fromEntries(Object.entries(badgeKeys).map(([k, field]) => [k, current[field]]));
     };
+    const update = (key, value) => changeLook({ [badgeKeys[key]]: value ?? undefined });
 
     const colorRow = element('div', 'chlo-appearance-choice chlo-badge-color-row');
     const colorLabel = element('label', '', t`Badge color`);
@@ -164,12 +156,8 @@ export function addMessageBadgeControls(root) {
 export function addChatWindowControls(size, composer, addChatWidth) {
     size.classList.add('chlo-appearance-sizing');
     composer.classList.add('chlo-appearance-sizing');
-    choose(size, t`Chat position`, [['center', t`Center`], ['right', t`Right`]],
-        () => power_user.chat_appearance.position,
-        value => {
-            power_user.chat_appearance.position = value;
-            saveLayout();
-        });
+    choose(size, 'Chat position', [['left', 'Left'], ['center', 'Center'], ['right', 'Right']],
+        () => currentValues().position, value => changeLook({ position: value }));
     const widthRow = addChatWidth();
     if (widthRow) {
         widthRow.className = 'chlo-appearance-slider';
@@ -178,6 +166,14 @@ export function addChatWindowControls(size, composer, addChatWidth) {
         suffix.setAttribute('aria-hidden', 'true');
         value.append(widthRow.querySelector('input[type="number"]'), suffix);
         widthRow.append(value);
+        for (const input of widthRow.querySelectorAll('input')) {
+            input.addEventListener('input', event => {
+                if (scope().scope === 'shared' && power_user.chat_appearance.atelier?.width === undefined) return;
+                event.stopImmediatePropagation();
+                if (Number.isFinite(input.valueAsNumber)) changeLook({ width: input.valueAsNumber }, input);
+            }, true);
+            document.addEventListener(chatAppearanceChanged, () => { input.value = currentValues().width; });
+        }
     }
     range(size, 'height', t`Chat height`);
     range(size, 'corners', t`Chat corner radius`);
@@ -187,10 +183,11 @@ export function addChatWindowControls(size, composer, addChatWidth) {
     range(composer, 'inputGap', t`Composer gap`);
     composer.append(element('small', 'chlo-appearance-note', t`Composer gap applies to styles without a canvas.`));
     const reset = button(t`Reset chat layout`, () => {
-        power_user.chat_appearance.position = 'center';
-        for (const [key, { fallback }] of Object.entries(chatSizeControls)) power_user.chat_appearance[key] = fallback;
-        resetChatWidth();
-        saveLayout();
+        const changes = { position: 'center', width: undefined };
+        for (const [key, { fallback }] of Object.entries(chatSizeControls)) changes[key] = fallback;
+        if (scope().scope === 'shared') resetChatWidth();
+        else for (const key of Object.keys(changes)) changes[key] = undefined;
+        changeLook(changes);
     });
     reset.title = t`Center the chat and restore the theme width and default sizing.`;
     size.append(reset);

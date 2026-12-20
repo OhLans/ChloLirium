@@ -24,13 +24,13 @@ body.no-blur {
 }
 
 #sheld {
-    --chlo-chat-panel-tint: var(--sheldBackgroundColor, var(--chlo-panel-tint));
-    --chlo-chat-strength: var(--sheldBlurStrength, 3);
+    --chlo-chat-panel-tint: var(--atelier-tint, var(--sheldBackgroundColor, var(--chlo-panel-tint)));
+    --chlo-chat-strength: var(--atelier-strength, var(--sheldBlurStrength, 3));
     --chlo-chat-panel-blur: var(--chlo-filter-override, blur(calc(var(--chlo-chat-strength) * 1px)));
 }
 
 @media (max-width: 1000px) {
-    #sheld { --chlo-chat-strength: var(--mobileSheldBlurStrength, 3); }
+    #sheld { --chlo-chat-strength: var(--atelier-strength, var(--mobileSheldBlurStrength, 3)); }
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -43,6 +43,6 @@ body.no-blur {
 
     /* Preserve speaker overlays and portraits above an opaque base. */
     #sheld {
-        --chlo-chat-panel-tint: rgb(from var(--sheldBackgroundColor, var(--chlo-panel-tint)) r g b / 1);
+        --chlo-chat-panel-tint: rgb(from var(--atelier-tint, var(--sheldBackgroundColor, var(--chlo-panel-tint))) r g b / 1);
     }
 }

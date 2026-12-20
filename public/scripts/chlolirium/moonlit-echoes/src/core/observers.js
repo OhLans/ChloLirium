@@ -1,3 +1,4 @@
+import { effectiveAppearance } from '../services/atelier.js';
 import { observeFrames } from '../ui/avatar-frames.js';
 import { syncArtSources, updateArtwork } from '../ui/chat-artwork.js';
 import { getSettings as getExtensionSettings } from '../services/settings-service.js';
@@ -68,7 +69,10 @@ export function initAvatarInjector(settings) {
     chat?.addEventListener('load', event => {
         if (event.target.matches?.('.mesAvatarWrapper .avatar img')) sizePortrait(event.target);
     }, true);
-    function update(messages) {
+    function visualSettings() {
+        return settings?.chat_appearance?.decorations ? { ...settings, chat_appearance: effectiveAppearance(settings) } : settings;
+    }
+    function update(messages, current = visualSettings()) {
         const preferOriginal = getExtensionSettings()?.useOriginalAvatarImages === true
             || document.body.matches('.ripplestyle, .echostyle, .veilstyle');
         for (const mes of messages) {
@@ -76,11 +80,11 @@ export function initAvatarInjector(settings) {
             if (!img) continue;
             applyAvatarSources(mes, img, preferOriginal);
             if (img.complete) sizePortrait(img);
-            if (!settings?.chat_appearance?.decorations) continue;
+            if (!current?.chat_appearance?.decorations) continue;
             const role = mes.getAttribute('is_user') === 'true' ? 'persona' : 'character';
-            updateArtwork(mes, settings, role);
+            updateArtwork(mes, current, role);
             const visible = !settings.hideChatAvatars_enabled && settings.chat_display !== 2 && !mes.matches('.smallSysMes, [is_system="true"]');
-            frames.update(img.parentElement, visible ? settings.chat_appearance.decorations[role] : null);
+            frames.update(img.parentElement, visible ? current.chat_appearance.decorations[role] : null);
         }
     }
 
@@ -88,8 +92,9 @@ export function initAvatarInjector(settings) {
     // text, reasoning and timer updates cannot change anyone's portrait.
     const updateAvatars = () => {
         if (!chat) return;
-        syncArtSources(chat, settings);
-        update(chat.querySelectorAll(':scope > .mes'));
+        const current = visualSettings();
+        syncArtSources(chat, current);
+        update(chat.querySelectorAll(':scope > .mes'), current);
     };
     updateAvatars();
     if (chat) {

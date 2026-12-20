@@ -9,7 +9,7 @@ function number(value, fallback, min, max) {
     return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback;
 }
 
-function raster(value) {
+export function raster(value) {
     return typeof value === 'string' && value.length <= 350000 && /^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(value) ? value : '';
 }
 

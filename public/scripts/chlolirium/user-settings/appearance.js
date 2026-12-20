@@ -5,7 +5,9 @@ import { toolbarPlacementSetting } from '../chat-toolbar/placement.js';
 import { mountTrackerAppearanceControls } from '../story-tracker/appearance.js';
 import { mountSpeakerStyleSettings } from '../speaker-styles/settings.js';
 import { mountArtControls } from './chat-art-editor.js';
-import { addGlassControls, addChatSurfaceControl, addChatWindowControls, addMessageBadgeControls } from './chat-appearance.js';
+import { bindDisplayControls } from './atelier-state.js';
+import { mountAtelier } from './atelier.js';
+import { addGlassControls, addChatWindowControls, addMessageBadgeControls } from './chat-appearance.js';
 import { byId, button, check, element, group, icon, labelInput, move, nativeRange, selectRow } from './components.js';
 import { themeDisplayName } from './theme-data.js';
 
@@ -15,7 +17,6 @@ export const appearancePages = [
     ['appearance-tracker', 'Story Tracker', 'Colors, opacity, and blur', 'clock-rotate-left'],
     ['appearance-advanced', 'Advanced Appearance', 'Mobile, fine tuning, and CSS', 'sliders'],
     ['appearance-chat', 'Chat & Text'],
-    ['appearance-layout', 'Layout & Background'],
     ['appearance-css', 'CSS & Snippets'],
 ];
 
@@ -243,7 +244,6 @@ export function populateAppearance(pages, navRow, navigate) {
     const overview = pages.interface;
     const colors = pages['appearance-colors'];
     const chat = pages['appearance-chat'];
-    const layout = pages['appearance-layout'];
     const advanced = pages['appearance-advanced'];
     const css = pages['appearance-css'];
     const rows = new Map(Array.from(source.children, row => [row.dataset.appearanceSetting, row]));
@@ -310,16 +310,15 @@ export function populateAppearance(pages, navRow, navigate) {
     tracker.append(trackerControls);
     mountTrackerAppearanceControls(trackerControls);
 
-    const reading = group(chat, 'Reading');
-    selectRow(reading, 'chat_display', 'Chat style');
-    addChatSurfaceControl(reading);
+    const { Glass, Artwork, Reading, Layout: layout, Details } = mountAtelier(chat);
+    const reading = fold(Reading, 'Theme typography').body;
     friendlyValue(reading, take('messageTextFontSize'), 'Message text size', [
         ['Small', '13px'], ['Medium', '15px'], ['Large', '17px'], ['Extra large', '20px'],
     ]);
     friendlyValue(reading, take('messageLineHeight'), 'Line spacing', [
         ['Tight', '1.35em'], ['Default', 'calc(var(--mainFontSize) + .5rem)'], ['Roomy', '1.7em'],
     ]);
-    mountSpeakerStyleSettings(fold(chat, t`Speaker styles`));
+    mountSpeakerStyleSettings(fold(Reading, t`Speaker styles`));
     const paragraphs = fold(reading, 'Paragraph spacing').body;
     friendlyValue(paragraphs, take('mesParagraphSpacingTop'), 'Above paragraphs', [
         ['Tight', '0.2em'], ['Default', '0.4em'], ['Roomy', '0.8em'],
@@ -327,7 +326,7 @@ export function populateAppearance(pages, navRow, navigate) {
     friendlyValue(paragraphs, take('mesParagraphSpacingBottom'), 'Below paragraphs', [
         ['Tight', '0.3em'], ['Default', '0.6em'], ['Roomy', '1em'],
     ]);
-    const avatars = group(chat, 'Avatars');
+    const avatars = group(Artwork, 'Artwork & avatars');
     selectRow(avatars, 'avatar_style', 'Avatar shape');
     move(avatars, check('hideChatAvatarsEnabled'));
     mountArtControls(avatars);
@@ -337,37 +336,38 @@ export function populateAppearance(pages, navRow, navigate) {
     friendlyValue(avatarDetails, take('custom-ChatAvatar'), 'Avatar size', [
         ['Small', '32px'], ['Medium', '40px'], ['Large', '56px'],
     ]);
-    const messages = fold(chat, 'Message details & layout').body;
+    const messages = fold(Details, 'Message details & layout').body;
     selectRow(messages, 'media_display', 'Media style');
     move(messages, ...['waifuMode', 'expandMessageActions', 'messageTimerEnabled', 'messageTimestampsEnabled', 'messageModelIconEnabled', 'mesIDDisplayEnabled', 'messageTokensEnabled', 'show_swipe_num_all_messages', 'quick_continue', 'quick_impersonate', 'show_group_chat_queue'].map(check));
+    bindDisplayControls();
     addByCategory(messages, 'chat-general', 'visual-novel');
-    addMessageBadgeControls(fold(chat, 'Message badges & buttons').body);
-    const layouts = fold(chat, 'Chat layout details').body;
+    addMessageBadgeControls(fold(Details, 'Message badges & buttons').body);
+    const layouts = fold(Artwork, 'Theme artwork dimensions').body;
     for (const [category, title] of [
         ['chat-echo', 'Echo layout'], ['chat-whisper', 'Whisper layout'], ['chat-ripple', 'Ripple layout'],
     ]) addByCategory(fold(layouts, title).body, category);
-    addByCategory(fold(chat, 'Exact typography').body, 'chat-style');
+    addByCategory(fold(Reading, 'Exact typography').body, 'chat-style');
 
     const size = group(layout, 'Chat window');
     const composer = group(layout, 'Composer');
     addChatWindowControls(size, composer, () => nativeRange(size, 'chat_width_slider', 'Chat width'));
     nativeRange(group(layout, 'Interface scale'), 'font_scale', 'Interface text scale');
     group(layout, 'Top Info Bar').append(toolbarPlacementSetting());
-    const background = group(layout, 'Background');
-    add(background, 'customCSS-bg-opacity', 'Wallpaper opacity');
-    add(background, 'customCSS-bg-blur', 'Wallpaper blur');
-    add(background, 'sheldBlurStrength', 'Chat panel blur');
-    addGlassControls(background);
+    addGlassControls(Glass);
+    const background = fold(Glass, 'Theme & interface defaults').body;
+    add(background, 'customCSS-bg-opacity', 'Default wallpaper opacity');
+    add(background, 'customCSS-bg-blur', 'Default wallpaper blur');
+    add(background, 'sheldBlurStrength', 'Default chat panel blur');
     nativeRange(background, 'blur_strength', 'Menu blur');
-    move(background, check('fast_ui_mode'));
-    const phone = fold(layout, 'On phones').body;
+    move(Glass, check('fast_ui_mode'));
+    const phone = fold(Glass, 'On phones').body;
     add(phone, 'mobileSheldBlurStrength', 'Mobile chat panel blur');
     move(phone, check('compact_input_area'));
-    const navigation = fold(layout, 'Navigation & portraits').body;
+    const navigation = fold(Details, 'Navigation & portraits').body;
     move(navigation, byId('chlo-identity-settings'));
     selectRow(navigation, 'aux_field', 'Character list subtitle');
     move(navigation, ...['hotswapEnabled', 'show_card_avatar_urls', 'bogus_folders', 'background_thumbnails_animation'].map(check));
-    const notifications = fold(layout, 'Notifications & accessibility').body;
+    const notifications = fold(Details, 'Notifications & accessibility').body;
     selectRow(notifications, 'toastr_position', 'Notification position');
     move(notifications, ...['reduced_motion', 'play_message_sound', 'play_sound_unfocused'].map(check));
 

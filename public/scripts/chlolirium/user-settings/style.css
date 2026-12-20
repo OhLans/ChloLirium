@@ -579,3 +579,153 @@ dialog.chlo-art-editor {
         }
     }
 }
+
+/* The same panel is mounted in both the wand shortcut and User Settings. */
+.atelier, .atelier-top, .atelier-pane, .atelier-stack, .atelier-list {
+    display: grid;
+    gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+}
+.atelier-top { gap: 7px; }
+.atelier-row, .atelier-value, .atelier-swatches { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.atelier-row { min-height: 31px; }
+.atelier-row > :first-child { margin: 0 auto 0 0; min-width: 0; overflow-wrap: anywhere; }
+.atelier-row > .chlo-appearance-segments { flex: 1; }
+.atelier-row > .chlo-settings-button { padding: 5px 8px; }
+.atelier-row > .chlo-appearance-segments button { flex: auto; }
+.atelier-top .chlo-appearance-surface > span { display: none; }
+.atelier-top .chlo-appearance-surface .chlo-appearance-segments { flex: 1; gap: 6px; padding: 3px; }
+.atelier-mini.chlo-settings-button { width: 52px; padding: 2px; border: 0; background: none; }
+.atelier-mini img { width: 100%; }
+.atelier-styles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.atelier-styles button { flex-direction: column; padding: 10px; }
+.atelier-styles img { height: 55px; max-width: 100%; }
+.atelier-presets, .atelier-scenes { display: flex; gap: 6px; padding-bottom: 4px; overflow-x: auto; scrollbar-width: thin; }
+.atelier-presets button.chlo-settings-button {
+    flex: 0 0 calc((100% - 18px) / 4);
+    min-width: 0;
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 3px 1px 5px;
+    font-size: min(.8em, 12px);
+    border-radius: 10px;
+    background: none;
+    border-color: transparent;
+}
+.atelier-presets button span {
+    display: grid;
+    place-items: center;
+    background: var(--settings-surface) center / cover;
+    height: 44px;
+    border-radius: 7px;
+    margin-bottom: 4px;
+    font-family: Georgia, serif;
+}
+.atelier-presets .chlo-settings-button[aria-pressed=true],
+.atelier-scenes .chlo-settings-button[aria-pressed=true] {
+    border-color: var(--settings-accent);
+    box-shadow: inset 0 0 0 1px var(--settings-accent);
+}
+.atelier-scenes button.chlo-settings-button {
+    background-size: cover;
+    background-position: center;
+    flex: 1;
+    font-size: .78em;
+    min-width: 35px;
+    min-height: 44px;
+    padding: 3px;
+}
+.atelier-scenes button.chlo-settings-button:first-child { flex-basis: 48px; }
+.atelier-tabs.chlo-appearance-segments {
+    position: sticky;
+    top: 0;
+    gap: 1px;
+    z-index: 3;
+    background: color-mix(in srgb, var(--chlo-panel-tint) 93%, var(--SmartThemeBodyColor) 7%);
+    backdrop-filter: var(--chlo-panel-filter);
+}
+.atelier-tabs .chlo-settings-button { flex: auto; min-width: 0; padding: 6px 1px; font-size: min(.87em, 13px); }
+.atelier .atelier-target { justify-content: space-between; text-align: left; overflow-wrap: anywhere; }
+.atelier-target::after { content: "⌄"; }
+.atelier > small { margin: -4px 0 0; }
+.atelier .chlo-appearance-group { gap: 8px; }
+.atelier-value { grid-area: value; font-size: .9em; }
+.atelier-value output { min-width: 40px; text-align: end; }
+.atelier-value .atelier-inherit { min-height: 23px; padding: 3px 6px; font-size: .8em; background: transparent; border: 0; }
+#user-settings-block .atelier-row > select { max-width: 44%; margin: 0; }
+#user-settings-block .atelier-row > input[type="checkbox"] {
+    appearance: none;
+    background: var(--settings-surface);
+    border: 1px solid var(--settings-line);
+    box-shadow: none;
+    width: 35px;
+    height: 21px;
+    border-radius: 12px;
+    padding: 2px;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    flex: none;
+}
+#user-settings-block .atelier-row > input[type="checkbox"]::before {
+    content: "";
+    transform: none;
+    width: 15px;
+    height: 15px;
+    background: currentColor;
+    border-radius: 50%;
+    clip-path: none;
+    opacity: .8;
+    box-shadow: none;
+}
+#user-settings-block .atelier-row > input[type="checkbox"]:checked { background: var(--settings-accent); }
+#user-settings-block .atelier-row > input[type="checkbox"]:checked::before { margin-left: auto; background: #221c20; }
+.atelier-row input[type=color] { width: 29px; height: 27px; padding: 2px; margin: 0; }
+.atelier-swatches button.chlo-settings-button { width: 20px; min-height: 20px; height: 20px; padding: 0; border-radius: 50%; }
+.atelier-swatches button[aria-pressed=true] { outline: 1px solid currentColor; outline-offset: 1px; }
+.atelier-list button { white-space: normal; text-align: start; justify-content: start; overflow-wrap: anywhere; }
+.atelier :is(input, button, select, summary) { scroll-margin-block: 51px 15px; }
+@media (max-width: 400px) {
+    .atelier-tabs .chlo-settings-button { font-size: .79em; }
+    .atelier-presets button.chlo-settings-button { font-size: min(.8em, 12px); }
+    .atelier-swatches { gap: 3px; }
+    .atelier-swatches button.chlo-settings-button { width: 17px; min-height: 17px; height: 17px; }
+}
+.atelier [role=status]:empty { display: none; }
+dialog.chlo-art-editor .chlo-art-crop.icon {
+    width: 140px;
+    height: 140px;
+    border-radius: 50%;
+    &::before {
+        opacity: 1;
+        border-radius: 0;
+        mask-image: none;
+        aspect-ratio: auto;
+        inset: 0;
+        background-size: cover;
+        transform: scaleX(var(--chlo-art-flip)) scale(var(--chlo-art-zoom));
+    }
+}
+.atelier-diagram {
+    display: flex;
+    align-items: end;
+    background: linear-gradient(#110b133d, #110b1399), url("../moonlit-echoes/theme/atelier/lake.webp") center / cover;
+    border-radius: 12px;
+    height: 94px;
+    padding: 9px;
+    > div {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        border-radius: 6px;
+        padding: 3px;
+    }
+    i, b { width: 100%; flex: 1; border-radius: 4px; background: #231b22ae; border: 1px solid #fff7; }
+    b { flex: .7; background: #151018cc; }
+    &[data-surface=canvas] > div { background: #211a23cc; border: 1px solid #fff7; }
+    &:not([data-surface=cards]) i { background: transparent; border: none; border-bottom: 1px solid #fff9; border-radius: 0; }
+}
