@@ -291,6 +291,7 @@ test('Document uses the chat panel controls and text palette at desktop and phon
     await seedConversation(page);
     const drawer = await openAppearance(page);
     await drawer.getByRole('combobox', { name: 'Chat style', exact: true }).selectOption('Document');
+    await expect(drawer.locator('#atelier-blur')).toBeHidden();
     const start = { background: 'rgba(52, 34, 28, 0.94)', opacity: '1', filter: 'none', content: '""' };
     await expect.poll(() => canvas(page)).toEqual(start);
     await checkCanvasEdges(page, 'Document', page.viewportSize().width);
@@ -1645,7 +1646,9 @@ test('Shared glass keeps canvas, message and composer tints distinct at desktop 
         document.documentElement.style.setProperty('--SmartThemeBlurTintColor', 'rgba(42, 40, 36, .5)');
         document.documentElement.style.setProperty('--blurStrength', '7');
     });
+    await expect(page.locator(card)).toHaveCSS('backdrop-filter', 'blur(12px)');
     await reduce(true);
+    await expect(page.locator(card)).toHaveCSS('backdrop-filter', 'none');
     const solid = await glassSamples(page, [sheet, composer]);
     expect(solid[sheet]).toEqual({ tint: [52, 34, 28, 255], filter: 'none', opacity: '1' });
     expect(solid[composer]).toEqual({ tint: [42, 40, 36, 255], filter: 'none', opacity: '1' });
@@ -2901,7 +2904,7 @@ test('Echo Canvas frames the portrait and prose below each speaker on desktop an
     await expect(turns.last()).toHaveCSS('margin-top', '0px');
 });
 
-test('Canvas ignores saved blur and fade without clearing them on detached surfaces', async ({ page }) => {
+test('Canvas keeps blur inside messages and saves area blur and fading for detached surfaces', async ({ page }) => {
     await seedConversation(page, true);
     const drawer = await openAppearance(page);
     const shell = page.locator('#sheld');
@@ -2919,7 +2922,13 @@ test('Canvas ignores saved blur and fade without clearing them on detached surfa
     await expect(fade).toBeHidden();
     await choose('Glass');
     await expect(area).toBeHidden();
-    await expect(blur).toBeHidden();
+    await expect(blur).toBeVisible();
+    await expect(blur).toHaveValue('8');
+    const message = page.locator('#chat > .mes:last-child .mes_text');
+    await expect(message).toHaveCSS('backdrop-filter', 'blur(8px)');
+    await blur.fill('0');
+    await expect(message).toHaveCSS('backdrop-filter', /^(?:none|blur\(0px\))$/);
+    await blur.fill('8');
     await expect(drawer.locator('#atelier-opacity')).toBeVisible();
     await page.locator('#chat').evaluate(chat => { chat.scrollTop = (chat.scrollHeight - chat.clientHeight) / 2; });
     await expect.poll(() => shell.evaluate(el => [
@@ -2992,6 +3001,68 @@ test('Ripple Canvas keeps both ends clear when scrolling and resizing the compos
     }
 });
 
+test('Message glass matches Cards at 75% opacity in every Canvas layout', async ({ page }) => {
+    test.setTimeout(120_000);
+    await seedConversation(page, true);
+    // Fine stripes expose missing blur. A blank sample inside a real paragraph
+    // also catches stacked base tints, missing speaker tints and pale overlays.
+    await page.addStyleTag({ content: `
+        #bg1 {
+            background: repeating-linear-gradient(90deg, black 0 4px, white 4px 8px) !important;
+            opacity: 1 !important;
+            filter: none !important;
+        }
+        #chat { --SmartThemeBotMesBlurTintColor: rgba(0, 0, 0, .2); }
+        #chat > .mes:last-child .mes_text > p:last-child {
+            min-height: 100px;
+            min-width: 90px;
+            color: transparent !important;
+            text-shadow: none !important;
+        }
+    ` });
+    const target = page.locator('#chat > .mes:last-child .mes_text > p').last();
+    const sample = async surface => {
+        await page.evaluate(async surface => {
+            const { changeLook } = await import('/scripts/chlolirium/user-settings/atelier-state.js');
+            changeLook({ surface, opacity: 75, blur: 8, glass: true, tint: '#201e1e', sceneBlur: 0, dim: 0, wallOpacity: 100, areaOn: false });
+        }, surface);
+        await expect(page.locator('body')).toHaveAttribute('data-chat-surface', surface);
+        await target.evaluate(p => p.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        const box = await target.boundingBox();
+        const x = Math.floor(box.x + box.width / 2) - 8;
+        const y = Math.floor(box.y + box.height / 2) - 2;
+        const png = await page.screenshot({ clip: { x, y, width: 16, height: 4 } });
+        return page.evaluate(async png => {
+            const image = await createImageBitmap(new Blob([png], { type: 'image/png' }));
+            const ctx = new OffscreenCanvas(16, 4).getContext('2d');
+            ctx.drawImage(image, 0, 0);
+            image.close();
+            const red = ctx.getImageData(0, 0, 16, 4).data.filter((_, i) => i % 4 === 0);
+            return {
+                mean: red.reduce((sum, value) => sum + value, 0) / red.length,
+                contrast: Math.max(...red) - Math.min(...red),
+            };
+        }, new Uint8Array(png));
+    };
+    for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const name of ['Echo', 'Ripple', 'Whisper', 'Veil', 'Hush', 'Tide', 'Bubbles']) {
+            // Keep the drawer closed so it never covers the sample on phones.
+            await page.locator('#chat_display').evaluate((select, name) => {
+                select.value = Array.from(select.options).find(option => option.label === name).value;
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+            }, name);
+            const cards = await sample('cards');
+            const sheet = await sample('canvas');
+            const label = name + ' at ' + width + ' ' + JSON.stringify({ cards, sheet });
+            // Average red after blur, 75% #201e1e and 20% black is about 45.
+            expect.soft(Math.abs(cards.mean - 45), label).toBeLessThanOrEqual(3);
+            expect.soft(Math.abs(sheet.mean - cards.mean), label).toBeLessThanOrEqual(2);
+            expect.soft(Math.max(cards.contrast, sheet.contrast), label).toBeLessThan(14);
+        }
+    }
+});
+
 test('Atelier preview handles all seven styles on every surface', async ({ page }) => {
     test.setTimeout(120000);
     await seedConversation(page, true);
@@ -3014,7 +3085,7 @@ test('Atelier preview handles all seven styles on every surface', async ({ page 
                         : document.body.matches('.tidestyle') ? row.querySelector('.mes_text > p') : row;
                     return [cs('::before').content, cs('::after').backdropFilter, getComputedStyle(panel).backdropFilter];
                 });
-                expect(look, name + ' ' + value).toEqual([value === 'Canvas' ? '""' : 'none', value === 'Air' ? 'blur(6px)' : 'none', value === 'Cards' ? 'blur(3px)' : 'none']);
+                expect(look, name + ' ' + value).toEqual([value === 'Canvas' ? '""' : 'none', value === 'Air' ? 'blur(6px)' : 'none', value === 'Air' ? 'none' : 'blur(3px)']);
                 if (value === 'Canvas') {
                     await checkCanvasEdges(page, name, width);
                     if (['Tide', 'Bubbles'].includes(name)) continue;

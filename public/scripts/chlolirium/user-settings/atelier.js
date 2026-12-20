@@ -114,6 +114,8 @@ export function mountAtelier(root) {
     panels.append(glass);
     slide(glass, 'opacity', 'Panel opacity');
     const panelBlur = slide(glass, 'blur', 'Panel blur', ' px');
+    const blurNote = element('small', 'chlo-appearance-note', 'Panel blur softens the wallpaper only behind messages. The canvas stays sharp.');
+    glass.append(blurNote);
     color(glass, 'tint', 'Tint');
     const wallpaper = group(sections.Glass, 'Background effects');
     slide(wallpaper, 'dim', 'Dim scenery');
@@ -182,7 +184,9 @@ export function mountAtelier(root) {
             : 'Only ' + styleName() + ' changes. Other settings follow Shared.';
         undo.disabled = !historyAvailable(false);
         redo.disabled = !historyAvailable(true);
-        area.hidden = panelBlur.hidden = fade.hidden = v.surface === 'canvas';
+        area.hidden = fade.hidden = v.surface === 'canvas';
+        panelBlur.hidden = style === 2;
+        blurNote.hidden = panelBlur.hidden || v.surface !== 'canvas';
         effect.hidden = !v.areaOn;
         warning.hidden = !document.body.classList.contains('no-blur') && !matchMedia('(prefers-reduced-transparency: reduce)').matches;
         panels.hidden = v.surface === 'air';
