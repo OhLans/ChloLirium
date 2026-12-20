@@ -2776,6 +2776,58 @@ test('clean profile starts with Atelier glass and Echo reveals its original port
     await expect(text).toHaveCSS('backdrop-filter', 'blur(3px)');
 });
 
+test('Canvas keeps the original portrait area on short turns and reveals longer Echo artwork', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 950 });
+    await seedConversation(page);
+    const drawer = await openAppearance(page);
+    const style = drawer.getByRole('combobox', { name: 'Chat style', exact: true });
+    await style.selectOption('Echo');
+    await drawer.getByRole('group', { name: 'Chat surface' }).getByRole('button', { name: 'Canvas' }).click();
+    const shell = page.locator('#sheld');
+    await shell.evaluate(el => {
+        el.style.setProperty('--custom-EchoAvatarWidth', '20%');
+        el.style.setProperty('--customRippleAvatarWidth', '180px');
+        el.style.setProperty('--chlo-chat-corners', '14px');
+    });
+    const turn = page.locator('#chat > .mes').last();
+    const echo = await turn.evaluate(row => {
+        const text = row.querySelector('.mes_text');
+        const frame = row.closest('#sheld');
+        const bounds = row.getBoundingClientRect();
+        const art = () => getComputedStyle(text, '::before');
+        const short = parseFloat(art().height);
+        const gap = bounds.top - row.previousElementSibling.getBoundingClientRect().bottom;
+        const extra = document.createTextNode(' Clouds rolled over the lake.'.repeat(120));
+        text.append(extra);
+        const tall = parseFloat(art().height);
+        extra.remove();
+        return {
+            short, tall, gap, width: parseFloat(art().width), rowWidth: bounds.width,
+            inset: frame.clientWidth - bounds.width, radius: getComputedStyle(frame, '::before').borderRadius,
+        };
+    });
+    expect(echo.radius).toBe('0px');
+    expect(echo.inset).toBeLessThanOrEqual(36);
+    expect(echo.gap).toBe(16);
+    expect(echo.width).toBe(Math.round(echo.rowWidth * 0.2));
+    expect(echo.short).toBe(200);
+    expect(echo.tall).toBeGreaterThan(echo.short);
+    expect(echo.tall).toBeLessThanOrEqual(300);
+    await style.selectOption('Ripple');
+    const portrait = turn.locator('.chlo-artwork');
+    await expect.poll(() => portrait.evaluate(el => {
+        const art = getComputedStyle(el, '::before');
+        return [art.width, Math.round(parseFloat(art.height)), art.position];
+    })).toEqual(['180px', 270, 'sticky']);
+    await turn.evaluate(row => {
+        row.querySelector('.chlo-artwork').style.setProperty('--chlo-art-ratio', '0.5');
+        row.querySelector('.mes_text').append(' Clouds rolled over the lake.'.repeat(120));
+    });
+    await expect.poll(() => portrait.evaluate(el => getComputedStyle(el, '::before').height)).toBe('360px');
+    await shell.evaluate(el => el.style.setProperty('--atelier-limit', '150px'));
+    await expect.poll(() => portrait.evaluate(el => getComputedStyle(el, '::before').height)).toBe('150px');
+});
+
 test('Atelier preview handles all seven styles on every surface', async ({ page }) => {
     test.setTimeout(120000);
     await seedConversation(page, true);
@@ -2805,28 +2857,30 @@ test('Atelier preview handles all seven styles on every surface', async ({ page 
                         await page.locator('#chat').hover();
                         await expect(page.locator('#chat')).toHaveCSS('scrollbar-color', /^(?!rgba\(0, 0, 0, 0\) ).+ rgba\(0, 0, 0, 0\)$/);
                     }
+                    const portrait = ['Echo', 'Ripple'].includes(name);
                     await expect.poll(() => shell.evaluate(el => {
                         const sheet = getComputedStyle(el, '::before');
-                        const chat = el.querySelector('#chat');
-                        const outer = el.getBoundingClientRect();
-                        const inner = chat.getBoundingClientRect();
-                        const turns = [...chat.querySelectorAll(':scope > .mes')].slice(-2);
+                        const turns = [...el.querySelectorAll('#chat > .mes')].slice(-2);
                         return {
-                            inset: parseFloat(sheet.borderRadius) > 0 && inner.left > outer.left,
-                            followsChat: Math.abs(outer.bottom - inner.bottom - parseFloat(sheet.bottom)) < 1
-                                && Math.abs(inner.top - outer.top - parseFloat(sheet.top)) < 1,
+                            square: sheet.borderRadius === '0px' && sheet.borderTopWidth === '0px' && sheet.boxShadow === 'none',
+                            fullSize: [sheet.top, sheet.right, sheet.bottom, sheet.left].every(edge => edge === '0px'),
                             aligned: turns.every(row => {
                                 const css = getComputedStyle(row);
                                 const text = row.querySelector('.mes_text').getBoundingClientRect();
                                 const rect = row.getBoundingClientRect();
-                                return css.borderRadius === '0px' && css.marginTop === '0px'
-                                    && css.backgroundColor === 'rgba(0, 0, 0, 0)'
+                                return css.backgroundColor === 'rgba(0, 0, 0, 0)'
+                                    && (document.body.matches('.echostyle, .ripplestyle')
+                                        || (css.borderRadius === '0px' && css.marginTop === '0px'))
                                     && (!document.body.matches('.whisperstyle, .veilstyle')
                                         || (Math.abs(text.left - rect.left) < 1 && Math.abs(text.right - rect.right) < 1));
                             }),
                             divider: getComputedStyle(turns.at(-1)).borderTopWidth,
+                            underlines: turns.map(row => getComputedStyle(row.querySelector('.ch_name')).borderBottomWidth),
                         };
-                    }), { message: name + ' Canvas at ' + width }).toEqual({ inset: true, followsChat: true, aligned: true, divider: '1px' });
+                    }), { message: name + ' Canvas at ' + width }).toEqual({
+                        square: true, fullSize: true, aligned: true, divider: portrait ? '0px' : '1px',
+                        underlines: name === 'Ripple' ? ['1px', '1px'] : ['0px', '0px'],
+                    });
                 }
             }
         }

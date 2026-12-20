@@ -1143,7 +1143,8 @@ body.ripplestyle #chat .mes:not(.smallSysMes) {
             position: sticky;
             top: 0;
             width: 100%;
-            height: min(100%, 100cqw / var(--chlo-art-ratio, .667), 56dvh, var(--atelier-limit, 100dvh));
+            --chlo-portrait-height: min(100cqw / var(--chlo-art-ratio, .667), 56dvh, var(--atelier-limit, 100dvh));
+            height: min(100%, var(--chlo-portrait-height));
         }
         .chlo-art-adjust { top: 8px; left: 8px; }
     }
@@ -2893,33 +2894,45 @@ body.reduced-motion .chlo-frame, .chlo-frame[data-play="still"] {
     }
     &.atelier-include::after { bottom: 0; }
 }
-/* The five page layouts share one inset sheet. The sheet follows the
-   scrollport while the composer, wallpaper and message content stay separate. */
+/* Canvas uses the entire chat backdrop, including the space behind the
+   composer. Corner controls still apply to the artwork and message bodies. */
 body[data-chat-surface="canvas"]:is(.hushstyle, .whisperstyle, .veilstyle, .ripplestyle, .echostyle)
+#sheld:not(:has(> #chat > .welcomePanel)) {
+    &::before { border-radius: 0; }
+    > #chat > .mes:not(.smallSysMes) > .for_checkbox:empty { display: none !important; }
+}
+
+/* Portrait layouts use their native row spacing. Reserve just the scrollbar
+   side of the reading area so Echo's percentage is based on the full row. */
+body[data-chat-surface="canvas"]:is(.echostyle, .ripplestyle)
+#sheld:not(:has(> #chat > .welcomePanel)) > #chat {
+    scrollbar-gutter: stable;
+}
+
+body.echostyle[data-chat-surface="canvas"] #chat .mes:not(.smallSysMes) {
+    .ch_name { padding-inline: 10px; margin-block-end: 13px; text-shadow: none; }
+    .mes_text { background-color: var(--chlo-message-tint); }
+    @media (min-width: 1001px) {
+        &:not([is_system="true"], :has(.edit_textarea)) { --chlo-portrait-min: 200px; }
+    }
+}
+
+body.ripplestyle[data-chat-surface="canvas"] #chat .mes:not(.smallSysMes) {
+    background-color: var(--chlo-message-tint) !important;
+    /* Reserve the original 2:3 portrait space on short turns without
+       cropping taller artwork on long turns or exceeding the user's limit. */
+    .chlo-artwork::before { min-height: min(150cqw, var(--chlo-portrait-height)); }
+}
+
+body[data-chat-surface="canvas"]:is(.hushstyle, .whisperstyle, .veilstyle)
 #sheld:not(:has(> #chat > .welcomePanel)) {
     --page-inset: var(--atelier-padding, clamp(12px, var(--customMesPadding, 20px), 36px));
     --page-gap: calc(10px + var(--atelier-spacing, 16px));
-    --page-edge: 10px;
     --page-radius: var(--chlo-chat-corners, 16px);
-    padding-inline: var(--page-edge);
-    &::before {
-        inset: var(--atelier-top, 0) var(--page-edge) var(--atelier-bottom, 0);
-        border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 21%, transparent);
-        border-radius: var(--page-radius);
-        box-shadow: 0 5px 16px #10090d19;
-    }
-    > #form_sheld { margin-block-start: var(--chlo-composer-gap, 16px); }
-    > #chat {
-        margin-top: var(--page-edge);
-        padding: var(--page-inset) !important;
-        border-radius: var(--page-radius);
-    }
+    > #chat { padding: var(--page-inset) !important; }
     > #chat > .mes:not(.smallSysMes) {
         --turn-start: var(--page-gap);
         --turn-end: var(--page-gap);
-        /* The empty selection placeholder would consume a flex gap even
-           after leaving bulk selection, when its display is set inline. */
-        & > .for_checkbox:empty { display: none !important; }
         &:first-child { --turn-start: 0px; }
         &:last-child { --turn-end: 0px; }
         margin-block: 0 !important;
@@ -2932,22 +2945,9 @@ body[data-chat-surface="canvas"]:is(.hushstyle, .whisperstyle, .veilstyle, .ripp
         &.lastInContext::after { top: 0; }
     }
     @media (max-width: 1000px) {
-        --page-edge: 5px;
         --page-inset: calc(var(--atelier-padding, 16px) * .7);
         --page-gap: calc(8px + var(--atelier-spacing, 16px) * .7);
     }
-}
-body.echostyle[data-chat-surface="canvas"] #sheld #chat .mes:not(.smallSysMes) {
-    .ch_name { padding-inline: 3px; margin-block-end: 7px; text-shadow: none; }
-    .mes_text {
-        padding: 0 calc(var(--chlo-portrait-width) + var(--page-inset) * .75) 0 0 !important;
-        border-radius: 0;
-    }
-    &[is_user="true"] .mes_text { padding-inline: calc(var(--chlo-portrait-width) + var(--page-inset) * .75) 0 !important; }
-    &:is([is_system="true"], :has(.edit_textarea)) .mes_text { padding: 0 !important; }
-}
-body.ripplestyle[data-chat-surface="canvas"] #sheld #chat .mes:not(.smallSysMes) .mes_block {
-    padding: 0 0 0 var(--page-inset);
 }
 body:is(.whisperstyle, .veilstyle)[data-chat-surface="canvas"] #sheld #chat .mes:not(.smallSysMes) {
     --chlo-header: max(calc(var(--custom-ChatAvatar, 40px) * var(--icon-height, 1) + 8px), calc(var(--chlo-art-height, 96px) - 5px));
