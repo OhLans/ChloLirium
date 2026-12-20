@@ -153,18 +153,25 @@ const canvas = page => page.locator('#sheld').evaluate(shell => {
 
 async function checkCanvasEdges(page, name, width) {
     const shell = page.locator('#sheld');
+    const gutters = { Echo: 'stable', Ripple: 'stable', Whisper: 'stable both-edges', Veil: 'stable both-edges', Hush: 'stable both-edges' };
     const edges = await shell.evaluate(el => {
         const sheet = getComputedStyle(el, '::before');
         const frame = el.getBoundingClientRect();
+        const chat = getComputedStyle(el.querySelector('#chat'));
         return {
             square: sheet.borderRadius === '0px' && sheet.borderTopWidth === '0px' && sheet.boxShadow === 'none',
             edges: [sheet.top, sheet.right, sheet.bottom, sheet.left],
+            dividers: [...el.querySelectorAll('#chat > .mes:not(.smallSysMes, .lastInContext)')].some(row => {
+                const css = getComputedStyle(row);
+                return css.borderTopWidth !== '0px' || css.borderBottomWidth !== '0px';
+            }),
             bottomGap: Math.round(window.innerHeight - frame.bottom),
-            filter: sheet.backdropFilter, mask: sheet.maskImage, textMask: getComputedStyle(el.querySelector('#chat')).maskImage,
+            filter: sheet.backdropFilter, mask: sheet.maskImage, textMask: chat.maskImage, gutter: chat.scrollbarGutter,
         };
     });
     expect(edges, name + ' Canvas at ' + width).toEqual({
-        square: true, edges: Array(4).fill('0px'), bottomGap: 0, filter: 'none', mask: 'none', textMask: 'none',
+        square: true, edges: Array(4).fill('0px'), dividers: false, bottomGap: 0,
+        filter: 'none', mask: 'none', textMask: 'none', gutter: gutters[name] ?? 'auto',
     });
     await expect(page.locator('#chat')).toHaveCSS('scrollbar-color', / rgba\(0, 0, 0, 0\)$/);
     if (width === 1440) {
@@ -3089,7 +3096,6 @@ test('Atelier preview handles all seven styles on every surface', async ({ page 
                 if (value === 'Canvas') {
                     await checkCanvasEdges(page, name, width);
                     if (['Tide', 'Bubbles'].includes(name)) continue;
-                    const portrait = ['Echo', 'Ripple'].includes(name);
                     await expect.poll(() => shell.evaluate(el => {
                         const chat = el.querySelector('#chat');
                         const inner = chat.getBoundingClientRect();
@@ -3108,7 +3114,6 @@ test('Atelier preview handles all seven styles on every surface', async ({ page 
                                     && (!document.body.matches('.whisperstyle, .veilstyle')
                                         || (Math.abs(text.left - rect.left) < 1 && Math.abs(text.right - rect.right) < 1));
                             }),
-                            divider: getComputedStyle(turns.at(-1)).borderTopWidth,
                             underlines: turns.map(row => {
                                 const header = row.querySelector('.ch_name');
                                 const line = getComputedStyle(header);
@@ -3125,7 +3130,7 @@ test('Atelier preview handles all seven styles on every surface', async ({ page 
                         };
                     }), { message: name + ' Canvas at ' + width }).toEqual({
                         topGap: width === 390 ? '5px' : '10px', composerGap: 16,
-                        aligned: true, divider: portrait ? '0px' : '1px',
+                        aligned: true,
                         underlines: name === 'Ripple' ? Array(2).fill(['1px', 'solid', 45, true]) : [null, null],
                     });
                 }

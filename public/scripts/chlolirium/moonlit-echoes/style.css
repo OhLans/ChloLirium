@@ -789,7 +789,6 @@ input[type="range"] {
 body[data-chat-surface]
 #sheld:where(:not(:has(> #chat > .welcomePanel))) > #chat {
     scrollbar-width: thin;
-    scrollbar-gutter: stable both-edges;
 
     @media (forced-colors: none) {
         scrollbar-color: color-mix(in srgb, var(--customScrollbarColor, var(--SmartThemeBodyColor)) 62%, transparent) transparent;
@@ -811,6 +810,7 @@ body:is([data-chat-surface="cards"], [data-chat-surface="air"]) #sheld:where(:no
     &::before { content: none; }
 
     > #chat {
+        scrollbar-gutter: stable both-edges;
         mask-image: none;
         -webkit-mask-image: none;
         overflow-y: auto;
@@ -2992,7 +2992,10 @@ body[data-chat-surface="canvas"]:is(.hushstyle, .whisperstyle, .veilstyle)
 #sheld:not(:has(> #chat > .welcomePanel)) {
     --page-gap: calc(10px + var(--atelier-spacing, 16px));
     --page-radius: var(--chlo-chat-corners, 16px);
-    > #chat { padding-inline: var(--page-inset) !important; }
+    > #chat {
+        scrollbar-gutter: stable both-edges;
+        padding-inline: var(--page-inset) !important;
+    }
     > #chat > .mes:not(.smallSysMes) {
         --turn-start: var(--page-gap);
         --turn-end: var(--page-gap);
@@ -3003,7 +3006,6 @@ body[data-chat-surface="canvas"]:is(.hushstyle, .whisperstyle, .veilstyle)
         border: 0;
         border-radius: 0;
         box-shadow: none !important;
-        & + .mes:not(.smallSysMes, .lastInContext) { border-top: 1px solid var(--chlo-chat-line); }
         &.lastInContext::after { top: 0; }
     }
     @media (max-width: 1000px) {
@@ -3015,8 +3017,8 @@ body:is(.whisperstyle, .veilstyle)[data-chat-surface="canvas"] #sheld #chat .mes
     --name-indent: calc(var(--custom-ChatAvatar, 40px) * var(--icon-width, 1) + 20px);
     &::before, .chlo-artwork { top: var(--turn-start); }
     &::before { border-radius: 0 var(--page-radius) 0 0; }
-    /* Reserve the avatar column in the heading alone. Both speakers' prose
-       starts on the same line as the divider, even in mirrored Veil. */
+    /* Reserve the avatar column in the heading alone so both speakers'
+       prose uses the full width, even in mirrored Veil. */
     .mesAvatarWrapper { position: absolute; top: var(--turn-start); z-index: 1; }
     .ch_name { margin-block-end: 13px; padding-inline-start: var(--name-indent); }
 }
