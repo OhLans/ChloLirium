@@ -1,4 +1,4 @@
-import { showMessageBar } from './frontent-test-utils.js';
+import { dismissTool, openTool, showMessageBar } from './frontent-test-utils.js';
 import { test as base, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
@@ -631,13 +631,20 @@ test('collection, parameters and native prompt form fit a 390px phone viewport',
         await expect(page.locator(`#openai-tab-content-${view}`)).toHaveClass(/active/);
         const overflow = await page.locator('#left-nav-panel').evaluate(node => ({ scroll: node.scrollWidth, client: node.clientWidth, right: node.getBoundingClientRect().right }));
         expect(overflow.scroll).toBeLessThanOrEqual(overflow.client + 1);
-        expect(overflow.right).toBeLessThanOrEqual(391);
+        expect(overflow.right).toBeCloseTo(view === 'presets' ? 222 : 320, 0);
     }
     await expect(page.locator('#completion_prompt_manager_list .completion_prompt_manager_prompt').first()).toBeVisible();
     await page.locator('[data-pm-identifier="voice-qa"] .prompt-manager-edit-action').click();
     await expect(page.locator('#left-nav-panel #completion_prompt_manager_popup')).toBeVisible();
     const editor = await page.locator('#completion_prompt_manager_popup').boundingBox();
-    expect(editor.x + editor.width).toBeLessThanOrEqual(391);
+    expect(editor.x + editor.width).toBeLessThanOrEqual(320);
+    const prompt = page.locator('#completion_prompt_manager_popup_entry_form_prompt');
+    await prompt.fill('Unfinished prompt');
+    await dismissTool(page);
+    await expect(page.locator('#left-nav-panel')).toBeHidden();
+    await openTool(page, 'aiconfig');
+    await expect(prompt).toBeVisible();
+    await expect(prompt).toHaveValue('Unfinished prompt');
     await page.screenshot({ path: path.join(root, '../chlo-native-preset-phone.png') });
 });
 
@@ -1046,7 +1053,7 @@ test('custom prompt sections can be arranged, filled and removed without changin
     await page.reload();
     await page.waitForFunction(() => !document.getElementById('preloader'));
     await page.waitForFunction(async () => (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
-    await page.locator('#ai-config-button > .drawer-toggle').click();
+    await openTool(page, 'aiconfig');
     await openPreset('Sola QA');
     await expect(headings).toHaveText([/Instructions/, /Context & structure/]);
     await page.locator('#openai-tab-btn-presets').click();
@@ -1566,8 +1573,7 @@ test('Guided Generations uses one native view and sends guide and reply requests
 
     const dialog = page.locator('#chlo-guided-generations');
     const open = async tab => {
-        const rail = page.locator('#rn-left-rail [data-rn-key="extensions"]');
-        await (await rail.isVisible() ? rail : page.locator('#extensions-settings-button > .drawer-toggle')).click();
+        await openTool(page, 'extensions');
         await page.locator('#chlo-guided-generations-settings').click();
         await dialog.getByRole('button', { name: tab, exact: true }).click();
     };

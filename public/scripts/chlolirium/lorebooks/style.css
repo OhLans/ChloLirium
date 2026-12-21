@@ -2,6 +2,49 @@
     flex-flow: row nowrap;
 }
 
+/* Keep the title and switch together. The second row retains all four
+   native quick-edit fields even at the narrowest library width. */
+body.chlo-phone #top-settings-holder #WorldInfo.chlo-lorebooks {
+    padding-inline: 0 !important;
+    &:has(#chlo-lore-editor[hidden]):has(:is(#chlo-lore-library, #chlo-lore-entries):not([hidden])) {
+        width: var(--cm-list) !important;
+    }
+    :is(.chlo-settings-header,.chlo-settings-scroll) { padding-inline: 10px; }
+    .chlo-lore-tabs { margin-inline: 9px; gap: 1px; }
+    .chlo-lore-tabs button { font-size: 13px; padding: 4px 1px; min-height: 38px; }
+    .chlo-lore-book { padding: 8px; gap: 7px; }
+    .chlo-lore-book-title { font-size: 15px; }
+    .chlo-lore-library-actions { margin: 0; }
+    .chlo-lore-library-actions button { padding: 6px 8px; flex: 1 1 auto; }
+    .chlo-lore-entry-tools { grid-template-columns: 1fr auto 1fr 1fr; }
+    .chlo-lore-entry-tools > #world_editor_select { grid-column: 1 / -1; min-height: 38px; }
+    .chlo-lore-tools-body { max-width: 100%; }
+    .chlo-lore-entry-columns {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        > span { grid-column: auto; }
+        > .chlo-lore-col-title, .chlo-lore-caption { display: none; }
+        .chlo-lore-caption-short { display: inline; }
+    }
+    .chlo-lore-compact-select > i { display: none; }
+    .chlo-lore-entry-row {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-areas: "toggle title title trash" "mode pos depth ord";
+        padding: 5px;
+        &:has(.drag-handle) {
+            grid-template-columns: repeat(8, minmax(0, 1fr));
+            grid-template-areas: "grip toggle title title title title title trash" "mode mode pos pos depth depth ord ord";
+        }
+        > .drag-handle { grid-area: grip; }
+        > .chlo-lore-entry-toggle { grid-area: toggle; }
+        > .chlo-lore-entry-button { grid-area: title; }
+        > .chlo-lore-entry-delete { grid-area: trash; }
+        > .chlo-lore-col-strategy { grid-area: mode; }
+        > .chlo-lore-col-position { grid-area: pos; }
+        > .chlo-lore-col-depth { grid-area: depth; }
+        > .chlo-lore-col-order { grid-area: ord; }
+    }
+}
+
 #WorldInfo.chlo-lorebooks.openDrawer {
     height: calc(100dvh - var(--topBarBlockSize));
     overflow: hidden;

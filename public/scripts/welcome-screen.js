@@ -326,12 +326,20 @@ async function sendWelcomePanel(chats, expand = false) {
             }
             root.querySelectorAll('.showRecentChats').forEach((button) => {
                 button.addEventListener('click', () => {
+                    if (document.body.classList.contains('chlo-phone')) {
+                        root.classList.add('mobileRecent');
+                        return;
+                    }
                     root.classList.remove(recentHiddenClass);
                     accountStorage.setItem(recentHiddenKey, 'false');
                 });
             });
             root.querySelectorAll('.hideRecentChats').forEach((button) => {
                 button.addEventListener('click', () => {
+                    if (document.body.classList.contains('chlo-phone')) {
+                        root.classList.remove('mobileRecent');
+                        return;
+                    }
                     root.classList.add(recentHiddenClass);
                     accountStorage.setItem(recentHiddenKey, 'true');
                 });

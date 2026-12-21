@@ -457,3 +457,8 @@
     .bg-toolbar, #bg-search-row { margin-inline: 12px; }
     #Backgrounds .bg_list { gap: 7px; }
 }
+body.chlo-phone #Backgrounds .bg-toolbar {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    .bg_tabs_list { width: 100%; }
+}

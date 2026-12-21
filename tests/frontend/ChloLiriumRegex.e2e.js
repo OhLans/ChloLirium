@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openDefaultChat } from './frontent-test-utils.js';
+import { openTool, openDefaultChat } from './frontent-test-utils.js';
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -233,14 +233,13 @@ test('the native toolbar opens the same drawer on a small screen', async ({ page
     await page.setViewportSize({ width: 320, height: 700 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await ready(page);
-    // Invoke the native control without scrolling the crowded mobile toolbar.
-    await page.locator('#ai-config-button > .drawer-toggle').evaluate(button => button.click());
+    await openTool(page, 'aiconfig');
     const responseDrawer = page.locator('#left-nav-panel');
     await expect(responseDrawer).toBeVisible();
     expect((await responseDrawer.boundingBox()).width).toBeLessThanOrEqual(320);
     await expect(responseDrawer).toHaveCSS('transition-property', 'none');
     await responseDrawer.getByRole('button', { name: 'Close configuration' }).click();
-    await page.locator('#regex-drawer-button > button').click();
+    await openTool(page, 'regex');
     await expect(drawer(page)).toHaveCSS('transition-property', 'none');
     await expect(drawer(page)).toBeVisible();
     const position = await drawer(page).boundingBox();
@@ -265,7 +264,7 @@ test('the native toolbar opens the same drawer on a small screen', async ({ page
     await expect(row(page, 'preset-regex')).toBeVisible();
     await drawer(page).getByRole('button', { name: 'Close Regex' }).click();
     await expect(drawer(page)).toBeHidden();
-    await page.locator('#regex-drawer-button > button').click();
+    await openTool(page, 'regex');
     await expect(presetGroup).toHaveAttribute('aria-expanded', 'true');
     await expect(row(page, 'preset-regex')).toBeVisible();
     await expect(sectionToggleFor(page, 'normalize')).toHaveAttribute('aria-expanded', 'false');

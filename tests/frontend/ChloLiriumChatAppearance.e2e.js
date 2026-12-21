@@ -1,4 +1,4 @@
-import { showMessageBar } from './frontent-test-utils.js';
+import { dismissTool, openJournalOptions, openTool, showMessageBar } from './frontent-test-utils.js';
 import { test, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -91,8 +91,7 @@ async function openAppearance(page) {
 }
 
 async function openInterfaceSettings(page, section) {
-    const rail = page.locator('#rn-left-rail [data-rn-key="usersettings"]');
-    await (await rail.isVisible() ? rail : page.locator('#user-settings-button > .drawer-toggle')).click();
+    await openTool(page, 'usersettings');
     const drawer = page.locator('#user-settings-block');
     await drawer.getByRole('button', { name: /^Interface / }).click();
     await drawer.getByRole('button', { name: section }).click();
@@ -1523,6 +1522,10 @@ for (const width of [1920, 390]) {
         await page.setViewportSize({ width, height: width === 390 ? 844 : 950 });
         const home = page.locator('#chat > .welcomePanel');
         await expect(home.locator('.homeCard')).toHaveCount(2);
+        if (width === 390) {
+            await page.locator('.cm-menu').click();
+            await page.locator('#cm-sidebar').getByText('Recent chats').click();
+        }
         await expect(home.locator('.homeJournal')).toBeVisible();
         await home.evaluate(async panel => {
             await document.fonts.ready;
@@ -1538,26 +1541,29 @@ for (const width of [1920, 390]) {
                 return { name: part.className, x, y, width, height };
             });
         });
-        async function checkDrawer(key, button, id) {
+        async function checkDrawer(key, id) {
             const before = await layout();
-            const toggle = page.locator(width === 390 ? `#${button} > .drawer-toggle` : `#rn-left-rail [data-rn-key="${key}"]`);
             const drawer = page.locator('#' + id);
-            await toggle.click();
+            await openTool(page, key);
             await expect(drawer).toHaveClass(/openDrawer/);
             await drawer.evaluate(el => Promise.all(el.getAnimations().map(anim => anim.finished)));
             await drawer.click({ trial: true });
             expect(await layout(), key + ' open').toEqual(before);
-            await toggle.click();
+            if (width === 390) await dismissTool(page);
+            else await page.locator(`#rn-left-rail [data-rn-key="${key}"]`).click();
             await expect(drawer).toBeHidden();
             expect(await layout(), key + ' closed').toEqual(before);
         }
 
-        await checkDrawer('aiconfig', 'ai-config-button', 'left-nav-panel');
-        await checkDrawer('api', 'sys-settings-button', 'rm_api_block');
+        await checkDrawer('aiconfig', 'left-nav-panel');
+        await checkDrawer('api', 'rm_api_block');
         await home.locator('.hideRecentChats').click();
-        await checkDrawer('extensions', 'extensions-settings-button', 'rm_extensions_block');
-        await checkDrawer('quickreplies', 'chlo-quick-replies-button', 'chlo-quick-replies-drawer');
-        await home.locator('.showRecentChats').click();
+        await checkDrawer('extensions', 'rm_extensions_block');
+        await checkDrawer('quickreplies', 'chlo-quick-replies-drawer');
+        if (width === 390) {
+            await page.locator('.cm-menu').click();
+            await page.locator('#cm-sidebar').getByText('Recent chats').click();
+        } else await home.locator('.showRecentChats').click();
         await expect(home.locator('.homeJournal')).toBeVisible();
     });
 }
@@ -1591,14 +1597,15 @@ test('Journal keeps the selected scene, widgets and shortcuts across reload and 
     await expect(scene).toHaveText('The Last Bookshop');
     await expect(home.locator('.homeQuote').first()).toContainText('A light in the window.');
     await page.setViewportSize({ width: 390, height: 844 });
+    await expect(home.locator('.homeJournal')).toBeHidden();
+    await page.locator('.cm-menu').click();
+    await page.locator('#cm-sidebar').getByText('Recent chats').click();
     await expect(home.locator('.homeJournal')).toBeInViewport();
     await home.locator('.hideRecentChats').click();
     await expect(home.locator('.homeJournal')).toBeHidden();
-    await home.locator('.showRecentChats').click();
-    await expect(home.locator('.homeJournal')).toBeVisible();
     await home.locator('.homeNext').click();
     await expect(scene).toHaveText('Inside the Last Bookshop');
-    await home.locator('.homeBrand').click();
+    await openJournalOptions(page);
     await home.getByRole('button', { name: 'Open private assistant' }).click();
     await expect(page.locator('#chlo-damon .widget')).toBeVisible();
     await page.locator('#chlo-damon [data-damon=min]').click();

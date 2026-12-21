@@ -1,4 +1,22 @@
 /* One compact column inside the native AI configuration drawer. */
+body.chlo-phone #top-settings-holder #left-nav-panel.chlo-preset-panel {
+    padding-inline: 9px;
+    .chlo-config-tabs .openai-tab-buttons { display: grid; grid-template-columns: 1fr 1.36fr 1fr; }
+    .chlo-config-tabs .openai-tab-button { padding: 3px 1px; min-height: 40px; font-size: 12px; }
+    .chlo-config-actions > button { width: 30px; padding: 0; }
+    &:has(#openai-tab-btn-presets.active) {
+        width: var(--cm-list) !important;
+        #chlo-config-header { grid-template-columns: minmax(0, 1fr) auto; gap: 0; }
+        .chlo-config-tabs .openai-tab-buttons { grid-template-columns: 1fr 1fr; }
+        .chlo-config-tabs [data-view="presets"] { grid-column: 1 / -1; }
+        .chlo-preset-card { grid-template-columns: 12px 39px minmax(0, 1fr); gap: 6px; padding: 9px 7px; }
+        .chlo-preset-cover { grid-row: 1; width: 39px; height: 48px; }
+        .chlo-preset-name { font-size: 15px; }
+        .chlo-preset-card-footer { grid-column: 2 / -1; }
+        .chlo-preset-card-footer .menu_button { min-height: 38px; padding-inline: 8px; }
+    }
+}
+
 #left-nav-panel:not(.chlo-preset-panel) #chlo-config-header,
 #left-nav-panel:not(.chlo-preset-panel) .chlo-config-actions { display: contents; }
 #left-nav-panel:not(.chlo-preset-panel) .chlo-config-tabs,

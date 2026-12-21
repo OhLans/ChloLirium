@@ -14,7 +14,11 @@ function read() {
 }
 
 export function savedHomeScene() {
-    return read().scene;
+    return read().scene ?? defaultScene();
+}
+
+function defaultScene() {
+    return matchMedia('(max-width: 1000px)').matches ? 'The-Ferry-Landing' : undefined;
 }
 
 // Account storage is ready before the character and background lists.
@@ -167,7 +171,7 @@ export function mountHome(panel, chats, openChat) {
     state.recentChats ??= {};
     const placeRecent = bindWidget(recent, state.recentChats, find('.recentChatsTitle'), save);
     const journal = () => find('.showRecentChats').click();
-    const route = mountJourney(panel, state, save, signal, journal);
+    const route = mountJourney(panel, state, save, signal, journal, defaultScene());
     find('.homeIndex').onclick = () => {
         show('Travel to a scene');
         route.scenes.forEach(({ title, world }, i) => {

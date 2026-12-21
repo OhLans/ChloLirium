@@ -63,8 +63,31 @@ export async function openDefaultChat(page) {
 export async function showMessageBar(page) {
     await page.locator('#preloader').waitFor({ state: 'detached' });
     if (await page.locator('#form_sheld').isHidden()) {
-        await page.locator('.homeBrand').click();
+        await openJournalOptions(page);
         await page.getByRole('button', { name: 'Show message bar' }).click();
     }
     await page.locator('#send_form').waitFor({ state: 'visible' });
+}
+
+export async function openJournalOptions(page) {
+    if (page.viewportSize().width > 1000) return page.locator('.homeBrand').click();
+    await page.locator('.cm-menu').click();
+    await page.locator('#cm-sidebar').getByRole('button', { name: 'Journal options' }).click();
+}
+
+/** Exercise the visible route, including the second page and collapsed tray. */
+export async function openTool(page, key) {
+    if (page.viewportSize().width > 1000) return page.locator(`[data-rn-key="${key}"]`).click();
+    if (await page.locator('body.cm-drawer').count()) await dismissTool(page);
+    await page.locator('.cm-brand').click();
+    if (await page.locator('#chlo-mobile.cm-single').count()) await page.locator('.cm-rows').click();
+    const tile = page.locator(`.cm-track [data-tool="${key}"]`);
+    if (await tile.locator('..').getAttribute('inert') !== null) await page.locator('.cm-tabs button').nth(1).click();
+    await tile.click();
+}
+
+export async function dismissTool(page) {
+    const { width, height } = page.viewportSize();
+    await page.mouse.click(width - 15, Math.round(height / 2));
+    await page.locator('.cm-dismiss').waitFor({ state: 'hidden' });
 }

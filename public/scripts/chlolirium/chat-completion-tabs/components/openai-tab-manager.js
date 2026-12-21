@@ -16,7 +16,15 @@ export class OpenAITabManager {
         let wasOpen = this.panel.classList.contains('openDrawer');
         new MutationObserver(() => {
             const open = this.panel.classList.contains('openDrawer');
-            if (open && !wasOpen && this.isTabsCreated && !this.popup.classList.contains('openDrawer')) this.switchTab('presets');
+            if (open && !wasOpen && this.isTabsCreated && !this.popup.classList.contains('openDrawer')) {
+                // Tapping the exposed chat closes both drawer classes, but the
+                // inline form still owns its draft until explicitly closed.
+                if (document.body.classList.contains('chlo-phone') && this.activeTab === 'prompts' && promptManager?.workspaceFormSnapshot) {
+                    this.popup.classList.replace('closedDrawer', 'openDrawer');
+                } else {
+                    this.switchTab('presets');
+                }
+            }
             wasOpen = open;
         }).observe(this.panel, { attributes: true, attributeFilter: ['class'] });
         this.popup = document.getElementById('completion_prompt_manager_popup');

@@ -1,3 +1,4 @@
+import { openTool } from './frontent-test-utils.js';
 import { test, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -110,8 +111,7 @@ async function openFixture(page) {
 }
 
 async function openWorkspace(page) {
-    const rail = page.locator('#rn-left-rail [data-rn-key="memory"]');
-    await (await rail.isVisible() ? rail : page.locator('#chlo-memory-button > button')).click();
+    await openTool(page, 'memory');
     return page.locator('#chlo-workspace');
 }
 

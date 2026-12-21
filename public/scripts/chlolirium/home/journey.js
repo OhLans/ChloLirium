@@ -87,7 +87,7 @@ export function restoreCamera(vista, scene) {
     vista.classList.toggle('homeWarm', scene.warm);
 }
 
-export function mountJourney(panel, state, save, signal, journal) {
+export function mountJourney(panel, state, save, signal, journal, defaultScene) {
     const find = (selector) => panel.querySelector(selector);
     const vista = find('.homeVista');
     const art = find('.homeArt');
@@ -100,7 +100,7 @@ export function mountJourney(panel, state, save, signal, journal) {
     const touch = matchMedia('(pointer: coarse)').matches;
     const guideHint = touch ? 'Swipe to follow the butterflies' : guideLabel.textContent;
     let paused = state.paused ?? false;
-    let index = sceneIndex(state.scene);
+    let index = sceneIndex(state.scene ?? defaultScene);
     let target = index;
     const returning = parked?.file === scenes[index].file && !parked.image.isConnected ? parked : null;
     parked = undefined;
@@ -175,7 +175,7 @@ export function mountJourney(panel, state, save, signal, journal) {
         const previous = art.lastElementChild;
         const from = scenes[index].file;
         index = target;
-        if (file !== (state.scene ?? scenes[0].file)) {
+        if (file !== (state.scene ?? defaultScene ?? scenes[0].file)) {
             state.scene = file;
             save();
         }

@@ -1,4 +1,4 @@
-import { openDefaultChat, showMessageBar } from './frontent-test-utils.js';
+import { dismissTool, openDefaultChat, openTool, showMessageBar } from './frontent-test-utils.js';
 import { test, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, writeFile, copyFile, appendFile, rename, rm } from 'node:fs/promises';
@@ -347,7 +347,10 @@ for (const width of [1920, 390]) {
             damon: '#chlo-damon-button > button', quickreplies: '#chlo-quick-replies-button > .drawer-toggle',
             api: '#sys-settings-button > .drawer-toggle',
         };
-        const launch = key => page.locator(width === 390 ? compact[key] : `#rn-left-rail [data-rn-key="${key}"]`);
+        // Exercise rapid programmatic switches even while the phone tray is retracted.
+        const launch = key => width === 390
+            ? page.locator(compact[key]).evaluate(toggle => toggle.click())
+            : page.locator(`#rn-left-rail [data-rn-key="${key}"]`).click();
         const open = page.locator('.drawer-content.openDrawer, #chlo-workspace.open, #damon-settings.open');
         await page.evaluate(() => {
             document.body.classList.remove('reduced-motion');
@@ -361,7 +364,7 @@ for (const width of [1920, 390]) {
         });
         let previous;
         for (const key of ['extensions', 'memory', 'extensions', 'damon', 'quickreplies', 'damon', 'memory', 'api']) {
-            await launch(key).click();
+            await launch(key);
             await expect(open).toHaveCount(1);
             await expect(open).toHaveId(panels[key]);
             const expected = [...(previous ? [previous] : []), panels[key]].map(id => [id, [id]]);
@@ -382,9 +385,9 @@ for (const width of [1920, 390]) {
             [panels.api, [panels.api]], [panels.quickreplies, [panels.quickreplies]],
         ]);
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        await launch('memory').click();
+        await launch('memory');
         await expect(open).toHaveId(panels.memory);
-        await launch('memory').click();
+        await launch('memory');
         await expect(open).toHaveCount(0);
     });
 
@@ -394,15 +397,14 @@ for (const width of [1920, 390]) {
         const main = drawer.locator('.chlo-extensions-main');
         const detail = drawer.locator('#chlo-extensions-inspector');
         const back = detail.getByRole('button', { name: 'Back to extensions' });
-        const rail = page.locator('#rn-left-rail [data-rn-key="extensions"]');
-        await (await rail.isVisible() ? rail : page.locator('#extensions-settings-button > .drawer-toggle')).click();
+        await openTool(page, 'extensions');
         await expect(main).toBeVisible();
         const initialWidth = (await drawer.boundingBox()).width;
         await expect(main.locator('.chlo-extension-row:visible')).toHaveText([
             'Edit with instructions', 'Guided Generations', 'Story Tracker', 'Manage extensions',
         ]);
         await expect(main.getByRole('searchbox')).toBeHidden();
-        const memory = page.locator('#rn-left-rail [data-rn-key="memory"]:visible, #chlo-memory-button > button:visible');
+        const memory = page.locator(width === 390 ? '#chlo-memory-button > button' : '#rn-left-rail [data-rn-key="memory"]');
         const tools = [
             ['Edit with instructions', '#chlo-chat-editor[open] [data-part="unavailable"]'],
             ['Guided Generations', '#chlo-guided-generations[open] .chlo-gg-settings summary'],
@@ -421,7 +423,8 @@ for (const width of [1920, 390]) {
                 await detail.locator('#chlo-chat-editor').evaluate(dialog => {
                     dialog.addEventListener('cancel', event => event.preventDefault(), { once: true });
                 });
-                await memory.click();
+                if (width === 390) await page.mouse.click(375, 420);
+                else await memory.click();
                 await expect(drawer).toHaveClass(/openDrawer/);
                 await expect(page.locator('#chlo-workspace')).toBeHidden();
             }
@@ -456,7 +459,7 @@ for (const width of [1920, 390]) {
             await expect(detail).toBeHidden();
         }
         await expect(memory).toHaveCount(1);
-        await memory.click();
+        await openTool(page, 'memory');
         await expect(drawer).toBeHidden();
         const workspace = page.locator('#chlo-workspace');
         await workspace.getByRole('button', { name: 'Library', exact: true }).click();
@@ -476,7 +479,7 @@ for (const width of [1920, 390]) {
 test('Extensions hides optional tools and legacy connections on narrow screens until requested', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const drawer = page.locator('#rm_extensions_block');
-    await page.locator('#extensions-settings-button > .drawer-toggle').click();
+    await openTool(page, 'extensions');
     const main = drawer.locator('.chlo-extensions-main');
     const inspector = drawer.locator('#chlo-extensions-inspector');
     const back = inspector.getByRole('button', { name: 'Back to extensions' });
@@ -609,7 +612,6 @@ for (const width of [1920, 390]) {
             await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: 'OK' } }] } });
         });
 
-        const launcher = page.locator(width === 390 ? '#sys-settings-button > .drawer-toggle' : '[data-rn-key="api"]');
         const drawer = page.getByRole('region', { name: 'API Connections' });
         const profiles = drawer.getByLabel('Connection Profile', { exact: true });
         const model = drawer.locator('#model_openrouter_select');
@@ -625,7 +627,7 @@ for (const width of [1920, 390]) {
             await expect(profiles.locator('option:checked')).toHaveText(name);
         };
 
-        await launcher.click();
+        await openTool(page, 'api');
         await drawer.getByLabel('Chat Completion Source').selectOption('openrouter');
         await drawer.locator('#api_key_openrouter').fill('fake-routing-qa-key');
         await drawer.getByRole('button', { name: 'Connect', exact: true }).click();
@@ -685,7 +687,7 @@ for (const width of [1920, 390]) {
         await updated;
         await page.reload();
         await page.waitForFunction(async () => (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
-        await launcher.click();
+        await openTool(page, 'api');
         await expect(profiles.locator('option:checked')).toHaveText('Preferred providers');
         await routing.click();
         await expect(providers).toHaveValues(preferred);
@@ -1501,13 +1503,100 @@ test('a late chat read cannot replace the newer selection, and a failed read lea
 test.describe('narrow viewport', () => {
     test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
+    test('Mobile navigation combines touch gestures, saved shortcuts, sidebar and a return to desktop', async ({ page }) => {
+        test.setTimeout(60_000);
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        const mobile = page.locator('#chlo-mobile');
+        const header = mobile.locator('.cm-brand');
+        const side = mobile.locator('#cm-sidebar');
+        const tiles = mobile.locator('.cm-track [data-tool]');
+        const touch = await page.context().newCDPSession(page);
+        const swipe = async (target, dx, dy) => {
+            const box = await target.boundingBox();
+            for (let i = 0; i <= 8; i++) {
+                const x = box.x + box.width / 2 + dx * i / 8;
+                const y = box.y + box.height / 2 + dy * i / 8;
+                await touch.send('Input.dispatchTouchEvent', { type: i ? 'touchMove' : 'touchStart', touchPoints: [{ x, y }] });
+            }
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        };
+        await expect(page.locator('.homeScene span')).toHaveText('The Ferry Landing');
+        await expect(page.locator('#chlo-toolbar-native-slot')).toBeHidden();
+        await swipe(header, 0, 80);
+        await expect(mobile).toHaveClass(/cm-single/);
+        await swipe(header, 0, 80);
+        await expect(mobile).not.toHaveClass(/cm-single/);
+        await expect(header).toHaveAttribute('aria-expanded', 'true');
+        expect(await tiles.evaluateAll(nodes => new Set(nodes.map(n => n.dataset.tool)).size)).toBe(11);
+        await swipe(mobile.locator('.cm-strip'), -95, 0);
+        await expect(mobile.getByRole('button', { name: 'More', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        await mobile.locator('.cm-menu').tap();
+        await expect(header).toHaveAttribute('aria-expanded', 'false');
+        await expect(side).toBeVisible();
+        expect((await side.boundingBox()).width).toBeLessThan(225);
+        await side.getByRole('button', { name: 'Quick settings' }).tap();
+        await expect(side).toBeHidden();
+        await mobile.locator('.cm-customize').tap();
+        await side.getByRole('combobox').selectOption('damon');
+        const slots = side.locator('.cm-slots button');
+        await slots.nth(0).tap();
+        await slots.nth(1).tap();
+        await side.getByRole('button', { name: 'Show pinned menu' }).tap();
+        await page.touchscreen.tap(370, 420);
+        await expect(header).toHaveAttribute('aria-expanded', 'false');
+        await page.evaluate(async () => (await import('/script.js')).saveSettings());
+        await page.reload();
+        await page.locator('#preloader').waitFor({ state: 'detached' });
+        await header.tap();
+        await expect(tiles.nth(0)).toHaveAttribute('data-tool', 'aiconfig');
+        await expect(tiles.nth(5)).toHaveAttribute('data-tool', 'damon');
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await expect(mobile).toBeHidden();
+        await expect(page.locator('#rn-left-rail')).toBeVisible();
+        await expect(page.locator('body')).not.toHaveClass(/chlo-phone/);
+    });
+
+    test('Mobile navigation leaves chat in place and one tap dismisses each settings drawer', async ({ page }) => {
+        test.setTimeout(60_000);
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await openDefaultChat(page);
+        const chat = page.locator('#chat');
+        const original = await chat.boundingBox();
+        await page.locator('.cm-brand').tap();
+        const tools = await page.locator('.cm-track [data-tool]').evaluateAll(nodes =>
+            nodes.map(n => [n.dataset.tool, n.getAttribute('aria-controls')]));
+        await page.touchscreen.tap(370, 420);
+        expect(tools).toHaveLength(11);
+        for (const [key, id] of tools) {
+            await openTool(page, key);
+            const drawer = page.locator('#' + id);
+            await expect(drawer).toBeVisible();
+            await expect(page.locator('.cm-dismiss')).toBeVisible();
+            const box = await drawer.boundingBox();
+            expect(box.x, key).toBeCloseTo(0, 0);
+            expect(box.x + box.width, key).toBeLessThanOrEqual(390 - 46);
+            expect(await chat.boundingBox(), key).toEqual(original);
+            await page.touchscreen.tap(370, 420);
+            await expect(drawer).toBeHidden();
+            await expect(page.locator('.cm-dismiss')).toBeHidden();
+        }
+        await page.locator('.cm-menu').tap();
+        await page.locator('#cm-sidebar').getByRole('button', { name: 'Chat history' }).tap();
+        await expect(page.locator('#select_chat_popup')).toBeVisible();
+        await page.touchscreen.tap(370, 420);
+        await expect(page.locator('#select_chat_popup')).toBeHidden();
+        await page.locator('.cm-menu').tap();
+        await page.locator('#cm-sidebar').getByRole('button', { name: 'Journal' }).tap();
+        await expect(page.locator('.homeScene')).toBeVisible();
+    });
+
     test('API Connections fits a phone and shows only Chat Completion', async ({ page }) => {
         const drawer = page.locator('#rm_api_block');
-        await page.locator('#API-status-top').click();
+        await openTool(page, 'api');
         await expect(drawer.getByRole('heading', { name: 'API Connections' })).toBeVisible();
         await expect.poll(async () => Math.abs((await drawer.boundingBox()).x)).toBeLessThanOrEqual(1);
         const box = await drawer.boundingBox();
-        expect(box.width).toBeCloseTo(390, 0);
+        expect(box.width).toBeCloseTo(320, 0);
         await expect(drawer.getByLabel('Chat Completion Source')).toBeVisible();
         await expect(drawer.locator('#main_api')).toBeHidden();
         await expect(drawer.locator('#textgenerationwebui_api')).toBeHidden();
@@ -2082,7 +2171,7 @@ test('Persona Management uses one docked banner drawer and preserves native edit
     await expect(drawer).toBeVisible();
     const mobileBox = await drawer.boundingBox();
     expect(mobileBox.x).toBeCloseTo(0, 0);
-    expect(mobileBox.width).toBeCloseTo(390, 0);
+    expect(mobileBox.width).toBeCloseTo(320, 0);
     await drawer.getByRole('button', { name: 'Close Persona Management' }).click();
     await expect(drawer).toBeHidden();
 });
@@ -2115,14 +2204,15 @@ test('native character and persona drawers, Courtyard layouts and character swit
 });
 
 
-async function expectLorebookControlsOnOneLine(row) {
+async function expectLorebookControlsToFit(row) {
     expect(await row.evaluate(element => {
         const bounds = element.getBoundingClientRect();
         const controls = [...element.querySelectorAll('button, select, input')].map(control => control.getBoundingClientRect());
-        const center = bounds.top + bounds.height / 2;
+        const centers = controls.map(control => Math.round(control.top + control.height / 2));
+        const lines = new Set(centers).size;
         return {
             count: controls.length,
-            aligned: controls.every(control => Math.abs(control.top + control.height / 2 - center) < 1),
+            aligned: lines === (element.closest('.chlo-phone') ? 2 : 1),
             fits: controls.every(control => control.width > 0 && control.left >= bounds.left && control.right <= bounds.right),
         };
     })).toEqual({ count: 7, aligned: true, fits: true });
@@ -2229,7 +2319,7 @@ test('Lorebook Entries keep rows even and share the saved desktop width with Lib
     expect(await setTitle('[CHAPTER 001] - The Lanterns of the Old Harbor')).toBe(1);
     expect(await setTitle('The harbor district and the mystery of the missing ship from the northern islands')).toBe(2);
     expect(await rows.evaluateAll(items => items.map(row => row.offsetHeight))).toEqual([52, 52]);
-    await expectLorebookControlsOnOneLine(rows.first());
+    await expectLorebookControlsToFit(rows.first());
     expect(await setTitle('A very long title with details about the watchtower and the harbor. '.repeat(3))).toBeGreaterThan(2);
     expect((await rows.first().boundingBox()).height).toBeGreaterThan(52);
     expect(await title.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
@@ -2263,9 +2353,9 @@ test('Lorebook Entries keep rows even and share the saved desktop width with Lib
     for (const name of ['Library', 'Settings', 'Entries']) {
         await drawer.getByRole('tab', { name, exact: true }).click();
         await expect(grip).toBeHidden();
-        await expect(drawer).toHaveCSS('width', '390px');
+        await expect(drawer).toHaveCSS('width', name === 'Settings' ? '320px' : '222px');
     }
-    await expectLorebookControlsOnOneLine(rows.first());
+    await expectLorebookControlsToFit(rows.first());
     await page.setViewportSize({ width: 1920, height: 900 });
     await expect(drawer).toHaveCSS('width', '800px');
     await grip.press('ArrowLeft');
@@ -2791,7 +2881,7 @@ test('Lorebooks uses a docked library, compact entries, and a split editor with 
     await expect(entries.locator('#world_info_pagination .chlo-page-count')).toHaveText('2 entries');
     await expect(entries.getByRole('group', { name: 'Bell tower' }).getByRole('button', { name: 'Entry enabled' })).toHaveAttribute('aria-pressed', 'false');
     await expect(entries.locator('.chlo-lore-entry-columns')).toBeVisible();
-    await expectLorebookControlsOnOneLine(harborRow);
+    await expectLorebookControlsToFit(harborRow);
     const enabled = harborRow.getByRole('button', { name: 'Entry enabled' });
     const strategy = harborRow.getByRole('combobox', { name: 'Strategy' });
     const position = harborRow.getByRole('combobox', { name: 'Position' });
@@ -2926,6 +3016,10 @@ test('Lorebooks opens a linked book and uses a single-pane editor on narrow scre
     await expect(entries).toBeHidden();
     await editor.getByRole('textbox', { name: 'Title' }).fill(title);
     await editor.getByRole('textbox', { name: /Content/ }).fill('Keep to the marked route.');
+    await dismissTool(page);
+    await expect(drawer).toBeHidden();
+    await openTool(page, 'worldinfo');
+    await expect(editor.getByRole('textbox', { name: /Content/ })).toHaveValue('Keep to the marked route.');
     await editor.getByRole('tab', { name: 'Activation' }).click();
     await expect(editor.getByRole('checkbox', { name: 'Entry enabled' })).toBeChecked();
     await editor.getByRole('spinbutton', { name: 'Insertion order' }).fill('77');
@@ -2948,7 +3042,7 @@ test('Lorebooks opens a linked book and uses a single-pane editor on narrow scre
     await expect(row.getByRole('spinbutton', { name: 'Order' })).toHaveValue('77');
     for (const width of [390, 1520]) {
         await page.setViewportSize({ width, height: 840 });
-        await expectLorebookControlsOnOneLine(row);
+        await expectLorebookControlsToFit(row);
         const titleLayout = await open.locator('.chlo-lore-row-title').evaluate(element => {
             const range = document.createRange();
             range.selectNodeContents(element);
@@ -3414,14 +3508,13 @@ test('View Chat Files opens the themed history drawer with saved chat background
     await launcher.click();
     await expect.poll(() => history.evaluate(node => {
         const frame = node.getBoundingClientRect();
-        const bar = document.getElementById('chlo-toolbar-native-slot').getBoundingClientRect();
         return {
             left: Math.round(frame.left),
             right: Math.round(frame.right),
-            toolbarOverlap: Math.max(0, Math.round(bar.bottom - frame.top)),
+            top: Math.round(frame.top),
             viewportOverflow: Math.max(0, Math.round(frame.bottom - innerHeight)),
         };
-    })).toEqual({ left: 0, right: 390, toolbarOverlap: 0, viewportOverflow: 0 });
+    })).toEqual({ left: 0, right: 320, top: 0, viewportOverflow: 0 });
     await expect(history.getByRole('button', { name: 'Close Chat History' })).toBeVisible();
     await history.getByRole('button', { name: 'Close Chat History' }).click();
     await expect(history).toBeHidden();
@@ -3598,6 +3691,7 @@ test('Top Info Bar reuses its live controls and the floating position and chat b
 
 test('Top Info Bar follows the phone’s navigation row and keeps floating controls on-screen', async ({ page }) => {
     await page.setViewportSize({ width: 1100, height: 800 });
+    await openDefaultChat(page);
     await (await openToolbarPlacement(page)).selectOption('top');
     await page.getByRole('button', { name: 'Close User Settings' }).click();
     await expect(page.locator('#rn-top-bar #extensionTopBar')).toBeVisible();

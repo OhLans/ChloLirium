@@ -1,4 +1,4 @@
-import { showMessageBar } from './frontent-test-utils.js';
+import { openTool, showMessageBar } from './frontent-test-utils.js';
 import { test, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
@@ -75,7 +75,7 @@ async function openApp(page, width, height) {
 }
 
 async function openDrawer(page) {
-    await page.locator('#rn-left-rail [data-rn-key="quickreplies"]:visible, #chlo-quick-replies-button > .drawer-toggle:visible').click();
+    await openTool(page, 'quickreplies');
     await expect(page.locator('#chlo-quick-replies-drawer')).toBeVisible();
 }
 
@@ -316,7 +316,8 @@ test('phone edits one page at a time and keeps the existing Quick Reply buttons'
     await matchingSet.click();
     await expect(drawer.getByRole('searchbox')).toBeHidden();
     const detailBounds = await drawer.locator('#chlo-qr-detail').boundingBox();
-    expect(detailBounds.width).toBeCloseTo(390, 0);
+    expect(detailBounds.width).toBeCloseTo((await drawer.boundingBox()).width, 0);
+    expect(detailBounds.width).toBeLessThanOrEqual(390 - 44);
     await drawer.getByRole('button', { name: /Keep it brief/ }).click();
     const reply = drawer.getByLabel('Reply text');
     await expect(reply).toHaveValue('Keep the prose brief.');
@@ -452,7 +453,7 @@ test('one chevron folds the guided shortcuts and multiple reply sets without los
     await expect(actions).toHaveCount(3);
     await expect(draft).toHaveValue('Keep my draft');
 
-    await page.locator('#extensions-settings-button > .drawer-toggle').click();
+    await openTool(page, 'extensions');
     await page.locator('#chlo-guided-generations-settings').click();
     await dialog.locator('[data-setting="integrateQrBar"]').uncheck();
     await expect(guided).toBeHidden();

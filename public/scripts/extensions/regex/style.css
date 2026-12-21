@@ -449,6 +449,24 @@
     background: color-mix(in srgb, var(--regex-accent) 28%, transparent);
 }
 
+@media (max-width: 414px) {
+    body.chlo-phone .chlo-regex-bulk-scopes {
+        justify-content: space-between;
+        column-gap: 4px;
+    }
+
+    body.chlo-phone .chlo-regex-scope-control {
+        grid-template-columns: auto;
+        justify-items: center;
+        gap: 5px;
+    }
+
+    body.chlo-phone .chlo-regex-scope-control .chlo-regex-switch {
+        width: 36px;
+        height: 24px;
+    }
+}
+
 @media (max-width: 360px) {
     .chlo-regex-bulk-scopes {
         column-gap: 4px;

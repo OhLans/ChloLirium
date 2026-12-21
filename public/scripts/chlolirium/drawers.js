@@ -10,7 +10,9 @@ export function registerDrawer(panel, actions) {
 /** Switch top-level drawers without letting a slower, earlier click reopen one. */
 export async function switchDrawer(target, open) {
     const request = ++latestRequest;
-    const outgoing = new Set(document.querySelectorAll('.openDrawer:not(.pinnedOpen)'));
+    // On a phone only one drawer fits. Leave desktop pin preferences intact.
+    const mobile = document.body.classList.contains('chlo-phone');
+    const outgoing = new Set(document.querySelectorAll(mobile ? '.openDrawer' : '.openDrawer:not(.pinnedOpen)'));
     for (const [panel, actions] of handlers) {
         if (actions.close && !panel.hidden) outgoing.add(panel);
     }
@@ -23,7 +25,7 @@ export async function switchDrawer(target, open) {
         if (close) close();
         else panel.classList.replace('openDrawer', 'closedDrawer');
     }
-    for (const icon of document.querySelectorAll('.openIcon:not(.drawerPinnedOpen)')) {
+    for (const icon of document.querySelectorAll(mobile ? '.openIcon' : '.openIcon:not(.drawerPinnedOpen)')) {
         icon.classList.replace('openIcon', 'closedIcon');
     }
 

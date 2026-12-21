@@ -655,6 +655,55 @@ body:has(#chat > .welcomePanel.homeHidden) {
     #chat > .welcomePanel .homeStage { bottom: 69px; }
 }
 
+/* The mobile menu launches Journal actions. A temporary view of Recent chats
+   never changes whether the desktop widget was hidden or where it was placed. */
+body.chlo-phone #chat > .welcomePanel {
+    --edge: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
+    .homeHeader, button.showRecentChats, button.homeGuide:not(.homeRetry) { display: none; }
+    &:not(.mobileRecent) .homeJournal { display: none; }
+    &.mobileRecent .homeJournal { display: flex; }
+    .homeStage { inset-block: calc(var(--topBarBlockSize) + 10px) calc(111px + var(--cm-bottom)); }
+    .homeFooter { bottom: calc(12px + var(--cm-bottom)); }
+    .homePopover { top: calc(var(--topBarBlockSize) + 4px); max-height: calc(100% - var(--topBarBlockSize) - 24px - var(--cm-bottom)); }
+    .homeCaption { width: calc(100% - 88px); }
+    .homeScene { font-size: clamp(20px, 5.9vw, 28px); }
+    .homeScene button { min-width: 32px; min-height: 40px; }
+    .homeScene span { overflow-wrap: anywhere; }
+    .homeRoute { margin: 0; }
+    .homeRoute button { height: 36px; }
+    .homeGlass.homeTools {
+        display: flex;
+        flex-direction: row-reverse;
+        justify-content: space-between;
+        align-items: center;
+        width: 100%;
+        border: none;
+        background: none;
+        box-shadow: none;
+        padding: 0;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        pointer-events: none;
+        button {
+            pointer-events: auto;
+            width: 44px;
+            height: 44px;
+            border: 1px solid var(--home-line);
+            background: var(--home-base);
+        }
+    }
+    button.homeShow { bottom: calc(14px + var(--cm-bottom)); }
+}
+body.chlo-phone:is(.cm-drawer, :has(#chlo-mobile.cm-side)) #chat > .welcomePanel {
+    .homeStage, .homeFooter { visibility: hidden; }
+}
+@media (max-height: 500px) {
+    body.chlo-phone #chat > .welcomePanel {
+        .homeStage { bottom: calc(76px + var(--cm-bottom)); }
+        .homeCaption { flex-direction: row; justify-content: center; gap: 16px; }
+    }
+}
+
 .welcomeAssistant {
     display: grid;
     grid-template-columns: minmax(0, 1fr) clamp(44px, 13%, 96px);

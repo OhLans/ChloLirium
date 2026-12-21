@@ -1,3 +1,4 @@
+import { openTool } from './frontent-test-utils.js';
 import { test, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -135,7 +136,7 @@ test.beforeEach(async ({ page }) => {
             const swipe = swipeReplies.find(reply => reply.text === turn.text);
             const quote = swipe?.cue ?? (turn.text === changedReply ? 'Twenty minutes later' : turn.text === firstReply ? 'Ten minutes later'
                 : turn.text === appendedReply ? 'Fifteen minutes later'
-                : turn.text === nextDayReply ? 'The next morning' : '');
+                    : turn.text === nextDayReply ? 'The next morning' : '');
             const message = turn.text === changedReply ? String(turn.index) : turn.index;
             content = JSON.stringify({
                 clock: quote ? { message, quote } : null,
@@ -211,8 +212,7 @@ async function tracker(page) {
 
 async function trackerSettings(page) {
     const drawer = page.locator('#rm_extensions_block');
-    const rail = page.locator('#rn-left-rail [data-rn-key="extensions"]');
-    await (await rail.isVisible() ? rail : page.locator('#extensions-settings-button > .drawer-toggle')).click();
+    await openTool(page, 'extensions');
     await drawer.getByRole('button', { name: 'Story Tracker', exact: true }).click();
     const settings = drawer.locator('#chlo-tracker-settings');
     await expect(settings).toBeVisible();
@@ -236,7 +236,7 @@ test('recovers offscreen bonds from saved story sources and adds only new days t
     await writeFile(bookFile, JSON.stringify(lore));
     const earlier = { ...seed, cast: { ...seed.cast, known: [...seed.cast.known, 'Courier'] },
         events: [{ date: '2017-08-29', text: olderAffection }, ...seed.events.map(event =>
-        event.kind === 'plan' ? { ...event, date: '2017-08-31' } : event)] };
+            event.kind === 'plan' ? { ...event, date: '2017-08-31' } : event)] };
     const panel = await tracker(page);
     await panel.locator('[name=import]').setInputFiles({ name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(earlier)) });
     await panel.getByRole('button', { name: 'Close Story Tracker' }).click();
@@ -551,7 +551,7 @@ test('sends the preset blocks and confirms their delivery from the accepted chat
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     const phone = viewport.width === 390;
-    test.describe(phone ? 'phone' : 'desktop', () => {
+    test.describe(`${phone ? 'phone' : 'desktop'}`, () => {
         test.use({ viewport, hasTouch: phone, isMobile: phone });
         test('edits and restores Story Tracker agent prompts through Extensions', async ({ page }) => {
             const panel = await tracker(page);

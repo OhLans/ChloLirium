@@ -1,4 +1,5 @@
 import { createFrameTask } from '../../../../util/frame-task.js';
+import { mountMobileNavigator } from './mobile.js';
 import { getContext as context, createObserverRegistry, onSillyTavernEvents, setAttribute, setHidden, toggleClass } from '../../core/runtime.js';
 
 const DESKTOP_MIN = 1050;
@@ -115,6 +116,7 @@ const LEFT_MANAGER_DUPLICATES = [
 ];
 
 const ALL_ITEMS = [AI_CONFIG, ...LEFT_NAV];
+let mobile;
 
 const observers = createObserverRegistry();
 const subscriptions = [];
@@ -682,9 +684,11 @@ export function refresh() {
     syncHotSwapRail();
     mirrorIcons();
     syncActiveStates();
+    mobile?.refresh();
 }
 
 export function cleanup() {
+    mobile?.destroy();
     observers.disconnect();
     subscriptions.forEach(unsubscribe => unsubscribe());
     scheduleHotSwapSync.cancel();
@@ -729,6 +733,7 @@ function protectNativeTopToggles() {
 
 export function init() {
     build();
+    mobile = mountMobileNavigator(ALL_ITEMS, LEFT_MANAGER_DUPLICATES);
     bindSillyTavernEvents();
     refresh();
 }

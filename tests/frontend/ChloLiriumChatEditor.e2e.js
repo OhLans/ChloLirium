@@ -1,3 +1,4 @@
+import { openTool } from './frontent-test-utils.js';
 import { test, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -139,8 +140,7 @@ async function openChapter(page, name) {
 }
 
 async function editor(page) {
-    const rail = page.locator('#rn-left-rail [data-rn-key="extensions"]');
-    await (await rail.isVisible() ? rail : page.locator('#extensions-settings-button > .drawer-toggle')).click();
+    await openTool(page, 'extensions');
     await page.locator('#rm_extensions_block').getByRole('button', { name: 'Edit with instructions', exact: true }).click();
     const drawer = page.getByRole('dialog', { name: 'Edit with instructions', exact: true });
     await expect(drawer).toBeVisible();
@@ -149,7 +149,7 @@ async function editor(page) {
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     const phone = viewport.width === 390;
-    test.describe(phone ? 'phone' : 'desktop', () => {
+    test.describe(`${phone ? 'phone' : 'desktop'}`, () => {
         test.use({ viewport, hasTouch: phone, isMobile: phone });
 
         test('edits a highlighted passage and saves only the approved replacement in the open chat', async ({ page }) => {

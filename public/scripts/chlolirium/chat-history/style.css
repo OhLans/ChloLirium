@@ -8,7 +8,7 @@
     pointer-events: none;
 }
 
-body:has(#chlo-toolbar-native-slot:not([hidden])) #select_chat_popup.chlo-chat-history {
+body:not(.chlo-phone):has(#chlo-toolbar-native-slot:not([hidden])) #select_chat_popup.chlo-chat-history {
     --chlo-history-top: calc(var(--topBarBlockSize) + var(--chlo-toolbar-compact-height));
     top: var(--chlo-history-top) !important;
     height: calc(100dvh - var(--chlo-history-top));

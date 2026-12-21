@@ -1,3 +1,4 @@
+import { openTool } from './frontent-test-utils.js';
 import { test, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -137,8 +138,7 @@ async function expectDrawerCard(item) {
 }
 
 async function openMemoryIcon(page) {
-    const rail = page.locator('#rn-left-rail [data-rn-key="memory"]');
-    await (await rail.isVisible() ? rail : page.locator('#chlo-memory-button > button')).click();
+    await openTool(page, 'memory');
 }
 
 async function ensureMemoryOpen(page) {
@@ -1808,8 +1808,7 @@ test('Memory and Damon keep the standard drawer width and slide without moving c
 async function openDamonSettings(page, section = 'general') {
     const drawer = page.locator('#damon-settings');
     if (!await drawer.isVisible()) {
-        const rail = page.locator('#rn-left-rail [data-rn-key="damon"]');
-        await (await rail.isVisible() ? rail : page.locator('#chlo-damon-button > button')).click();
+        await openTool(page, 'damon');
     }
     const tab = drawer.locator('[data-section=' + section + ']');
     await expect(tab).toBeVisible();
@@ -1820,8 +1819,7 @@ async function openDamonSettings(page, section = 'general') {
 async function openDamon(page, history = true) {
     const host = page.locator('#chlo-damon');
     if (!await host.isVisible()) {
-        const rail = page.locator('#rn-left-rail [data-rn-key="damon"]');
-        await (await rail.isVisible() ? rail : page.locator('#chlo-damon-button > button')).click();
+        await openTool(page, 'damon');
         await page.locator('[data-damon=toggle]').click();
     }
     await expect(host).toBeVisible();
