@@ -1104,6 +1104,9 @@ body.echostyle #chat .mes:not(.smallSysMes) {
         aspect-ratio: var(--chlo-art-ratio, .667);
         max-height: min(100%, var(--chlo-portrait-limit));
         pointer-events: none;
+        /* Keep portrait repaints off the glass card's text tiles. A delayed
+           image can otherwise blank half a phone card or a full desktop row. */
+        will-change: transform;
     }
     .ch_name { padding-inline: 5px; text-shadow: 0 1px 5px #000b; }
     .chlo-message-identity { flex-direction: column-reverse; flex-wrap: nowrap; align-items: start; }

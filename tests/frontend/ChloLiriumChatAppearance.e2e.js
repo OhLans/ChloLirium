@@ -2757,6 +2757,38 @@ test('Veil and Whisper banners fade into the card on both speakers', async ({ pa
     }
 });
 
+test('Echo paints both portraits independently of the card text at desktop and phone widths', async ({ page }) => {
+    const last = await seedConversation(page);
+    const drawer = await openAppearance(page);
+    await drawer.getByRole('group', { name: 'Chat surface' }).getByRole('button', { name: 'Cards' }).click();
+    await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
+
+    // A settled screenshot misses the temporary blank tile during an image repaint.
+    // Check where Chromium actually draws each portrait, independent of GPU speed.
+    const session = await page.context().newCDPSession(page);
+    let painted = new Map();
+    session.on('LayerTree.layerTreeDidChange', ({ layers = [] }) => {
+        painted = new Map(layers.filter(layer => layer.drawsContent).map(layer => [layer.backendNodeId, layer.width]));
+    });
+    await session.send('LayerTree.enable');
+    const { root } = await session.send('DOM.getDocument');
+    for (const [width, height] of [[1920, 952], [400, 865]]) {
+        await page.setViewportSize({ width, height });
+        for (const id of [last - 1, last]) {
+            const selector = `#chat .mes[mesid="${id}"] .mes_text`;
+            const text = page.locator(selector);
+            await text.scrollIntoViewIfNeeded();
+            const widthPx = await text.evaluate(el => parseFloat(getComputedStyle(el, '::before').width));
+            const { nodeId } = await session.send('DOM.querySelector', { nodeId: root.nodeId, selector });
+            const { node } = await session.send('DOM.describeNode', { nodeId });
+            const portrait = node.pseudoElements.find(element => element.pseudoType === 'before');
+            await expect.poll(() => painted.get(portrait.backendNodeId)).toBe(widthPx);
+            expect(painted.get(node.backendNodeId)).toBeGreaterThan(widthPx);
+        }
+    }
+    await session.detach();
+});
+
 test('Echo and Ripple keep the preview fade on both portrait edges after flipping and saving', async ({ page }) => {
     await seedConversation(page);
     const mask = art => art.evaluate(node => getComputedStyle(node, '::before').maskImage);
