@@ -78,7 +78,7 @@ export async function openJournalOptions(page) {
 export async function openTool(page, key) {
     if (page.viewportSize().width > 1000) return page.locator(`[data-rn-key="${key}"]`).click();
     if (await page.locator('body.cm-drawer').count()) await dismissTool(page);
-    await page.locator('.cm-menu').click();
+    if (!await page.locator('#chlo-mobile.cm-side').count()) await page.locator('.cm-menu').click();
     await page.locator(`#cm-sidebar [data-tool="${key}"]`).click();
 }
 

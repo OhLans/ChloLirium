@@ -1,4 +1,4 @@
-import { openTool } from './frontent-test-utils.js';
+import { dismissTool, openTool } from './frontent-test-utils.js';
 import { test, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -907,6 +907,8 @@ test('automatic summaries wait for approval over the threshold and Manual stops 
     expect(requests).toHaveLength(0);
     await page.locator('[data-mw=library]').click();
     await page.getByLabel('Close Memory', { exact: true }).click();
+    await expect(page.locator('#cm-sidebar')).toBeVisible();
+    await dismissTool(page);
     await notice.getByRole('button', { name: 'Review', exact: true }).click();
     await expect(panel.getByLabel('Last message')).toHaveValue('2');
     await panel.getByRole('button', { name: 'Create summary', exact: true }).click();

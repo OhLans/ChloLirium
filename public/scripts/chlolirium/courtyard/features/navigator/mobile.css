@@ -212,6 +212,7 @@ body.chlo-phone {
             transition: transform var(--cm-duration) ease, visibility 0s var(--cm-duration);
         }
         &.cm-side #cm-sidebar { visibility: visible; transform: none; transition-delay: 0s; }
+        &.cm-side #cm-sidebar[inert] { visibility: hidden; transition: none; }
         .cm-heading {
             display: flex;
             justify-content: space-between;

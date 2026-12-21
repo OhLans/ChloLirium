@@ -1,4 +1,4 @@
-import { openTool, showMessageBar } from './frontent-test-utils.js';
+import { dismissTool, openTool, showMessageBar } from './frontent-test-utils.js';
 import { test, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
@@ -77,6 +77,15 @@ async function openApp(page, width, height) {
 async function openDrawer(page) {
     await openTool(page, 'quickreplies');
     await expect(page.locator('#chlo-quick-replies-drawer')).toBeVisible();
+}
+
+async function returnToComposer(page, drawer) {
+    await drawer.getByRole('button', { name: 'Close Quick Replies', exact: true }).click();
+    await expect(drawer).toBeHidden();
+    if (page.viewportSize().width <= 1000) {
+        await expect(page.locator('#cm-sidebar')).toBeVisible();
+        await dismissTool(page);
+    }
 }
 
 async function seedSet(name, labels) {
@@ -331,8 +340,7 @@ test('phone edits one page at a time and keeps the existing Quick Reply buttons'
     await saved;
     await drawer.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(matchingSet).toBeFocused();
-    await drawer.getByRole('button', { name: 'Close Quick Replies', exact: true }).click();
-    await expect(drawer).toBeHidden();
+    await returnToComposer(page, drawer);
     await expect(composer).toHaveValue('');
 
     await expect(quickReplies.getByRole('button')).toHaveCount(1);
@@ -518,7 +526,7 @@ for (const width of [1670, 390]) {
         expect(saved.qrList.map(reply => reply.message)).toEqual(styles.map(label => '/' + label.toLowerCase() + 'style'));
         expect(new Set(saved.qrList.map(item => item.id)).size).toBe(5);
         await editor.getByRole('button', { name: 'Back' }).click();
-        await drawer.getByRole('button', { name: 'Close Quick Replies' }).click();
+        await returnToComposer(page, drawer);
         await page.locator('#send_textarea').fill('Keep this draft');
         await bar.locator('button').click();
         await page.getByRole('menuitem', { name: 'Whisper' }).click();

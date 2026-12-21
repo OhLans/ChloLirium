@@ -90,6 +90,7 @@ export function mountMobileNavigator(items, managers) {
     const tray = get('#chlo-toolbar-mobile-slot'), edge = get('.cm-edge');
     const side = get('#cm-sidebar'), links = get('.cm-links'), shade = get('.cm-dismiss');
     let activeDrawer = false;
+    let sectionLink = null;
     const panelSelector = '#top-settings-holder > .drawer > .drawer-content, #chlo-workspace, #damon-settings, #select_chat_popup, #extensionSideBar';
     const panels = new MutationObserver(syncDrawer);
     const journalMenu = new MutationObserver(() => {
@@ -101,14 +102,25 @@ export function mountMobileNavigator(items, managers) {
         find('.homeSheet:not([hidden]) .homeClose')?.click();
     }
 
-    function syncDrawer() {
-        const active = media.matches && [...document.querySelectorAll(panelSelector)]
+    function drawerOpen() {
+        return media.matches && [...document.querySelectorAll(panelSelector)]
             .some(panel => panel.matches('.openDrawer, .open:not([hidden]), #extensionSideBar.visible'));
+    }
+
+    function syncDrawer() {
+        const active = drawerOpen();
         if (active === activeDrawer) return;
         activeDrawer = active;
-        if (active) close();
         document.body.classList.toggle('cm-drawer', active);
-        shade.hidden = !active;
+        if (sectionLink) {
+            // Keep the original list and scroll position behind its section.
+            side.inert = active;
+            if (!active) {
+                sectionLink.focus({ preventScroll: true });
+                sectionLink = null;
+            }
+        } else if (active) close();
+        shade.hidden = !active && side.inert && tray.inert;
     }
 
     function refresh() {
@@ -137,6 +149,7 @@ export function mountMobileNavigator(items, managers) {
     }
 
     function close() {
+        sectionLink = null;
         side.inert = true;
         menu.setAttribute('aria-expanded', 'false');
         host.classList.remove('cm-side');
@@ -155,12 +168,22 @@ export function mountMobileNavigator(items, managers) {
 
     function dismiss() {
         const focus = !tray.inert ? brand : menu;
+        if (activeDrawer && !find('#extensionSideBar.visible')) {
+            void switchDrawer(null, () => queueMicrotask(() => focus.focus({ preventScroll: true })));
+            // A section can decline to close while an edit is pending.
+            if (!drawerOpen()) close();
+            return;
+        }
         close();
-        if (find('#extensionSideBar.visible')) {
-            find('#extensionTopBarToggleSidebar')?.click();
-        } else if (activeDrawer) {
-            void switchDrawer(null, () => focus.focus({ preventScroll: true }));
-        } else focus.focus({ preventScroll: true });
+        if (find('#extensionSideBar.visible')) find('#extensionTopBarToggleSidebar')?.click();
+        else focus.focus({ preventScroll: true });
+    }
+
+    function openSection(link, selector) {
+        const toggle = find(selector);
+        if (!toggle) return;
+        sectionLink = link;
+        toggle.click();
     }
 
     function launch(selector) {
@@ -187,14 +210,14 @@ export function mountMobileNavigator(items, managers) {
             if ((item.available && !find(item.available)) || !find(item.click)) continue;
             const source = find(item.icon);
             const glyph = source && [...source.classList].filter(c => c.startsWith('fa-') || c === 'chlo-regex-icon').join(' ');
-            const link = button(labels[item.key] ?? item.title, () => launch(item.click), glyph);
+            const link = button(labels[item.key] ?? item.title, event => openSection(event.currentTarget, item.click), glyph);
             link.dataset.tool = item.key;
             link.setAttribute('aria-controls', item.panel.slice(1));
             links.append(link);
         }
         section('Library');
         for (const manager of managers) {
-            links.append(button(manager.key === 'characters' ? 'Characters' : 'Personas', () => launch(manager.nativeToggle), 'fa-solid ' + manager.fallbackIcon));
+            links.append(button(manager.key === 'characters' ? 'Characters' : 'Personas', event => openSection(event.currentTarget, manager.nativeToggle), 'fa-solid ' + manager.fallbackIcon));
         }
         if (onJournal()) {
             links.append(button('Recent chats', () => launch('.showRecentChats'), 'fa-solid fa-comments'),
@@ -227,16 +250,25 @@ export function mountMobileNavigator(items, managers) {
 
     const controller = new AbortController();
     const { signal } = controller;
+    // Showing Damon leaves settings for the widget, unlike the section's X.
+    find('#damon-settings')?.addEventListener('click', event => {
+        if (sectionLink && event.target.closest('[data-damon="toggle"]')) close();
+    }, { signal });
     media.addEventListener('change', () => {
         refresh();
         chatChanged();
     }, { signal });
-    document.addEventListener('keydown', event => {
+    function dismissOnEscape(event) {
         if (event.key !== 'Escape' || event.defaultPrevented || !media.matches || find('dialog[open]')) return;
-        if (!tray.inert || !side.inert) {
-            event.preventDefault();
-            dismiss();
-        }
+        event.preventDefault();
+        event.stopPropagation();
+        dismiss();
+    }
+    // Handle the list's own Escape before the global drawer shortcut. A
+    // section may still be sliding out when focus is back on its link.
+    side.addEventListener('keydown', dismissOnEscape);
+    document.addEventListener('keydown', event => {
+        if (!tray.inert) dismissOnEscape(event);
     }, { signal });
     for (const type of ['pointerdown', 'touchstart', 'mousedown']) host.addEventListener(type, event => event.stopPropagation());
     const pull = down => {

@@ -1539,6 +1539,7 @@ test.describe('narrow viewport', () => {
         await edge.tap();
         await expect(edge).toHaveAccessibleName('Show header');
         await expect(header).not.toBeInViewport();
+        await expect(mobile.locator('.cm-menu')).not.toBeInViewport();
         await expect(page.locator('.drawer-toggle.stcs--char:visible')).toHaveCount(0);
         await expect(page.locator('#send_form')).toBeVisible();
         await expect.poll(async () => (await chat.boundingBox()).y).toBeLessThanOrEqual(1);
@@ -1566,6 +1567,54 @@ test.describe('narrow viewport', () => {
         await expect(mobile).toBeHidden();
         await expect(page.locator('#rn-left-rail')).toBeVisible();
         await expect(page.locator('body')).not.toHaveClass(/chlo-phone/);
+    });
+
+    test('Mobile navigation returns from each section to the same sidebar link and scroll position', async ({ page }) => {
+        test.setTimeout(60_000);
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.setViewportSize({ width: 390, height: 530 });
+        await openDefaultChat(page);
+        const side = page.locator('#cm-sidebar');
+        const list = side.locator('.cm-links');
+        const menu = page.locator('.cm-menu');
+        await menu.tap();
+        for (const [label, close] of [
+            ['Connections', 'Close API Connections'], ['Presets', 'Close configuration'],
+            ['Formatting', 'Close Advanced Formatting'], ['Lorebooks', 'Close Lorebooks'],
+            ['User Settings', 'Close User Settings'], ['Wallpapers', 'Close Backgrounds'],
+            ['Regex', 'Close Regex'], ['Extensions', 'Close extensions'], ['Memory', 'Close Memory'],
+            ['Damon', 'Close assistant settings'], ['Quick Replies', 'Close Quick Replies'],
+            ['Personas', 'Close Persona Management'],
+        ]) {
+            const link = side.getByRole('button', { name: label, exact: true });
+            await link.scrollIntoViewIfNeeded();
+            const scroll = await list.evaluate(node => node.scrollTop);
+            await link.tap();
+            await expect(side).toBeHidden();
+            await page.getByRole('button', { name: close, exact: true }).tap();
+            await expect(side).toBeVisible();
+            await expect(link).toBeFocused();
+            expect(await list.evaluate(node => node.scrollTop), label).toBe(scroll);
+        }
+        expect(await list.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+        const characters = side.getByRole('button', { name: 'Characters' });
+        await characters.tap();
+        await page.locator('#rm_button_back').tap();
+        await expect(side).toBeHidden();
+        await page.getByRole('button', { name: 'Close characters' }).tap();
+        await expect(characters).toBeFocused();
+        await side.getByRole('button', { name: 'Close menu' }).tap();
+        await expect(side).toBeHidden();
+        await expect(menu).toBeVisible();
+        await page.locator('#persona-management-button .drawer-toggle').tap();
+        await page.getByRole('button', { name: 'Close Persona Management' }).tap();
+        await expect(side).toBeHidden();
+        await expect(page.locator('.cm-dismiss')).toBeHidden();
+        await page.locator('.cm-brand').tap();
+        await page.getByRole('button', { name: 'Show connection profiles' }).tap();
+        await page.getByRole('button', { name: 'Close connection profiles' }).tap();
+        await expect(page.locator('.cm-brand')).toHaveAttribute('aria-expanded', 'true');
+        await expect(side).toBeHidden();
     });
 
     test('Mobile navigation leaves chat in place and one tap dismisses each settings drawer', async ({ page }) => {
@@ -1616,6 +1665,14 @@ test.describe('narrow viewport', () => {
         expect(await scroll.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
         await drawer.getByRole('button', { name: 'Close API Connections' }).click();
         await expect(drawer).toBeHidden();
+        const link = page.locator('#cm-sidebar [data-tool=api]');
+        await expect(link).toBeFocused();
+        await link.tap();
+        await expect(drawer).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(link).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.cm-menu')).toBeFocused();
     });
 });
 
