@@ -1002,11 +1002,8 @@ test('docked Top Info Bar uses one surface with legacy theme CSS at desktop and 
     await drawer.getByRole('combobox', { name: 'Theme preset' }).selectOption({ label: legacy.name });
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgba(23, 36, 55, 0.9)');
 
-    for (const [width, host, surface] of [
-        [1920, '#chlo-toolbar-nav-slot', '#rn-top-bar'],
-        [390, '#chlo-toolbar-native-slot', '#chlo-toolbar-native-slot'],
-    ]) {
-        await page.setViewportSize({ width, height: 980 });
+    await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
+    const expectSurface = async (host, surface) => {
         const toolbar = page.locator(`${host} > #extensionTopBar`);
         await expect(toolbar).toBeVisible();
         await expect(toolbar).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -1015,7 +1012,11 @@ test('docked Top Info Bar uses one surface with legacy theme CSS at desktop and 
         await expect(toolbar).toHaveCSS('box-shadow', 'none');
         await expect(page.locator(surface)).toHaveCSS('background-color', 'rgba(25, 30, 55, 0.4)');
         await expect(page.locator(surface)).toHaveCSS('backdrop-filter', 'blur(10px)');
-    }
+    };
+    await expectSurface('#chlo-toolbar-nav-slot', '#rn-top-bar');
+    await page.setViewportSize({ width: 390, height: 980 });
+    await page.locator('.cm-brand').click();
+    await expectSurface('#chlo-toolbar-mobile-slot', '.cm-top');
 });
 
 test('Detached turns use the available width without an outer frame, and reset restores the centered theme layout', async ({ page }) => {

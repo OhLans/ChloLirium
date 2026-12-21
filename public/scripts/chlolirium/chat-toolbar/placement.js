@@ -36,6 +36,10 @@ export function toolbarPlacementSetting() {
     placementChange.addEventListener('change', refresh);
     refresh();
     row.append(label, select);
+    const note = document.createElement('span');
+    note.className = 'chlo-mobile-placement';
+    note.textContent = t`On phones, open Chat controls in the header.`;
+    row.append(note);
     return row;
 }
 
@@ -176,9 +180,13 @@ export function initToolbarPlacement({ bar, chat, identity, chapter, chatSelect,
     const toggleFloating = setupFloating(floating, handle, syncProfilePosition);
     const wide = window.matchMedia('(min-width: 1050px)');
     const navSlot = document.getElementById('chlo-toolbar-nav-slot');
+    const mobileSlot = document.getElementById('chlo-toolbar-mobile-slot');
+    const phone = window.matchMedia('(max-width: 1000px)');
 
     function mount() {
-        const placement = getToolbarPlacement();
+        // Phone layout is a presentation override. The saved desktop choice
+        // and the floating widget's coordinates stay untouched.
+        const placement = phone.matches && mobileSlot ? 'mobile' : getToolbarPlacement();
         if (placement === 'chat') {
             identity.remove();
             handle.remove();
@@ -186,7 +194,8 @@ export function initToolbarPlacement({ bar, chat, identity, chapter, chatSelect,
             trailingActions.before(chatSelect);
             chat.before(bar);
         } else {
-            const slot = placement === 'floating' ? floating : (wide.matches && navSlot) || nativeSlot;
+            const slot = placement === 'mobile' ? mobileSlot
+                : placement === 'floating' ? floating : (wide.matches && navSlot) || nativeSlot;
             if (!identity.isConnected) chatSelect.before(identity);
             chapter.append(chatSelect);
             if (placement === 'floating') bar.prepend(handle);
@@ -200,6 +209,7 @@ export function initToolbarPlacement({ bar, chat, identity, chapter, chatSelect,
     }
 
     placementChange.addEventListener('change', mount);
+    phone.addEventListener('change', mount);
     wide.addEventListener('change', () => {
         if (getToolbarPlacement() === 'top') mount();
     });

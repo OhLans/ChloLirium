@@ -16,9 +16,21 @@ body.chlo-phone {
     --cm-soft: color-mix(in srgb, var(--SmartThemeBodyColor) 7%, transparent);
     --cm-pick: color-mix(in srgb, var(--cm-accent) 20%, transparent);
     --cm-width: min(490px, max(82dvw, min(320px, 100dvw - 46px)));
-    --cm-list: clamp(222px, 54dvw, 375px);
+    --cm-offset: 0px;
+    --cm-controls: 148px;
 
-    &.reduced-motion, &:has(#chlo-mobile.cm-pulling) { --cm-duration: 0s; }
+    &:has(#chlo-mobile.cm-open) { --cm-offset: var(--cm-controls); }
+    &.cm-retracted {
+        --topBarBlockSize: var(--cm-safe) !important;
+        --cm-offset: calc(-1 * (var(--cm-bar) + var(--cm-safe)));
+        --cm-hide-delay: var(--cm-duration);
+        #top-settings-holder > .drawer > .drawer-toggle {
+            pointer-events: none;
+            visibility: hidden;
+        }
+    }
+
+    &.reduced-motion { --cm-duration: 0s; }
     #top-bar { display: none !important; }
     #top-settings-holder {
         position: fixed !important;
@@ -37,11 +49,11 @@ body.chlo-phone {
         }
         > :is(#persona-management-button, #rightNavHolder) > .drawer-toggle {
             position: fixed;
-            top: calc(var(--cm-safe) + var(--cm-pull, 0px) + (var(--cm-bar) - 44px) / 2);
+            top: calc(var(--cm-safe) + var(--cm-offset) + (var(--cm-bar) - 44px) / 2);
             right: var(--cm-right);
             width: 44px !important;
             height: 44px !important;
-            transition: top var(--cm-duration) ease !important;
+            transition: top var(--cm-duration) ease, visibility 0s var(--cm-hide-delay, 0s) !important;
             background: var(--cm-surface);
             box-shadow: inset 0 0 0 1px var(--cm-line);
             &.stcs--char::after { inset: 2px; width: 40px; height: 40px; }
@@ -54,16 +66,20 @@ body.chlo-phone {
         #top-settings-holder > .drawer > .drawer-toggle { visibility: hidden !important; }
         #chlo-mobile .cm-top { visibility: hidden; }
     }
+    &.cm-retracted #chlo-mobile .cm-edge {
+        top: calc(100% + var(--cm-safe));
+    }
     &:has(#chat > .welcomePanel.homeHidden) #chlo-mobile { display: none; }
     &:has(#chat > .welcomePanel) {
-        #chlo-toolbar-native-slot, #chlo-toolbar-floating { display: none; }
+        #chlo-mobile .cm-chat-label { display: none; }
+        #chlo-mobile .cm-home-label { display: inline; }
         #sheld:has(> #chat > .welcomePanel) { inset: 0 !important; }
-        #chlo-mobile:not(.cm-open, .cm-pulling) .cm-top {
+        #chlo-mobile .cm-top {
             background: linear-gradient(to bottom, #15141def, #242434dc 42%, transparent);
             backdrop-filter: none;
             -webkit-backdrop-filter: none;
             color: #fff9f0;
-            border: 0;
+            box-shadow: none;
             text-shadow: 0 1px 5px #110c14ac;
         }
     }
@@ -101,7 +117,7 @@ body.chlo-phone {
             width: 100%;
             height: 100%;
         }
-        :is(.cm-top, #cm-sidebar) {
+        :where(.cm-top, #cm-sidebar) {
             position: fixed;
             inset: 0 0 auto;
             z-index: 3002;
@@ -109,9 +125,50 @@ body.chlo-phone {
             backdrop-filter: var(--chlo-panel-filter);
             -webkit-backdrop-filter: var(--chlo-panel-filter);
             padding-top: var(--cm-safe);
+            box-shadow: inset 0 -1px var(--cm-line);
+        }
+        .cm-home-label { display: none; }
+        .cm-top {
+            transform: translateY(calc(var(--cm-offset) - var(--cm-controls)));
+            transition: transform var(--cm-duration) ease;
+            background: var(--chlo-top-bar-tint, var(--cm-surface));
+        }
+        &.cm-open .cm-top { border-radius: 0 0 20px 20px; }
+        #chlo-toolbar-mobile-slot {
+            box-sizing: border-box;
+            height: var(--cm-controls);
+            max-width: 580px;
+            padding: 6px var(--cm-right) 5px var(--cm-left);
+            margin: auto;
             border-bottom: 1px solid var(--cm-line);
         }
-        &.cm-open .cm-top, &.cm-pulling .cm-top { border-radius: 0 0 22px 22px; }
+        #chlo-toolbar-mobile-slot[inert] {
+            visibility: hidden;
+            transition: visibility 0s var(--cm-duration);
+        }
+        .cm-edge {
+            position: absolute;
+            left: 50%;
+            top: 100%;
+            transform: translateX(-50%);
+            width: 58px;
+            min-height: 34px;
+            padding-bottom: 13px;
+            font-size: 13px;
+            color: var(--SmartThemeBodyColor);
+            background: none;
+            &::before {
+                content: "";
+                position: absolute;
+                inset: -1px 5px 13px;
+                background: var(--cm-surface);
+                border: 1px solid var(--cm-line);
+                border-top: 0;
+                border-radius: 0 0 16px 16px;
+                z-index: -1;
+            }
+            &[aria-expanded=false] i { transform: rotate(180deg); }
+        }
         .cm-header {
             display: grid;
             grid-template-columns: 1fr auto 1fr;
@@ -126,7 +183,7 @@ body.chlo-phone {
             border-radius: 50%;
         }
         .cm-menu { background: var(--cm-surface); border: 1px solid var(--cm-line); color: var(--SmartThemeBodyColor); }
-        .cm-brand, .cm-strip {
+        .cm-brand, .cm-edge {
             user-select: none;
             -webkit-user-select: none;
             touch-action: none;
@@ -143,67 +200,9 @@ body.chlo-phone {
             small i { font-size: 10px; }
             &[aria-expanded=true] small i { transform: rotate(180deg); }
         }
-        #cm-shortcuts {
-            height: var(--cm-pull, 0px);
-            overflow: clip;
-            padding-inline: var(--cm-left) var(--cm-right);
-            transition: height var(--cm-duration) ease;
-            max-width: 640px;
-            margin: auto;
-        }
-        .cm-tabs {
-            display: flex;
-            align-items: center;
-            box-shadow: inset 0 -1px var(--cm-line);
-            height: 50px;
-            margin-bottom: 6px;
-            gap: 7px;
-            button { border-radius: 0; height: 100%; }
-            button[aria-pressed=true] { box-shadow: inset 0 -2px var(--cm-accent); background: transparent; color: var(--cm-accent); }
-        }
-        .cm-customize { margin-left: auto; }
-        .cm-strip { overflow: clip; }
-        .cm-track { display: flex; transition: transform var(--cm-duration) ease; }
-        .cm-track > div, .cm-slots {
-            flex: 0 0 100%;
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            grid-template-rows: 74px 64px;
-            gap: 8px;
-            min-width: 0;
-            button {
-                font-size: 13px;
-                line-height: 1.15;
-                font-weight: 700;
-                padding: 2px;
-                gap: 4px;
-                flex-direction: column;
-                background: var(--cm-soft);
-                border: 1px solid var(--cm-line);
-                &:active, &[aria-pressed=true] { background: var(--cm-pick); }
-                i { font-size: 17px; color: var(--cm-accent); }
-                &:has(img) { position: relative; overflow: hidden; padding-top: 25px; }
-                img { position: absolute; inset: 0 0 auto; width: 100%; height: 23px; object-fit: cover; }
-                img + i { display: none; }
-                small, span { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-                small { font-size: 12px; font-weight: 400; opacity: .8; }
-            }
-        }
-        .cm-rows {
-            position: absolute;
-            bottom: var(--cm-bar);
-            left: 50%;
-            transform: translateX(-50%);
-            width: 50%;
-            font-size: 12px;
-            &::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 1px 1px 0 0; transform: rotate(-45deg); }
-        }
-        &.cm-single .cm-rows::after { transform: rotate(135deg); }
-        &.cm-single:not(.cm-pulling) .cm-strip { height: 74px; }
-        &:not(.cm-open) .cm-rows { visibility: hidden; }
         #cm-sidebar {
             inset: 0 auto 0 0;
-            width: min(330px, max(184px, 52dvw));
+            width: clamp(224px, 58dvw, 310px);
             padding: var(--cm-safe) 10px var(--cm-bottom) var(--cm-left);
             border-inline-end: 1px solid var(--cm-line);
             display: flex;
@@ -213,7 +212,6 @@ body.chlo-phone {
             transition: transform var(--cm-duration) ease, visibility 0s var(--cm-duration);
         }
         &.cm-side #cm-sidebar { visibility: visible; transform: none; transition-delay: 0s; }
-        &.cm-wide #cm-sidebar { width: var(--cm-width); }
         .cm-heading {
             display: flex;
             justify-content: space-between;
@@ -232,7 +230,7 @@ body.chlo-phone {
                 justify-content: start;
                 gap: 10px;
             }
-            > button:is(:first-child, :hover) { background: var(--cm-pick); }
+            > button:is(:focus-visible, :hover) { background: var(--cm-pick); }
             > button i { width: 17px; flex-shrink: 0; text-align: center; }
             strong {
                 display: block;
@@ -242,8 +240,6 @@ body.chlo-phone {
                 color: var(--cm-accent);
                 font-size: 13px;
             }
-            label { display: block; margin: 20px 0 12px; }
-            select { display: block; width: 100%; margin-top: 7px; min-height: 44px; font-size: 16px; }
         }
     }
     &.cm-drawer #chlo-mobile .cm-dismiss { z-index: 2999; }
@@ -252,7 +248,7 @@ body.chlo-phone {
 @media (max-height: 450px) {
     body.chlo-phone {
         --cm-bar: 58px;
-        #chlo-mobile .cm-top { max-height: calc(100dvh - 44px); overflow-y: auto; }
+        --cm-controls: 134px;
         #chlo-mobile .cm-brand img { display: none; }
     }
 }

@@ -1503,13 +1503,12 @@ test('a late chat read cannot replace the newer selection, and a failed read lea
 test.describe('narrow viewport', () => {
     test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-    test('Mobile navigation combines touch gestures, saved shortcuts, sidebar and a return to desktop', async ({ page }) => {
+    test('Mobile navigation retracts the whole header and lists settings in desktop order', async ({ page }) => {
         test.setTimeout(60_000);
         await page.emulateMedia({ reducedMotion: 'reduce' });
         const mobile = page.locator('#chlo-mobile');
         const header = mobile.locator('.cm-brand');
         const side = mobile.locator('#cm-sidebar');
-        const tiles = mobile.locator('.cm-track [data-tool]');
         const touch = await page.context().newCDPSession(page);
         const swipe = async (target, dx, dy) => {
             const box = await target.boundingBox();
@@ -1522,34 +1521,47 @@ test.describe('narrow viewport', () => {
         };
         await expect(page.locator('.homeScene span')).toHaveText('The Ferry Landing');
         await expect(page.locator('#chlo-toolbar-native-slot')).toBeHidden();
-        await swipe(header, 0, 80);
-        await expect(mobile).toHaveClass(/cm-single/);
-        await swipe(header, 0, 80);
-        await expect(mobile).not.toHaveClass(/cm-single/);
+        await header.tap();
+        await expect(page.locator('#homeMenu')).toBeVisible();
         await expect(header).toHaveAttribute('aria-expanded', 'true');
-        expect(await tiles.evaluateAll(nodes => new Set(nodes.map(n => n.dataset.tool)).size)).toBe(11);
-        await swipe(mobile.locator('.cm-strip'), -95, 0);
-        await expect(mobile.getByRole('button', { name: 'More', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        await mobile.locator('.cm-menu').tap();
+        await page.touchscreen.tap(370, 420);
+        await expect(page.locator('#homeMenu')).toBeHidden();
+        await openDefaultChat(page);
+        const chat = page.locator('#chat');
+        const normal = await chat.boundingBox();
+        const edge = mobile.locator('.cm-edge');
+        const toolbar = mobile.locator('#chlo-toolbar-mobile-slot > #extensionTopBar');
+        await swipe(header, 0, 80);
+        await expect(header).toHaveAttribute('aria-expanded', 'true');
+        await expect(toolbar).toBeInViewport();
+        await expect(toolbar.locator('.chlo-toolbar-label')).toHaveText(['Chats', 'Profiles', 'Files', 'New chat', 'Rename', 'Delete', 'Close']);
+        await edge.tap();
+        await expect(edge).toHaveAccessibleName('Show header');
+        await expect(header).not.toBeInViewport();
+        await expect(page.locator('.drawer-toggle.stcs--char:visible')).toHaveCount(0);
+        await expect(page.locator('#send_form')).toBeVisible();
+        await expect.poll(async () => (await chat.boundingBox()).y).toBeLessThanOrEqual(1);
+        expect((await chat.boundingBox()).height).toBeGreaterThan(normal.height);
+        await edge.tap();
+        await expect(header).toHaveAttribute('aria-expanded', 'false');
+        await expect(header).toBeInViewport();
+        await swipe(header, 0, -30);
+        await expect(edge).toHaveAttribute('aria-expanded', 'false');
+        await swipe(edge, 0, 70);
+        await expect(edge).toHaveAttribute('aria-expanded', 'true');
+        await expect(page.locator('.drawer-toggle.stcs--char:visible')).toHaveCount(2);
+        await header.tap();
         await mobile.locator('.cm-menu').tap();
         await expect(header).toHaveAttribute('aria-expanded', 'false');
         await expect(side).toBeVisible();
-        expect((await side.boundingBox()).width).toBeLessThan(225);
-        await side.getByRole('button', { name: 'Quick settings' }).tap();
-        await expect(side).toBeHidden();
-        await mobile.locator('.cm-customize').tap();
-        await side.getByRole('combobox').selectOption('damon');
-        const slots = side.locator('.cm-slots button');
-        await slots.nth(0).tap();
-        await slots.nth(1).tap();
-        await side.getByRole('button', { name: 'Show pinned menu' }).tap();
+        expect((await side.boundingBox()).width).toBeLessThan(255);
+        await expect(side.locator('.cm-links [data-tool]')).toHaveText([
+            'Presets', 'Connections', 'Formatting', 'Lorebooks', 'User Settings', 'Wallpapers',
+            'Regex', 'Extensions', 'Memory', 'Damon', 'Quick Replies',
+        ]);
         await page.touchscreen.tap(370, 420);
-        await expect(header).toHaveAttribute('aria-expanded', 'false');
-        await page.evaluate(async () => (await import('/script.js')).saveSettings());
-        await page.reload();
-        await page.locator('#preloader').waitFor({ state: 'detached' });
-        await header.tap();
-        await expect(tiles.nth(0)).toHaveAttribute('data-tool', 'aiconfig');
-        await expect(tiles.nth(5)).toHaveAttribute('data-tool', 'damon');
+        await expect(side).toBeHidden();
         await page.setViewportSize({ width: 1440, height: 900 });
         await expect(mobile).toBeHidden();
         await expect(page.locator('#rn-left-rail')).toBeVisible();
@@ -1562,8 +1574,8 @@ test.describe('narrow viewport', () => {
         await openDefaultChat(page);
         const chat = page.locator('#chat');
         const original = await chat.boundingBox();
-        await page.locator('.cm-brand').tap();
-        const tools = await page.locator('.cm-track [data-tool]').evaluateAll(nodes =>
+        await page.locator('.cm-menu').tap();
+        const tools = await page.locator('.cm-links [data-tool]').evaluateAll(nodes =>
             nodes.map(n => [n.dataset.tool, n.getAttribute('aria-controls')]));
         await page.touchscreen.tap(370, 420);
         expect(tools).toHaveLength(11);
@@ -1580,8 +1592,8 @@ test.describe('narrow viewport', () => {
             await expect(drawer).toBeHidden();
             await expect(page.locator('.cm-dismiss')).toBeHidden();
         }
-        await page.locator('.cm-menu').tap();
-        await page.locator('#cm-sidebar').getByRole('button', { name: 'Chat history' }).tap();
+        await page.locator('.cm-brand').tap();
+        await page.locator('#extensionTopBarChatManager').tap();
         await expect(page.locator('#select_chat_popup')).toBeVisible();
         await page.touchscreen.tap(370, 420);
         await expect(page.locator('#select_chat_popup')).toBeHidden();
@@ -2353,7 +2365,7 @@ test('Lorebook Entries keep rows even and share the saved desktop width with Lib
     for (const name of ['Library', 'Settings', 'Entries']) {
         await drawer.getByRole('tab', { name, exact: true }).click();
         await expect(grip).toBeHidden();
-        await expect(drawer).toHaveCSS('width', name === 'Settings' ? '320px' : '222px');
+        await expect(drawer).toHaveCSS('width', '320px');
     }
     await expectLorebookControlsToFit(rows.first());
     await page.setViewportSize({ width: 1920, height: 900 });
@@ -3295,10 +3307,12 @@ test('native chat toolbar fits on mobile and swipe cleanup preserves the display
         return { oldId: chat.length - 2, id: chat.length - 1 };
     });
     const toolbar = page.locator('#extensionTopBar');
+    await page.locator('.cm-brand').click();
     await expect(toolbar.getByRole('combobox', { name: 'Switch chat' })).toBeVisible();
     await expect(toolbar.getByRole('searchbox')).toHaveCount(0);
     const frame = await toolbar.boundingBox();
     expect(frame.x + frame.width).toBeLessThanOrEqual(401);
+    await dismissTool(page);
 
     await page.evaluate(async (id) => {
         const { deleteMessage } = await import('/script.js');
@@ -3504,7 +3518,7 @@ test('View Chat Files opens the themed history drawer with saved chat background
     await (await openToolbarPlacement(page)).selectOption('top');
     await page.getByRole('button', { name: 'Close User Settings' }).click();
     await page.setViewportSize({ width: 390, height: 844 });
-    await toolbar.locator('#rn-chat-identity').hover();
+    await page.locator('.cm-brand').click();
     await launcher.click();
     await expect.poll(() => history.evaluate(node => {
         const frame = node.getBoundingClientRect();
@@ -3689,49 +3703,36 @@ test('Top Info Bar reuses its live controls and the floating position and chat b
     await expectToolbarProfilePosition(page);
 });
 
-test('Top Info Bar follows the phone’s navigation row and keeps floating controls on-screen', async ({ page }) => {
-    await page.setViewportSize({ width: 1100, height: 800 });
+test('Top Info Bar uses Chat controls on phones and restores each desktop placement', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 1440, height: 900 });
     await openDefaultChat(page);
-    await (await openToolbarPlacement(page)).selectOption('top');
-    await page.getByRole('button', { name: 'Close User Settings' }).click();
-    await expect(page.locator('#rn-top-bar #extensionTopBar')).toBeVisible();
-    await page.setViewportSize({ width: 390, height: 844 });
-    const nativeSlot = page.locator('#chlo-toolbar-native-slot');
-    const toolbar = nativeSlot.locator('#extensionTopBar');
-    await expect(toolbar).toBeVisible();
-    const frame = await nativeSlot.boundingBox();
-    const chat = await page.locator('#sheld').boundingBox();
-    expect(frame.y).toBeGreaterThan(0);
-    expect(chat.y).toBeGreaterThanOrEqual(frame.y + frame.height - 1);
-    expect(frame.width).toBeLessThanOrEqual(390);
-    const actions = toolbar.locator('.chlo-toolbar-leading');
-    await page.mouse.move(195, 400);
-    const idle = await actions.evaluate(node => ({
-        hidden: getComputedStyle(node).opacity === '0',
-        hasHover: matchMedia('(hover: hover) and (pointer: fine)').matches,
-    }));
-    expect(idle.hidden).toBe(idle.hasHover);
-    await toolbar.locator('#rn-chat-identity').hover();
-    await expect(actions).toHaveCSS('opacity', '1');
-    await toolbar.getByRole('button', { name: 'Show connection profiles' }).click();
-    const profiles = await expectToolbarProfilePosition(page);
-    await profiles.getByRole('button', { name: 'Close connection profiles' }).click();
-
-    await (await openToolbarPlacement(page)).selectOption('floating');
-    await page.getByRole('button', { name: 'Close User Settings' }).click();
-    const floating = page.locator('#chlo-toolbar-floating');
-    const handle = floating.getByRole('button', { name: 'Move Top Info Bar' });
-    const before = await floating.boundingBox();
-    await handle.press('ArrowDown');
-    expect((await floating.boundingBox()).y).toBeGreaterThan(before.y);
-    await page.setViewportSize({ width: 320, height: 530 });
-    await expect.poll(async () => {
-        const bounds = await floating.boundingBox();
-        return bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= 320 && bounds.y + bounds.height <= 530;
-    }).toBe(true);
-    await expect(floating.getByRole('button', { name: 'Close chat' })).toBeVisible();
-    await expect(nativeSlot).toBeHidden();
-    await expect(page.locator('#extensionTopBar')).toHaveCount(1);
+    await page.evaluate(() => { window.originalChatPicker = document.getElementById('extensionTopBarChatName'); });
+    for (const [mode, host, width] of [['top', '#rn-top-bar', 390], ['floating', '#chlo-toolbar-floating', 320], ['chat', '#sheld', 400]]) {
+        await (await openToolbarPlacement(page)).selectOption(mode);
+        await page.getByRole('button', { name: 'Close User Settings' }).click();
+        const desktop = page.locator(host + ' #extensionTopBar');
+        await expect(desktop).toBeVisible();
+        await page.setViewportSize({ width, height: 760 });
+        const toolbar = page.locator('#chlo-toolbar-mobile-slot > #extensionTopBar');
+        await expect(page.locator('#chlo-toolbar-native-slot')).toBeHidden();
+        await expect(page.locator('#chlo-toolbar-floating')).toBeHidden();
+        await expect(page.locator('#extensionTopBar')).toHaveCount(1);
+        await page.locator('.cm-brand').click();
+        await expect(toolbar).toBeInViewport();
+        expect(await toolbar.locator('.right_menu_button').evaluateAll(buttons => buttons.length === 7 && buttons.every(node => {
+            const box = node.getBoundingClientRect();
+            return box.left >= 0 && box.right <= innerWidth && box.width >= 44 && box.height >= 44;
+        }))).toBe(true);
+        await toolbar.getByRole('button', { name: 'Show connection profiles' }).click();
+        const profiles = await expectToolbarProfilePosition(page);
+        await profiles.getByRole('button', { name: 'Close connection profiles' }).click();
+        expect(await page.evaluate(async () => (await import('/scripts/chlolirium/chat-toolbar/placement.js')).getToolbarPlacement())).toBe(mode);
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await expect(desktop).toBeVisible();
+        expect(await desktop.locator('#extensionTopBarChatName').evaluate(node => node === window.originalChatPicker)).toBe(true);
+    }
 });
 
 test('lorebook activity shows the accepted entries and clears on a no-match reply', async ({ page }) => {

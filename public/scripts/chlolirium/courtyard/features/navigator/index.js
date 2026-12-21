@@ -663,6 +663,8 @@ function setupNativeObservers() {
 }
 
 function bindSillyTavernEvents() {
+    subscriptions.push(onSillyTavernEvents(['APP_READY'], () => mobile?.syncJournal()));
+    subscriptions.push(onSillyTavernEvents(['CHAT_CHANGED'], () => mobile?.chatChanged()));
     subscriptions.push(onSillyTavernEvents([
         'CHAT_CHANGED', 'CHARACTER_EDITED', 'CHARACTER_RENAMED',
         'CHARACTER_DELETED', 'CHARACTER_DUPLICATED', 'CHARACTER_PAGE_LOADED',

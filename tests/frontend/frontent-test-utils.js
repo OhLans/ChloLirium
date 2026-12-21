@@ -71,19 +71,15 @@ export async function showMessageBar(page) {
 
 export async function openJournalOptions(page) {
     if (page.viewportSize().width > 1000) return page.locator('.homeBrand').click();
-    await page.locator('.cm-menu').click();
-    await page.locator('#cm-sidebar').getByRole('button', { name: 'Journal options' }).click();
+    await page.getByRole('button', { name: 'Journal options', exact: true }).click();
 }
 
-/** Exercise the visible route, including the second page and collapsed tray. */
+/** Exercise the visible route via the desktop rail or phone sidebar. */
 export async function openTool(page, key) {
     if (page.viewportSize().width > 1000) return page.locator(`[data-rn-key="${key}"]`).click();
     if (await page.locator('body.cm-drawer').count()) await dismissTool(page);
-    await page.locator('.cm-brand').click();
-    if (await page.locator('#chlo-mobile.cm-single').count()) await page.locator('.cm-rows').click();
-    const tile = page.locator(`.cm-track [data-tool="${key}"]`);
-    if (await tile.locator('..').getAttribute('inert') !== null) await page.locator('.cm-tabs button').nth(1).click();
-    await tile.click();
+    await page.locator('.cm-menu').click();
+    await page.locator(`#cm-sidebar [data-tool="${key}"]`).click();
 }
 
 export async function dismissTool(page) {

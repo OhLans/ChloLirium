@@ -631,7 +631,7 @@ test('collection, parameters and native prompt form fit a 390px phone viewport',
         await expect(page.locator(`#openai-tab-content-${view}`)).toHaveClass(/active/);
         const overflow = await page.locator('#left-nav-panel').evaluate(node => ({ scroll: node.scrollWidth, client: node.clientWidth, right: node.getBoundingClientRect().right }));
         expect(overflow.scroll).toBeLessThanOrEqual(overflow.client + 1);
-        expect(overflow.right).toBeCloseTo(view === 'presets' ? 222 : 320, 0);
+        expect(overflow.right).toBeCloseTo(320, 0);
     }
     await expect(page.locator('#completion_prompt_manager_list .completion_prompt_manager_prompt').first()).toBeVisible();
     await page.locator('[data-pm-identifier="voice-qa"] .prompt-manager-edit-action').click();

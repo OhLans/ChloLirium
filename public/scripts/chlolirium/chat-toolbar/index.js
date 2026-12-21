@@ -37,6 +37,7 @@ const icons = [
         icon: 'fa-fw fa-solid fa-box-archive',
         position: 'left',
         title: t`Toggle sidebar`,
+        label: t`Chats`,
         onClick: onToggleSidebarClick,
     },
     {
@@ -44,6 +45,7 @@ const icons = [
         icon: 'fa-fw fa-solid fa-plug',
         position: 'left',
         title: t`Show connection profiles`,
+        label: t`Profiles`,
         isTemporaryAllowed: true,
         onClick: onToggleConnectionProfilesClick,
     },
@@ -52,6 +54,7 @@ const icons = [
         icon: 'fa-fw fa-solid fa-address-book',
         position: 'right',
         title: t`View chat files`,
+        label: t`Files`,
         isTemporaryAllowed: true,
         onClick: onChatManagerClick,
     },
@@ -60,6 +63,7 @@ const icons = [
         icon: 'fa-fw fa-solid fa-comments',
         position: 'right',
         title: t`New chat`,
+        label: t`New chat`,
         isTemporaryAllowed: true,
         onClick: onNewChatClick,
     },
@@ -68,6 +72,7 @@ const icons = [
         icon: 'fa-fw fa-solid fa-edit',
         position: 'right',
         title: t`Rename chat`,
+        label: t`Rename`,
         onClick: onRenameChatClick,
     },
     {
@@ -75,6 +80,7 @@ const icons = [
         icon: 'fa-fw fa-solid fa-trash',
         position: 'right',
         title: t`Delete chat`,
+        label: t`Delete`,
         onClick: async () => {
             const confirm = await Popup.show.confirm(t`Are you sure?`);
             if (confirm) {
@@ -87,6 +93,7 @@ const icons = [
         icon: 'fa-fw fa-solid fa-times',
         position: 'right',
         title: t`Close chat`,
+        label: t`Close`,
         isTemporaryAllowed: true,
         onClick: onCloseChatClick,
     },
@@ -135,7 +142,7 @@ function syncIdentity() {
     const title = getCurrentChatId();
     identityName.textContent = name;
     identityName.title = name;
-    chapter.hidden = !title;
+    chapter.hidden = !title && !identity.closest('#chlo-toolbar-mobile-slot');
     chatName.title = title || t`Switch chat`;
 
     const signature = JSON.stringify([image, Boolean(group)]);
@@ -280,7 +287,10 @@ function addIcons() {
         const iconGlyph = document.createElement('i');
         iconGlyph.className = icon.icon;
         iconGlyph.setAttribute('aria-hidden', 'true');
-        iconElement.append(iconGlyph);
+        const label = document.createElement('span');
+        label.className = 'chlo-toolbar-label';
+        label.textContent = icon.label;
+        iconElement.append(iconGlyph, label);
         iconElement.title = icon.title;
         iconElement.setAttribute('aria-label', icon.title);
         if (icon.id === 'extensionTopBarToggleSidebar') {
@@ -635,6 +645,7 @@ async function onOnlineStatusChange() {
 }
 
 function savePanelsState() {
+    if (document.body.classList.contains('chlo-phone')) return;
     localStorage.setItem('topBarPanelsState', JSON.stringify({
         sidebarVisible: document.getElementById('extensionSideBar')?.classList.contains('visible'),
         connectionProfilesVisible: document.getElementById('extensionConnectionProfiles')?.classList.contains('visible'),
@@ -642,6 +653,7 @@ function savePanelsState() {
 }
 
 function restorePanelsState() {
+    if (document.body.classList.contains('chlo-phone')) return;
     let state;
     try {
         state = JSON.parse(localStorage.getItem('topBarPanelsState'));
