@@ -332,12 +332,17 @@ test('Document uses the chat panel controls and text palette at desktop and phon
     await expect.poll(async () => (await canvas(page)).filter).toBe('none');
 });
 
-test('Speaker Styles opens directly without a chat and search reveals its effects and CSS', async ({ page }) => {
+test('Speaker Styles opens below Chat Interface without a chat and search reveals its effects and CSS', async ({ page }) => {
     await openTool(page, 'usersettings');
     const drawer = page.locator('#user-settings-block');
     const back = drawer.getByRole('button', { name: 'Back', exact: true });
     const panel = drawer.locator('.chlo-speaker-settings');
-    await drawer.getByRole('button', { name: /^Speaker Styles/ }).click();
+    await expect(drawer.locator('.chlo-settings-home').getByRole('button', { name: /^Speaker Styles/ })).toHaveCount(0);
+    await drawer.getByRole('button', { name: /^Interface / }).click();
+    const overview = drawer.locator('[data-settings-page="interface"]');
+    const titles = await overview.locator('.chlo-settings-category strong').allTextContents();
+    expect(titles.slice(1, 3)).toEqual(['Chat Interface', 'Speaker Styles']);
+    await overview.getByRole('button', { name: /^Speaker Styles/ }).click();
     await expect(drawer.getByRole('heading', { name: 'Speaker Styles' })).toBeVisible();
     await expect(panel.getByRole('button', { name: 'Character', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(panel.getByLabel('Font source')).toBeVisible();
@@ -347,6 +352,8 @@ test('Speaker Styles opens directly without a chat and search reveals its effect
         expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     }
     await panel.getByText('Name font & effects', { exact: true }).click();
+    await back.click();
+    await expect(overview).toBeVisible();
     await back.click();
     const search = drawer.getByRole('searchbox', { name: 'Search settings' });
     for (const [term, role] of [['Persona name', 'Persona'], ['Character font', 'Character']]) {
@@ -396,9 +403,7 @@ test('speaker styles stay with each avatar and share controls across appearance 
     });
     await addSpeakerMessages(page);
 
-    await openTool(page, 'usersettings');
-    const drawer = page.locator('#user-settings-block');
-    await drawer.getByRole('button', { name: /^Speaker Styles/ }).click();
+    const drawer = await openInterfaceSettings(page, /^Speaker Styles/);
     const settings = drawer.locator('.chlo-speaker-settings');
     const speaker = settings.getByRole('combobox', { name: 'Speaker', exact: true });
     const selectRole = name => settings.getByRole('button', { name, exact: true }).click();
@@ -516,6 +521,7 @@ test('speaker styles stay with each avatar and share controls across appearance 
         await addSpeakerMessages(mobile);
         await openTool(mobile, 'usersettings');
         const mobileDrawer = mobile.locator('#user-settings-block');
+        await mobileDrawer.getByRole('button', { name: /^Interface / }).tap();
         await mobileDrawer.getByRole('button', { name: /^Speaker Styles/ }).tap();
         await mobileDrawer.locator('.chlo-speaker-settings').getByRole('button', { name: 'Persona', exact: true }).click();
         await expect(mobileDrawer.getByLabel('Name color', { exact: true })).toHaveValue('#84bbd7');

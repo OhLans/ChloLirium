@@ -40,7 +40,7 @@ const chatKeys = { textColor: 'ink', dialogueColor: 'quoteInk', nameColor: 'name
 
 export function mountSpeakerStyleSettings(page, linksHost, openSpeaker, readChat) {
     initSpeakerStyles();
-    page.classList.add('chlo-speaker-settings', 'chlo-appearance-page');
+    page.classList.add('chlo-speaker-settings');
     let role = 'character';
     const choices = {};
     const target = {};

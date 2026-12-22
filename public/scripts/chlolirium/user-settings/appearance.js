@@ -13,6 +13,7 @@ import { themeDisplayName } from './theme-data.js';
 export const appearancePages = [
     ['appearance-colors', 'Theme & Colors', 'Themes, accents, and interface colors', 'palette'],
     ['appearance-interface', 'Chat Interface', 'Chat style, colors, and layout', 'comment'],
+    ['speaker-styles', 'Speaker Styles', 'Character and persona names, fonts, effects, colors and CSS', 'wand-magic-sparkles'],
     ['appearance-tracker', 'Story Tracker', 'Colors, opacity, and blur', 'clock-rotate-left'],
     ['appearance-advanced', 'Advanced Appearance', 'Mobile, fine tuning, and CSS', 'sliders'],
     ['appearance-chat', 'Chat & Text'],

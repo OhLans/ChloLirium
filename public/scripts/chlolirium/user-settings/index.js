@@ -11,7 +11,6 @@ import { themeDisplayName } from './theme-data.js';
 
 const categories = [
     ['interface', 'Interface', 'Theme, avatars, layout, CSS', 'desktop'],
-    ['speaker-styles', 'Speaker Styles', 'Character and persona names, fonts, effects, colors and CSS', 'wand-magic-sparkles'],
     ['chat', 'Chat & Messages', 'Sending, editing, streaming', 'comment'],
     ['general', 'General', 'Language, account, imports', 'user'],
     ['advanced', 'Advanced', 'Macros, scripts, diagnostics', 'code'],
