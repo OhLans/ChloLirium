@@ -100,6 +100,39 @@ test.afterEach(async ({ page }) => {
     expect(pageErrors.get(page), 'Unexpected browser errors').toEqual([]);
 });
 
+test('phone links and secondary controls share the desktop navigation artwork', async ({ page }) => {
+    const artwork = {
+        aiconfig: 'ai-response-configuration', api: 'api-connection', formatting: 'ai-response-formatting',
+        worldinfo: 'world-info', usersettings: 'user-settings', backgrounds: 'backgrounds', regex: 'regex',
+        extensions: 'extensions', memory: 'memory', damon: 'damon', quickreplies: 'quick-replies',
+    };
+    const check = async (selector, file, pseudo = '::before') => {
+        const icon = page.locator(selector);
+        await expect(icon, selector).toHaveCount(1);
+        const mask = await icon.evaluate((el, part) => getComputedStyle(el, part).maskImage, pseudo);
+        expect(mask, selector).toContain('/courtyard/assets/icons/' + file + '.svg');
+    };
+    for (const [key, file] of Object.entries(artwork)) {
+        await check(`[data-rn-key="${key}"] .rn-native-visual`, file);
+    }
+    await check('#chlo-memory-button .drawer-icon', 'memory');
+    await check('#chlo-damon-button .drawer-icon', 'damon');
+    await check('.homePrivate > i', 'damon');
+    await check('#extensionTopBarToggleConnectionProfiles > i', 'api-connection');
+    await check('#world_button', 'world-info');
+    await check('#avatar_controls .chat_lorebook_button', 'world-info');
+    await check('#persona_lore_button .rpp-action-icon', 'world-info');
+    await check('#addEmojiButton .chlo-emoji-icon', 'emoji-picker', null);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('.cm-menu').click();
+    for (const [key, file] of Object.entries(artwork)) {
+        await check(`.cm-links [data-tool="${key}"] > i`, file);
+    }
+    await check('.cm-links [data-manager="characters"] > i', 'character-management');
+    await check('#addEmojiButton .chlo-emoji-icon', 'emoji-picker', null);
+});
+
 test('core features load with all old extension boxes unchecked and retain settings without extension entries', async ({ page }) => {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));

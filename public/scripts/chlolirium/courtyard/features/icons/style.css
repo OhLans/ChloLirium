@@ -1,81 +1,118 @@
 /*
- * Rivelle Navigator Icons v1.0.0
- * --------------------------------
- * Standalone version of the local SVG icon set introduced in Navigator v1.2.9
- * and finalized for 20px rendering / native fallbacks in v1.3.0.
- *
- * This extension owns visuals only. Rivelle Navigator / SillyTavern continue
- * to own every click handler, drawer state, portrait state and panel.
+ * One mask per action across the desktop rail, native toolbar and phone menu.
+ * These variables are consumed in other stylesheets, so use root-relative URLs.
+ * Keep the original icon classes for status, extension hooks and fallback.
+ * Only change --cl-icon on the glyph itself. Other uses of e.g. fa-brain
+ * (model reasoning) and fa-globe (travel) keep their normal artwork.
  */
-
 body.rivelle-navigator-icons-enabled {
     --rni-icon-size: 20px;
+    --rni-lorebook: url("/scripts/chlolirium/courtyard/assets/icons/world-info.svg");
+    --rni-characters: url("/scripts/chlolirium/courtyard/assets/icons/character-management.svg");
 }
 
-/* =========================================================
-   LEFT RAIL UTILITY ICONS
-   ========================================================= */
-
-body.rivelle-navigator-icons-enabled #ai-config-button > .drawer-toggle .drawer-icon,
-body.rivelle-navigator-icons-enabled [data-rn-key="aiconfig"] .rn-native-visual {
-    --rni-icon: url("../../assets/icons/ai-response-configuration.svg");
+body.rivelle-navigator-icons-enabled :is(
+    #ai-config-button > .drawer-toggle .drawer-icon,
+    [data-rn-key="aiconfig"] .rn-native-visual,
+    .cm-links [data-tool="aiconfig"] > i,
+    #chlo-preset-controls-action > i
+) {
+    --cl-icon: url("/scripts/chlolirium/courtyard/assets/icons/ai-response-configuration.svg");
 }
 
-body.rivelle-navigator-icons-enabled #sys-settings-button > .drawer-toggle .drawer-icon,
-body.rivelle-navigator-icons-enabled [data-rn-key="api"] .rn-native-visual {
-    --rni-icon: url("../../assets/icons/api-connection.svg");
+body.rivelle-navigator-icons-enabled :is(
+    #sys-settings-button > .drawer-toggle .drawer-icon,
+    [data-rn-key="api"] .rn-native-visual,
+    .cm-links [data-tool="api"] > i,
+    .drawer-opener[data-target="sys-settings-button"] > i,
+    #extensionTopBarToggleConnectionProfiles > i
+) {
+    --cl-icon: url("/scripts/chlolirium/courtyard/assets/icons/api-connection.svg");
 }
 
-body.rivelle-navigator-icons-enabled #advanced-formatting-button > .drawer-toggle .drawer-icon,
-body.rivelle-navigator-icons-enabled [data-rn-key="formatting"] .rn-native-visual {
-    --rni-icon: url("../../assets/icons/ai-response-formatting.svg");
+body.rivelle-navigator-icons-enabled :is(
+    #advanced-formatting-button > .drawer-toggle .drawer-icon,
+    [data-rn-key="formatting"] .rn-native-visual,
+    .cm-links [data-tool="formatting"] > i
+) {
+    --cl-icon: url("/scripts/chlolirium/courtyard/assets/icons/ai-response-formatting.svg");
 }
 
-body.rivelle-navigator-icons-enabled #WI-SP-button > .drawer-toggle .drawer-icon,
-body.rivelle-navigator-icons-enabled [data-rn-key="worldinfo"] .rn-native-visual {
-    --rni-icon: url("../../assets/icons/world-info.svg");
+body.rivelle-navigator-icons-enabled :is(
+    #WI-SP-button > .drawer-toggle .drawer-icon,
+    [data-rn-key="worldinfo"] .rn-native-visual,
+    .cm-links [data-tool="worldinfo"] > i,
+    .chlo-lore-trigger > i,
+    .chlo-lore-row-icon,
+    #world_button,
+    .chat_lorebook_button,
+    .chat_lorebook_button > i,
+    #persona_lore_button .rpp-action-icon
+) {
+    --cl-icon: var(--rni-lorebook);
 }
 
-body.rivelle-navigator-icons-enabled #user-settings-button > .drawer-toggle .drawer-icon,
-body.rivelle-navigator-icons-enabled [data-rn-key="usersettings"] .rn-native-visual {
-    --rni-icon: url("../../assets/icons/user-settings.svg");
+body.rivelle-navigator-icons-enabled :is(
+    #user-settings-button > .drawer-toggle .drawer-icon,
+    [data-rn-key="usersettings"] .rn-native-visual,
+    .cm-links [data-tool="usersettings"] > i
+) {
+    --cl-icon: url("/scripts/chlolirium/courtyard/assets/icons/user-settings.svg");
 }
 
-body.rivelle-navigator-icons-enabled #backgrounds-button > .drawer-toggle .drawer-icon,
-body.rivelle-navigator-icons-enabled [data-rn-key="backgrounds"] .rn-native-visual {
-    --rni-icon: url("../../assets/icons/backgrounds.svg");
+body.rivelle-navigator-icons-enabled :is(
+    #backgrounds-button > .drawer-toggle .drawer-icon,
+    [data-rn-key="backgrounds"] .rn-native-visual,
+    .cm-links [data-tool="backgrounds"] > i
+) {
+    --cl-icon: url("/scripts/chlolirium/courtyard/assets/icons/backgrounds.svg");
 }
 
 body.rivelle-navigator-icons-enabled [data-rn-key="regex"] .rn-native-visual {
-    --rni-icon: url("../../assets/icons/regex.svg");
+    --cl-icon: url("/scripts/chlolirium/courtyard/assets/icons/regex.svg");
 }
 
-body.rivelle-navigator-icons-enabled #extensions-settings-button > .drawer-toggle .drawer-icon,
-body.rivelle-navigator-icons-enabled [data-rn-key="extensions"] .rn-native-visual {
-    --rni-icon: url("../../assets/icons/extensions.svg");
+body.rivelle-navigator-icons-enabled :is(
+    #extensions-settings-button > .drawer-toggle .drawer-icon,
+    [data-rn-key="extensions"] .rn-native-visual,
+    .cm-links [data-tool="extensions"] > i,
+    .drawer-opener[data-target="extensions-settings-button"] > i
+) {
+    --cl-icon: url("/scripts/chlolirium/courtyard/assets/icons/extensions.svg");
 }
 
-body.rivelle-navigator-icons-enabled [data-rn-key="damon"] .rn-native-visual {
-    --rni-icon: var(--cl-lucide-moon);
+body.rivelle-navigator-icons-enabled :is(
+    #chlo-damon-button .drawer-icon,
+    [data-rn-key="damon"] .rn-native-visual,
+    .cm-links [data-tool="damon"] > i,
+    .homePrivate > i,
+    #chlo-damon .mini > .damon-mark
+) {
+    --cl-icon: url("/scripts/chlolirium/courtyard/assets/icons/damon.svg");
 }
 
-body.rivelle-navigator-icons-enabled [data-rn-key="memory"] .rn-native-visual {
-    --rni-icon: var(--cl-lucide-brain, url("../../assets/icons/world-info.svg"));
+body.rivelle-navigator-icons-enabled :is(
+    #chlo-memory-button .drawer-icon,
+    [data-rn-key="memory"] .rn-native-visual,
+    .cm-links [data-tool="memory"] > i
+) {
+    --cl-icon: url("/scripts/chlolirium/courtyard/assets/icons/memory.svg");
 }
 
-body.rivelle-navigator-icons-enabled #chlo-quick-replies-button > .drawer-toggle .drawer-icon,
-body.rivelle-navigator-icons-enabled [data-rn-key="quickreplies"] .rn-native-visual {
-    --rni-icon: url("../../assets/icons/quick-replies.svg");
+body.rivelle-navigator-icons-enabled :is(
+    #chlo-quick-replies-button > .drawer-toggle .drawer-icon,
+    [data-rn-key="quickreplies"] .rn-native-visual,
+    .cm-links [data-tool="quickreplies"] > i
+) {
+    --cl-icon: url("/scripts/chlolirium/courtyard/assets/icons/quick-replies.svg");
 }
 
-body.rivelle-navigator-icons-enabled #rightNavHolder > .drawer-toggle:not(.stcs--char) .drawer-icon {
-    --rni-icon: url("../../assets/icons/character-management.svg");
-}
-
-/* Resolve the same local masks here for the compact native toolbar. */
-html[data-icon-set="lucide"] body.rivelle-navigator-icons-enabled #top-settings-holder
-    > .drawer:not(#regex-drawer-button) > .drawer-toggle:not(.stcs--char) > .drawer-icon::before {
-    mask-image: var(--rni-icon, var(--cl-icon));
+body.rivelle-navigator-icons-enabled :is(
+    #rightNavHolder > .drawer-toggle:not(.stcs--char) .drawer-icon,
+    .cm-links [data-manager="characters"] > i,
+    .drawer-opener[data-target="rightNavHolder"] > i
+) {
+    --cl-icon: var(--rni-characters);
 }
 
 /*
@@ -110,8 +147,8 @@ body.rivelle-navigator-icons-enabled
     flex: 0 0 var(--rni-icon-size) !important;
     background: currentColor !important;
     background-color: currentColor !important;
-    -webkit-mask-image: var(--rni-icon) !important;
-    mask-image: var(--rni-icon) !important;
+    -webkit-mask-image: var(--rni-icon, var(--cl-icon)) !important;
+    mask-image: var(--rni-icon, var(--cl-icon)) !important;
     -webkit-mask-repeat: no-repeat !important;
     mask-repeat: no-repeat !important;
     -webkit-mask-position: center !important;
@@ -146,8 +183,8 @@ body.rivelle-navigator-icons-enabled
     flex: 0 0 var(--rni-icon-size) !important;
     background: currentColor !important;
     background-color: currentColor !important;
-    -webkit-mask-image: url("../../assets/icons/world-info.svg") !important;
-    mask-image: url("../../assets/icons/world-info.svg") !important;
+    -webkit-mask-image: var(--rni-lorebook) !important;
+    mask-image: var(--rni-lorebook) !important;
     -webkit-mask-repeat: no-repeat !important;
     mask-repeat: no-repeat !important;
     -webkit-mask-position: center !important;
@@ -183,8 +220,8 @@ body.rivelle-navigator-icons-enabled
     display: block !important;
     background: currentColor !important;
     background-color: currentColor !important;
-    -webkit-mask-image: url("../../assets/icons/character-management.svg") !important;
-    mask-image: url("../../assets/icons/character-management.svg") !important;
+    -webkit-mask-image: var(--rni-characters) !important;
+    mask-image: var(--rni-characters) !important;
     -webkit-mask-repeat: no-repeat !important;
     mask-repeat: no-repeat !important;
     -webkit-mask-position: center !important;
@@ -214,8 +251,8 @@ body.rivelle-navigator-icons-enabled.rivelle-navigator-enabled
     transform: translate(-50%, -50%) !important;
     background: currentColor !important;
     background-color: currentColor !important;
-    -webkit-mask-image: url("../../assets/icons/character-management.svg") !important;
-    mask-image: url("../../assets/icons/character-management.svg") !important;
+    -webkit-mask-image: var(--rni-characters) !important;
+    mask-image: var(--rni-characters) !important;
     -webkit-mask-repeat: no-repeat !important;
     mask-repeat: no-repeat !important;
     -webkit-mask-position: center !important;

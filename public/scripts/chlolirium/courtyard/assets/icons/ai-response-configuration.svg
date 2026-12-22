@@ -1,1 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-settings-2 preview-icon"><path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" role="img">
+    <title>Midnight Ink</title>
+    <path d="M6.2 9V3.67A1.17 1.17 0 0 1 7.37 2.5h5.75M2 6.5h4.2M2 5.36v2.15M17.3 9.1H5.66a2 2 0 0 0-1.97 1.65l-1.61 8.47a1.86 1.86 0 0 0 1.84 2.18h16.16a1.86 1.86 0 0 0 1.84-2.18l-1.61-8.47a2 2 0 0 0-1.97-1.65ZM8 18.2h8"/>
+    <circle cx="6" cy="12.33" r="0.84" fill="currentColor" stroke="none"/>
+    <circle cx="9" cy="12.33" r="0.84" fill="currentColor" stroke="none"/>
+    <circle cx="12" cy="12.33" r="0.84" fill="currentColor" stroke="none"/>
+    <circle cx="15" cy="12.33" r="0.84" fill="currentColor" stroke="none"/>
+    <circle cx="18" cy="12.33" r="0.84" fill="currentColor" stroke="none"/>
+    <circle cx="7.5" cy="15" r="0.84" fill="currentColor" stroke="none"/>
+    <circle cx="10.5" cy="15" r="0.84" fill="currentColor" stroke="none"/>
+    <circle cx="13.5" cy="15" r="0.84" fill="currentColor" stroke="none"/>
+    <circle cx="16.5" cy="15" r="0.84" fill="currentColor" stroke="none"/>
+    <g transform="translate(17.65 4.27) scale(4.24)">
+        <path stroke="none" fill="currentColor" d="M0-1C.14-.32.28-.17 1 0 .28.17.14.32 0 1-.14.32-.28.17-1 0-.28-.17-.14-.32 0-1Z"/>
+    </g>
+    <g transform="translate(21.86 7) scale(1.68)">
+        <path stroke="none" fill="currentColor" d="M0-1C.14-.32.28-.17 1 0 .28.17.14.32 0 1-.14.32-.28.17-1 0-.28-.17-.14-.32 0-1Z"/>
+    </g>
+</svg>

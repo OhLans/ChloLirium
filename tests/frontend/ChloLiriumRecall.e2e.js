@@ -549,6 +549,9 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await host.getByLabel('Ask Damon').fill('Unsent question');
             const full = await host.boundingBox();
             await minimize.click();
+            const mark = mini.locator('.damon-mark');
+            await expect(mark).toBeVisible();
+            expect(await mark.evaluate(el => getComputedStyle(el, '::before').maskImage)).toContain('/courtyard/assets/icons/damon.svg');
             const before = await mini.boundingBox();
             const start = { x: before.x + 30, y: before.y + before.height / 2 };
             const end = { x: start.x + 74, y: start.y + 110 };
@@ -1913,6 +1916,7 @@ for (const width of [1440, 390]) {
         await expect(cards).toHaveCount(2);
         await expect(cards.last().getByText('Dismiss')).toBeInViewport();
         await host.getByLabel('Minimize assistant').click();
+        await expect(host.locator('.mini .damon-mark')).toBeHidden();
         await expect(host.locator('.mini .mail')).toHaveText('2');
         await page.reload();
         await openChat(page);

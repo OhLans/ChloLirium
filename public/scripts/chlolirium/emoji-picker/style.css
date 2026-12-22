@@ -311,6 +311,7 @@
 }
 
 #addEmojiButton .chlo-emoji-icon {
+    --chlo-emoji-icon-image: url('../courtyard/assets/icons/emoji-picker.svg');
     width: 18px;
     height: 18px;
 }

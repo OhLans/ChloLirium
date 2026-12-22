@@ -101,7 +101,7 @@
 #chlo-damon.open .send svg { width:18px; margin:1px 1px 0 0; }
 #chlo-damon.open .mini span[data-name] { max-width:100px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #chlo-damon.open .mini .mini-image { width:46px; height:46px; aspect-ratio:1; border-radius:50%; background:url(film.webp) 10% top/300% 200%; }
-#chlo-damon.open .mini i { color:var(--pearl); }
+#chlo-damon.open .mini > .damon-mark { color:var(--pearl); font-size:16px; }
 #chlo-damon.open .mini svg { width:16px; }
 #chlo-damon.open .chatting { max-height:min(940px,var(--height)); }
 #chlo-damon.open .chatting .scroll { display:flex; flex:1 1 auto; flex-direction:column; }
@@ -352,7 +352,7 @@ body.reduced-motion #chlo-damon * { animation: none !important; transition: none
 #chlo-damon[data-user-face] .from-user::before { background: var(--user-face) center / cover; }
 #chlo-damon .mail { position: relative; width: 30px; height: 32px; flex: none; }
 #chlo-damon .mini .mail { display: grid; place-items: center; }
-#chlo-damon .mini .mail:not([hidden]) + svg { display: none; }
+#chlo-damon .mini .mail:not([hidden]) + .damon-mark { display: none; }
 #chlo-damon.open .mail svg { width: 20px; height: 20px; }
 #chlo-damon .mail .unread-count {
     position: absolute; top: 0; right: -3px; border-radius: 12px; padding: 0 4px;

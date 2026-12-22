@@ -232,7 +232,8 @@ body.chlo-phone {
                 gap: 10px;
             }
             > button:is(:focus-visible, :hover) { background: var(--cm-pick); }
-            > button i { width: 17px; flex-shrink: 0; text-align: center; }
+            > button i { width: 20px; font-size: 19px; flex-shrink: 0; text-align: center; }
+            > button .chlo-regex-icon::before { width: 1em; height: 1em; }
             strong {
                 display: block;
                 border-top: 1px solid var(--cm-line);

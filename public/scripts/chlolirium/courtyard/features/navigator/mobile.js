@@ -217,7 +217,9 @@ export function mountMobileNavigator(items, managers) {
         }
         section('Library');
         for (const manager of managers) {
-            links.append(button(manager.key === 'characters' ? 'Characters' : 'Personas', event => openSection(event.currentTarget, manager.nativeToggle), 'fa-solid ' + manager.fallbackIcon));
+            const link = button(manager.key === 'characters' ? 'Characters' : 'Personas', event => openSection(event.currentTarget, manager.nativeToggle), 'fa-solid ' + manager.fallbackIcon);
+            link.dataset.manager = manager.key;
+            links.append(link);
         }
         if (onJournal()) {
             links.append(button('Recent chats', () => launch('.showRecentChats'), 'fa-solid fa-comments'),

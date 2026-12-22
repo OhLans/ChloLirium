@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" role="img">
+    <title>Split Wings</title>
+    <path d="M10.45 6.76V5.18a1.86 1.86 0 0 0-1.86-1.86H3.5a1.85 1.85 0 0 0-1.85 1.86v13.64a1.86 1.86 0 0 0 1.85 1.86h5.09a1.86 1.86 0 0 0 1.86-1.86v-.64"/>
+    <path stroke="none" fill="currentColor" d="M10.99 11.46C8.92 8.29 4.01 4.64 4.24 7.16c.23 2.7.87 4.42 3.65 5.12-3.77 1.43-1.02 7.43 3.10 1.45Z"/>
+    <g transform="translate(24 0) scale(-1 1)">
+        <path d="M10.45 6.76V5.18a1.86 1.86 0 0 0-1.86-1.86H3.5a1.85 1.85 0 0 0-1.85 1.86v13.64a1.86 1.86 0 0 0 1.85 1.86h5.09a1.86 1.86 0 0 0 1.86-1.86v-.64"/>
+        <path stroke="none" fill="currentColor" d="M10.99 11.46C8.92 8.29 4.01 4.64 4.24 7.16c.23 2.7.87 4.42 3.65 5.12-3.77 1.43-1.02 7.43 3.10 1.45Z"/>
+    </g>
+</svg>

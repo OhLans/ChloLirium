@@ -1,5 +1,5 @@
 /* Feature styles: Navigator, Character Panels, Persona Panels, Icons.
-   Relative SVG URLs resolve against features/icons/style.css. */
+   Navigation masks are shared with the native icon stylesheet. */
 @import url('./features/navigator/style.css');
 @import url('./features/navigator/mobile.css');
 @import url('./features/character-panels/style.css');

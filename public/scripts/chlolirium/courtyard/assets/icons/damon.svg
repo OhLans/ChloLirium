@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" role="img">
+    <title>Moon Locket</title>
+    <path d="M9.61 5.05V4.14a2.39 2.39 0 0 1 4.78 0v.91"/>
+    <ellipse cx="12" cy="13.21" rx="7.63" ry="8.85"/>
+    <g transform="translate(.12 1.45) scale(.98 .98)">
+        <path stroke="none" fill="currentColor" d="M12.84 7.24a5.08 5.08 0 1 0 4.25 6.8c-4.45.95-6.57-3.91-4.25-6.8Z"/>
+    </g>
+    <g transform="translate(14.98 10.64) scale(2.49)">
+        <path stroke="none" fill="currentColor" d="M0-1C.14-.32.28-.17 1 0 .28.17.14.32 0 1-.14.32-.28.17-1 0-.28-.17-.14-.32 0-1Z"/>
+    </g>
+</svg>
