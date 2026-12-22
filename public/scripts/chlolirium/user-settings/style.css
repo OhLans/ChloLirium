@@ -588,6 +588,22 @@ dialog.chlo-art-editor {
     min-width: 0;
 }
 .atelier-top { gap: 7px; }
+.atelier-tints {
+    display: flex;
+    justify-content: flex-end;
+    gap: 9px;
+    padding: 3px;
+    button {
+        width: 30px;
+        height: 30px;
+        padding: 0;
+        border-radius: 50%;
+        border: 1px solid #fff5;
+        background: var(--swatch);
+        font-size: 0;
+    }
+    button[aria-pressed="true"] { outline: 2px solid var(--settings-accent); outline-offset: 2px; }
+}
 .atelier-row, .atelier-value { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .atelier-row { min-height: 31px; }
 .atelier-row > :first-child { margin: 0 auto 0 0; min-width: 0; overflow-wrap: anywhere; }

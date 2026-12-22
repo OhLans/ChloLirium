@@ -57,7 +57,7 @@ function range(root, key, title, definitions = chatSizeControls, settings = () =
 
 export function addGlassControls(root) {
     const restore = button(t`Use Atelier glass`, async () => {
-        if (scope().scope !== 'shared') return changeLook({ tint: '#201e1e', opacity: 68, blur: 3, dim: 21, sceneBlur: 0, wallOpacity: 100, glass: true });
+        if (scope().scope !== 'shared') return changeLook({ tint: '#201e1e', opacity: 68, blur: 3, pageBlur: 3, dim: 21, sceneBlur: 0, wallOpacity: 100, glass: true });
         const { applyThemeSetting } = await import('../moonlit-echoes/index.js');
         const values = {
             sheldBackgroundColor: 'rgba(32, 30, 30, 0.68)',
@@ -181,7 +181,6 @@ export function addChatWindowControls(size, composer, addChatWidth) {
     range(composer, 'inputHeight', t`Composer height`);
     range(composer, 'inputCorners', t`Composer corner radius`);
     range(composer, 'inputGap', t`Composer gap`);
-    composer.append(element('small', 'chlo-appearance-note', t`On Canvas, the gap applies to Echo, Ripple, Whisper, Veil and Hush.`));
     const reset = button(t`Reset chat layout`, () => {
         const changes = { position: 'center', width: undefined };
         for (const [key, { fallback }] of Object.entries(chatSizeControls)) changes[key] = fallback;

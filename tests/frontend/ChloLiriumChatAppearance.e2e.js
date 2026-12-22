@@ -173,7 +173,7 @@ async function checkCanvasEdges(page, name, width) {
     }
     expect(edges, name + ' Canvas at ' + width).toEqual({
         square: true, edges: Array(4).fill('0px'), bottomGap: 0,
-        filter: 'none', mask: 'none', textMask: 'none', gutter: name === 'Echo' ? 'stable' : 'auto',
+        filter: name === 'Document' ? 'blur(15px)' : 'none', mask: 'none', textMask: 'none', gutter: name === 'Echo' ? 'stable' : 'auto',
     });
     await expect(page.locator('#chat')).toHaveCSS('scrollbar-color', / rgba\(0, 0, 0, 0\)$/);
     if (width === 1440) {
@@ -301,7 +301,8 @@ test('Document uses the chat panel controls and text palette at desktop and phon
     const drawer = await openAppearance(page);
     await drawer.getByRole('combobox', { name: 'Chat style', exact: true }).selectOption('Document');
     await expect(drawer.locator('#atelier-blur')).toBeHidden();
-    const start = { background: 'rgba(52, 34, 28, 0.94)', opacity: '1', filter: 'none', content: '""' };
+    await expect(drawer.locator('#atelier-pageBlur')).toBeVisible();
+    const start = { background: 'rgba(52, 34, 28, 0.94)', opacity: '1', filter: 'blur(15px)', content: '""' };
     await expect.poll(() => canvas(page)).toEqual(start);
     await checkCanvasEdges(page, 'Document', page.viewportSize().width);
     await drawer.getByRole('button', { name: 'Theme & Colors', exact: true }).click();
@@ -3149,7 +3150,7 @@ test('Ripple Canvas uses the full scroll area and respects the adjustable compos
     }
 });
 
-test('Canvas applies the base tint once and reserves the original highlight for Tide and Bubbles', async ({ page }) => {
+test('Canvas applies the base tint once and isolates the warm bubble wash to Tide and Bubbles', async ({ page }) => {
     test.setTimeout(120_000);
     await seedConversation(page, true);
     // Fine stripes expose missing blur. A blank sample inside a real paragraph
@@ -3182,9 +3183,12 @@ test('Canvas applies the base tint once and reserves the original highlight for 
         const box = await target.boundingBox();
         const x = Math.floor(box.x + box.width / 2) - 8;
         const y = Math.floor(box.y + box.height / 2) - 2;
-        const png = await page.screenshot({ clip: { x, y, width: 16, height: 4 } });
-        return page.evaluate(async png => {
-            const image = await createImageBitmap(new Blob([png], { type: 'image/png' }));
+        // A 16 × 4 capture can truncate the blur kernel in headless Chromium.
+        // Composite the full viewport first, then sample the same 64 pixels.
+        const png = await page.screenshot();
+        return page.evaluate(async ({ png, x, y }) => {
+            const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));
+            const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }), x, y, 16, 4);
             const ctx = new OffscreenCanvas(16, 4).getContext('2d');
             ctx.drawImage(image, 0, 0);
             image.close();
@@ -3193,10 +3197,10 @@ test('Canvas applies the base tint once and reserves the original highlight for 
                 mean: red.reduce((sum, value) => sum + value, 0) / red.length,
                 contrast: Math.max(...red) - Math.min(...red),
             };
-        }, new Uint8Array(png));
+        }, { png: png.toString('base64'), x, y });
     };
-    // Tide and Bubbles mix in 5% of the text color before the speaker tint.
-    const expectedHighlight = { Echo: 0, Ripple: 0, Whisper: 0, Veil: 0, Hush: 0, Tide: 7, Bubbles: 7 };
+    // The warm bubble wash lifts the sample by 30% or 33% of the color difference before speaker tint.
+    const expectedHighlight = { Echo: 0, Ripple: 0, Whisper: 0, Veil: 0, Hush: 0, Tide: 2, Bubbles: 3 };
     for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 900 });
         for (const [name, highlight] of Object.entries(expectedHighlight)) {
@@ -3492,4 +3496,123 @@ test('Atelier keeps desktop and phone glass local, resizes with the composer and
     await manager.getByRole('button', { name: 'Delete Custom rose' }).click();
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(manager.getByText('Custom rose')).toHaveCount(0);
+});
+
+test('Canvas reading controls stay with their own layout across surface switches, undo and reload', async ({ page }) => {
+    test.setTimeout(110_000);
+    page.setDefaultTimeout(10_000);
+    await seedConversation(page, true, false, 24);
+    const drawer = await openAppearance(page);
+    const style = drawer.getByRole('combobox', { name: 'Chat style', exact: true });
+    const action = name => drawer.getByRole('button', { name, exact: true }).click();
+    const slider = async (name, value) => {
+        const input = drawer.locator('#atelier-' + name);
+        await expect(input).toBeVisible();
+        await input.evaluate((el, n) => {
+            el.valueAsNumber = n;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        }, value);
+        await expect(input).toHaveValue(String(value));
+    };
+    const shared = () => page.evaluate(async () => (await import('/scripts/power-user.js')).power_user.chat_appearance);
+    const base = await shared();
+    const shell = page.locator('#sheld');
+    await style.selectOption('Tide');
+    await action('Canvas');
+    await expect(drawer.getByRole('button', { name: 'Custom', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await slider('opacity', 43);
+    await slider('wash', 55);
+    await slider('outline', 0);
+    await slider('blur', 25);
+    await action('Reading');
+    await slider('stack', 13);
+    await drawer.locator('#atelier-showNames').uncheck();
+    await expect(page.locator('#chat .name_text').last()).toBeHidden();
+    const bubble = page.locator('#chat .mes:last-child .mes_text p').first();
+    await expect(bubble).toHaveCSS('margin-bottom', '13px');
+    await expect(bubble).toHaveCSS('backdrop-filter', 'blur(25px)');
+    await action('Layout');
+    await slider('measure', 78);
+    await expect(page.locator('#chat .mes_block').last()).toHaveCSS('max-width', '78%');
+    await action('Glass');
+    for (const detached of ['Cards', 'Air']) {
+        await action(detached);
+        await expect(shell).toHaveCSS('--atelier-measure', '');
+        await expect(drawer.locator('#atelier-wash')).toBeHidden();
+        await expect(drawer.locator('#atelier-opacity')).toHaveValue('94');
+    }
+    await action('Canvas');
+    await expect(drawer.locator('#atelier-opacity')).toHaveValue('43');
+    await style.selectOption('Bubbles');
+    await action('Canvas');
+    await expect(drawer.locator('#atelier-opacity')).toHaveValue('94');
+    await action('Use Bookshop settings');
+    await expect(drawer.locator('#atelier-opacity')).toHaveValue('72');
+    await expect(drawer.locator('#atelier-wash')).toHaveValue('33');
+    await action('Undo appearance change');
+    await expect(drawer.locator('#atelier-opacity')).toHaveValue('94');
+    await action('Redo appearance change');
+    await action('Rosewood tint');
+    await style.selectOption('Document');
+    await expect(drawer.locator('#atelier-wash')).toBeHidden();
+    await action('Use Bookshop settings');
+    await slider('pageBlur', 9);
+    await expect.poll(async () => (await canvas(page)).filter).toBe('blur(9px)');
+    expect(await shell.evaluate(el => {
+        const ctx = new OffscreenCanvas(1, 1).getContext('2d');
+        ctx.fillStyle = getComputedStyle(el, '::before').backgroundColor;
+        ctx.fillRect(0, 0, 1, 1);
+        return [...ctx.getImageData(0, 0, 1, 1).data];
+    })).toEqual([32, 25, 22, 204]);
+    await action('Details');
+    await expect(shell).toHaveClass(/atelier-drop/);
+    await expect(shell).toHaveClass(/atelier-divided/);
+    await drawer.locator('#atelier-dropCap').uncheck();
+    await drawer.locator('#atelier-dividers').uncheck();
+    await drawer.locator('#atelier-showTitle').uncheck();
+    await expect(shell).not.toHaveClass(/atelier-drop|atelier-divided/);
+    await expect(page.locator('#chat')).not.toHaveAttribute('data-atelier-title');
+    await action('Reading');
+    await slider('fontSize', 21);
+    await expect(bubble).toHaveCSS('font-size', '21px');
+    await drawer.locator('#atelier-showNames').check();
+    await expect(page.locator('#chat .name_text').last()).toBeVisible();
+    await action('Glass');
+    await style.selectOption('Echo');
+    await expect(shell).toHaveCSS('--atelier-page-blur', '');
+    await expect(drawer.locator('#atelier-opacity')).toHaveValue('94');
+    expect(await shared()).toEqual(base);
+    await style.selectOption('Document');
+    await page.evaluate(async () => (await import('/script.js')).saveSettings());
+    await page.reload();
+    await waitReady(page);
+    await seedConversation(page, true, false, 24);
+    expect(await shared()).toEqual(base);
+    const saved = await page.evaluate(async () => (await import('/scripts/power-user.js')).power_user.chat_atelier.canvas);
+    expect(saved).toMatchObject({
+        1: { opacity: 72, tint: '#311e21', wash: 33 },
+        2: { opacity: 80, pageBlur: 9, dividers: false, dropCap: false, showTitle: false, showNames: true },
+        7: { opacity: 43, wash: 55, blur: 25, outline: 0, stack: 13, measure: 78, showNames: false },
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    const ribbon = page.locator('.atelier-reading-ribbon > button');
+    const thread = page.locator('#chat');
+    await expect(ribbon).toBeVisible();
+    await expect(bubble).toHaveCSS('font-size', '20px');
+    await expect.poll(() => shell.evaluate(el => {
+        const bounds = selector => el.querySelector(selector).getBoundingClientRect();
+        const lore = bounds('#form_sheld > .chlo-lore-trigger');
+        return lore.top >= bounds('#chat').bottom && lore.bottom <= bounds('#send_form').top;
+    })).toBe(true);
+    await thread.evaluate(el => { el.scrollTop = 320; });
+    await ribbon.click();
+    await expect(ribbon).toHaveAttribute('aria-label', 'Bookmark options');
+    await thread.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await ribbon.click();
+    await page.getByRole('button', { name: 'Go to bookmark' }).click();
+    await expect.poll(() => thread.evaluate(el => Math.abs(el.scrollTop - 320))).toBeLessThan(3);
+    await ribbon.click();
+    await page.getByRole('button', { name: 'Remove bookmark' }).click();
+    await expect(ribbon).toHaveAttribute('aria-label', 'Bookmark this passage');
 });

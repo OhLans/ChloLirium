@@ -1,6 +1,6 @@
 import { saveSettingsDebounced } from '../../../script.js';
 import { power_user } from '../../power-user.js';
-import { cleanLook, looks, scenePath } from '../moonlit-echoes/src/services/atelier.js';
+import { canvasDefaults, cleanCanvas, cleanLook, looks, scenePath } from '../moonlit-echoes/src/services/atelier.js';
 import { chatAppearanceChanged } from '../moonlit-echoes/src/services/chat-controls.js';
 import { changeLook, currentValues, savedPresets } from './atelier-state.js';
 import { button, element, labelInput } from './components.js';
@@ -57,6 +57,12 @@ export function addStylePreview(select) {
     sync();
 }
 
+function presetValues(raw) {
+    const style = power_user.chat_display;
+    if (canvasDefaults[style] && raw?.surface === 'canvas') return { ...cleanCanvas(raw, style), surface: 'canvas' };
+    return cleanLook(raw, style);
+}
+
 function namePreset(source, rename = false) {
     const { body, dialog } = sheet(rename ? 'Rename preset' : source ? 'Duplicate preset' : 'Save appearance');
     const field = element('input', 'text_pole');
@@ -74,7 +80,7 @@ function namePreset(source, rename = false) {
             return;
         }
         if (rename) source.name = name;
-        else savedPresets().push({ name, values: cleanLook(source?.values || currentValues(), power_user.chat_display) });
+        else savedPresets().push({ name, values: source ? { ...source.values } : presetValues(currentValues()) });
         changed();
         dialog.close();
     });
@@ -102,7 +108,7 @@ function manage() {
                 };
                 row.append(button('Rename ' + preset.name, () => namePreset(preset, true), 'pen'),
                     button('Update ' + preset.name, () => ask('Update', () => {
-                        preset.values = cleanLook(currentValues(), power_user.chat_display);
+                        preset.values = presetValues(currentValues());
                     }), 'floppy-disk'),
                     button('Delete ' + preset.name, () => ask('Delete', () => savedPresets().splice(savedPresets().indexOf(preset), 1)), 'trash'));
             }
@@ -121,7 +127,7 @@ export function presetRail(root) {
     const sync = () => {
         rail.replaceChildren();
         for (const preset of [...looks, ...savedPresets()]) {
-            const choice = button(preset.name, () => changeLook(cleanLook(preset.values, power_user.chat_display)));
+            const choice = button(preset.name, () => changeLook(presetValues(preset.values)));
             // Only bundled artwork belongs on these buttons, even for imported looks.
             const sample = looks.find(look => look.values.tint === preset.values?.tint);
             const thumb = element('img');
@@ -139,7 +145,7 @@ export function presetRail(root) {
     return values => {
         const items = [...looks, ...savedPresets()];
         for (const [i, node] of [...rail.children].entries()) {
-            const matches = Object.entries(cleanLook(items[i].values, power_user.chat_display)).every(([k, v]) => typeof v === 'object'
+            const matches = Object.entries(presetValues(items[i].values)).every(([k, v]) => typeof v === 'object'
                 ? JSON.stringify(v) === JSON.stringify(values[k]) : values[k] === v);
             node.setAttribute('aria-pressed', String(matches));
         }

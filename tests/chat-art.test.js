@@ -1,4 +1,4 @@
-import { cleanLook, effectiveAppearance, layers, preview, resolveLook } from '../public/scripts/chlolirium/moonlit-echoes/src/services/atelier.js';
+import { cleanCanvas, cleanLook, effectiveAppearance, layers, preview, resolveLook } from '../public/scripts/chlolirium/moonlit-echoes/src/services/atelier.js';
 import { readFileSync } from 'node:fs';
 import { chatSurfaceForStyle, chatStyleClasses, normalizeChatAppearance, resolveChatStyle } from '../public/scripts/chlolirium/moonlit-echoes/src/services/chat-controls.js';
 import { artwork, decoration, designs, normalizeChatArt } from '../public/scripts/chlolirium/moonlit-echoes/src/services/chat-art.js';
@@ -90,6 +90,46 @@ test('Atelier inherits field by field by style and ignores obsolete thread overr
         preview.style = null;
         preview.scope = '';
     }
+});
+
+test('Canvas overrides never change the shared layer, older style overrides or other surfaces', () => {
+    const shared = normalizeChatAppearance({ atelier: { opacity: 69, fontSize: 18 }, surface: { 1: 'canvas', 7: 'canvas' } }, 7);
+    const styles = { 7: { fontSize: 20, para: 15 }, 1: { tint: '#705040' } };
+    const canvas = {
+        7: { opacity: 0, fontSize: 23, stack: 19, blur: 29, wash: 0, outline: 0, showNames: false, surface: 'cards' },
+        1: { opacity: 44, measure: 83, stack: 12, pageBlur: 9 },
+        2: { measure: 64, pageBlur: 25, dividers: false, dropCap: false, wash: 12 },
+        3: { opacity: 100 },
+    };
+    const before = JSON.stringify({ shared, styles, canvas });
+    const settings = { chat_display: 7, chat_appearance: shared, chat_atelier: { styles, canvas } };
+    expect(resolveLook(settings)).toMatchObject({ opacity: 0, fontSize: 23, para: 15, stack: 19, blur: 29, wash: 0, outline: 0, showNames: false, surface: 'canvas' });
+    settings.chat_display = 1;
+    expect(resolveLook(settings)).toMatchObject({ opacity: 44, fontSize: 18, tint: '#705040', measure: 83 });
+    expect(resolveLook(settings)).not.toHaveProperty('stack');
+    expect(resolveLook(settings)).not.toHaveProperty('pageBlur');
+    settings.chat_display = 2;
+    expect(resolveLook(settings)).toMatchObject({ surface: 'canvas', font: 'Lora', measure: 64, pageBlur: 25, dividers: false, dropCap: false });
+    expect(resolveLook(settings)).not.toHaveProperty('wash');
+    expect(JSON.stringify({ shared, styles, canvas })).toBe(before);
+    for (const style of [1, 3, 4, 5, 6, 7, 8]) {
+        settings.chat_display = style;
+        for (const surface of ['canvas', 'cards', 'air']) {
+            if ([1, 7].includes(style) && surface === 'canvas') continue;
+            shared.surface[style] = surface;
+            const without = { ...settings, chat_atelier: { styles } };
+            expect(resolveLook(settings)).toEqual(resolveLook(without));
+            expect(resolveLook(settings)).not.toHaveProperty('measure');
+            expect(resolveLook(settings).opacity).toBe(69);
+        }
+    }
+});
+
+test('canvas inputs reject malformed values and preserve zero, false and valid limits', () => {
+    expect(cleanCanvas({ measure: -4, pageBlur: 90, dropCap: false, ribbon: 'true', surface: 'air' }, 2)).toEqual({ measure: 55, pageBlur: 32, dropCap: false });
+    expect(cleanCanvas({ measure: Infinity, wash: '11', outline: 0, stack: -11, blur: 100 }, 7)).toEqual({ outline: 0, stack: 2, blur: 32 });
+    expect(cleanCanvas({ measure: 66, outline: 12 }, 8)).toEqual({});
+    expect(cleanLook({ measure: 66, outline: 12, dividers: true })).toEqual({});
 });
 
 test('saved looks reject untrusted artwork and CSS and clamp visual controls', () => {

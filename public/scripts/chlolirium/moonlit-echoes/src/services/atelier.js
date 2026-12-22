@@ -1,10 +1,11 @@
 import { artwork, artStyles, decoration, speakers } from './chat-art.js';
+import { rgbaToHex } from '../utils/color.js';
 
 export const surfaces = ['canvas', 'cards', 'air'];
 export const scenePath = '/scripts/chlolirium/moonlit-echoes/theme/atelier/';
 export const fonts = {
     Lora: 'AtelierLora, Georgia, serif', Georgia: 'Georgia, serif', Garamond: 'AtelierGaramond, Georgia, serif',
-    Inter: 'AtelierInter, sans-serif', System: 'system-ui, sans-serif',
+    Inter: 'AtelierInter, sans-serif', System: 'system-ui, sans-serif', 'DM Sans': 'ChloDM, sans-serif',
 };
 
 export const looks = [
@@ -56,6 +57,43 @@ export function cleanLook(raw, style) {
     return out;
 }
 
+// Only these three layouts have a separate Canvas layer. Never spread these
+// defaults into the exportable theme, Cards, Air or another style's settings.
+const bubbles = { font: 'DM Sans', fontSize: 17, line: 155, measure: 94, spacing: 26, outline: 10, blur: 8 };
+export const canvasDefaults = {
+    1: { ...bubbles, wash: 33, pad: 18, corners: 19, para: 12 },
+    7: { ...bubbles, wash: 30, pad: 16, corners: 17, stack: 8 },
+    2: { font: 'Lora', fontSize: 19, line: 174, para: 14, measure: 81, spacing: 22, pageBlur: 15,
+        showNames: false, showTitle: true, dropCap: true, dividers: true, italic: true, ribbon: true },
+};
+export const canvasLimits = { pageBlur: [0, 32], measure: [55, 100], wash: [0, 85], outline: [0, 40], stack: [2, 20] };
+
+export function bookshop(style) {
+    return { ...canvasDefaults[style], glass: true, tint: '#201916', opacity: style === 2 ? 80 : 72,
+        ...style !== 2 && { showNames: true, showAvatar: true, italic: false, showTitle: false },
+        ink: '#f4e9dc', accent: '#efc9ab', sceneBlur: 0, dim: 16, wallOpacity: 100 };
+}
+
+export function cleanCanvas(raw, style) {
+    const defaults = canvasDefaults[style];
+    if (!defaults || !raw || typeof raw !== 'object') return {};
+    const values = cleanLook(raw, style);
+    // Surface selection always belongs to the layout, never to its Canvas layer.
+    delete values.surface;
+    // The font selector's Theme choice explicitly opts out of the Canvas font.
+    if (raw.font === '') values.font = '';
+    for (const [k, [lo, hi]] of Object.entries(canvasLimits)) {
+        if (Object.hasOwn(defaults, k) && Number.isFinite(raw[k])) values[k] = Math.max(lo, Math.min(hi, Math.round(raw[k])));
+    }
+    if (style === 2) {
+        if (Number.isFinite(raw.spacing)) values.spacing = Math.max(0, Math.min(52, Math.round(raw.spacing)));
+        for (const k of ['dropCap', 'dividers', 'ribbon']) if (typeof raw[k] === 'boolean') values[k] = raw[k];
+    } else if (Number.isFinite(raw.blur)) {
+        values.blur = Math.max(0, Math.min(32, Math.round(raw.blur)));
+    }
+    return values;
+}
+
 // Shared can be previewed while editing a customized style. No conversation
 // identifier participates in rendering, even on profiles with older settings.
 export const preview = { scope: '', style: null };
@@ -63,19 +101,29 @@ export function layers(settings) {
     const style = settings.chat_display;
     const byStyle = cleanLook(settings.chat_atelier?.styles?.[style], style);
     const editing = preview.style === style && preview.scope;
-    return { scope: editing || (Object.keys(byStyle).length ? 'style' : 'shared'), byStyle };
+    const shared = settings.chat_appearance.surface[style] ?? ([1, 5, 7].includes(style) ? 'cards' : 'canvas');
+    const surface = style === 2 ? 'canvas' : editing === 'shared' ? shared : (byStyle.surface ?? shared);
+    const canvas = surface === 'canvas' && !!canvasDefaults[style];
+    const scope = editing || (canvas || Object.keys(byStyle).length ? 'style' : 'shared');
+    return { scope, byStyle, surface, canvas };
 }
 
 export function resolveLook(settings) {
     const style = settings.chat_display;
-    const { byStyle, scope } = layers(settings);
+    const { byStyle, scope, surface, canvas } = layers(settings);
     const shared = settings.chat_appearance;
     const values = {
-        ...areaDefaults, ...shared.atelier, dim: shared.dim,
-        surface: shared.surface[style] ?? ([1, 5, 7].includes(style) ? 'cards' : 'canvas'),
+        ...areaDefaults, ...canvas && canvasDefaults[style], ...shared.atelier, dim: shared.dim,
+        ...canvas && style !== 2 && shared.corners != null && { corners: shared.corners },
         ...scope === 'style' && byStyle,
+        ...canvas && scope === 'style' && cleanCanvas(settings.chat_atelier?.canvas?.[style], style),
+        surface,
     };
-    if (style === 2) values.surface = 'canvas';
+    if (canvas) {
+        // Keep customized theme colors live, including light palettes.
+        if (rgbaToHex(settings.main_text_color) === '#dcdcd2') values.ink ??= '#f4e9dc';
+        if (rgbaToHex(settings.quote_text_color) === '#e18a24') values.accent ??= '#efc9ab';
+    }
     values.areaOn ??= values.surface === 'air';
     return values;
 }
@@ -120,6 +168,9 @@ export function paintLook(shell, v) {
         '--atelier-portrait': v.portraitWidth && v.portraitWidth + '%', '--atelier-limit': px(v.portraitHeight),
         '--atelier-banner': v.bannerWidth && v.bannerWidth + '%', '--custom-ChatAvatar': px(v.avatarSize),
         '--atelier-width': v.width && v.width + 'dvw',
+        '--atelier-measure': v.measure && v.measure + '%', '--atelier-page-blur': v.glass === false ? null : px(v.pageBlur),
+        '--atelier-wash': v.wash === undefined ? null : v.wash + '%',
+        '--atelier-outline': v.outline === undefined ? null : v.outline + '%', '--atelier-stack': px(v.stack),
     };
     for (const [key, val] of Object.entries(values)) {
         if (val == null) shell.style.removeProperty(key);
@@ -130,6 +181,7 @@ export function paintLook(shell, v) {
         bold: v.bold, italic: v.italic, fade: detached && v.fade, line: v.line, para: v.para !== undefined,
         font: v.font, size: v.fontSize, align: v.align, ink: v.ink, accent: v.accent, names: v.nameFont || v.nameSize,
         spacing: v.spacing !== undefined, hiddenMarks: v.marks === false, hideCopy: v.quick === false,
+        drop: v.dropCap, divided: v.dividers, ribbon: v.ribbon,
     })) shell.classList.toggle('atelier-' + key, Boolean(flag));
     for (const role of speakers) {
         const icon = v[role + 'Icon'];

@@ -1,7 +1,8 @@
 import { eventSource, event_types } from '../../../script.js';
 import { power_user as prefs } from '../../power-user.js';
 import { chatAppearanceChanged } from '../moonlit-echoes/src/services/chat-controls.js';
-import { fonts, limits } from '../moonlit-echoes/src/services/atelier.js';
+import { bookshop, canvasLimits, fonts, limits } from '../moonlit-echoes/src/services/atelier.js';
+import { mountReadingRibbon, chapterName } from './reading-ribbon.js';
 import { addChatSurfaceControl } from './chat-appearance.js';
 import { addStylePreview, presetRail } from './atelier-library.js';
 import { attachAtelier, changeLook, chatName, chooseScope, currentValues, historyAvailable, ownValues, resetLook, scope, styleName, travel } from './atelier-state.js';
@@ -13,6 +14,7 @@ function setPressed(node, value) {
 
 export function mountAtelier(root) {
     attachAtelier();
+    mountReadingRibbon();
     const updates = [];
     const panel = element('div', 'atelier');
     root.append(panel);
@@ -33,7 +35,7 @@ export function mountAtelier(root) {
     const undo = button('Undo appearance change', () => travel(false), 'rotate-left');
     const redo = button('Redo appearance change', () => travel(true), 'rotate-right');
     const reset = button('Reset appearance', () => {
-        const name = scope().scope === 'shared' ? 'shared appearance' : 'custom appearance for ' + styleName();
+        const name = scope().scope === 'shared' ? 'shared appearance' : 'custom appearance for ' + styleName() + (scope().canvas ? ' on Canvas' : '');
         if (window.confirm('Reset ' + name + '? Your saved presets will stay available.')) resetLook();
     }, 'arrow-rotate-left');
     const note = element('small', 'chlo-appearance-note');
@@ -70,7 +72,7 @@ export function mountAtelier(root) {
         state.append(clear);
         if (type !== 'select') input.type = type;
         if (type === 'range') {
-            [input.min, input.max] = limits[key];
+            [input.min, input.max] = limits[key] ?? canvasLimits[key];
             state.append(output);
             row.append(name, state, input);
         } else {
@@ -82,11 +84,15 @@ export function mountAtelier(root) {
         }
         parent.append(row);
         const save = () => {
-            const v = type === 'checkbox' ? input.checked : type === 'range' ? input.valueAsNumber : input.value || undefined;
+            let v = input.value || undefined;
+            if (type === 'checkbox') v = input.checked;
+            else if (type === 'range') v = input.valueAsNumber;
+            else if (key === 'font' && scope().canvas && scope().scope === 'style') v = input.value;
             changeLook({ [key]: v }, type === 'range' || type === 'color' ? input : undefined);
         };
         input.addEventListener(type === 'checkbox' || type === 'select' ? 'change' : 'input', save);
         updates.push((v, own) => {
+            if (key === 'blur') input.max = scope().canvas && scope().scope === 'style' ? 32 : limits.blur[1];
             if (type === 'checkbox') input.checked = !!v[key];
             else if (input.value !== String(v[key] ?? '')) input.value = v[key] ?? '';
             if (type === 'range') output.value = v[key] + unit;
@@ -108,15 +114,31 @@ export function mountAtelier(root) {
     toggle(effect, 'areaComposer', 'Include composer');
     const warning = element('small', 'chlo-appearance-note', 'Blur is disabled by the interface or system transparency setting.');
     area.append(warning);
+    const book = button('Use Bookshop settings', () => changeLook(bookshop(prefs.chat_display)));
+    book.title = 'Apply the preview colors, typography, spacing and glass to this Canvas only.';
+    sections.Glass.append(book);
     const panels = group(sections.Glass, 'Message panels');
     toggle(panels, 'glass', 'Panel glass');
     const glass = element('div', 'atelier-stack');
     panels.append(glass);
     slide(glass, 'opacity', 'Panel opacity');
     const panelBlur = slide(glass, 'blur', 'Panel blur', ' px');
+    const pageBlur = slide(glass, 'pageBlur', 'Page blur', ' px');
     const blurNote = element('small', 'chlo-appearance-note', 'Panel blur softens the wallpaper only behind messages. The canvas stays sharp.');
     glass.append(blurNote);
     color(glass, 'tint', 'Tint');
+    const palette = element('div', 'atelier-tints');
+    for (const [title, tint] of Object.entries({ Espresso: '#201916', Walnut: '#2f1f18', Rosewood: '#311e21', Ink: '#13181f', Graphite: '#1e1e1e' })) {
+        const swatch = button(title + ' tint', () => changeLook({ tint }));
+        swatch.title = title;
+        swatch.style.setProperty('--swatch', tint);
+        swatch.dataset.tint = tint;
+        palette.append(swatch);
+    }
+    glass.append(palette);
+    const bubble = group(sections.Glass, 'Bubbles');
+    slide(bubble, 'wash', 'Bubble tint');
+    slide(bubble, 'outline', 'Outline');
     const wallpaper = group(sections.Glass, 'Background effects');
     slide(wallpaper, 'dim', 'Dim scenery');
     slide(wallpaper, 'sceneBlur', 'Wallpaper blur', ' px');
@@ -126,7 +148,8 @@ export function mountAtelier(root) {
     field(text, 'font', 'Font', 'select', '', Object.keys(fonts));
     slide(text, 'fontSize', 'Text size', ' px');
     slide(text, 'line', 'Line height');
-    slide(text, 'para', 'Paragraph gap', ' px');
+    const para = slide(text, 'para', 'Paragraph gap', ' px');
+    const stack = slide(text, 'stack', 'Paragraph gap', ' px');
     color(text, 'ink', 'Text color');
     toggle(text, 'italic', 'Italicize dialogue');
     toggle(text, 'bold', 'Bold text');
@@ -142,6 +165,10 @@ export function mountAtelier(root) {
     const follow = toggle(options, 'follow', 'Follow while scrolling');
     const banner = slide(options, 'bannerWidth', 'Banner width');
     const avatar = slide(options, 'avatarSize', 'Icon size', ' px');
+    const page = group(sections.Details, 'Page details');
+    toggle(page, 'dropCap', 'Drop cap');
+    toggle(page, 'dividers', 'Butterfly dividers');
+    toggle(page, 'ribbon', 'Reading ribbon');
     const conversation = group(sections.Details, 'Conversation');
     toggle(conversation, 'showTitle', 'Chapter title');
     const fade = toggle(conversation, 'fade', 'Fade chat edges');
@@ -154,13 +181,22 @@ export function mountAtelier(root) {
     diagram.append(column);
     sections.Layout.append(diagram);
     const space = group(sections.Layout, 'Messages');
-    slide(space, 'spacing', 'Message spacing', ' px');
-    slide(space, 'pad', 'Message padding', ' px');
+    const measure = slide(space, 'measure', 'Max bubble width');
+    const spacing = slide(space, 'spacing', 'Message spacing', ' px');
+    const padding = slide(space, 'pad', 'Message padding', ' px');
     const surfaceReset = button('Use inherited surface', () => changeLook({ surface: undefined }));
     panel.querySelector('.chlo-appearance-surface').after(surfaceReset);
+    function labelSlider(row, name) {
+        if (row.firstChild.textContent === name) return;
+        row.firstChild.textContent = name;
+        labelInput(row.lastChild, name);
+        const clear = row.querySelector('.atelier-inherit');
+        clear.title = 'Reset ' + name;
+        clear.setAttribute('aria-label', clear.title);
+    }
     function syncTitle(v) {
         const chat = document.getElementById('chat');
-        if (v.showTitle) chat.dataset.atelierTitle = chatName();
+        if (v.showTitle) chat.dataset.atelierTitle = prefs.chat_display === 2 ? chapterName(chatName()) : chatName();
         else delete chat.dataset.atelierTitle;
     }
     eventSource.on(event_types.CHAT_CHANGED, () => syncTitle(currentValues()));
@@ -177,11 +213,26 @@ export function mountAtelier(root) {
         }
         syncTitle(v);
         const style = prefs.chat_display;
-        const isShared = scope().scope === 'shared';
+        const { scope: kind, canvas, byStyle } = scope();
+        const isShared = kind === 'shared';
+        const local = canvas && !isShared;
+        const novel = style === 2;
         setPressed(shared, isShared);
         setPressed(custom, !isShared);
         note.textContent = isShared ? 'Shared defaults for all styles. Custom values take priority.'
-            : 'Only ' + styleName() + ' changes. Other settings follow Shared.';
+            : local ? styleName() + ' on Canvas only. Reset to inherit your appearance settings.'
+                : 'Only ' + styleName() + ' changes. Other settings follow Shared.';
+        book.hidden = palette.hidden = measure.hidden = !local;
+        for (const swatch of palette.children) setPressed(swatch, swatch.dataset.tint === v.tint);
+        bubble.hidden = !local || novel;
+        page.hidden = pageBlur.hidden = !novel || !local;
+        labelSlider(measure, novel ? 'Text width' : 'Max bubble width');
+        labelSlider(panelBlur, local && !novel ? 'Bubble blur' : 'Panel blur');
+        labelSlider(spacing, local && novel && v.dividers ? 'Divider spacing' : 'Message spacing');
+        spacing.lastChild.max = local && novel ? 52 : limits.spacing[1];
+        padding.hidden = novel;
+        stack.hidden = !local || style !== 7;
+        para.hidden = !stack.hidden;
         undo.disabled = !historyAvailable(false);
         redo.disabled = !historyAvailable(true);
         area.hidden = fade.hidden = v.surface === 'canvas';
@@ -197,7 +248,7 @@ export function mountAtelier(root) {
         banner.hidden = ![4, 8].includes(style);
         avatar.hidden = [2, 3, 6].includes(style);
         options.hidden = style === 2;
-        surfaceReset.hidden = isShared || !own.surface || style === 2;
+        surfaceReset.hidden = isShared || !byStyle.surface || novel;
         for (const update of updates) update(v, own);
         syncPresets(v);
     }

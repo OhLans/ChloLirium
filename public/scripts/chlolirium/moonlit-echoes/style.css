@@ -1476,11 +1476,6 @@ body.tidestyle #chat .mes:not(.smallSysMes) .mes_text:not(:empty, :has(> *)),
 body.tidestyle #chat .mes:not(.smallSysMes) .mes_text > :is(p, pre, blockquote, ul, ol, table, div, details, figure, h1, h2, h3, h4, h5, h6) {
     backdrop-filter: var(--chlo-chat-panel-blur);
     -webkit-backdrop-filter: var(--chlo-chat-panel-blur);
-    body[data-chat-surface="canvas"] & {
-        /* The original bubbles layer the speaker tint over a faint highlight. */
-        background: linear-gradient(var(--chlo-message-tint), var(--chlo-message-tint)) color-mix(in srgb, currentColor 5%, transparent);
-        box-shadow: none;
-    }
     body[data-chat-surface="air"] & {
         background: none;
         backdrop-filter: none;
@@ -3090,6 +3085,184 @@ body.ripplestyle #sheld.atelier-still #chat .mes .chlo-artwork::before { positio
     text-shadow: 0 1px 5px #1119;
 }
 #sheld.atelier-hideCopy #chat .mes_copy { display: none !important; }
+
+/* Canvas only. Keep the existing message DOM, including the swipe footer,
+   reasoning controls, edit area and character-specific speaker styles. */
+body[data-chat-surface="canvas"]:is(.bubblechat, .tidestyle, .documentstyle)
+#sheld:not(:has(> #chat > .welcomePanel)) {
+    > #form_sheld { margin-block-start: var(--chlo-composer-gap, 16px); }
+    @media (max-width: 1049px) {
+        /* On phones the lorebook button floats above the composer. Give it
+           its own space so it cannot cover a line of prose or intercept taps. */
+        & > #form_sheld:has(> .chlo-lore-trigger):not(body.waifuMode *) {
+            margin-block-start: calc(32px + var(--chlo-composer-gap, 16px));
+            > .chlo-lore-trigger {
+                height: 32px;
+                bottom: calc(100% + var(--chlo-composer-gap, 16px) / 2);
+            }
+        }
+    }
+    /* Paragraphs otherwise keep the fixed size from the theme, even when
+       the surrounding text responds to the reading slider. */
+    &.atelier-size #chat .mes:not(.smallSysMes) .mes_text { --messageTextFontSize: 1em; }
+    @media (max-width: 600px) {
+        &.atelier-size #chat .mes:not(.smallSysMes) .mes_text { font-size: max(12px, var(--atelier-size) - 1px) !important; }
+    }
+}
+
+body[data-chat-surface="canvas"]:is(.bubblechat, .tidestyle)
+#sheld > #chat:not(:has(> .welcomePanel)) {
+    padding: 14px clamp(10px, 1vw, 22px) !important;
+    .mes:not(.smallSysMes) {
+        --bubble-wash: 66 55 48;
+        --bubble-pad: var(--atelier-padding);
+        --chlo-chat-line: rgb(255 227 200 / var(--atelier-outline));
+        &[is_user="true"] { --bubble-wash: 107 73 66; }
+        .mes_block { max-width: var(--atelier-measure); }
+        .ch_name { margin-block-end: 6px; }
+        @media (max-width: 600px) {
+            --bubble-pad: calc(var(--atelier-padding) * .75);
+            .mes_block { max-width: min(100%, var(--atelier-measure) + 4%); }
+        }
+    }
+}
+body[data-chat-surface="canvas"]:is(.bubblechat, .tidestyle) #sheld.atelier-anonymous #chat .mes .name_text {
+    display: none !important;
+}
+
+body.bubblechat[data-chat-surface="canvas"] #sheld #chat .mes:not(.smallSysMes) .mes_text:not(:empty),
+body.tidestyle[data-chat-surface="canvas"] #sheld #chat .mes:not(.smallSysMes) .mes_text:not(:empty, :has(> *)),
+body.tidestyle[data-chat-surface="canvas"] #sheld #chat .mes:not(.smallSysMes) .mes_text > :is(p, pre, blockquote, ul, ol, table, div, details, figure, h1, h2, h3, h4, h5, h6) {
+    background: linear-gradient(var(--chlo-message-tint), var(--chlo-message-tint)) rgb(var(--bubble-wash) / var(--atelier-wash));
+    box-shadow: none;
+    padding: calc(var(--bubble-pad) * .79) var(--bubble-pad) !important;
+    &:is(ul, ol) { padding-inline-start: max(2em, var(--bubble-pad)) !important; }
+}
+
+body.tidestyle[data-chat-surface="canvas"] #sheld #chat .mes:not(.smallSysMes) .mes_text > :is(p, pre, blockquote, ul, ol, table, div, details, figure, h1, h2, h3, h4, h5, h6) {
+    margin-block: 0 var(--atelier-stack) !important;
+    &:last-child { margin-block-end: 0 !important; }
+}
+
+/* Document uses one continuous sheet. Only its backdrop gets page blur. */
+body.documentstyle[data-chat-surface="canvas"] #sheld:not(:has(> #chat > .welcomePanel)) {
+    --book-detail: color-mix(in srgb, var(--atelier-accent, #efc9ab) 75%, #d39e65);
+    &::before {
+        -webkit-backdrop-filter: var(--chlo-filter-override, blur(var(--atelier-page-blur, 0px)));
+        backdrop-filter: var(--chlo-filter-override, blur(var(--atelier-page-blur, 0px)));
+    }
+    > #chat {
+        --book-width: min(var(--atelier-measure), calc(var(--atelier-size) * 40));
+        padding: 0 0 20px !important;
+        @media (max-width: 600px) { --book-width: min(95%, var(--atelier-measure) + 6%); }
+    }
+    &.atelier-ribbon > #chat {
+        /* Reserve the ribbon's gutter even when the reader widens the text. */
+        --book-gutters: 64px;
+        @media (max-width: 600px) { --book-gutters: 48px; }
+        > .mes:not(.smallSysMes) { max-width: calc(100% - var(--book-gutters)); }
+    }
+    > #chat[data-atelier-title]::before {
+        content: attr(data-atelier-title);
+        margin: 0 auto;
+        width: var(--book-width);
+        padding: 72px 0 30px;
+        background: url("theme/atelier/chapter.svg") center 39px / min(280px, 95%) 18px no-repeat;
+        font: italic 400 clamp(36px, 3.8vw, 60px)/1.12 AtelierGaramond, Georgia, serif;
+        letter-spacing: -.025em;
+        text-wrap: balance;
+        @media (max-width: 600px) { padding: 58px 0 20px; background-position: center 28px; }
+    }
+    > #chat[data-atelier-title]:has(> #show_more_messages)::before { display: none; }
+    #chat > .mes:not(.smallSysMes) {
+        width: var(--book-width);
+        max-width: 100%;
+        margin-inline: auto !important;
+        .mes_text {
+            margin: 0 !important;
+            padding: 0 !important;
+            text-shadow: none;
+            overflow-wrap: anywhere;
+        }
+        .mes_block { min-width: 0; }
+        .ch_name { margin: 0; }
+        .mes_text p { text-wrap: pretty; }
+    }
+    &:not(.atelier-anonymous) #chat .mes:not(.smallSysMes) .mes_block .ch_name .name_text {
+        display: inline-block !important;
+        color: var(--book-detail);
+        font: 400 .86rem/1.6 ChloDM, sans-serif;
+        text-transform: uppercase;
+        letter-spacing: .1em;
+    }
+    &.atelier-drop #chat > .mes[mesid="0"]:not(.smallSysMes) .mes_text > p:first-child::first-letter {
+        float: left;
+        margin: .075em .105em 0 -.012em;
+        font: 400 3.75em/.78 AtelierGaramond, Georgia, serif;
+        color: var(--book-detail);
+    }
+    &.atelier-divided #chat > .mes:not(.smallSysMes) {
+        margin-block: 0 !important;
+        & + .mes:not(.smallSysMes) .mes_block::before {
+            content: "";
+            display: block;
+            height: 30px;
+            margin: var(--atelier-spacing) auto;
+            background: url("../home/mark.svg") center / 30px 30px no-repeat,
+                linear-gradient(to right, transparent, var(--book-detail)) left center / calc(50% - 28px) 1px no-repeat,
+                linear-gradient(to left, transparent, var(--book-detail)) right center / calc(50% - 28px) 1px no-repeat;
+            width: min(100%, 220px);
+            filter: sepia(.46);
+            @media (max-width: 600px) { margin-block: calc(var(--atelier-spacing) * .72); }
+        }
+    }
+    #chat:not([data-atelier-title]) > .mes[mesid="0"] { margin-top: 32px !important; }
+}
+
+.atelier-reading-ribbon { display: none; }
+body.documentstyle[data-chat-surface="canvas"] #sheld.atelier-ribbon:not(:has(> #chat > .welcomePanel)) > .atelier-reading-ribbon:not([hidden]) {
+    display: block;
+    position: absolute;
+    top: var(--atelier-top, 0px);
+    right: clamp(6px, (100% - var(--atelier-measure)) / 2 - 36px, 38px);
+    z-index: 31; /* #chat is a flex item with z-index 30. */
+    > button {
+        display: grid;
+        place-items: center;
+        padding: 0 0 7px;
+        width: 31px;
+        height: 53px;
+        border: 0;
+        clip-path: polygon(0 0,100% 0,100% 100%,50% 83%,0 100%);
+        cursor: pointer;
+        color: #ffdbab;
+        font-size: 15px;
+        background: linear-gradient(90deg, #6e3c33, #93564a 14%, #804739 83%, #673a31);
+        &.saved { color: #392519; background: linear-gradient(90deg, #955827, #dbab70 25%, #ce9560 90%, #965b35); }
+        &:is(:hover, :focus-visible) { filter: brightness(1.3); }
+    }
+    @media (max-width: 600px) {
+        right: 3px;
+        > button { width: 21px; height: 44px; font-size: 12px; }
+    }
+    .atelier-ribbon-tools:not([hidden]) {
+        position: absolute;
+        top: 100%;
+        right: 0;
+        display: grid;
+        gap: 5px;
+        background: var(--chlo-panel-tint);
+        -webkit-backdrop-filter: var(--chlo-panel-filter);
+        backdrop-filter: var(--chlo-panel-filter);
+        border: 1px solid var(--SmartThemeBorderColor);
+        border-radius: 12px;
+        padding: 8px;
+        min-width: 190px;
+        button { min-height: 38px; cursor: pointer; color: inherit; background: transparent; border: 0; border-radius: 6px; }
+        button:is(:hover, :focus-visible) { background: rgb(255 255 255 / 12%); }
+    }
+}
+
 #sheld.atelier-icon-character #chat .mes[is_user="false"]:not([is_system="true"]) .mesAvatarWrapper .avatar img {
     --icon-scale: var(--atelier-character-zoom);
     content: var(--atelier-character-image, normal);

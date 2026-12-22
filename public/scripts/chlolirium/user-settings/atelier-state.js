@@ -2,7 +2,7 @@ import { eventSource, event_types, getCurrentChatId, saveSettingsDebounced } fro
 import { power_user as prefs } from '../../power-user.js';
 import { applyChatAppearance, chatAppearanceChanged, chatSizeControls, chatSurfaceChoices } from '../moonlit-echoes/src/services/chat-controls.js';
 import { artStyles, speakers } from '../moonlit-echoes/src/services/chat-art.js';
-import { cleanLook, effectiveAppearance, layers, preview, resolveLook } from '../moonlit-echoes/src/services/atelier.js';
+import { canvasDefaults, cleanCanvas, cleanLook, effectiveAppearance, layers, preview, resolveLook } from '../moonlit-echoes/src/services/atelier.js';
 import { getSettings } from '../moonlit-echoes/src/services/settings-service.js';
 import { getAlphaFromRgba, rgbaToHex } from '../moonlit-echoes/src/utils/color.js';
 
@@ -46,8 +46,10 @@ function shared() {
 }
 
 export function ownValues() {
-    const { scope: kind, byStyle } = scope();
-    return kind === 'style' ? byStyle : shared();
+    const { scope: kind, byStyle, canvas } = scope();
+    if (kind === 'shared') return shared();
+    if (!canvas) return byStyle;
+    return cleanCanvas(prefs.chat_atelier?.canvas?.[prefs.chat_display], prefs.chat_display);
 }
 
 export function currentValues() {
@@ -63,7 +65,7 @@ export function currentValues() {
         tint: rgbaToHex(tint) || '#201e1e', blur: Number(theme[matchMedia('(max-width: 1000px)').matches ? 'mobileSheldBlurStrength' : 'sheldBlurStrength'] ?? 3),
         wallOpacity: Math.round(Number(theme['customCSS-bg-opacity'] ?? 1) * 100), sceneBlur: Number(theme['customCSS-bg-blur'] ?? 0),
         width: prefs.chat_width, spacing, pad: 16, line: 153, para: 10, fontSize: parseInt(theme.messageTextFontSize) || 15,
-        nameSize: 16, ink: rgbaToHex(prefs.main_text_color) || '#fff4ea', accent: rgbaToHex(prefs.quote_color) || '#f6d4c3',
+        nameSize: 16, ink: rgbaToHex(prefs.main_text_color) || '#fff4ea', accent: rgbaToHex(prefs.quote_text_color) || '#f6d4c3',
         align: 'left', showNames: true, marks: true, quick: true, follow: true, showAvatar: !current.hideAvatars[style],
         avatarSize: parseInt(theme['custom-ChatAvatar']) || 40, portraitHeight: parseInt(theme['custom-EchoAvatarHeight']) || 300,
         portraitWidth: style === 6 ? 21 : parseInt(theme['custom-EchoAvatarWidth']) || 25,
@@ -83,13 +85,18 @@ function refresh(art = false) {
 
 // Keep the native values authoritative for existing fields. Only overrides
 // and user presets live outside the exportable theme.
+function saveLayer(store, values) {
+    if (Object.keys(values).length) store[prefs.chat_display] = values;
+    else delete store[prefs.chat_display];
+}
+
 function replace(raw, surfaces) {
     const style = prefs.chat_display;
     const next = cleanLook(raw, style);
     if (scope().scope === 'style') {
         const db = database();
-        if (Object.keys(next).length) db.styles[style] = next;
-        else delete db.styles[style];
+        if (scope().canvas) saveLayer(db.canvas ??= {}, cleanCanvas(raw, style));
+        else saveLayer(db.styles, next);
     } else {
         const base = prefs.chat_appearance;
         // Preserve the saved per-layout choices of older themes until an
@@ -118,7 +125,12 @@ function replace(raw, surfaces) {
 }
 
 function snapshot() {
-    return { values: { ...ownValues() }, surfaces: { ...prefs.chat_appearance.surface } };
+    const { scope: kind, byStyle } = scope();
+    if (kind === 'style') {
+        const style = prefs.chat_display;
+        return { byStyle, canvas: cleanCanvas(prefs.chat_atelier?.canvas?.[style], style) };
+    }
+    return { values: shared(), surfaces: { ...prefs.chat_appearance.surface } };
 }
 
 function remember() {
@@ -128,9 +140,22 @@ function remember() {
 }
 
 export function changeLook(patch, source) {
+    const style = prefs.chat_display;
+    const navigate = Object.hasOwn(patch, 'surface') && canvasDefaults[style];
+    // Entering or leaving a bubble Canvas must not set the surface of every
+    // other layout. Save the choice separately before applying preset fields.
+    if (navigate && scope().scope !== 'style' && (patch.surface === 'canvas' || scope().canvas)) {
+        clearHistory();
+        setPreview('style');
+    }
     if (!source || drag !== source) remember();
     drag = source;
     setPreview(scope().scope);
+    if (navigate && scope().scope === 'style') {
+        const { surface, ...rest } = patch;
+        if (style !== 2) saveLayer(database().styles, cleanLook({ ...scope().byStyle, surface }, style));
+        patch = rest;
+    }
     const next = { ...ownValues(), ...patch };
     for (const key of Object.keys(patch)) if (patch[key] === undefined) delete next[key];
     replace(next);
@@ -152,7 +177,11 @@ export function travel(redo) {
     const entry = (redo ? future : past).pop();
     if (!entry) return;
     (redo ? past : future).push(snapshot());
-    replace(entry.values, entry.surfaces);
+    if (entry.byStyle) {
+        const db = database();
+        saveLayer(db.styles, entry.byStyle);
+        if (db.canvas) saveLayer(db.canvas, entry.canvas);
+    } else replace(entry.values, entry.surfaces);
     refresh(true);
 }
 
@@ -228,6 +257,11 @@ export function attachAtelier() {
     document.getElementById('user-settings-block').addEventListener('change', () => { drag = null; });
     eventSource.on(event_types.UI_THEME_CHANGED, finishPreview);
     eventSource.on(event_types.APP_READY, () => applyChatAppearance(prefs));
+    for (const id of ['main-text-color-picker', 'quote-color-picker']) {
+        document.getElementById(id)?.addEventListener('change', () => {
+            if (scope().canvas) queueMicrotask(() => applyChatAppearance(prefs));
+        });
+    }
     const shell = document.getElementById('sheld');
     const chat = document.getElementById('chat');
     const resize = new ResizeObserver(() => {
