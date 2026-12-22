@@ -4,6 +4,7 @@ import { t } from '../../i18n.js';
 import { user_avatar } from '../../personas.js';
 import { power_user } from '../../power-user.js';
 import { rgbaToHex } from '../moonlit-echoes/src/utils/color.js';
+import { chatAppearanceChanged } from '../moonlit-echoes/src/services/chat-controls.js';
 import { button, element, icon, labelInput } from '../user-settings/components.js';
 import { effectBlur, nameSize, shadowDistance } from './model.js';
 import { getSpeakerStyle, initSpeakerStyles, setSpeakerStyle } from './index.js';
@@ -72,21 +73,28 @@ export function mountSpeakerStyleSettings({ body, details }) {
     }
 
     const colorRows = [];
+    const chatKeys = { textColor: '--atelier-ink', dialogueColor: '--atelier-accent', nameColor: '--atelier-name-ink' };
     function colorField(parent, key, label, themeColor, fallback) {
         const input = element('input');
         input.type = 'color';
         labelInput(input, label);
         const reset = resetButton(key, label);
+        const source = element('small', 'atelier-source');
         input.addEventListener('input', () => {
             update(key, input.value);
             reset.disabled = false;
+            if (chatKeys[key]) {
+                source.textContent = t`Custom`;
+                clearText.hidden = false;
+            }
         });
         const row = element('div', 'chlo-speaker-color-row');
         const field = element('label');
         field.append(element('span', '', label), input);
+        if (chatKeys[key]) field.append(source);
         row.append(field, reset);
         parent.append(row);
-        colorRows.push({ key, input, reset, themeColor, fallback });
+        colorRows.push({ key, input, reset, themeColor, fallback, source });
         return input;
     }
 
@@ -94,6 +102,11 @@ export function mountSpeakerStyleSettings({ body, details }) {
     colorField(body, 'dialogueColor', t`Dialogue color`, '--SmartThemeQuoteColor');
     const nameColor = colorField(body, 'nameColor', t`Name color`, '--SmartThemeBodyColor');
     nameColor.addEventListener('change', () => refresh({ refreshFiles: false }));
+    const clearText = button(t`Reset speaker colors`, () => {
+        setSpeakerStyle(role, target[role] ?? '', { textColor: undefined, dialogueColor: undefined, nameColor: undefined });
+        refresh({ refreshFiles: false });
+    });
+    body.append(clearText);
 
     function subsection(title) {
         const details = element('details', 'chlo-speaker-extra');
@@ -194,8 +207,12 @@ export function mountSpeakerStyleSettings({ body, details }) {
         const current = getSpeakerStyle(role, avatar);
         const effective = { ...getSpeakerStyle(role), ...current };
         const theme = getComputedStyle(document.documentElement);
-        for (const { key, input, reset, themeColor, fallback } of colorRows) {
-            const hex = rgbaToHex(theme.getPropertyValue(themeColor).trim())?.slice(0, 7);
+        const shell = document.getElementById('sheld')?.style;
+        clearText.hidden = !Object.keys(chatKeys).some(key => current[key]);
+        for (const { key, input, reset, themeColor, fallback, source: origin } of colorRows) {
+            const chat = chatKeys[key] && shell?.getPropertyValue(chatKeys[key]);
+            if (chatKeys[key]) origin.textContent = current[key] ? t`Custom` : effective[key] ? t`Role` : chat ? t`Chat` : t`Theme`;
+            const hex = chat || rgbaToHex(theme.getPropertyValue(themeColor).trim())?.slice(0, 7);
             input.value = effective[key] ?? fallback?.(effective) ?? (/^#[\da-f]{6}$/i.test(hex) ? hex : '#ffffff');
             reset.disabled = !current[key];
         }
@@ -292,6 +309,9 @@ export function mountSpeakerStyleSettings({ body, details }) {
     eventSource.on(event_types.CHARACTER_RENAMED, (before, after) => {
         if (target.character === before) target.character = after;
         if (choices.character === before) choices.character = after;
+    });
+    document.addEventListener(chatAppearanceChanged, () => {
+        if (details.open) refresh({ refreshFiles: false });
     });
     eventSource.on(event_types.UI_THEME_CHANGED, () => {
         if (details.open) refresh();

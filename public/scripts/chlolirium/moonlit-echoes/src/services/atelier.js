@@ -1,5 +1,5 @@
 import { artwork, artStyles, decoration, speakers } from './chat-art.js';
-import { rgbaToHex } from '../utils/color.js';
+import { chatColors, panelColors, textColors } from './chat-colors.js';
 
 export const surfaces = ['canvas', 'cards', 'air'];
 export const scenePath = '/scripts/chlolirium/moonlit-echoes/theme/atelier/';
@@ -13,6 +13,7 @@ export const fonts = {
 export const areaDefaults = { areaBlur: 6, areaSoft: 90, areaSpread: 48, areaDim: 30, areaComposer: false };
 export const limits = {
     areaBlur: [0, 24], areaSoft: [0, 200], areaSpread: [0, 150], areaDim: [0, 80],
+    personaOpacity: [0, 100], characterOpacity: [0, 100],
     opacity: [0, 100], blur: [0, 20], dim: [0, 100], sceneBlur: [0, 18], wallOpacity: [0, 100],
     portraitWidth: [14, 34], portraitHeight: [125, 480], bannerWidth: [25, 100],
     fontSize: [12, 32], line: [110, 210], para: [0, 32], nameSize: [12, 32],
@@ -35,7 +36,12 @@ export function cleanLook(raw, style) {
         if (Number.isFinite(raw[k])) out[k] = Math.min(hi, Math.max(lo, Math.round(raw[k])));
     }
     for (const key of flags) if (typeof raw[key] === 'boolean') out[key] = raw[key];
-    for (const key of ['tint', 'ink', 'accent', 'badgeColor']) {
+    // Older looks used one accent for both dialogue and names. Expand it
+    // before resolving layers so either color can be reset independently.
+    if (typeof raw.accent === 'string' && /^#[\da-f]{6}$/i.test(raw.accent)) {
+        out.quoteInk = out.nameInk = raw.accent;
+    }
+    for (const key of [...panelColors, ...textColors, 'badgeColor']) {
         if (typeof raw[key] === 'string' && /^#[\da-f]{6}$/i.test(raw[key])) out[key] = raw[key];
     }
     for (const [key, valid] of Object.entries(options)) if (valid.includes(raw[key])) out[key] = raw[key];
@@ -114,11 +120,6 @@ export function resolveLook(settings) {
         ...scope === 'style' && own,
         surface,
     };
-    if (canvas) {
-        // Keep customized theme colors live, including light palettes.
-        if (rgbaToHex(settings.main_text_color) === '#dcdcd2') values.ink ??= '#f4e9dc';
-        if (rgbaToHex(settings.quote_text_color) === '#e18a24') values.accent ??= '#efc9ab';
-    }
     values.areaOn ??= values.surface === 'air';
     return values;
 }
@@ -142,10 +143,10 @@ export function effectiveAppearance(settings, look = resolveLook(settings)) {
     return effective;
 }
 
-export function paintLook(shell, v) {
+export function paintLook(shell, v, prefs = {}) {
     const body = document.body;
     const detached = v.surface !== 'canvas';
-    const paper = v.surface === 'air' && v.tint === '#f7ebd8';
+    const { fills, overrides } = chatColors(v, prefs, document.documentElement.style.getPropertyValue('--sheldBackgroundColor'));
     const px = n => n === undefined ? null : n + 'px';
     // Keep an inherited alpha live when only the RGB swatch changes.
     const color = 'var(--sheldBackgroundColor, rgb(32 30 30 / 68%))';
@@ -158,13 +159,14 @@ export function paintLook(shell, v) {
         '--atelier-font': fonts[v.font], '--atelier-name-font': fonts[v.nameFont], '--atelier-name-size': px(v.nameSize),
         '--atelier-size': px(v.fontSize), '--atelier-line': v.line && v.line / 100, '--atelier-para': px(v.para),
         '--atelier-align': v.align, '--atelier-spacing': px(v.spacing), '--atelier-padding': px(v.pad),
-        '--atelier-ink': paper && v.ink === '#36291f' ? '#fff4ea' : v.ink,
-        '--atelier-accent': paper && v.accent === '#733f31' ? '#f6e2ae' : v.accent,
+        '--atelier-persona-fill': fills.persona, '--atelier-character-fill': fills.character,
+        '--atelier-ink': overrides.ink, '--atelier-accent': overrides.quoteInk, '--atelier-name-ink': overrides.nameInk,
+        '--atelier-italic-ink': overrides.italicInk, '--atelier-underline-ink': overrides.underlineInk,
+        '--atelier-shadow-ink': overrides.shadowInk,
         '--atelier-portrait': v.portraitWidth && v.portraitWidth + '%', '--atelier-limit': px(v.portraitHeight),
         '--atelier-banner': v.bannerWidth && v.bannerWidth + '%', '--custom-ChatAvatar': px(v.avatarSize),
         '--atelier-width': v.width && v.width + 'dvw',
         '--atelier-measure': v.measure && v.measure + '%', '--atelier-page-blur': v.glass === false ? null : px(v.pageBlur),
-        '--atelier-wash': v.wash === undefined ? null : v.wash + '%',
         '--atelier-outline': v.outline === undefined ? null : v.outline + '%', '--atelier-stack': px(v.stack),
     };
     for (const [key, val] of Object.entries(values)) {
@@ -174,7 +176,9 @@ export function paintLook(shell, v) {
     for (const [key, flag] of Object.entries({
         focus: detached && v.areaOn, include: detached && v.areaComposer, still: v.follow === false, anonymous: v.showNames === false,
         bold: v.bold, italic: v.italic, fade: detached && v.fade, line: v.line, para: v.para !== undefined,
-        font: v.font, size: v.fontSize, align: v.align, ink: v.ink, accent: v.accent, names: v.nameFont || v.nameSize,
+        font: v.font, size: v.fontSize, align: v.align, ink: overrides.ink, accent: overrides.quoteInk,
+        'shadow-ink': overrides.shadowInk, 'name-ink': overrides.nameInk, 'italic-ink': overrides.italicInk, 'underline-ink': overrides.underlineInk,
+        names: v.nameFont || v.nameSize,
         spacing: v.spacing !== undefined, hiddenMarks: v.marks === false, hideCopy: v.quick === false,
         drop: v.dropCap, divided: v.dividers, ribbon: v.ribbon,
     })) shell.classList.toggle('atelier-' + key, Boolean(flag));

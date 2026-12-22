@@ -12,8 +12,8 @@ import { byId, button, check, element, group, icon, labelInput, move, nativeRang
 import { themeDisplayName } from './theme-data.js';
 
 export const appearancePages = [
-    ['appearance-colors', 'Theme & Colors', 'Themes, accents, and message colors', 'palette'],
-    ['appearance-interface', 'Chat Interface', 'Chat style, layout, and background', 'comment'],
+    ['appearance-colors', 'Theme & Colors', 'Themes, accents, and interface colors', 'palette'],
+    ['appearance-interface', 'Chat Interface', 'Chat style, colors, and layout', 'comment'],
     ['appearance-tracker', 'Story Tracker', 'Colors, opacity, and blur', 'clock-rotate-left'],
     ['appearance-advanced', 'Advanced Appearance', 'Mobile, fine tuning, and CSS', 'sliders'],
     ['appearance-chat', 'Chat & Text'],
@@ -302,28 +302,32 @@ export function populateAppearance(pages, navRow, navigate) {
     editableColor(surfaces, take('customTopBarColor'), 'Top bar');
     editableBackground(surfaces, 'Left rail', 'rn-surface', take('chloLeftRailBackgroundMode'), take('chloLeftRailTint'));
     editableBackground(surfaces, 'Emoji picker', 'chlo-emoji-picker-swatch', take('chloEmojiBackgroundMode'), take('chloEmojiTint'), take('chloEmojiBlur'));
-    editableColor(surfaces, take('sheldBackgroundColor'), 'Chat panel');
     for (const [id, name] of [
-        ['chat-tint', 'Chat tint'],
         ['blur-tint', 'Menu tint'],
         ['border', 'Borders'],
     ]) nativeColor(surfaces, `${id}-color-picker`, name);
-    const text = group(colors, 'Text & Messages');
+    const text = group(colors, 'Interface text');
+    text.append(element('small', 'chlo-appearance-note', 'Chat inherits these colors. Customize messages in Chat Interface → Chat colors & glass.'));
     for (const [id, name] of [
         ['main-text', 'Main text'],
         ['quote', 'Quotes'],
         ['italics', 'Italics'],
         ['underline', 'Underlines'],
         ['shadow', 'Text shadow'],
-        ['user-mes-blur-tint', 'Your messages'],
-        ['bot-mes-blur-tint', 'Character messages'],
     ]) nativeColor(text, `${id}-color-picker`, name);
     const tracker = group(pages['appearance-tracker'], 'Appearance');
     const trackerControls = element('div', 'chlo-tracker-settings-group');
     tracker.append(trackerControls);
     mountTrackerAppearanceControls(trackerControls);
 
-    const { Glass, Artwork, Reading, Layout: layout, Details } = mountAtelier(chat, fold);
+    const { Glass, ColorDefaults, Artwork, Reading, Layout: layout, Details } = mountAtelier(chat, fold);
+    editableColor(ColorDefaults, take('sheldBackgroundColor'), 'Chat panel');
+    nativeColor(ColorDefaults, 'user-mes-blur-tint-color-picker', 'Your message tint');
+    nativeColor(ColorDefaults, 'bot-mes-blur-tint-color-picker', 'Character message tint');
+    nativeColor(ColorDefaults, 'chat-tint-color-picker', 'Legacy chat tint');
+    const speakers = fold(Glass, t`Speaker styles`);
+    speakers.body.append(element('small', 'chlo-appearance-note', 'Speaker colors apply across styles. An individual speaker takes priority over role defaults and chat colors.'));
+    mountSpeakerStyleSettings(speakers);
     const reading = fold(Reading, 'Theme typography · all styles').body;
     friendlyValue(reading, take('messageTextFontSize'), 'Message text size', [
         ['Small', '13px'], ['Medium', '15px'], ['Large', '17px'], ['Extra large', '20px'],
@@ -331,7 +335,6 @@ export function populateAppearance(pages, navRow, navigate) {
     friendlyValue(reading, take('messageLineHeight'), 'Line spacing', [
         ['Tight', '1.35em'], ['Default', 'calc(var(--mainFontSize) + .5rem)'], ['Roomy', '1.7em'],
     ]);
-    mountSpeakerStyleSettings(fold(Reading, t`Speaker styles`));
     const paragraphs = fold(reading, 'Paragraph spacing').body;
     friendlyValue(paragraphs, take('mesParagraphSpacingTop'), 'Above paragraphs', [
         ['Tight', '0.2em'], ['Default', '0.4em'], ['Roomy', '0.8em'],

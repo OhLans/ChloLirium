@@ -960,7 +960,7 @@ body:is([data-chat-surface="cards"], [data-chat-surface="air"]) #sheld:where(:no
         }
 
         .mes_block {
-            background-color: var(--SmartThemeBotMesBlurTintColor) !important;
+            background-color: transparent !important;
             border: var(--SmartThemeBorderColor) solid 0px;
             border-radius: var(--chlo-chat-corners, 15px);
             padding: var(--customMesPadding);
@@ -989,10 +989,6 @@ body:is([data-chat-surface="cards"], [data-chat-surface="air"]) #sheld:where(:no
     /* --- User Messages 使用者訊息 --- */
     .mes[is_user="true"] {
         background-color: unset !important;
-
-        .mes_block {
-            background-color: var(--SmartThemeUserMesBlurTintColor) !important;
-        }
     }
 
     /* --- Last Message 最後一則訊息 --- */
@@ -1010,16 +1006,17 @@ body:is([data-chat-surface="cards"], [data-chat-surface="air"]) #sheld:where(:no
 /* One native turn, with the panel on the outer row (Ripple, Hush,
    Whisper, Veil), text (Echo, Bubbles), or paragraph (Tide). */
 #chat .mes {
-    --chlo-message-tint: var(--SmartThemeBotMesBlurTintColor);
     flex-shrink: 0;
     --chlo-chat-line: color-mix(in srgb, var(--SmartThemeBodyColor) 21%, transparent);
     --chlo-padding: var(--atelier-padding, clamp(12px, var(--customMesPadding, 20px), 36px));
-    &[is_user="true"] { --chlo-message-tint: var(--SmartThemeUserMesBlurTintColor); }
-
-    /* Tint the wallpaper once. Cards carry the base on each panel, while
-       Canvas already has it behind the whole conversation. */
-    --chlo-message-fill: linear-gradient(var(--chlo-message-tint), var(--chlo-message-tint)) var(--chlo-chat-panel-tint);
-    body[data-chat-surface="canvas"] & { --chlo-message-fill: var(--chlo-message-tint); }
+    --chlo-message-fill: var(--atelier-character-fill, var(--SmartThemeBotMesBlurTintColor));
+    &[is_user="true"] { --chlo-message-fill: var(--atelier-persona-fill, var(--SmartThemeUserMesBlurTintColor)); }
+    @media (prefers-reduced-transparency: reduce) {
+        body[data-chat-surface="cards"] & {
+            --chlo-message-fill: rgb(from var(--atelier-character-fill, var(--chlo-chat-panel-tint)) r g b / 1);
+            &[is_user="true"] { --chlo-message-fill: rgb(from var(--atelier-persona-fill, var(--chlo-chat-panel-tint)) r g b / 1); }
+        }
+    }
 }
 
 body:is(.echostyle, .whisperstyle, .veilstyle, .hushstyle, .ripplestyle) #chat .mes:not(.smallSysMes) {
@@ -3061,7 +3058,11 @@ body.ripplestyle #sheld.atelier-still #chat .mes .chlo-artwork::before { positio
     #sheld.atelier-para & .mes_text p { margin-block: 0 !important; }
     #sheld.atelier-para & .mes_text p + p { margin-block-start: var(--atelier-para) !important; }
     #sheld.atelier-ink & .mes_text { color: var(--atelier-ink) !important; }
-    #sheld.atelier-accent & :is(.name_text, .mes_text q) { color: var(--atelier-accent) !important; }
+    #sheld.atelier-accent & .mes_text q { color: var(--atelier-accent) !important; }
+    #sheld.atelier-name-ink & .name_text { color: var(--atelier-name-ink) !important; }
+    #sheld.atelier-italic-ink & .mes_text :is(em, i) { color: var(--atelier-italic-ink) !important; }
+    #sheld.atelier-underline-ink & .mes_text u { color: var(--atelier-underline-ink) !important; }
+    #sheld.atelier-shadow-ink & .mes_text { text-shadow: 0 0 calc(var(--shadowWidth) * 1px) var(--atelier-shadow-ink); }
     #sheld.atelier-align & .mes_text { text-align: var(--atelier-align) !important; }
     #sheld.atelier-bold & .mes_text { font-weight: bold; }
     #sheld.atelier-italic & .mes_text q { font-style: italic; }
@@ -3114,10 +3115,8 @@ body[data-chat-surface="canvas"]:is(.bubblechat, .tidestyle)
 #sheld > #chat:not(:has(> .welcomePanel)) {
     padding: 14px clamp(10px, 1vw, 22px) !important;
     .mes:not(.smallSysMes) {
-        --bubble-wash: 66 55 48;
         --bubble-pad: var(--atelier-padding);
         --chlo-chat-line: rgb(255 227 200 / var(--atelier-outline));
-        &[is_user="true"] { --bubble-wash: 107 73 66; }
         .mes_block { max-width: var(--atelier-measure); }
         .ch_name { margin-block-end: 6px; }
         @media (max-width: 600px) {
@@ -3133,7 +3132,7 @@ body[data-chat-surface="canvas"]:is(.bubblechat, .tidestyle) #sheld.atelier-anon
 body.bubblechat[data-chat-surface="canvas"] #sheld #chat .mes:not(.smallSysMes) .mes_text:not(:empty),
 body.tidestyle[data-chat-surface="canvas"] #sheld #chat .mes:not(.smallSysMes) .mes_text:not(:empty, :has(> *)),
 body.tidestyle[data-chat-surface="canvas"] #sheld #chat .mes:not(.smallSysMes) .mes_text > :is(p, pre, blockquote, ul, ol, table, div, details, figure, h1, h2, h3, h4, h5, h6) {
-    background: linear-gradient(var(--chlo-message-tint), var(--chlo-message-tint)) rgb(var(--bubble-wash) / var(--atelier-wash));
+    background: var(--chlo-message-fill);
     box-shadow: none;
     padding: calc(var(--bubble-pad) * .79) var(--bubble-pad) !important;
     &:is(ul, ol) { padding-inline-start: max(2em, var(--bubble-pad)) !important; }

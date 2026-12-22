@@ -74,6 +74,9 @@ function addStyleRule(rules, selector, properties, css = '') {
         // Parse declaration lists against a detached element before using them in a rule.
         declaration.cssText += css;
     }
+    // Keep an explicit speaker color above the active chat style's text overrides.
+    const color = declaration.getPropertyValue('color');
+    if (color) declaration.setProperty('color', color, 'important');
     // Explicit speaker effects take precedence over the theme's general shadow toggle.
     const shadow = declaration.getPropertyValue('text-shadow');
     if (shadow) declaration.setProperty('text-shadow', shadow, 'important');
@@ -136,7 +139,7 @@ function renderStyles() {
     const files = new Set();
     const families = new Set();
     for (const role of speakerRoles) {
-        const selector = `#chat > .mes[is_user="${role === 'persona'}"][is_system="false"]:not(.smallSysMes, .toolCall)`;
+        const selector = `#sheld #chat > .mes[is_user="${role === 'persona'}"][is_system="false"]:not(.smallSysMes, .toolCall)`;
         const defaults = getSpeakerStyle(role);
         addSpeakerRules(rules, selector, defaults, files, families);
         for (const [avatar, override] of Object.entries(power_user.speaker_styles[role])) {

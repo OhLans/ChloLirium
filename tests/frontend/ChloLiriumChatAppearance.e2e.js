@@ -312,7 +312,8 @@ test('Document uses the chat panel controls and text palette at desktop and phon
     const start = { background: 'rgba(52, 34, 28, 0.94)', opacity: '1', filter: 'blur(15px)', content: '""' };
     await expect.poll(() => canvas(page)).toEqual(start);
     await checkCanvasEdges(page, 'Document', page.viewportSize().width);
-    await drawer.getByRole('button', { name: 'Theme & Colors', exact: true }).click();
+    await drawer.getByRole('button', { name: 'Edit shared defaults' }).click();
+    await drawer.getByText('Theme color defaults', { exact: true }).click();
     await drawer.locator('summary').filter({ hasText: /^Chat panel$/ }).click();
     await drawer.locator('#cts-sheldBackgroundColor-text').fill('#203544');
     await drawer.locator('#cts-sheldBackgroundColor-text').press('Tab');
@@ -325,7 +326,7 @@ test('Document uses the chat panel controls and text palette at desktop and phon
     await page.setViewportSize({ width: 390, height: 844 });
     await expect.poll(() => canvas(page)).toEqual({ ...start, background: 'rgba(32, 53, 68, 0.94)' });
     await checkCanvasEdges(page, 'Document', 390);
-    await drawer.getByRole('button', { name: 'Chat Interface', exact: true }).click();
+    await drawer.getByRole('button', { name: 'Back to Document · Canvas' }).click();
     await drawer.getByText('Theme & interface defaults', { exact: true }).click();
     await drawer.getByText('No Blur Effect', { exact: true }).click();
     await expect.poll(async () => (await canvas(page)).filter).toBe('none');
@@ -375,7 +376,7 @@ test('speaker styles stay with each avatar and share controls across appearance 
     const persona = turn('qa-persona.png');
     const otherPersona = turn('qa-guest.png');
 
-    await expandAppearance(drawer, 'Reading');
+    await expandAppearance(drawer, 'Glass');
     await toggle.click();
     await selectRole('Character');
     await expect(speaker).toHaveValue('qa-card.png');
@@ -482,7 +483,7 @@ test('speaker styles stay with each avatar and share controls across appearance 
         await seedConversation(mobile);
         await addSpeakerMessages(mobile);
         const mobileDrawer = await openAppearance(mobile);
-        await expandAppearance(mobileDrawer, 'Reading');
+        await expandAppearance(mobileDrawer, 'Glass');
         await mobileDrawer.getByText('Speaker styles', { exact: true }).click();
         await expect(mobileDrawer.getByLabel('Name color', { exact: true })).toHaveValue('#84bbd7');
         await expect(mobile.locator('#chat > .mes[data-speaker-avatar="qa-card.png"] .name_text').last()).toHaveCSS('color', 'rgb(193, 145, 169)');
@@ -1745,7 +1746,7 @@ test('Shared glass keeps canvas, message and composer tints distinct at desktop 
     await surface.getByRole('button', { name: 'Cards' }).click();
     await expect(page.locator(card)).toHaveCSS('backdrop-filter', 'blur(12px)');
     const overlay = await page.locator(card).evaluate(el => getComputedStyle(el).backgroundImage);
-    expect(overlay).toContain('linear-gradient');
+    expect(overlay).toBe('none');
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.locator(card)).toHaveCSS('backdrop-filter', 'blur(3px)');
     await expect(page.locator(composer)).toHaveCSS('backdrop-filter', 'blur(7px)');
@@ -3175,14 +3176,13 @@ test('Canvas applies the base tint once and isolates the warm bubble wash to Tid
     test.setTimeout(120_000);
     await seedConversation(page, true);
     // Fine stripes expose missing blur. A blank sample inside a real paragraph
-    // also catches stacked base tints and missing speaker tints.
+    // also catches stacked panels or an unintended speaker overlay.
     await page.addStyleTag({ content: `
         #bg1 {
             background: repeating-linear-gradient(90deg, black 0 4px, white 4px 8px) !important;
             opacity: 1 !important;
             filter: none !important;
         }
-        #chat { --SmartThemeBotMesBlurTintColor: rgba(0, 0, 0, .2); }
         #chat > .mes:last-child .mes_text, #chat > .mes:last-child .mes_text > p:last-child {
             color: rgb(220 220 210) !important;
         }
@@ -3220,8 +3220,8 @@ test('Canvas applies the base tint once and isolates the warm bubble wash to Tid
             };
         }, { png: png.toString('base64'), x, y });
     };
-    // The warm bubble wash lifts the sample by 30% or 33% of the color difference before speaker tint.
-    const expectedHighlight = { Echo: 0, Ripple: 0, Whisper: 0, Veil: 0, Hush: 0, Tide: 2, Bubbles: 3 };
+    // Only the two bubble layouts add local shading to the continuous page.
+    const expectedHighlight = { Echo: 0, Ripple: 0, Whisper: 0, Veil: 0, Hush: 0, Tide: 3, Bubbles: 3 };
     for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 900 });
         for (const [name, highlight] of Object.entries(expectedHighlight)) {
@@ -3233,8 +3233,8 @@ test('Canvas applies the base tint once and isolates the warm bubble wash to Tid
             const cards = await sample('cards');
             const sheet = await sample('canvas');
             const label = name + ' at ' + width + ' ' + JSON.stringify({ cards, sheet });
-            // Average red after blur, 75% #201e1e and 20% black is about 45.
-            expect.soft(Math.abs(cards.mean - 45), label).toBeLessThanOrEqual(3);
+            // Average red after blur and a single 75% #201e1e fill is about 56.
+            expect.soft(Math.abs(cards.mean - 56), label).toBeLessThanOrEqual(3);
             expect.soft(Math.abs(sheet.mean - cards.mean - highlight), label).toBeLessThanOrEqual(2);
             expect.soft(Math.max(cards.contrast, sheet.contrast), label).toBeLessThan(14);
         }
@@ -3331,13 +3331,13 @@ test('Atelier controls align on desktop and phone and manual colors leave the ba
     expect(await background()).toBe(before);
     await expandAppearance(drawer, 'Reading');
     await drawer.locator('#atelier-ink').fill('#e8effe');
-    await drawer.locator('#atelier-accent').fill('#ffc0cb');
+    await drawer.locator('#atelier-quoteInk').fill('#ffc0cb');
     for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 844 });
         const summaries = drawer.locator('.atelier-section:not([hidden]) > summary');
-        expect(await summaries.allTextContents()).toEqual(['Size & Spacing', 'Glass & Transparency', 'Artwork', 'Typography', 'Background', 'Message Details']);
+        expect(await summaries.allTextContents()).toEqual(['Size & Spacing', 'Chat colors & glass', 'Artwork', 'Typography', 'Background', 'Message Details']);
         expect(await summaries.evaluateAll(items => items.every(s => s.scrollWidth <= s.clientWidth))).toBe(true);
-        for (const key of ['ink', 'accent', 'italic', 'bold']) {
+        for (const key of ['ink', 'quoteInk', 'italic', 'bold']) {
             const control = drawer.locator('#atelier-' + key);
             const checkbox = ['italic', 'bold'].includes(key);
             const geometry = await control.evaluate(input => {
@@ -3352,7 +3352,7 @@ test('Atelier controls align on desktop and phone and manual colors leave the ba
         }
     }
     await expect(drawer.locator('#atelier-ink')).toHaveValue('#e8effe');
-    await expect(drawer.locator('#atelier-accent')).toHaveValue('#ffc0cb');
+    await expect(drawer.locator('#atelier-quoteInk')).toHaveValue('#ffc0cb');
 });
 
 test('Atelier scopes follow styles across conversations, preserve drafts and keep saved looks out of theme exports', async ({ page }) => {
@@ -3730,4 +3730,153 @@ test('Layout protection keeps geometry through theme and character changes while
     await character.selectOption({ label: 'QA alternate layout' });
     await expect(drawer.locator('#chat_display')).toHaveValue('4');
     await expect(drawer.locator('#atelier-height')).toHaveValue('74');
+});
+
+test('Chat colors resolve one fill per role, preserve shared text and reset independently on phones', async ({ page }) => {
+    test.setTimeout(200_000);
+    await seedConversation(page);
+    const drawer = await openAppearance(page);
+    const action = name => drawer.getByRole('button', { name, exact: true }).click();
+    const field = key => drawer.locator('#atelier-' + key);
+    const mine = page.locator('#chat > .mes[is_user="true"] .mes_text').last();
+    const other = page.locator('#chat > .mes[is_user="false"] .mes_text').last();
+    await expandAppearance(drawer, 'Glass');
+    await action('Cards');
+    await action('Edit shared defaults');
+    await drawer.getByText('Theme color defaults', { exact: true }).click();
+    for (const id of ['user-mes-blur-tint-color-picker', 'bot-mes-blur-tint-color-picker']) {
+        await expect(drawer.locator('#' + id)).toHaveCount(1);
+        await drawer.locator('#' + id).evaluate(el => el.dispatchEvent(new CustomEvent('change', { detail: { rgba: 'rgba(0, 0, 0, 0.2)' } })));
+    }
+    await field('opacity').fill('75');
+    await field('ink').fill('#e1e2e3');
+    await field('quoteInk').fill('#afcdef');
+    await action('Back to Echo · Cards');
+    await expect.poll(async () => (await glassSamples(page, ['#chat > .mes:last-child .mes_text']))['#chat > .mes:last-child .mes_text'].tint[3]).toBe(191);
+    await expect(other).toHaveCSS('background-image', 'none');
+    await drawer.getByText('Message backgrounds', { exact: true }).click();
+    await field('personaTint').fill('#112233');
+    await field('personaOpacity').fill('48');
+    await field('characterTint').fill('#443322');
+    await field('characterOpacity').fill('70');
+    await expect(mine).toHaveCSS('background-color', 'rgba(17, 34, 51, 0.48)');
+    await expect(other).toHaveCSS('background-color', 'rgba(68, 51, 34, 0.7)');
+    await field('opacity').fill('0');
+    for (const message of [mine, other]) await expect(message).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await action('Reset Panel opacity');
+    await field('ink').fill('#fedcba');
+    await field('nameInk').fill('#beadcf');
+    await field('italicInk').fill('#c0c1c2');
+    await expect(other).toHaveCSS('color', 'rgb(254, 220, 186)');
+    await expect(other.locator('q')).toHaveCSS('color', 'rgb(175, 205, 239)');
+    await expect(other.locator('em')).toHaveCSS('color', 'rgb(192, 193, 194)');
+    await expect(page.locator('#chat .name_text').last()).toHaveCSS('color', 'rgb(190, 173, 207)');
+    await action('Air');
+    await expect(field('tint')).toBeHidden();
+    await expect(other).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(other).toHaveCSS('color', 'rgb(225, 226, 227)');
+    await action('Cards');
+    await page.evaluate(async () => (await import('/script.js')).saveSettings());
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await waitReady(page);
+    await seedConversation(page);
+    await openAppearance(page);
+    await expandAppearance(drawer, 'Glass');
+    await expect(mine).toHaveCSS('background-color', 'rgba(17, 34, 51, 0.48)');
+    await expect(other).toHaveCSS('color', 'rgb(254, 220, 186)');
+    await action('Reset text colors');
+    await expect(other).toHaveCSS('color', 'rgb(225, 226, 227)');
+    await expect(mine).toHaveCSS('background-color', 'rgba(17, 34, 51, 0.48)');
+    await action('Undo appearance change');
+    await expect(other).toHaveCSS('color', 'rgb(254, 220, 186)');
+    await action('Reset background colors and opacity');
+    await expect(other).toHaveCSS('color', 'rgb(254, 220, 186)');
+    await expect(field('opacity')).toHaveValue('75');
+    await expect(field('personaOpacity')).toHaveValue('75');
+});
+
+test('Chat colors handle old dark lettering and preserve speaker priority and typography', async ({ page }) => {
+    await seedConversation(page);
+    const drawer = await openAppearance(page);
+    await drawer.locator('#chat_display').selectOption('Bubbles');
+    await drawer.getByRole('button', { name: 'Cards', exact: true }).click();
+    await expandAppearance(drawer, 'Glass');
+    const message = page.locator('#chat > .mes:last-child .mes_text');
+    const themeText = await message.evaluate(node => getComputedStyle(node).color);
+    await page.evaluate(async () => {
+        const { power_user } = await import('/scripts/power-user.js');
+        power_user.chat_atelier = { styles: { 1: { ink: '#36291f', accent: '#733f31', fontSize: 21, pad: 18 } } };
+        (await import('/scripts/chlolirium/moonlit-echoes/src/services/chat-controls.js')).applyChatAppearance(power_user);
+    });
+    await expect(message).toHaveCSS('color', themeText);
+    await expect(drawer.getByText(/Using theme text/)).toBeVisible();
+    await drawer.getByRole('button', { name: 'Reset text colors' }).click();
+    await expect(message).toHaveCSS('font-size', '21px');
+    await expect(drawer.getByText(/Using theme text/)).toBeHidden();
+    await drawer.locator('#atelier-ink').fill('#e2e5e6');
+    await drawer.locator('#atelier-quoteInk').fill('#ffeecc');
+    await drawer.getByText('Speaker styles', { exact: true }).click();
+    const speakers = drawer.locator('.chlo-speaker-settings');
+    await speakers.getByRole('button', { name: 'Character', exact: true }).click();
+    await expect(speakers.getByLabel('Text color', { exact: true })).toHaveValue('#e2e5e6');
+    await speakers.getByLabel('Text color', { exact: true }).fill('#aaccee');
+    await speakers.getByLabel('Dialogue color', { exact: true }).fill('#ffccee');
+    await expect(message).toHaveCSS('color', 'rgb(170, 204, 238)');
+    await expect(message.locator('q')).toHaveCSS('color', 'rgb(255, 204, 238)');
+    await speakers.getByRole('button', { name: 'Reset Text color', exact: true }).click();
+    await expect(message).toHaveCSS('color', 'rgb(226, 229, 230)');
+    await expect(speakers.locator('.atelier-source').first()).toHaveText('Chat');
+    await speakers.getByRole('button', { name: 'Reset speaker colors' }).click();
+    await expect(message.locator('q')).toHaveCSS('color', 'rgb(255, 238, 204)');
+    await expect(message).toHaveCSS('font-size', '21px');
+});
+
+test('Chat colors use only one message fill on every desktop and phone surface', async ({ page }) => {
+    test.setTimeout(180_000);
+    await seedConversation(page);
+    for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        const errors = await page.evaluate(async () => {
+            const { changeLook } = await import('/scripts/chlolirium/user-settings/atelier-state.js');
+            const select = document.querySelector('#chat_display');
+            const errors = [];
+            const clear = 'rgba(0, 0, 0, 0)';
+            const sheet = document.querySelector('#sheld');
+            const pixel = document.createElement('canvas').getContext('2d');
+            for (const name of ['Echo', 'Ripple', 'Whisper', 'Veil', 'Hush', 'Tide', 'Bubbles', 'Document']) {
+                select.value = [...select.options].find(option => option.label === name).value;
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+                const novel = name === 'Document';
+                for (const surface of novel ? ['canvas'] : ['cards', 'canvas', 'air']) {
+                    for (const opacity of [72, 0]) {
+                        changeLook({ surface, opacity, glass: true, tint: '#14283c', ink: '#d8e0ef', personaTint: '#aabbcc',
+                            personaOpacity: 25, characterTint: '#354251', characterOpacity: 50 });
+                        const label = name + ' ' + surface + ' ' + opacity;
+                        if (surface === 'canvas') {
+                            pixel.clearRect(0, 0, 1, 1);
+                            pixel.fillStyle = getComputedStyle(sheet, '::before').backgroundColor;
+                            pixel.fillRect(0, 0, 1, 1);
+                            const alpha = pixel.getImageData(0, 0, 1, 1).data[3];
+                            if (Math.round(alpha * 100 / 255) !== opacity) errors.push([label, 'sheet', alpha]);
+                        }
+                        for (const turn of [...document.querySelectorAll('#chat > .mes')].slice(-2)) {
+                            const mine = turn.getAttribute('is_user') === 'true';
+                            const body = turn.querySelector('.mes_text');
+                            const panel = ['Echo', 'Bubbles'].includes(name) ? body : name === 'Tide' ? body.querySelector('p') ?? body : turn;
+                            const expected = surface === 'air' || novel || !opacity ? clear
+                                : mine ? 'rgba(170, 187, 204, 0.25)' : 'rgba(53, 66, 81, 0.5)';
+                            const actual = getComputedStyle(panel);
+                            if (actual.backgroundImage !== 'none' || actual.backgroundColor !== expected) {
+                                errors.push([label, mine, actual.backgroundImage, actual.backgroundColor, expected]);
+                            }
+                            if (getComputedStyle(body).color !== 'rgb(216, 224, 239)') errors.push([label, 'text', getComputedStyle(body).color]);
+                        }
+                    }
+                }
+            }
+            return errors;
+        });
+        expect(errors, 'Colors at ' + width).toEqual([]);
+    }
 });

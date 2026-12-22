@@ -4,7 +4,7 @@ import { applyChatAppearance, chatAppearanceChanged, chatSizeControls, chatSurfa
 import { artStyles, speakers } from '../moonlit-echoes/src/services/chat-art.js';
 import { cleanLook, cleanOverrides, effectiveAppearance, layers, preview, resolveLook } from '../moonlit-echoes/src/services/atelier.js';
 import { getSettings } from '../moonlit-echoes/src/services/settings-service.js';
-import { getAlphaFromRgba, rgbaToHex } from '../moonlit-echoes/src/utils/color.js';
+import { chatColors } from '../moonlit-echoes/src/services/chat-colors.js';
 
 export const badgeKeys = { opacity: 'badge', revealOnHover: 'hover', color: 'badgeColor', fadeIn: 'fadeIn', fadeOut: 'fadeOut', fadeCurve: 'fadeCurve' };
 const switches = [
@@ -47,25 +47,24 @@ export function ownValues() {
 export function currentValues() {
     const theme = getSettings() || {};
     const mobile = matchMedia('(max-width: 1000px)').matches;
-    const tint = theme.sheldBackgroundColor || 'rgba(32, 30, 30, 0.68)';
     const look = resolveLook(prefs);
     const current = effectiveAppearance(prefs, look);
+    const colors = chatColors(look, prefs, theme.sheldBackgroundColor);
     const style = prefs.chat_display;
     // Whisper, Hush and Veil have a smaller default gap on the continuous sheet.
     const spacing = look.surface === 'canvas' && [4, 5, 8].includes(style) ? 10 : 16;
     const values = {
-        glass: true, opacity: Math.round(getAlphaFromRgba(tint) * 100),
-        tint: rgbaToHex(tint) || '#201e1e', blur: Number(theme[mobile ? 'mobileSheldBlurStrength' : 'sheldBlurStrength'] ?? 3),
+        glass: true, blur: Number(theme[mobile ? 'mobileSheldBlurStrength' : 'sheldBlurStrength'] ?? 3),
         wallOpacity: Math.round(Number(theme['customCSS-bg-opacity'] ?? 1) * 100), sceneBlur: Number(theme['customCSS-bg-blur'] ?? 0),
         width: prefs.chat_width, spacing, pad: 16, line: 153, para: 10, fontSize: parseInt(theme.messageTextFontSize) || 15,
-        nameSize: 16, ink: rgbaToHex(prefs.main_text_color) || '#fff4ea', accent: rgbaToHex(prefs.quote_text_color) || '#f6d4c3',
+        nameSize: 16,
         align: 'left', showNames: true, marks: true, quick: true, follow: true, showAvatar: !current.hideAvatars[style],
         avatarSize: parseInt(theme['custom-ChatAvatar']) || 40, portraitHeight: parseInt(theme[mobile ? 'custom-EchoAvatarMobileHeight' : 'custom-EchoAvatarHeight']) || (mobile ? 250 : 300),
         portraitWidth: style === 6 ? 21 : parseInt(theme[mobile ? 'custom-EchoAvatarMobileWidth' : 'custom-EchoAvatarWidth']) || 25,
         bannerWidth: style === 8 ? 65 : parseInt(theme.customWhisperAvatarWidth) || 100,
         shape: prefs.avatar_style,
         ...Object.fromEntries(switches.map(([key, , native]) => [key, !!prefs[native]])),
-        ...shared(), ...look,
+        ...shared(), ...look, ...colors.values, suppressed: colors.suppressed,
     };
     return values;
 }
@@ -228,11 +227,13 @@ export function attachAtelier() {
     document.getElementById('user-settings-block').addEventListener('change', () => { drag = null; }, true);
     eventSource.on(event_types.UI_THEME_CHANGED, finishPreview);
     eventSource.on(event_types.APP_READY, () => applyChatAppearance(prefs));
-    for (const id of ['main-text-color-picker', 'quote-color-picker']) {
-        document.getElementById(id)?.addEventListener('change', () => {
-            if (scope().canvas) queueMicrotask(() => applyChatAppearance(prefs));
-        });
+    const repaint = () => queueMicrotask(() => applyChatAppearance(prefs));
+    for (const id of ['main-text', 'quote', 'italics', 'underline', 'shadow', 'user-mes-blur-tint', 'bot-mes-blur-tint']) {
+        document.getElementById(id + '-color-picker')?.addEventListener('change', repaint);
     }
+    document.addEventListener('themeSettingChanged', event => {
+        if (event.detail?.varId === 'sheldBackgroundColor') repaint();
+    });
     const shell = document.getElementById('sheld');
     const chat = document.getElementById('chat');
     const resize = new ResizeObserver(() => {

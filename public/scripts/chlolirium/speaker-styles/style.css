@@ -55,6 +55,11 @@
     overflow-wrap: anywhere;
 }
 
+.chlo-speaker-color-row > label:has(.atelier-source) {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    .atelier-source { grid-area: 1 / 2; }
+}
+
 #user-settings-block .chlo-speaker-color-row input[type="color"] {
     appearance: none;
     box-sizing: border-box;

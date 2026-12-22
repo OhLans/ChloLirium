@@ -104,7 +104,7 @@ export function applyChatAppearance(settings) {
     }
 
     const shell = document.getElementById('sheld');
-    if (shell) paintLook(shell, look);
+    if (shell) paintLook(shell, look, settings);
     const controls = appearance.messageControls;
     const properties = {
         '--chlo-chat-height-scale': appearance.height / 100,
