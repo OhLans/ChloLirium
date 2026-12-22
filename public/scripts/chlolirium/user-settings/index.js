@@ -1,4 +1,5 @@
-import { finishPreview } from './atelier-state.js';
+import { currentValues, finishPreview } from './atelier-state.js';
+import { mountSpeakerStyleSettings } from '../speaker-styles/settings.js';
 import { eventSource, event_types } from '../../../script.js';
 import { t } from '../../i18n.js';
 import { getAppliedThemeName } from '../../power-user.js';
@@ -10,6 +11,7 @@ import { themeDisplayName } from './theme-data.js';
 
 const categories = [
     ['interface', 'Interface', 'Theme, avatars, layout, CSS', 'desktop'],
+    ['speaker-styles', 'Speaker Styles', 'Character and persona names, fonts, effects, colors and CSS', 'wand-magic-sparkles'],
     ['chat', 'Chat & Messages', 'Sending, editing, streaming', 'comment'],
     ['general', 'General', 'Language, account, imports', 'user'],
     ['advanced', 'Advanced', 'Macros, scripts, diagnostics', 'code'],
@@ -53,7 +55,11 @@ export function initUserSettings() {
 
     const bounds = element('div', 'chlo-settings-shell');
     const top = element('header', 'chlo-settings-header');
-    const back = button('Back', () => openPage(trail.pop() ?? 'home'), 'arrow-left');
+    const back = button('Back', () => {
+        const fromSpeaker = current === 'speaker-styles';
+        openPage(trail.pop() ?? 'home');
+        if (fromSpeaker) scroll.scrollTop = speakerReturnScroll;
+    }, 'arrow-left');
     const heading = element('h3', '', 'User Settings');
     heading.id = 'chlo-settings-heading';
     heading.tabIndex = -1;
@@ -90,6 +96,7 @@ export function initUserSettings() {
     const names = Object.fromEntries(allPages.map(([id, name]) => [id, name]));
     const trail = [];
     let current = 'home';
+    let speakerReturnScroll = 0;
     let wasOpen = false;
 
     function showDrawer() {
@@ -100,8 +107,11 @@ export function initUserSettings() {
         return id === 'shortcut-interface' || id === 'shortcut-colors';
     }
 
-    function openPage(id, { focus = true } = {}) {
-        if (!['appearance-interface', 'shortcut-interface', 'appearance-chat'].includes(id)) finishPreview();
+    function openPage(id, { focus = true, role, avatar } = {}) {
+        // Keep the chat preview, edit history and scroll position when following a speaker link.
+        if (id === 'speaker-styles') speakerReturnScroll = scroll.scrollTop;
+        else if (!['appearance-interface', 'shortcut-interface', 'appearance-chat'].includes(id)) finishPreview();
+        if (current === 'speaker-styles') speakers.refreshLinks();
         current = id;
         const shortcut = isAppearanceShortcut(id);
         heading.textContent = shortcut ? t`Chat appearance` : names[id] ?? 'User Settings';
@@ -118,6 +128,7 @@ export function initUserSettings() {
         const visible = id === 'shortcut-interface' || id === 'appearance-interface' ? ['appearance-chat']
             : id === 'shortcut-colors' ? ['appearance-colors'] : [id];
         for (const [key, page] of Object.entries(pages)) page.hidden = !visible.includes(key);
+        if (id === 'speaker-styles') speakers.open(role, avatar);
         themeLabel.textContent = themeDisplayName(getAppliedThemeName()) || 'Themes';
         scroll.scrollTop = 0;
         if (focus) heading.focus({ preventScroll: true });
@@ -129,7 +140,7 @@ export function initUserSettings() {
     }
 
     function reveal(node, page) {
-        navigate(page, { focus: false });
+        navigate(page, { focus: false, role: node.dataset.speakerRole });
         expandParents(node, pages[page]);
         if (node.tagName === 'SUMMARY' && node.parentElement.tagName === 'DETAILS') node.parentElement.open = true;
         node.focus({ preventScroll: true });
@@ -171,8 +182,10 @@ export function initUserSettings() {
                 if (!isSearchable(node, root)) continue;
                 const name = controlName(node) || (node.tagName === 'SUMMARY' ? node.textContent.trim() : '');
                 const keywords = [name, node.dataset.settingAliases].filter(Boolean).join(' ').toLowerCase();
-                if (!name || seen.has(name) || !keywords.includes(term)) continue;
-                seen.add(name);
+                // Both the interface and a speaker can have Custom CSS and font settings.
+                const key = page === 'speaker-styles' ? page + ':' + name : name;
+                if (!name || seen.has(key) || !keywords.includes(term)) continue;
+                seen.add(key);
                 results.append(navRow(name, () => {
                     if (node.id === 'chlo-css-snippets-link') navigate('snippets');
                     else reveal(node, page);
@@ -185,7 +198,12 @@ export function initUserSettings() {
     scroll.append(home, results, ...Object.values(pages));
     bounds.append(top, searchRow, appearanceTabs, scroll);
     drawer.append(bounds);
-    populateAppearance(pages, navRow, navigate);
+    const speakerLinks = populateAppearance(pages, navRow, navigate);
+    const openSpeaker = (role, avatar) => navigate('speaker-styles', { role, avatar });
+    const shortcut = navRow(names['speaker-styles'], () => openSpeaker());
+    shortcut.dataset.settingsSearch = 'ignore';
+    speakerLinks.append(shortcut);
+    const speakers = mountSpeakerStyleSettings(pages['speaker-styles'], speakerLinks, openSpeaker, currentValues);
     populatePreferences(pages, navRow, navigate);
     initCssSnippets(pages.snippets, () => {
         query.value = '';

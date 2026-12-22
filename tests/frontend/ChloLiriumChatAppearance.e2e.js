@@ -332,6 +332,38 @@ test('Document uses the chat panel controls and text palette at desktop and phon
     await expect.poll(async () => (await canvas(page)).filter).toBe('none');
 });
 
+test('Speaker Styles opens directly without a chat and search reveals its effects and CSS', async ({ page }) => {
+    await openTool(page, 'usersettings');
+    const drawer = page.locator('#user-settings-block');
+    const back = drawer.getByRole('button', { name: 'Back', exact: true });
+    const panel = drawer.locator('.chlo-speaker-settings');
+    await drawer.getByRole('button', { name: /^Speaker Styles/ }).click();
+    await expect(drawer.getByRole('heading', { name: 'Speaker Styles' })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Character', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(panel.getByLabel('Font source')).toBeVisible();
+    await expect(drawer.locator('#chat_display')).toBeHidden();
+    for (const width of [1440, 390, 320]) {
+        await page.setViewportSize({ width, height: 844 });
+        expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    }
+    await panel.getByText('Name font & effects', { exact: true }).click();
+    await back.click();
+    const search = drawer.getByRole('searchbox', { name: 'Search settings' });
+    for (const [term, role] of [['Persona name', 'Persona'], ['Character font', 'Character']]) {
+        await search.fill(term);
+        await drawer.locator('.chlo-settings-results').getByRole('button', { name: role + ' Speaker Styles', exact: true }).click();
+        await expect(panel.getByRole('button', { name: role, exact: true })).toHaveAttribute('aria-pressed', 'true');
+        await back.click();
+    }
+    for (const term of ['Glow', 'Gradient', 'Name CSS']) {
+        await search.fill(term);
+        await drawer.locator('.chlo-settings-results').getByRole('button', { name: term + ' Speaker Styles', exact: true }).click();
+        await expect(panel.getByLabel(term, { exact: true })).toBeFocused();
+        await back.click();
+        await expect(search).toHaveValue(term);
+    }
+});
+
 test('speaker styles stay with each avatar and share controls across appearance menus', async ({ page, browser }) => {
     test.setTimeout(60_000);
     const user = path.join(dataRoot, 'default-user');
@@ -364,7 +396,9 @@ test('speaker styles stay with each avatar and share controls across appearance 
     });
     await addSpeakerMessages(page);
 
-    const drawer = await openInterfaceSettings(page, /^Chat Interface/);
+    await openTool(page, 'usersettings');
+    const drawer = page.locator('#user-settings-block');
+    await drawer.getByRole('button', { name: /^Speaker Styles/ }).click();
     const settings = drawer.locator('.chlo-speaker-settings');
     const speaker = settings.getByRole('combobox', { name: 'Speaker', exact: true });
     const selectRole = name => settings.getByRole('button', { name, exact: true }).click();
@@ -375,15 +409,13 @@ test('speaker styles stay with each avatar and share controls across appearance 
     const persona = turn('qa-persona.png');
     const otherPersona = turn('qa-guest.png');
 
-    await expandAppearance(drawer, 'Glass');
-    await selectRole('Character');
+    await expect(settings.getByLabel('Glow', { exact: true })).toBeVisible();
     await expect(speaker).toHaveValue('qa-card.png');
     await speaker.selectOption('');
     await field('Text color').fill('#e2c4ac');
     await speaker.selectOption('qa-card.png');
     await field('Name color').fill('#c191a9');
     await field('Dialogue color').fill('#d4a9cc');
-    await settings.getByText('Name font & effects', { exact: true }).click();
     const listedFonts = page.waitForResponse(response => response.url().endsWith('/api/chat-fonts') && response.ok());
     await field('Font source').selectOption('file');
     expect(await (await listedFonts).json()).toEqual([]);
@@ -443,7 +475,7 @@ test('speaker styles stay with each avatar and share controls across appearance 
     await field('Shadow').selectOption('on');
     await field('Shadow offset').press('End');
     await expect(persona.locator('.name_text')).toHaveCSS('text-shadow', 'rgb(0, 0, 0) 12px 12px 6px');
-    await settings.getByText('Custom CSS', { exact: true }).click();
+    await expect(settings.getByText('Custom CSS', { exact: true })).toBeVisible();
     await field('Message CSS').fill('text-align: left;');
     await field('Name CSS').fill('text-transform: uppercase;');
     await field('Name CSS').press('Tab');
@@ -455,6 +487,8 @@ test('speaker styles stay with each avatar and share controls across appearance 
 
     await drawer.getByRole('button', { name: 'Close User Settings' }).click();
     await openAppearance(page);
+    await expandAppearance(drawer, 'Glass');
+    await drawer.getByRole('button', { name: 'Speaker Styles', exact: true }).click();
     await expect(drawer.locator('#chlo-speaker-target')).toHaveCount(1);
     await expect(field('Name color')).toHaveValue('#84bbd7');
     await selectRole('Character');
@@ -480,8 +514,9 @@ test('speaker styles stay with each avatar and share controls across appearance 
         await waitReady(mobile);
         await seedConversation(mobile);
         await addSpeakerMessages(mobile);
-        const mobileDrawer = await openAppearance(mobile);
-        await expandAppearance(mobileDrawer, 'Glass');
+        await openTool(mobile, 'usersettings');
+        const mobileDrawer = mobile.locator('#user-settings-block');
+        await mobileDrawer.getByRole('button', { name: /^Speaker Styles/ }).tap();
         await mobileDrawer.locator('.chlo-speaker-settings').getByRole('button', { name: 'Persona', exact: true }).click();
         await expect(mobileDrawer.getByLabel('Name color', { exact: true })).toHaveValue('#84bbd7');
         await expect(mobile.locator('#chat > .mes[data-speaker-avatar="qa-card.png"] .name_text').last()).toHaveCSS('color', 'rgb(193, 145, 169)');
@@ -3840,21 +3875,28 @@ test('Chat colors handle old dark lettering and preserve speaker priority and ty
     await drawer.locator('#atelier-ink').fill('#e2e5e6');
     await drawer.locator('#atelier-quoteInk').fill('#ffeecc');
     const speakers = drawer.locator('.chlo-speaker-settings');
-    await speakers.getByRole('button', { name: 'Character', exact: true }).click();
+    const back = drawer.getByRole('button', { name: 'Back', exact: true });
+    const links = drawer.locator('.chlo-speaker-links');
+    const open = links.getByRole('button', { name: 'Speaker Styles', exact: true });
+    await open.scrollIntoViewIfNeeded();
+    const position = await drawer.locator('.chlo-settings-scroll').evaluate(el => el.scrollTop);
+    await open.click();
     await expect(speakers.getByLabel('Text color', { exact: true })).toHaveValue('#e2e5e6');
     await speakers.getByLabel('Text color', { exact: true }).fill('#aaccee');
     await speakers.getByLabel('Dialogue color', { exact: true }).fill('#ffccee');
     await expect(message).toHaveCSS('color', 'rgb(170, 204, 238)');
     await expect(message.locator('q')).toHaveCSS('color', 'rgb(255, 204, 238)');
-    await speakers.getByRole('button', { name: 'Chat', exact: true }).click();
-    await expect(speakers.locator('input[type=color]:visible')).toHaveCount(6);
+    await back.click();
+    await expect(speakers).toBeHidden();
+    await expect(open).toBeInViewport();
+    expect(await drawer.locator('.chlo-settings-scroll').evaluate(el => el.scrollTop)).toBeCloseTo(position, 0);
     await expect(drawer.locator('#atelier-quoteInk')).toHaveValue('#ffeecc');
-    await speakers.locator('.chlo-speaker-exceptions button').filter({ hasText: 'Dialogue color' }).click();
+    await links.locator('.chlo-speaker-exceptions button').filter({ hasText: 'Dialogue color' }).click();
     await expect(speakers.getByLabel('Dialogue color', { exact: true })).toHaveValue('#ffccee');
     await expect(speakers.locator('input[type=color]:visible')).toHaveCount(3);
     await speakers.getByRole('button', { name: 'Reset Text color', exact: true }).click();
     await expect(message).toHaveCSS('color', 'rgb(226, 229, 230)');
-    await expect(speakers.locator('.atelier-source').first()).toHaveText('Chat');
+    await expect(speakers.locator('.chlo-speaker-source').first()).toHaveText('Chat');
     await speakers.getByRole('button', { name: 'Reset speaker colors' }).click();
     await expect(message.locator('q')).toHaveCSS('color', 'rgb(255, 238, 204)');
     await expect(message).toHaveCSS('font-size', '21px');
@@ -3872,16 +3914,16 @@ test('Chat colors handle old dark lettering and preserve speaker priority and ty
     await expect(speakers.getByLabel('Speaker', { exact: true })).toHaveValue(avatar);
     await speakers.getByLabel('Name color', { exact: true }).fill('#eeeeff');
     await speakers.getByLabel('Dialogue color', { exact: true }).fill('#98634a');
-    await speakers.getByRole('button', { name: 'Chat', exact: true }).click();
-    const shortcut = speakers.locator('.chlo-speaker-exceptions button').filter({ hasText: 'Dialogue color' });
+    await back.click();
+    const shortcut = links.locator('.chlo-speaker-exceptions button').filter({ hasText: 'Dialogue color' });
     await expect(shortcut).toContainText(avatar);
-    expect(await speakers.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await links.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await shortcut.click();
     await expect(speakers.getByLabel('Speaker', { exact: true })).toHaveValue(avatar);
     await speakers.getByRole('button', { name: 'Reset Dialogue color', exact: true }).click();
     await expect(speakers.getByLabel('Dialogue color', { exact: true })).toHaveValue('#ffeecc');
     await expect(speakers.getByLabel('Name color', { exact: true })).toHaveValue('#eeeeff');
-    await speakers.getByRole('button', { name: 'Chat', exact: true }).click();
+    await back.click();
     await expect(shortcut).toHaveCount(0);
 });
 

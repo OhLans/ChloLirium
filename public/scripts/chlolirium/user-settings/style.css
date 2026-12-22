@@ -656,7 +656,7 @@ dialog.chlo-art-editor {
     #user-settings-block .atelier-row input[type="checkbox"],
     #user-settings-block .atelier-row input[type="checkbox"]::before { transition: none; }
 }
-#user-settings-block .atelier input[type="color"],
+#user-settings-block :is(.atelier, .chlo-speaker-settings) input[type="color"],
 dialog.chlo-art-editor .chlo-art-color > input[type="color"] {
     appearance: none;
     box-sizing: border-box;

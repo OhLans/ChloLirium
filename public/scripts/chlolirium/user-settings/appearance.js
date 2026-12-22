@@ -319,7 +319,7 @@ export function populateAppearance(pages, navRow, navigate) {
     tracker.append(trackerControls);
     mountTrackerAppearanceControls(trackerControls);
 
-    const { Glass, ColorDefaults, Artwork, Reading, Background, Layout: layout, Details } = mountAtelier(chat, fold);
+    const { Glass, SpeakerLinks, ColorDefaults, Artwork, Reading, Background, Layout: layout, Details } = mountAtelier(chat, fold);
     editableColor(ColorDefaults, take('sheldBackgroundColor'), 'Chat panel');
     nativeColor(ColorDefaults, 'user-mes-blur-tint-color-picker', 'Your message tint');
     nativeColor(ColorDefaults, 'bot-mes-blur-tint-color-picker', 'Character message tint');
@@ -435,4 +435,5 @@ export function populateAppearance(pages, navRow, navigate) {
     };
     for (const row of rows.values()) appendCustom(row);
     source.addEventListener('chlo:appearance-control-added', event => appendCustom(event.detail));
+    return SpeakerLinks;
 }
