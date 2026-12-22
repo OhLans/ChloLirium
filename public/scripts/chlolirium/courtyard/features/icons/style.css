@@ -9,6 +9,7 @@ body.rivelle-navigator-icons-enabled {
     --rni-icon-size: 20px;
     --rni-lorebook: url("/scripts/chlolirium/courtyard/assets/icons/world-info.svg");
     --rni-characters: url("/scripts/chlolirium/courtyard/assets/icons/character-management.svg");
+    --rni-personas: url("/scripts/chlolirium/courtyard/assets/icons/persona-management.svg");
 }
 
 body.rivelle-navigator-icons-enabled :is(
@@ -108,11 +109,24 @@ body.rivelle-navigator-icons-enabled :is(
 }
 
 body.rivelle-navigator-icons-enabled :is(
+    #rightNavHolder > .drawer-toggle:not(.stcs--char),
     #rightNavHolder > .drawer-toggle:not(.stcs--char) .drawer-icon,
+    [data-rn-manager-duplicate="characters"] .rn-manager-fallback,
     .cm-links [data-manager="characters"] > i,
     .drawer-opener[data-target="rightNavHolder"] > i
 ) {
     --cl-icon: var(--rni-characters);
+}
+
+body.rivelle-navigator-icons-enabled :is(
+    #persona-management-button > .drawer-toggle:not(.stcs--char),
+    #persona-management-button > .drawer-toggle:not(.stcs--char) .drawer-icon,
+    [data-rn-manager-duplicate="personas"] .rn-manager-fallback,
+    .cm-links [data-manager="personas"] > i,
+    #char_connections_button,
+    .onboarding code > .fa-face-smile
+) {
+    --cl-icon: var(--rni-personas);
 }
 
 /*
@@ -201,18 +215,18 @@ body.rivelle-navigator-icons-enabled
 }
 
 /* =========================================================
-   CHARACTER MANAGEMENT FALLBACKS
+   CHARACTER AND PERSONA FALLBACKS
    ========================================================= */
 
-/* Left-rail Character Manager duplicate: portrait wins whenever present. */
+/* The rail shows the matching manager icon only when its thumbnail is absent. */
 body.rivelle-navigator-icons-enabled
-.rn-manager-duplicate[data-rn-manager-duplicate="characters"]:not(.stcs--char)
+.rn-manager-duplicate:is([data-rn-manager-duplicate="characters"], [data-rn-manager-duplicate="personas"]):not(.stcs--char)
 .rn-manager-fallback > i {
     display: none !important;
 }
 
 body.rivelle-navigator-icons-enabled
-.rn-manager-duplicate[data-rn-manager-duplicate="characters"]:not(.stcs--char)
+.rn-manager-duplicate:is([data-rn-manager-duplicate="characters"], [data-rn-manager-duplicate="personas"]):not(.stcs--char)
 .rn-manager-fallback::before {
     content: "" !important;
     width: var(--rni-icon-size) !important;
@@ -220,8 +234,8 @@ body.rivelle-navigator-icons-enabled
     display: block !important;
     background: currentColor !important;
     background-color: currentColor !important;
-    -webkit-mask-image: var(--rni-characters) !important;
-    mask-image: var(--rni-characters) !important;
+    -webkit-mask-image: var(--cl-icon) !important;
+    mask-image: var(--cl-icon) !important;
     -webkit-mask-repeat: no-repeat !important;
     mask-repeat: no-repeat !important;
     -webkit-mask-position: center !important;
@@ -232,16 +246,16 @@ body.rivelle-navigator-icons-enabled
 }
 
 /*
- * Upper-right native Character Manager fallback.
+ * Native manager buttons in the top bar.
  * Identity Switch / Char Switch portraits still win through .stcs--char.
  */
 body.rivelle-navigator-icons-enabled.rivelle-navigator-enabled
-#rightNavHolder > .drawer-toggle:not(.stcs--char) > .drawer-icon {
+:is(#rightNavHolder, #persona-management-button) > .drawer-toggle:not(.stcs--char) > .drawer-icon {
     visibility: hidden !important;
 }
 
 body.rivelle-navigator-icons-enabled.rivelle-navigator-enabled
-#rightNavHolder > .drawer-toggle:not(.stcs--char)::before {
+:is(#rightNavHolder, #persona-management-button) > .drawer-toggle:not(.stcs--char)::before {
     content: "" !important;
     position: absolute !important;
     top: 50% !important;
@@ -251,8 +265,8 @@ body.rivelle-navigator-icons-enabled.rivelle-navigator-enabled
     transform: translate(-50%, -50%) !important;
     background: currentColor !important;
     background-color: currentColor !important;
-    -webkit-mask-image: var(--rni-characters) !important;
-    mask-image: var(--rni-characters) !important;
+    -webkit-mask-image: var(--cl-icon) !important;
+    mask-image: var(--cl-icon) !important;
     -webkit-mask-repeat: no-repeat !important;
     mask-repeat: no-repeat !important;
     -webkit-mask-position: center !important;
@@ -261,5 +275,3 @@ body.rivelle-navigator-icons-enabled.rivelle-navigator-enabled
     mask-size: contain !important;
     pointer-events: none !important;
 }
-
-/* Persona stays portrait-first and keeps the normal SillyTavern fallback. */

@@ -12,8 +12,10 @@ These SVGs use a 24 × 24 viewBox, 1.7-unit strokes and the control's theme colo
 | API Connections | Starlight | `api-connection.svg` |
 | Emoji Picker | Daydream | `emoji-picker.svg` |
 | Character Management | Star Mirror | `character-management.svg` |
+| Persona Management | Silk Ribbon | `persona-management.svg` |
 | Damon | Moon Locket | `damon.svg` |
 | Memory | Split Wings | `memory.svg` |
+| Regex | Spellbound | `regex.svg` |
 
 ## Existing artwork
 
@@ -24,6 +26,5 @@ These SVGs use a 24 × 24 viewBox, 1.7-unit strokes and the control's theme colo
   - `quick-replies.svg` — `signature_2_ai_line`
   - `user-settings.svg` — `settings_1_line`
   - `world-info.svg` — `book_2_ai_line` for Lorebooks
-- `regex.svg` — existing Navigator regex icon
 
 See the [Lucide](LICENSE-Lucide) and [MingCute](LICENSE-MingCute) licenses.

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" role="img">
+    <title>Silk Ribbon</title>
+    <path d="M9.94 10C7.02 7.65 2.44 3.25 2.44 9.44c0 3.1.75 4.32 3.4 3.63l4-1.11M10.53 12.33C7.96 13.27 7.98 16.98 3.1 18.47l2.98.28.38 2.97c4.85-3.23 3.45-7.06 5.54-9.05"/>
+    <g transform="translate(24 0) scale(-1 1)">
+        <path d="M9.94 10C7.02 7.65 2.44 3.25 2.44 9.44c0 3.1.75 4.32 3.4 3.63l4-1.11M10.53 12.33C7.96 13.27 7.98 16.98 3.1 18.47l2.98.28.38 2.97c4.85-3.23 3.45-7.06 5.54-9.05"/>
+    </g>
+    <rect x="9.86" y="8.94" width="4.28" height="4.1" rx="1.52"/>
+    <g transform="translate(12 4.04) scale(3.03)">
+        <path stroke="none" fill="currentColor" d="M0-1C.14-.32.28-.17 1 0 .28.17.14.32 0 1-.14.32-.28.17-1 0-.28-.17-.14-.32 0-1Z"/>
+    </g>
+</svg>

@@ -122,6 +122,9 @@ test('phone links and secondary controls share the desktop navigation artwork', 
     await check('#world_button', 'world-info');
     await check('#avatar_controls .chat_lorebook_button', 'world-info');
     await check('#persona_lore_button .rpp-action-icon', 'world-info');
+    await check('#char_connections_button', 'persona-management');
+    await check('#onboarding_template .onboarding code > .fa-face-smile', 'persona-management');
+    await check('#regex-drawer-button .chlo-regex-icon', 'regex');
     await check('#addEmojiButton .chlo-emoji-icon', 'emoji-picker', null);
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -130,6 +133,7 @@ test('phone links and secondary controls share the desktop navigation artwork', 
         await check(`.cm-links [data-tool="${key}"] > i`, file);
     }
     await check('.cm-links [data-manager="characters"] > i', 'character-management');
+    await check('.cm-links [data-manager="personas"] > i', 'persona-management');
     await check('#addEmojiButton .chlo-emoji-icon', 'emoji-picker', null);
 });
 
@@ -1746,23 +1750,33 @@ test('settings overviews route to working controls and search returns to its res
 });
 
 test('native portrait preferences update immediately and persist without extension switches', async ({ page }) => {
+    const persona = page.locator('#persona-management-button > .drawer-toggle');
+    const rail = page.locator('[data-rn-manager-duplicate="personas"]');
+    const mask = locator => locator.evaluate(el => getComputedStyle(el, '::before').maskImage);
     await page.evaluate(() => {
         const checkbox = document.getElementById('chlo-persona-portrait');
         checkbox.checked = false;
         checkbox.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    await expect(page.locator('#persona-management-button > .drawer-toggle')).not.toHaveClass(/stcs--char/);
+    await expect(persona).not.toHaveClass(/stcs--char/);
+    await expect(rail).not.toHaveClass(/stcs--char/);
+    await expect.poll(() => mask(persona)).toContain('/icons/persona-management.svg');
+    await expect.poll(() => mask(rail.locator('.rn-manager-fallback'))).toContain('/icons/persona-management.svg');
     await expect.poll(async () => JSON.parse(await readFile(path.join(dataRoot, 'default-user/settings.json'), 'utf8')).extension_settings.identitySwitch.showPersonaAvatar).toBe(false);
     await page.reload();
     await page.locator('#rn-left-rail').waitFor();
     await expect(page.locator('#chlo-persona-portrait')).not.toBeChecked();
-    await expect(page.locator('#persona-management-button > .drawer-toggle')).not.toHaveClass(/stcs--char/);
+    await expect(persona).not.toHaveClass(/stcs--char/);
+    expect(await mask(persona)).toContain('/icons/persona-management.svg');
     await page.evaluate(() => {
         const checkbox = document.getElementById('chlo-persona-portrait');
         checkbox.checked = true;
         checkbox.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    await expect(page.locator('#persona-management-button > .drawer-toggle')).toHaveClass(/stcs--char/);
+    await expect(persona).toHaveClass(/stcs--char/);
+    await expect(rail).toHaveClass(/stcs--char/);
+    expect(await mask(persona)).toBe('none');
+    await expect(rail.locator('.rn-manager-fallback')).toHaveCSS('visibility', 'hidden');
     await expect.poll(async () => JSON.parse(await readFile(path.join(dataRoot, 'default-user/settings.json'), 'utf8')).extension_settings.identitySwitch.showPersonaAvatar).toBe(true);
 });
 
