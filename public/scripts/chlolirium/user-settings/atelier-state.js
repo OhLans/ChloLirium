@@ -64,7 +64,7 @@ export function currentValues() {
         bannerWidth: style === 8 ? 65 : parseInt(theme.customWhisperAvatarWidth) || 100,
         shape: prefs.avatar_style,
         ...Object.fromEntries(switches.map(([key, , native]) => [key, !!prefs[native]])),
-        ...shared(), ...look, ...colors.values, suppressed: colors.suppressed,
+        ...shared(), ...look, ...colors.values, suppressed: colors.suppressed, colorSources: colors.sources,
     };
     return values;
 }

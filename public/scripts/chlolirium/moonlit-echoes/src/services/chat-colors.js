@@ -31,6 +31,7 @@ export function chatColors(look, prefs, panel) {
     const clear = look.surface === 'air' || look.glass === false || opacity === 0;
     const values = { tint, opacity };
     const fills = {};
+    const sources = {};
     const backgrounds = [];
     for (const role of ['persona', 'character']) {
         const mine = role === 'persona';
@@ -38,8 +39,13 @@ export function chatColors(look, prefs, panel) {
         const alpha = typeof legacy === 'string' && legacy ? getAlphaFromRgba(legacy) : 0;
         const rgb = color(legacy, tint);
         const bubble = canvas && look.wash !== undefined;
-        const base = bubble ? (mine ? '#6b4942' : '#423730') : tint;
-        const inherited = canvas && !bubble && alpha ? rgb : mix(base, rgb, look.tint && !canvas ? 0 : alpha);
+        // Bubble style determines opacity, never hue. Follow the selected panel
+        // unless the user or the theme has supplied a speaker color.
+        const native = canvas && !bubble;
+        const weight = native ? Number(alpha > 0) : look.tint ? 0 : alpha;
+        const inherited = mix(tint, rgb, weight);
+        sources[role + 'Tint'] = weight ? 'Theme tint' : 'Panel';
+        sources[role + 'Opacity'] = bubble ? 'Bubble' : canvas ? 'Theme' : 'Panel';
         const paint = values[role + 'Tint'] = look[role + 'Tint'] ?? inherited;
         const strength = values[role + 'Opacity'] = look[role + 'Opacity'] ?? (canvas ? look.wash ?? Math.round(alpha * 100) : opacity);
         if (clear) {
@@ -83,5 +89,5 @@ export function chatColors(look, prefs, panel) {
         }
         values[key] = overrides[key] ?? defaults[key];
     }
-    return { values, fills, overrides, suppressed };
+    return { values, fills, overrides, suppressed, sources };
 }

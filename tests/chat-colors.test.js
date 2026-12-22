@@ -19,6 +19,19 @@ test('legacy tints mix only card RGB, speaker overrides are independent, and zer
     }
 });
 
+test('Tide and Bubbles inherit panel hue and keep explicit role colors without any built-in brown', () => {
+    for (const wash of [30, 33]) {
+        const look = { surface: 'canvas', wash };
+        const plain = chatColors(look, {}, 'rgba(23, 45, 67, 0.75)');
+        expect(plain.values).toMatchObject({ personaTint: '#172d43', characterTint: '#172d43' });
+        expect(plain.fills.persona).toBe(plain.fills.character);
+        expect(plain.sources.personaTint).toBe('Panel');
+        expect(colors(look).sources.personaTint).toBe('Theme tint');
+        expect(colors({ ...look, tint: '#234567' }).values).toMatchObject({ personaTint: '#234567', characterTint: '#234567' });
+        expect(colors({ ...look, tint: '#234567', personaTint: '#552244' }).values.personaTint).toBe('#552244');
+    }
+});
+
 test('one Canvas message fill honors a zero bubble opacity and independent role colors', () => {
     const canvas = { surface: 'canvas', wash: 0, characterOpacity: 33, characterTint: '#604030' };
     expect(colors(canvas).values).toMatchObject({ opacity: 75, personaOpacity: 0, characterOpacity: 33 });

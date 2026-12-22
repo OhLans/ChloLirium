@@ -6,7 +6,7 @@ import { chatAppearanceChanged } from '../moonlit-echoes/src/services/chat-contr
 import { artStyles, artwork, decoration, designs, illustrated, speakers } from '../moonlit-echoes/src/services/chat-art.js';
 import { paintFrame } from '../moonlit-echoes/src/ui/avatar-frames.js';
 import { paintArtwork } from '../moonlit-echoes/src/ui/chat-artwork.js';
-import { button, element } from './components.js';
+import { button, element, icon } from './components.js';
 
 function latestTurn(role) {
     const speaker = role === 'persona' ? 'true' : 'false';
@@ -268,8 +268,8 @@ export function mountArtControls(root) {
     });
     const framing = button('Avatar framing', () => openEditor(false, 'character', null, true));
     for (const [control, key] of [[art, 'Art'], [framing, 'Icon'], [frames, 'Frame']]) {
-        const row = element('div', 'atelier-row');
-        row.append(control);
+        const row = element('div', 'atelier-row atelier-art-link');
+        row.append(control, icon('chevron-right'));
         addInheritance(row, speakers.map(role => role + key), control.textContent);
         root.append(row);
     }

@@ -327,7 +327,7 @@ test('Document uses the chat panel controls and text palette at desktop and phon
     await expect.poll(() => canvas(page)).toEqual({ ...start, background: 'rgba(32, 53, 68, 0.94)' });
     await checkCanvasEdges(page, 'Document', 390);
     await drawer.getByRole('button', { name: 'Back to Document · Canvas' }).click();
-    await drawer.getByText('Theme & interface defaults', { exact: true }).click();
+    await drawer.getByText('Interface effects', { exact: true }).click();
     await drawer.getByText('No Blur Effect', { exact: true }).click();
     await expect.poll(async () => (await canvas(page)).filter).toBe('none');
 });
@@ -366,7 +366,6 @@ test('speaker styles stay with each avatar and share controls across appearance 
 
     const drawer = await openInterfaceSettings(page, /^Chat Interface/);
     const settings = drawer.locator('.chlo-speaker-settings');
-    const toggle = drawer.getByText('Speaker styles', { exact: true });
     const speaker = settings.getByRole('combobox', { name: 'Speaker', exact: true });
     const selectRole = name => settings.getByRole('button', { name, exact: true }).click();
     const field = name => settings.getByLabel(name, { exact: true });
@@ -377,7 +376,6 @@ test('speaker styles stay with each avatar and share controls across appearance 
     const otherPersona = turn('qa-guest.png');
 
     await expandAppearance(drawer, 'Glass');
-    await toggle.click();
     await selectRole('Character');
     await expect(speaker).toHaveValue('qa-card.png');
     await speaker.selectOption('');
@@ -484,7 +482,7 @@ test('speaker styles stay with each avatar and share controls across appearance 
         await addSpeakerMessages(mobile);
         const mobileDrawer = await openAppearance(mobile);
         await expandAppearance(mobileDrawer, 'Glass');
-        await mobileDrawer.getByText('Speaker styles', { exact: true }).click();
+        await mobileDrawer.locator('.chlo-speaker-settings').getByRole('button', { name: 'Persona', exact: true }).click();
         await expect(mobileDrawer.getByLabel('Name color', { exact: true })).toHaveValue('#84bbd7');
         await expect(mobile.locator('#chat > .mes[data-speaker-avatar="qa-card.png"] .name_text').last()).toHaveCSS('color', 'rgb(193, 145, 169)');
         const mobileGradient = mobile.locator('#chat > .mes[data-speaker-avatar="qa-card.png"] .chlo-speaker-name-fill').last();
@@ -493,7 +491,7 @@ test('speaker styles stay with each avatar and share controls across appearance 
         const mobileSettings = mobileDrawer.locator('.chlo-speaker-settings');
         expect(await mobileSettings.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
         await mobileDrawer.getByRole('button', { name: 'Reset Name color', exact: true }).click();
-        await expect(mobileDrawer.getByRole('button', { name: 'Reset Name color', exact: true })).toBeDisabled();
+        await expect(mobileDrawer.getByRole('button', { name: 'Reset Name color', exact: true })).toBeHidden();
         await expect(mobile.locator('#chat > .mes[data-speaker-avatar="qa-persona.png"] .name_text').last()).not.toHaveCSS('color', 'rgb(132, 187, 215)');
     } finally {
         await phone.close();
@@ -3172,7 +3170,7 @@ test('Ripple Canvas uses the full scroll area and respects the adjustable compos
     }
 });
 
-test('Canvas applies the base tint once and isolates the warm bubble wash to Tide and Bubbles', async ({ page }) => {
+test('Canvas applies the base tint once and shades Tide and Bubbles with the panel color', async ({ page }) => {
     test.setTimeout(120_000);
     await seedConversation(page, true);
     // Fine stripes expose missing blur. A blank sample inside a real paragraph
@@ -3221,7 +3219,8 @@ test('Canvas applies the base tint once and isolates the warm bubble wash to Tid
         }, { png: png.toString('base64'), x, y });
     };
     // Only the two bubble layouts add local shading to the continuous page.
-    const expectedHighlight = { Echo: 0, Ripple: 0, Whisper: 0, Veil: 0, Hush: 0, Tide: 3, Bubbles: 3 };
+    // With no theme tints both bubbles inherit #201e1e at 30% and 33% opacity.
+    const expectedHighlight = { Echo: 0, Ripple: 0, Whisper: 0, Veil: 0, Hush: 0, Tide: -7, Bubbles: -8 };
     for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 900 });
         for (const [name, highlight] of Object.entries(expectedHighlight)) {
@@ -3332,6 +3331,8 @@ test('Atelier controls align on desktop and phone and manual colors leave the ba
     await expandAppearance(drawer, 'Reading');
     await drawer.locator('#atelier-ink').fill('#e8effe');
     await drawer.locator('#atelier-quoteInk').fill('#ffc0cb');
+    await expandAppearance(drawer, 'Artwork');
+    await expect(drawer.locator('.atelier-theme-defaults:visible')).toHaveCount(0);
     for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 844 });
         const summaries = drawer.locator('.atelier-section:not([hidden]) > summary');
@@ -3353,6 +3354,28 @@ test('Atelier controls align on desktop and phone and manual colors leave the ba
     }
     await expect(drawer.locator('#atelier-ink')).toHaveValue('#e8effe');
     await expect(drawer.locator('#atelier-quoteInk')).toHaveValue('#ffc0cb');
+    await drawer.locator('#chat_display').selectOption({ label: 'Tide' });
+    await drawer.getByRole('button', { name: 'Canvas', exact: true }).click();
+    await drawer.getByText('Message backgrounds', { exact: true }).click();
+    await drawer.locator('#atelier-personaTint').fill('#545761');
+    for (const width of [1440, 390, 320]) {
+        await page.setViewportSize({ width, height: 844 });
+        const layout = await drawer.locator('.atelier').evaluate(root => {
+            const boxes = selectors => selectors.map(selector => root.querySelector(selector).getBoundingClientRect());
+            const spread = values => Math.round(Math.max(...values) - Math.min(...values));
+            const right = boxes(['#avatar_style', '#hideChatAvatarsEnabled', '#atelier-font', '#atelier-ink', '#atelier-personaTint']);
+            const left = boxes(['label[for="avatar_style"]', '#hideChatAvatarsEnabled + small', '.atelier-art-link:not([hidden]) button',
+                'label[for="atelier-font"]', 'label[for="atelier-quoteInk"]', 'label[for="atelier-personaTint"]']);
+            return {
+                left: spread(left.map(box => box.left)), right: spread(right.map(box => box.right)),
+                overflow: [...root.querySelectorAll('.atelier-section, .atelier-row, .chlo-appearance-choice')].filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.innerText.slice(0, 50)),
+            };
+        });
+        expect.soft(layout, 'Drawer at ' + width).toEqual({ left: 0, right: 0, overflow: [] });
+    }
+    await drawer.getByRole('button', { name: 'Edit shared defaults' }).click();
+    await expect(drawer.getByText('Theme typography', { exact: true })).toBeVisible();
+    await expect(drawer.getByText('Theme artwork dimensions', { exact: true })).toBeVisible();
 });
 
 test('Atelier scopes follow styles across conversations, preserve drafts and keep saved looks out of theme exports', async ({ page }) => {
@@ -3816,7 +3839,6 @@ test('Chat colors handle old dark lettering and preserve speaker priority and ty
     await expect(drawer.getByText(/Using theme text/)).toBeHidden();
     await drawer.locator('#atelier-ink').fill('#e2e5e6');
     await drawer.locator('#atelier-quoteInk').fill('#ffeecc');
-    await drawer.getByText('Speaker styles', { exact: true }).click();
     const speakers = drawer.locator('.chlo-speaker-settings');
     await speakers.getByRole('button', { name: 'Character', exact: true }).click();
     await expect(speakers.getByLabel('Text color', { exact: true })).toHaveValue('#e2e5e6');
@@ -3824,12 +3846,43 @@ test('Chat colors handle old dark lettering and preserve speaker priority and ty
     await speakers.getByLabel('Dialogue color', { exact: true }).fill('#ffccee');
     await expect(message).toHaveCSS('color', 'rgb(170, 204, 238)');
     await expect(message.locator('q')).toHaveCSS('color', 'rgb(255, 204, 238)');
+    await speakers.getByRole('button', { name: 'Chat', exact: true }).click();
+    await expect(speakers.locator('input[type=color]:visible')).toHaveCount(6);
+    await expect(drawer.locator('#atelier-quoteInk')).toHaveValue('#ffeecc');
+    await speakers.locator('.chlo-speaker-exceptions button').filter({ hasText: 'Dialogue color' }).click();
+    await expect(speakers.getByLabel('Dialogue color', { exact: true })).toHaveValue('#ffccee');
+    await expect(speakers.locator('input[type=color]:visible')).toHaveCount(3);
     await speakers.getByRole('button', { name: 'Reset Text color', exact: true }).click();
     await expect(message).toHaveCSS('color', 'rgb(226, 229, 230)');
     await expect(speakers.locator('.atelier-source').first()).toHaveText('Chat');
     await speakers.getByRole('button', { name: 'Reset speaker colors' }).click();
     await expect(message.locator('q')).toHaveCSS('color', 'rgb(255, 238, 204)');
     await expect(message).toHaveCSS('font-size', '21px');
+
+    // A personal dialogue color is easy to miss. Follow the shortcut from
+    // Chat on a narrow phone and reset just this color, keeping the name.
+    await page.setViewportSize({ width: 320, height: 844 });
+    const avatar = await page.evaluate(async () => {
+        const { user_avatar } = await import('/scripts/personas.js');
+        const { power_user } = await import('/scripts/power-user.js');
+        delete power_user.personas[user_avatar];
+        return user_avatar;
+    });
+    await speakers.getByRole('button', { name: 'Persona', exact: true }).click();
+    await expect(speakers.getByLabel('Speaker', { exact: true })).toHaveValue(avatar);
+    await speakers.getByLabel('Name color', { exact: true }).fill('#eeeeff');
+    await speakers.getByLabel('Dialogue color', { exact: true }).fill('#98634a');
+    await speakers.getByRole('button', { name: 'Chat', exact: true }).click();
+    const shortcut = speakers.locator('.chlo-speaker-exceptions button').filter({ hasText: 'Dialogue color' });
+    await expect(shortcut).toContainText(avatar);
+    expect(await speakers.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await shortcut.click();
+    await expect(speakers.getByLabel('Speaker', { exact: true })).toHaveValue(avatar);
+    await speakers.getByRole('button', { name: 'Reset Dialogue color', exact: true }).click();
+    await expect(speakers.getByLabel('Dialogue color', { exact: true })).toHaveValue('#ffeecc');
+    await expect(speakers.getByLabel('Name color', { exact: true })).toHaveValue('#eeeeff');
+    await speakers.getByRole('button', { name: 'Chat', exact: true }).click();
+    await expect(shortcut).toHaveCount(0);
 });
 
 test('Chat colors use only one message fill on every desktop and phone surface', async ({ page }) => {

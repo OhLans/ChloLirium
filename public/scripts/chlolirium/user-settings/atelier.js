@@ -2,6 +2,7 @@ import { eventSource, event_types } from '../../../script.js';
 import { power_user as prefs } from '../../power-user.js';
 import { chatAppearanceChanged } from '../moonlit-echoes/src/services/chat-controls.js';
 import { canvasLimits, fonts, limits } from '../moonlit-echoes/src/services/atelier.js';
+import { mountSpeakerStyleSettings } from '../speaker-styles/settings.js';
 import { panelFields, textColors } from '../moonlit-echoes/src/services/chat-colors.js';
 import { mountReadingRibbon, chapterName } from './reading-ribbon.js';
 import { addChatSurfaceControl } from './chat-appearance.js';
@@ -32,7 +33,7 @@ export function mountAtelier(root, fold) {
         target.scrollIntoView({ block: 'nearest' });
     });
     const note = element('small', 'chlo-appearance-note', 'Changes apply to all compatible styles unless you customized that setting.');
-    panel.append(heading, note);
+    panel.append(heading, shared, note);
     const sections = {};
     for (const [key, title] of Object.entries({
         Layout: 'Size & Spacing', Glass: 'Chat colors & glass', Artwork: 'Artwork', Reading: 'Typography',
@@ -47,7 +48,7 @@ export function mountAtelier(root, fold) {
     });
     reset.classList.add('atelier-reset');
     const actions = element('div', 'atelier-stack atelier-actions');
-    actions.append(shared, reset);
+    actions.append(reset);
     panel.append(actions);
     const library = fold(panel, 'My saved looks', 'atelier-personal');
     personalLooks(library.body);
@@ -62,7 +63,11 @@ export function mountAtelier(root, fold) {
         const state = element('div', 'atelier-value');
         const output = element('output');
         const source = element('small', 'atelier-source');
-        const clear = button('Reset ' + title, () => changeLook({ [key]: undefined }), 'rotate-left');
+        const write = (value, source) => {
+            if (textColors.includes(key) && speakers.color(key)) speakers.setColor(key, value);
+            else changeLook({ [key]: value }, source);
+        };
+        const clear = button('Reset ' + title, () => write(undefined), 'rotate-left');
         clear.classList.add('atelier-inherit');
         state.append(source, clear);
         if (type !== 'select') input.type = type;
@@ -83,22 +88,47 @@ export function mountAtelier(root, fold) {
             if (type === 'checkbox') v = input.checked;
             else if (type === 'range') v = input.valueAsNumber;
             else if (key === 'font' && scope().canvas && scope().scope === 'style') v = input.value;
-            changeLook({ [key]: v }, type === 'range' || type === 'color' ? input : undefined);
+            write(v, type === 'range' || type === 'color' ? input : undefined);
         };
         input.addEventListener(type === 'checkbox' || type === 'select' ? 'change' : 'input', save);
         updates.push((v, own, isShared, canvas) => {
+            const speaker = type === 'color' && speakers.color(key);
+            if (textColors.includes(key)) {
+                row.hidden = speakers.active && !speaker;
+                if (row.hidden) return;
+                const label = speaker ? speaker.title : title;
+                if (name.textContent !== label) {
+                    name.textContent = label;
+                    labelInput(input, label);
+                    clear.title = 'Reset ' + label;
+                    clear.setAttribute('aria-label', clear.title);
+                }
+            }
+            if (type === 'color') {
+                const hex = speaker?.value ?? v[key];
+                input.title = hex;
+                if (input.value !== hex.toLowerCase()) input.value = hex;
+                if (speaker) {
+                    source.hidden = false;
+                    source.textContent = speaker.source;
+                    clear.hidden = clear.disabled = !speaker.custom;
+                    return;
+                }
+                clear.disabled = false;
+            }
             if (key === 'blur') input.max = canvas && !isShared ? 32 : limits.blur[1];
             if (type === 'checkbox') input.checked = !!v[key];
-            else if (input.value !== String(v[key] ?? '')) input.value = v[key] ?? '';
+            else if (type !== 'color' && input.value !== String(v[key] ?? '')) input.value = v[key] ?? '';
             if (type === 'range') output.value = v[key] + unit;
             const overridden = Object.hasOwn(own, key);
             const colorField = textColors.includes(key) || panelFields.includes(key);
             const inherited = !isShared && Object.hasOwn(prefs.chat_appearance.atelier ?? {}, key);
-            source.hidden = isShared && !colorField;
+            source.hidden = !colorField;
             source.textContent = v.suppressed.includes(key) ? 'Theme' : overridden ? 'Custom'
                 : inherited ? 'Shared' : canvasOnly.has(key) ? 'Style'
-                    : colorField ? (['tint', 'opacity', ...textColors].includes(key) ? 'Theme' : 'Auto') : 'Shared';
-            clear.hidden = !overridden || (key === 'dim' && source.hidden);
+                    : v.colorSources[key] ?? 'Theme';
+            clear.hidden = !overridden || (key === 'dim' && isShared);
+            state.hidden = type !== 'range' && source.hidden && clear.hidden;
         });
         return row;
     }
@@ -108,7 +138,7 @@ export function mountAtelier(root, fold) {
     function resetColors(parent, title, keys) {
         const clear = button(title, () => changeLook(Object.fromEntries(keys.map(key => [key, undefined]))));
         parent.append(clear);
-        updates.push((v, own) => { clear.hidden = !keys.some(key => Object.hasOwn(own, key)); });
+        updates.push((v, own) => { clear.hidden = (keys === textColors && speakers.active) || !keys.some(key => Object.hasOwn(own, key)); });
     }
 
     const area = group(sections.Glass, 'Reading area');
@@ -133,26 +163,34 @@ export function mountAtelier(root, fold) {
     glass.append(blurNote);
     color(glass, 'tint', 'Panel color');
     const wash = slide(glass, 'wash', 'Bubble opacity');
-    const speakerFills = fold(glass, 'Message backgrounds');
+    const speakerFills = fold(glass, 'Message backgrounds', 'atelier-fills');
+    const swatches = ['Your messages', 'Character messages'].map(title => {
+        const swatch = element('span', 'chlo-appearance-swatch');
+        swatch.setAttribute('aria-label', title);
+        speakerFills.summary.lastElementChild.before(swatch);
+        return swatch;
+    });
     const fillNote = element('small', 'chlo-appearance-note');
     speakerFills.body.append(fillNote);
     for (const [role, title] of [['persona', 'Your messages'], ['character', 'Character messages']]) {
-        const block = group(speakerFills.body, title);
-        color(block, role + 'Tint', title + ' color');
-        slide(block, role + 'Opacity', title + ' opacity');
+        color(speakerFills.body, role + 'Tint', title);
+        const opacity = slide(speakerFills.body, role + 'Opacity', title + ' opacity');
+        opacity.firstChild.textContent = 'Opacity';
     }
     resetColors(panels, 'Reset background colors and opacity', panelFields);
 
     const lettering = group(sections.Glass, 'Text colors');
+    const speakers = mountSpeakerStyleSettings({ body: lettering, details: sections.Glass.parentElement }, sync);
+    let editing;
     const paperNote = element('small', 'chlo-appearance-note', 'Using theme text in place of saved dark lettering on this background. Reset text colors to remove those overrides.');
-    lettering.append(paperNote);
-    color(lettering, 'ink', 'Message text');
-    color(lettering, 'quoteInk', 'Dialogue');
-    color(lettering, 'nameInk', 'Speaker names');
-    color(lettering, 'italicInk', 'Italics');
-    color(lettering, 'underlineInk', 'Underlines');
-    color(lettering, 'shadowInk', 'Text shadow');
-    resetColors(lettering, 'Reset text colors', textColors);
+    speakers.fields.append(paperNote);
+    color(speakers.fields, 'ink', 'Message text');
+    color(speakers.fields, 'quoteInk', 'Dialogue');
+    color(speakers.fields, 'nameInk', 'Speaker names');
+    color(speakers.fields, 'italicInk', 'Italics');
+    color(speakers.fields, 'underlineInk', 'Underlines');
+    color(speakers.fields, 'shadowInk', 'Text shadow');
+    resetColors(speakers.fields, 'Reset text colors', textColors);
     const colorDefaults = fold(sections.Glass, 'Theme color defaults');
     sections.ColorDefaults = colorDefaults.body;
     colorDefaults.body.append(element('small', 'chlo-appearance-note', 'These values belong to the theme. Chat colors above take priority. Speaker tints blend into the card color or shade messages on Canvas.'));
@@ -236,13 +274,16 @@ export function mountAtelier(root, fold) {
         const local = canvas && !isShared;
         const novel = style === 2;
         const pair = styleName() + ' · ' + v.surface[0].toUpperCase() + v.surface.slice(1);
+        if (editing !== kind + pair) {
+            editing = kind + pair;
+            speakers.toChat();
+        }
+        for (const fold of panel.querySelectorAll('.atelier-theme-defaults')) fold.hidden = !isShared;
         const title = isShared ? 'Editing shared defaults' : 'Editing ' + pair;
         if (target.textContent !== title) target.textContent = title;
         shared.textContent = isShared ? 'Back to ' + pair : 'Edit shared defaults';
-        if (isShared && shared.parentElement === actions) note.after(shared);
-        else if (!isShared && shared.parentElement !== actions) actions.prepend(shared);
         note.hidden = !isShared;
-        actions.hidden = isShared;
+        actions.hidden = isShared || !Object.keys(own).length;
         reset.textContent = 'Reset ' + pair + ' to shared defaults';
         reset.hidden = isShared || !Object.keys(own).length;
         library.details.hidden = isShared;
@@ -272,12 +313,15 @@ export function mountAtelier(root, fold) {
         glass.hidden = !v.glass;
         wash.hidden = bubble.hidden;
         speakerFills.details.hidden = novel;
-        const custom = ['personaTint', 'personaOpacity', 'characterTint', 'characterOpacity'].some(key => Object.hasOwn(own, key));
-        speakerFills.summary.firstChild.textContent = custom ? 'Message backgrounds · Custom' : 'Message backgrounds';
+        for (const [i, role] of ['persona', 'character'].entries()) {
+            const hex = v[role + 'Tint'];
+            swatches[i].style.setProperty('--swatch', hex);
+            swatches[i].title = swatches[i].getAttribute('aria-label') + ' · ' + hex + ' · ' + v[role + 'Opacity'] + '%';
+        }
         fillNote.textContent = v.opacity === 0 ? 'Raise panel opacity above zero to show message backgrounds.'
-            : v.surface === 'canvas' ? 'These colors sit over the Canvas sheet. Set opacity to zero to show the sheet alone.'
-                : 'Each card uses one background. Leave opacity on Auto to follow panel opacity.';
-        paperNote.hidden = !v.suppressed.length;
+            : v.surface === 'canvas' ? 'These backgrounds sit on the page. Set their opacity to zero to show the page alone.'
+                : 'Cards follow panel opacity until you set a separate value.';
+        paperNote.hidden = speakers.active || !v.suppressed.length;
         colorDefaults.details.hidden = !isShared;
         portrait.hidden = height.hidden = ![3, 6].includes(style);
         follow.hidden = style !== 6;

@@ -7,11 +7,26 @@
     user-select: none;
 }
 
-.chlo-speaker-settings {
-    gap: 5px;
+.chlo-speaker-exceptions {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
 }
-
+.chlo-speaker-exceptions .chlo-settings-button {
+    display: flex;
+    align-items: center;
+    min-height: 38px;
+    padding: 7px 9px;
+    gap: 7px;
+    text-align: start;
+    overflow-wrap: anywhere;
+    > span { flex: 1; min-width: 0; }
+    > small { opacity: .8; max-width: 45%; font-size: .82em; }
+    > .chlo-appearance-swatch { width: 16px; height: 16px; }
+    > .fa-chevron-right { opacity: .7; font-size: .72em; }
+}
 .chlo-speaker-settings .chlo-appearance-segments > button {
+    padding-inline: 4px;
     flex: 1 1 0;
     min-width: 0;
 }
@@ -20,11 +35,6 @@
     flex: 1;
     min-width: 0;
     overflow-wrap: anywhere;
-}
-
-#user-settings-block .chlo-appearance-choice #chlo-speaker-target {
-    flex-basis: 65%;
-    max-width: 65% !important;
 }
 
 .chlo-speaker-font-name {
@@ -54,28 +64,6 @@
     gap: 8px;
     overflow-wrap: anywhere;
 }
-
-.chlo-speaker-color-row > label:has(.atelier-source) {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    .atelier-source { grid-area: 1 / 2; }
-}
-
-#user-settings-block .chlo-speaker-color-row input[type="color"] {
-    appearance: none;
-    box-sizing: border-box;
-    width: 24px;
-    height: 24px;
-    margin: 0;
-    padding: 0;
-    border: 1px solid var(--settings-line);
-    border-radius: 50%;
-    background: transparent;
-    cursor: pointer;
-}
-
-.chlo-speaker-color-row input::-webkit-color-swatch-wrapper { padding: 0; }
-.chlo-speaker-color-row input::-webkit-color-swatch { border: 0; border-radius: 50%; }
-.chlo-speaker-color-row input::-moz-color-swatch { border: 0; border-radius: 50%; }
 
 #user-settings-block .chlo-speaker-color-reset {
     display: grid;

@@ -1,5 +1,5 @@
 import { characters, eventSource, event_types, this_chid } from '../../../script.js';
-import { selected_group } from '../../group-chats.js';
+import { getGroupMembers, selected_group } from '../../group-chats.js';
 import { t } from '../../i18n.js';
 import { user_avatar } from '../../personas.js';
 import { power_user } from '../../power-user.js';
@@ -25,16 +25,23 @@ function selectField(parent, label, options) {
 }
 
 function getSpeakers(role) {
-    return (role === 'persona'
-        ? Object.entries(power_user.personas ?? {}).map(([avatar, name]) => ({ avatar, name }))
-        : characters.filter(card => card?.avatar && card.avatar !== 'none'))
-        .filter(speaker => typeof speaker.name === 'string').sort((a, b) => a.name.localeCompare(b.name));
+    // An unbound avatar can still have an override. Its shortcut must never
+    // fall through to editing every persona.
+    const speakers = role === 'persona'
+        ? Object.entries({ ...(user_avatar && { [user_avatar]: user_avatar }), ...power_user.personas })
+            .map(([avatar, name]) => ({ avatar, name: name || avatar }))
+        : characters.filter(card => card?.avatar && card.avatar !== 'none');
+    return speakers.filter(speaker => typeof speaker.name === 'string').sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function mountSpeakerStyleSettings({ body, details }) {
+// Chat and speaker edits use the same three swatches. The selected target
+// determines which store receives the edit and which value a reset reveals.
+const chatKeys = { ink: 'textColor', quoteInk: 'dialogueColor', nameInk: 'nameColor' };
+
+export function mountSpeakerStyleSettings({ body, details }, onTargetChange) {
     initSpeakerStyles();
     body.classList.add('chlo-speaker-settings');
-    let role = 'persona';
+    let role = '';
     const choices = {};
     const target = {};
     let fontFiles = [];
@@ -42,22 +49,62 @@ export function mountSpeakerStyleSettings({ body, details }) {
 
     const roles = element('div', 'chlo-appearance-segments');
     roles.setAttribute('role', 'group');
-    roles.setAttribute('aria-label', t`Speaker role`);
+    roles.setAttribute('aria-label', t`Text color target`);
+    const labels = { textColor: t`Text color`, dialogueColor: t`Dialogue color`, nameColor: t`Name color` };
     const tabs = [
-        ['persona', t`Persona`],
-        ['character', t`Character`],
+        ['', t`Chat`], ['persona', t`Persona`], ['character', t`Character`],
     ].map(([value, title]) => {
-        const tab = button(title, () => {
-            role = value;
-            refreshTargets();
-            if (source.value === 'file') void loadFonts();
-        });
+        const tab = button(title, () => selectTarget(value));
+        tab.dataset.settingAliases = value ? t`Speaker styles` : t`Text colors`;
         roles.append(tab);
         return [value, tab];
     });
-    body.append(roles);
+    const exceptions = element('div', 'chlo-speaker-exceptions');
+    body.append(roles, exceptions);
     const speaker = selectField(body, t`Speaker`, []);
     speaker.id = 'chlo-speaker-target';
+    const note = element('small', 'chlo-appearance-note');
+    const fields = element('div', 'atelier-stack');
+    const extras = element('div', 'chlo-speaker-extra-body');
+    body.append(note, fields, extras);
+
+    function selectTarget(value, avatar) {
+        role = value;
+        if (avatar !== undefined) choices[role] = avatar;
+        refreshTargets();
+        onTargetChange();
+        if (role && source.value === 'file') void loadFonts();
+    }
+
+    function showExceptions() {
+        const links = [];
+        function add(kind, avatar, title) {
+            const style = getSpeakerStyle(kind, avatar);
+            const colors = Object.keys(labels).filter(key => style[key]);
+            const names = colors.map(key => labels[key]);
+            if (style.gradient) names.push(t`Name gradient`);
+            if (style.messageCss || style.nameCss) names.push(t`Custom CSS`);
+            if (!names.length) return;
+            const link = button('', () => selectTarget(kind, avatar));
+            link.append(element('span', '', title), element('small', '', names.join(', ')));
+            for (const key of colors) {
+                const dot = element('i', 'chlo-appearance-swatch');
+                dot.style.setProperty('--swatch', style[key]);
+                dot.title = labels[key] + ' · ' + style[key];
+                link.append(dot);
+            }
+            link.append(icon('chevron-right'));
+            links.push(link);
+        }
+        if (user_avatar) add('persona', user_avatar, power_user.personas?.[user_avatar] || user_avatar);
+        for (const card of selected_group ? getGroupMembers() : [characters[this_chid]]) {
+            if (card?.avatar) add('character', card.avatar, card.name);
+        }
+        add('persona', '', t`All personas`);
+        add('character', '', t`All characters`);
+        exceptions.hidden = !links.length;
+        exceptions.replaceChildren(...(links.length ? [element('small', 'chlo-appearance-note', t`Speaker overrides`), ...links] : []));
+    }
 
     function update(key, value) {
         setSpeakerStyle(role, target[role] ?? '', { [key]: value });
@@ -73,40 +120,29 @@ export function mountSpeakerStyleSettings({ body, details }) {
     }
 
     const colorRows = [];
-    const chatKeys = { textColor: '--atelier-ink', dialogueColor: '--atelier-accent', nameColor: '--atelier-name-ink' };
     function colorField(parent, key, label, themeColor, fallback) {
         const input = element('input');
         input.type = 'color';
         labelInput(input, label);
         const reset = resetButton(key, label);
-        const source = element('small', 'atelier-source');
         input.addEventListener('input', () => {
             update(key, input.value);
             reset.disabled = false;
-            if (chatKeys[key]) {
-                source.textContent = t`Custom`;
-                clearText.hidden = false;
-            }
         });
         const row = element('div', 'chlo-speaker-color-row');
         const field = element('label');
         field.append(element('span', '', label), input);
-        if (chatKeys[key]) field.append(source);
         row.append(field, reset);
         parent.append(row);
-        colorRows.push({ key, input, reset, themeColor, fallback, source });
-        return input;
+        colorRows.push({ key, input, reset, themeColor, fallback });
     }
 
-    colorField(body, 'textColor', t`Text color`, '--SmartThemeBodyColor');
-    colorField(body, 'dialogueColor', t`Dialogue color`, '--SmartThemeQuoteColor');
-    const nameColor = colorField(body, 'nameColor', t`Name color`, '--SmartThemeBodyColor');
-    nameColor.addEventListener('change', () => refresh({ refreshFiles: false }));
     const clearText = button(t`Reset speaker colors`, () => {
         setSpeakerStyle(role, target[role] ?? '', { textColor: undefined, dialogueColor: undefined, nameColor: undefined });
         refresh({ refreshFiles: false });
+        onTargetChange();
     });
-    body.append(clearText);
+    extras.append(clearText);
 
     function subsection(title) {
         const details = element('details', 'chlo-speaker-extra');
@@ -114,7 +150,7 @@ export function mountSpeakerStyleSettings({ body, details }) {
         summary.append(icon('chevron-down'));
         const fields = element('div', 'chlo-speaker-extra-body');
         details.append(summary, fields);
-        body.append(details);
+        extras.append(details);
         return { details, fields };
     }
 
@@ -207,12 +243,12 @@ export function mountSpeakerStyleSettings({ body, details }) {
         const current = getSpeakerStyle(role, avatar);
         const effective = { ...getSpeakerStyle(role), ...current };
         const theme = getComputedStyle(document.documentElement);
-        const shell = document.getElementById('sheld')?.style;
-        clearText.hidden = !Object.keys(chatKeys).some(key => current[key]);
-        for (const { key, input, reset, themeColor, fallback, source: origin } of colorRows) {
-            const chat = chatKeys[key] && shell?.getPropertyValue(chatKeys[key]);
-            if (chatKeys[key]) origin.textContent = current[key] ? t`Custom` : effective[key] ? t`Role` : chat ? t`Chat` : t`Theme`;
-            const hex = chat || rgbaToHex(theme.getPropertyValue(themeColor).trim())?.slice(0, 7);
+        note.textContent = avatar ? t`Applies to this speaker across chat styles.`
+            : role === 'persona' ? t`Applies to all personas without individual overrides.`
+                : t`Applies to all characters without individual overrides.`;
+        clearText.hidden = !Object.values(chatKeys).some(key => current[key]);
+        for (const { key, input, reset, themeColor, fallback } of colorRows) {
+            const hex = rgbaToHex(theme.getPropertyValue(themeColor).trim())?.slice(0, 7);
             input.value = effective[key] ?? fallback?.(effective) ?? (/^#[\da-f]{6}$/i.test(hex) ? hex : '#ffffff');
             reset.disabled = !current[key];
         }
@@ -242,6 +278,9 @@ export function mountSpeakerStyleSettings({ body, details }) {
 
     function refreshTargets() {
         for (const [value, tab] of tabs) tab.setAttribute('aria-pressed', String(role === value));
+        speaker.parentElement.hidden = note.hidden = extras.hidden = !role;
+        exceptions.hidden = !!role;
+        if (!role) return showExceptions();
         const speakers = getSpeakers(role);
         const counts = new Map();
         for (const { name } of speakers) counts.set(name, (counts.get(name) ?? 0) + 1);
@@ -278,9 +317,7 @@ export function mountSpeakerStyleSettings({ body, details }) {
     }
 
     speaker.addEventListener('change', () => {
-        choices[role] = target[role] = speaker.value;
-        refresh();
-        if (source.value === 'file') void loadFonts();
+        selectTarget(role, speaker.value);
     });
     source.addEventListener('change', () => {
         update('fontSource', source.value);
@@ -290,12 +327,10 @@ export function mountSpeakerStyleSettings({ body, details }) {
     family.addEventListener('change', () => update('fontFamily', family.value));
     localFont.addEventListener('change', () => update('fontFile', localFont.value));
     details.addEventListener('toggle', () => {
-        if (!details.open) return;
-        refreshTargets();
-        if (source.value === 'file') void loadFonts();
+        if (details.open) selectTarget(role);
     });
     nameSettings.addEventListener('toggle', () => {
-        if (nameSettings.open && source.value === 'file') void loadFonts();
+        if (role && nameSettings.open && source.value === 'file') void loadFonts();
     });
     window.addEventListener('focus', () => {
         if (source.value === 'file' && localFont.getClientRects().length) void loadFonts();
@@ -304,17 +339,39 @@ export function mountSpeakerStyleSettings({ body, details }) {
         event_types.CHAT_CHANGED, event_types.PERSONA_CHANGED, event_types.PERSONA_CREATED,
         event_types.PERSONA_RENAMED, event_types.PERSONA_DELETED, event_types.CHARACTER_PAGE_LOADED,
     ]) eventSource.on(event, () => {
-        if (details.open && details.getClientRects().length) refreshTargets();
+        if (event === event_types.CHAT_CHANGED || event === event_types.PERSONA_CHANGED) delete choices.persona;
+        if (event === event_types.CHAT_CHANGED) delete choices.character;
+        if (details.open) selectTarget(role);
     });
     eventSource.on(event_types.CHARACTER_RENAMED, (before, after) => {
         if (target.character === before) target.character = after;
         if (choices.character === before) choices.character = after;
     });
     document.addEventListener(chatAppearanceChanged, () => {
-        if (details.open) refresh({ refreshFiles: false });
+        if (role && details.open) refresh({ refreshFiles: false });
     });
     eventSource.on(event_types.UI_THEME_CHANGED, () => {
-        if (details.open) refresh();
+        if (details.open) selectTarget(role);
     });
-    refresh();
+    refreshTargets();
+    return {
+        fields,
+        get active() { return Boolean(role); },
+        toChat() { role = ''; refreshTargets(); },
+        color(key) {
+            if (!role || !Object.hasOwn(chatKeys, key)) return null;
+            const property = chatKeys[key];
+            const custom = getSpeakerStyle(role, target[role])[property];
+            const fallback = getSpeakerStyle(role)[property];
+            return {
+                title: labels[property], value: custom ?? fallback, custom: !!custom,
+                source: custom ? 'Custom' : fallback ? (role === 'persona' ? 'All personas' : 'All characters') : 'Chat',
+            };
+        },
+        setColor(key, value) {
+            update(chatKeys[key], value);
+            refresh({ refreshFiles: false });
+            onTargetChange();
+        },
+    };
 }

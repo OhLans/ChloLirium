@@ -3,7 +3,6 @@ import { t } from '../../i18n.js';
 import { getThemeCharacter, power_user, setCharacterTheme } from '../../power-user.js';
 import { toolbarPlacementSetting } from '../chat-toolbar/placement.js';
 import { mountTrackerAppearanceControls } from '../story-tracker/appearance.js';
-import { mountSpeakerStyleSettings } from '../speaker-styles/settings.js';
 import { mountArtControls } from './chat-art-editor.js';
 import { bindDisplayControls } from './atelier-state.js';
 import { mountAtelier } from './atelier.js';
@@ -320,15 +319,17 @@ export function populateAppearance(pages, navRow, navigate) {
     tracker.append(trackerControls);
     mountTrackerAppearanceControls(trackerControls);
 
-    const { Glass, ColorDefaults, Artwork, Reading, Layout: layout, Details } = mountAtelier(chat, fold);
+    const { Glass, ColorDefaults, Artwork, Reading, Background, Layout: layout, Details } = mountAtelier(chat, fold);
     editableColor(ColorDefaults, take('sheldBackgroundColor'), 'Chat panel');
     nativeColor(ColorDefaults, 'user-mes-blur-tint-color-picker', 'Your message tint');
     nativeColor(ColorDefaults, 'bot-mes-blur-tint-color-picker', 'Character message tint');
     nativeColor(ColorDefaults, 'chat-tint-color-picker', 'Legacy chat tint');
-    const speakers = fold(Glass, t`Speaker styles`);
-    speakers.body.append(element('small', 'chlo-appearance-note', 'Speaker colors apply across styles. An individual speaker takes priority over role defaults and chat colors.'));
-    mountSpeakerStyleSettings(speakers);
-    const reading = fold(Reading, 'Theme typography · all styles').body;
+    function themeDefaults(section, title) {
+        const { body, details } = fold(section, title, 'atelier-theme-defaults');
+        details.hidden = true;
+        return body;
+    }
+    const reading = themeDefaults(Reading, 'Theme typography');
     friendlyValue(reading, take('messageTextFontSize'), 'Message text size', [
         ['Small', '13px'], ['Medium', '15px'], ['Large', '17px'], ['Extra large', '20px'],
     ]);
@@ -342,7 +343,8 @@ export function populateAppearance(pages, navRow, navigate) {
     friendlyValue(paragraphs, take('mesParagraphSpacingBottom'), 'Below paragraphs', [
         ['Tight', '0.3em'], ['Default', '0.6em'], ['Roomy', '1em'],
     ]);
-    const avatars = group(Artwork, 'Artwork & avatars');
+    const avatars = element('div', 'atelier-stack');
+    Artwork.append(avatars);
     selectRow(avatars, 'avatar_style', 'Avatar shape');
     addInheritance(avatars.lastChild, 'shape', 'Avatar shape');
     const hide = element('div', 'atelier-row');
@@ -350,10 +352,11 @@ export function populateAppearance(pages, navRow, navigate) {
     addInheritance(hide, 'showAvatar', 'Avatar visibility');
     avatars.append(hide);
     mountArtControls(avatars);
-    const avatarDetails = fold(avatars, 'More avatar options · all styles').body;
+    const avatarDetails = fold(Artwork, 'Avatar options').body;
     move(avatarDetails, source.querySelector(':scope > label'));
     add(avatarDetails, 'hideAvatarBorder');
-    friendlyValue(avatarDetails, take('custom-ChatAvatar'), 'Avatar size', [
+    const layouts = themeDefaults(Artwork, 'Theme artwork dimensions');
+    friendlyValue(layouts, take('custom-ChatAvatar'), 'Avatar size', [
         ['Small', '32px'], ['Medium', '40px'], ['Large', '56px'],
     ]);
     const messages = fold(Details, 'Message details & layout').body;
@@ -369,28 +372,28 @@ export function populateAppearance(pages, navRow, navigate) {
     move(messages, ...['waifuMode', 'expandMessageActions', 'messageTimerEnabled', 'messageModelIconEnabled', 'show_swipe_num_all_messages', 'quick_continue', 'quick_impersonate', 'show_group_chat_queue'].map(check));
     bindDisplayControls();
     addByCategory(messages, 'chat-general', 'visual-novel');
+    add(messages, 'customlastInContext');
     addMessageBadgeControls(fold(Details, 'Message badges & buttons').body);
-    const layouts = fold(Artwork, 'Theme artwork dimensions · all styles').body;
     for (const [category, title] of [
         ['chat-echo', 'Echo layout'], ['chat-whisper', 'Whisper layout'], ['chat-ripple', 'Ripple layout'],
     ]) addByCategory(fold(layouts, title).body, category);
-    addByCategory(fold(Reading, 'Exact typography · all styles').body, 'chat-style');
+    addByCategory(reading, 'chat-style');
 
     const size = group(layout, 'Chat window');
     layout.querySelector('.atelier-diagram').after(size);
     const composer = group(layout, 'Composer');
     addChatWindowControls(size, composer, () => nativeRange(size, 'chat_width_slider', 'Chat width'));
+    move(composer, check('compact_input_area'));
     nativeRange(group(layout, 'Interface scale · all styles'), 'font_scale', 'Interface text scale');
     group(layout, 'Top Info Bar · all styles').append(toolbarPlacementSetting());
-    const background = fold(Glass, 'Theme & interface defaults').body;
-    add(background, 'customCSS-bg-opacity', 'Default wallpaper opacity');
-    add(background, 'customCSS-bg-blur', 'Default wallpaper blur');
-    add(background, 'sheldBlurStrength', 'Default chat panel blur');
+    const wallpaper = themeDefaults(Background, 'Theme wallpaper defaults');
+    add(wallpaper, 'customCSS-bg-opacity', 'Default wallpaper opacity');
+    add(wallpaper, 'customCSS-bg-blur', 'Default wallpaper blur');
+    add(ColorDefaults, 'sheldBlurStrength', 'Default chat panel blur');
+    add(ColorDefaults, 'mobileSheldBlurStrength', 'Mobile chat panel blur');
+    const background = fold(Glass, 'Interface effects').body;
     nativeRange(background, 'blur_strength', 'Menu blur');
     move(background, check('fast_ui_mode'));
-    const phone = fold(Glass, 'On phones').body;
-    add(phone, 'mobileSheldBlurStrength', 'Mobile chat panel blur');
-    move(phone, check('compact_input_area'));
     const navigation = fold(Details, 'Navigation & portraits').body;
     move(navigation, byId('chlo-identity-settings'));
     selectRow(navigation, 'aux_field', 'Character list subtitle');

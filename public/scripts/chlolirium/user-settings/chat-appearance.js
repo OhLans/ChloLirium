@@ -14,18 +14,17 @@ import { button, element, labelInput } from './components.js';
 export function addInheritance(host, key, title) {
     const keys = Array.isArray(key) ? key : [key];
     const state = element('div', 'atelier-value');
-    const source = element('small', 'atelier-source');
     const clear = button('Reset ' + title, () => changeLook(Object.fromEntries(keys.map(k => [k, undefined]))), 'rotate-left');
     clear.classList.add('atelier-inherit');
-    state.append(source, clear);
-    host.append(state);
+    state.append(clear);
+    const select = host.querySelector(':scope > select');
+    if (select) select.before(state);
+    else host.append(state);
     function sync() {
         const { own, scope: kind } = scope();
         const overridden = keys.some(k => Object.hasOwn(own, k));
-        source.hidden = kind === 'shared';
-        source.textContent = overridden ? 'Custom' : 'Shared';
-        clear.hidden = source.hidden ? !['width', 'shape', 'showAvatar', 'time', 'tokens', 'nums'].includes(key) || !Object.hasOwn(ownValues(), key) : !overridden;
-        state.hidden = source.hidden && clear.hidden;
+        clear.hidden = kind === 'shared' ? !['width', 'shape', 'showAvatar', 'time', 'tokens', 'nums'].includes(key) || !Object.hasOwn(ownValues(), key) : !overridden;
+        state.hidden = clear.hidden;
     }
     document.addEventListener(chatAppearanceChanged, sync);
     sync();
