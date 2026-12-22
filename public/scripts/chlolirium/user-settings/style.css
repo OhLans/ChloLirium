@@ -581,29 +581,13 @@ dialog.chlo-art-editor {
 }
 
 /* The same panel is mounted in both the wand shortcut and User Settings. */
-.atelier, .atelier-top, .atelier-pane, .atelier-stack {
+.atelier, .atelier-top, .atelier-stack {
     display: grid;
     gap: 10px;
     grid-template-columns: minmax(0, 1fr);
     min-width: 0;
 }
 .atelier-top { gap: 7px; }
-.atelier-tints {
-    display: flex;
-    justify-content: flex-end;
-    gap: 9px;
-    padding: 3px;
-    button {
-        width: 30px;
-        height: 30px;
-        padding: 0;
-        border-radius: 50%;
-        border: 1px solid #fff5;
-        background: var(--swatch);
-        font-size: 0;
-    }
-    button[aria-pressed="true"] { outline: 2px solid var(--settings-accent); outline-offset: 2px; }
-}
 .atelier-row, .atelier-value { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .atelier-row { min-height: 31px; }
 .atelier-row > :first-child { margin: 0 auto 0 0; min-width: 0; overflow-wrap: anywhere; }
@@ -622,44 +606,6 @@ dialog.chlo-art-editor {
 .atelier-styles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .atelier-styles button { flex-direction: column; padding: 10px; }
 .atelier-styles img { height: 55px; max-width: 100%; }
-.atelier-presets { display: flex; gap: 6px; padding-bottom: 4px; overflow-x: auto; scrollbar-width: thin; }
-.atelier-presets button.chlo-settings-button {
-    flex: 0 0 calc((100% - 18px) / 4);
-    min-width: 0;
-    display: block;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    padding: 3px 1px 5px;
-    font-size: min(.8em, 12px);
-    border-radius: 10px;
-    background: none;
-    border-color: transparent;
-}
-.atelier-presets button img {
-    display: block;
-    width: 100%;
-    height: 44px;
-    object-fit: cover;
-    border-radius: 7px;
-    margin-bottom: 4px;
-}
-.atelier-presets .chlo-settings-button[aria-pressed=true] {
-    border-color: var(--settings-accent);
-    box-shadow: inset 0 0 0 1px var(--settings-accent);
-}
-.atelier-tabs.chlo-appearance-segments {
-    position: sticky;
-    top: 0;
-    gap: 1px;
-    z-index: 3;
-    background: color-mix(in srgb, var(--chlo-panel-tint) 93%, var(--SmartThemeBodyColor) 7%);
-    backdrop-filter: var(--chlo-panel-filter);
-}
-.atelier-tabs .chlo-settings-button { flex: 1 1 0; min-width: 0; padding: 6px 0; font-size: min(.87em, 13px); }
-.atelier > small { margin: -4px 0 0; }
-.atelier .chlo-appearance-group { gap: 8px; }
-/* Keep values aligned when a reset button appears during a drag. */
 .atelier-value { grid-area: value; font-size: .9em; min-height: 24px; font-variant-numeric: tabular-nums; }
 .atelier-value output { min-width: 40px; text-align: end; }
 .atelier-value .atelier-inherit { min-height: 23px; padding: 3px 6px; font-size: .8em; background: transparent; border: 0; }
@@ -733,11 +679,50 @@ dialog.chlo-art-editor .chlo-art-color > input[type="color"] {
 }
 .atelier :is(input, button, select, summary) { scroll-margin-block: 51px 15px; }
 .atelier { container-type: inline-size; }
-@container (max-width: 310px) {
-    .atelier-tabs .chlo-settings-button { font-size: min(.79em, 12px); flex-basis: auto; }
-    .atelier > .atelier-row > .chlo-appearance-segments { font-size: .9em; }
-    .atelier > .atelier-row > .chlo-settings-button { flex-basis: 30px; }
-    .atelier-presets button.chlo-settings-button { font-size: min(.8em, 12px); }
+.atelier-editing {
+    color: var(--settings-accent);
+    strong { font-size: .96em; font-weight: 600; }
+}
+.atelier-section > .chlo-appearance-summary {
+    min-height: 46px;
+    font-weight: 550;
+    padding-inline: 14px;
+}
+.atelier-section[open] > .chlo-appearance-summary { color: var(--settings-accent); }
+.atelier-section > .chlo-appearance-fold-body { gap: 14px; padding: 2px 14px 14px; }
+.atelier-section .chlo-appearance-group {
+    border: 0;
+    background: none;
+    padding: 0;
+    gap: 12px;
+}
+.atelier-section .chlo-appearance-group + .chlo-appearance-group {
+    padding-top: 12px;
+    border-top: 1px solid var(--settings-line);
+}
+/* Legacy theme fields use .widthNatural, even inside nested phone drawers. */
+.atelier-section .theme-setting-container .moonlit-input {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+}
+.atelier-section .atelier-stack { gap: 12px; }
+.atelier-section .chlo-appearance-choice { flex-wrap: wrap; }
+.atelier-section .chlo-appearance-choice > .chlo-appearance-segments { flex-basis: 100%; order: 2; }
+.atelier-section .chlo-appearance-choice > .atelier-value { margin-inline-start: auto; }
+.atelier-source { font-size: 11px; opacity: .73; }
+.atelier-value .atelier-inherit { min-width: 30px; min-height: 30px; }
+.atelier > .chlo-settings-button, .atelier .atelier-actions button, .atelier-personal .atelier-stack button { min-height: 39px; overflow-wrap: anywhere; }
+.atelier-actions .atelier-reset { border: 0; background: none; }
+.atelier-personal { background: none; border-color: transparent; }
+.atelier-personal .chlo-appearance-summary { font-size: .9em; }
+.atelier .atelier-row > .checkbox_label { flex: 1; }
+.atelier .atelier-value > .atelier-value { font-size: inherit; }
+@container (max-width: 320px) {
+    .atelier-section > .chlo-appearance-fold-body { padding-inline: 10px; }
+    .atelier-section .atelier-row:has(select) { flex-wrap: wrap; }
+    #user-settings-block .atelier-section .atelier-row > select { width: 100%; }
+    .atelier-section .atelier-row > label { font-size: .94em; }
 }
 dialog.chlo-art-editor .chlo-art-crop.icon {
     width: 140px;

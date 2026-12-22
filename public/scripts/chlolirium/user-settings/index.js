@@ -35,7 +35,7 @@ function expandParents(node, page) {
 
 function isSearchable(node, page) {
     for (let parent = node; parent && parent !== page; parent = parent.parentElement) {
-        if ((parent.hidden && !parent.dataset.atelierTab) || parent.classList.contains('displayNone')) return false;
+        if (parent.hidden || parent.classList.contains('displayNone')) return false;
         if (parent.style.display === 'none' && !parent.classList.contains('inline-drawer-content')) return false;
     }
     return !node.hasAttribute('data-for') && node.dataset.settingsSearch !== 'ignore';
@@ -130,8 +130,6 @@ export function initUserSettings() {
 
     function reveal(node, page) {
         navigate(page, { focus: false });
-        const tab = node.closest('[data-atelier-tab]')?.dataset.atelierTab;
-        if (tab) pages[page].querySelector('[data-atelier-open="' + tab + '"]')?.click();
         expandParents(node, pages[page]);
         if (node.tagName === 'SUMMARY' && node.parentElement.tagName === 'DETAILS') node.parentElement.open = true;
         node.focus({ preventScroll: true });

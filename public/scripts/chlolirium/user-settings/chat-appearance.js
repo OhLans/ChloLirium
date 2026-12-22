@@ -1,15 +1,35 @@
 import { eventSource, event_types } from '../../../script.js';
 import { t } from '../../i18n.js';
-import { power_user, resetChatWidth } from '../../power-user.js';
+import { power_user } from '../../power-user.js';
 import {
     chatAppearanceChanged, chatSizeControls, chatSurfaceChoices,
     messageControlRanges, messageFadeCurves,
 } from '../moonlit-echoes/src/services/chat-controls.js';
-import { getSettings as getThemeSettings } from '../moonlit-echoes/src/services/settings-service.js';
-import { updateSettingsUI } from '../moonlit-echoes/src/ui/settings-factory.js';
 import { rgbaToHex } from '../moonlit-echoes/src/utils/color.js';
-import { badgeKeys, changeLook, currentValues, scope } from './atelier-state.js';
+import { badgeKeys, changeLook, currentValues, ownValues, scope } from './atelier-state.js';
 import { button, element, labelInput } from './components.js';
+
+// The original size, badge and avatar inputs share the same inheritance
+// model as the controls created by the appearance editor.
+export function addInheritance(host, key, title) {
+    const keys = Array.isArray(key) ? key : [key];
+    const state = element('div', 'atelier-value');
+    const source = element('small', 'atelier-source');
+    const clear = button('Reset ' + title, () => changeLook(Object.fromEntries(keys.map(k => [k, undefined]))), 'rotate-left');
+    clear.classList.add('atelier-inherit');
+    state.append(source, clear);
+    host.append(state);
+    function sync() {
+        const { own, scope: kind } = scope();
+        const overridden = keys.some(k => Object.hasOwn(own, k));
+        source.hidden = kind === 'shared';
+        source.textContent = overridden ? 'Custom' : 'Shared';
+        clear.hidden = source.hidden ? !['width', 'shape', 'showAvatar', 'time', 'tokens', 'nums'].includes(key) || !Object.hasOwn(ownValues(), key) : !overridden;
+        state.hidden = source.hidden && clear.hidden;
+    }
+    document.addEventListener(chatAppearanceChanged, sync);
+    sync();
+}
 
 function choose(root, title, choices, getValue, setValue) {
     const row = element('div', 'chlo-appearance-choice');
@@ -31,7 +51,7 @@ function choose(root, title, choices, getValue, setValue) {
 
 function range(root, key, title, definitions = chatSizeControls, settings = () => power_user.chat_appearance) {
     const { min, max, step = 1, suffix } = definitions[key];
-    const row = element('label', 'chlo-appearance-slider');
+    const row = element('div', 'chlo-appearance-slider');
     const input = element('input');
     input.type = 'range';
     input.min = String(min);
@@ -39,7 +59,13 @@ function range(root, key, title, definitions = chatSizeControls, settings = () =
     input.step = String(step);
     const value = element('output', 'chlo-sizing-value');
     labelInput(input, title);
-    row.append(element('span', '', title), value, input);
+    const label = element('label', '', title);
+    input.id = definitions === chatSizeControls ? 'atelier-' + key : 'atelier-badge-' + key;
+    label.htmlFor = input.id;
+    const state = element('div', 'atelier-value');
+    addInheritance(state, badgeKeys[key] ?? key, title);
+    state.append(value);
+    row.append(label, state, input);
     root.append(row);
     const sync = () => {
         const current = definitions === chatSizeControls ? currentValues()[key] : settings()[key];
@@ -53,34 +79,6 @@ function range(root, key, title, definitions = chatSizeControls, settings = () =
     });
     document.addEventListener(chatAppearanceChanged, sync);
     sync();
-}
-
-export function addGlassControls(root) {
-    const restore = button(t`Use Atelier glass`, async () => {
-        if (scope().scope !== 'shared') return changeLook({ tint: '#201e1e', opacity: 68, blur: 3, pageBlur: 3, dim: 21, sceneBlur: 0, wallOpacity: 100, glass: true });
-        const { applyThemeSetting } = await import('../moonlit-echoes/index.js');
-        const values = {
-            sheldBackgroundColor: 'rgba(32, 30, 30, 0.68)',
-            sheldBlurStrength: '3',
-            mobileSheldBlurStrength: '3',
-            'customCSS-bg-blur': '0',
-            'customCSS-bg-opacity': '1',
-        };
-        Object.assign(getThemeSettings(), values);
-        for (const [key, value] of Object.entries(values)) applyThemeSetting(key, value);
-        updateSettingsUI(new Set(Object.keys(values)));
-        const noBlur = document.getElementById('fast_ui_mode');
-        if (noBlur.checked) noBlur.click();
-        for (const speaker of ['user', 'bot']) {
-            const picker = document.getElementById(speaker + '-mes-blur-tint-color-picker');
-            const rgba = 'rgba(0, 0, 0, 0)';
-            picker.setAttribute('color', rgba);
-            picker.dispatchEvent(new CustomEvent('change', { detail: { rgba } }));
-        }
-        changeLook({ tint: undefined, opacity: undefined, blur: undefined, dim: 21, sceneBlur: undefined, wallOpacity: undefined, glass: true });
-    });
-    restore.title = t`Use 68% charcoal, 3 px desktop and mobile blur, clear message tints, and dim the original wallpaper by 21%.`;
-    root.append(restore);
 }
 
 export function addChatSurfaceControl(reading) {
@@ -109,6 +107,7 @@ export function addMessageBadgeControls(root) {
     color.addEventListener('input', () => update('color', color.value));
     const useTheme = button(t`Use theme color`, () => update('color', null));
     colorRow.append(colorLabel, color, useTheme);
+    addInheritance(colorRow, 'badgeColor', 'Badge color');
     root.append(colorRow);
     range(root, 'opacity', t`Badge opacity`, messageControlRanges, settings);
 
@@ -118,7 +117,10 @@ export function addMessageBadgeControls(root) {
     labelInput(reveal, t`Reveal on hover`);
     reveal.addEventListener('change', () => update('revealOnHover', reveal.checked));
     visibilityRow.append(reveal, element('span', '', t`Reveal on hover`));
-    root.append(visibilityRow);
+    const revealRow = element('div', 'atelier-row');
+    revealRow.append(visibilityRow);
+    addInheritance(revealRow, 'hover', 'Reveal on hover');
+    root.append(revealRow);
 
     const fades = element('div', 'chlo-badge-fade-settings');
     fades.append(element('p', 'chlo-appearance-note', t`Hover the sender header or focus a control to reveal it. Controls stay visible on touchscreens.`));
@@ -135,6 +137,7 @@ export function addMessageBadgeControls(root) {
     messageFadeCurves.forEach((value, i) => curve.add(new Option(labels[i], value)));
     curve.addEventListener('change', () => update('fadeCurve', curve.value));
     curveRow.append(curveLabel, curve);
+    addInheritance(curveRow, 'fadeCurve', 'Fade curve');
     fades.append(curveRow);
     root.append(fades);
 
@@ -143,6 +146,7 @@ export function addMessageBadgeControls(root) {
         const themeColor = rgbaToHex(power_user.blur_tint_color ?? '');
         const swatch = current.color ?? (themeColor && /^#[\da-f]{6}$/i.test(themeColor) ? themeColor : '#383837');
         if (color.value !== swatch) color.value = swatch;
+        useTheme.hidden = scope().scope !== 'shared';
         useTheme.disabled = current.color === null;
         reveal.checked = current.revealOnHover;
         fades.hidden = !current.revealOnHover;
@@ -156,8 +160,9 @@ export function addMessageBadgeControls(root) {
 export function addChatWindowControls(size, composer, addChatWidth) {
     size.classList.add('chlo-appearance-sizing');
     composer.classList.add('chlo-appearance-sizing');
-    choose(size, 'Chat position', [['left', 'Left'], ['center', 'Center'], ['right', 'Right']],
+    const position = choose(size, 'Chat position', [['left', 'Left'], ['center', 'Center'], ['right', 'Right']],
         () => currentValues().position, value => changeLook({ position: value }));
+    addInheritance(position, 'position', 'Chat position');
     const widthRow = addChatWidth();
     if (widthRow) {
         widthRow.className = 'chlo-appearance-slider';
@@ -165,12 +170,19 @@ export function addChatWindowControls(size, composer, addChatWidth) {
         const suffix = element('span', '', '%');
         suffix.setAttribute('aria-hidden', 'true');
         value.append(widthRow.querySelector('input[type="number"]'), suffix);
-        widthRow.append(value);
+        const state = element('div', 'atelier-value');
+        addInheritance(state, 'width', 'Chat width');
+        state.append(value);
+        widthRow.append(state);
         for (const input of widthRow.querySelectorAll('input')) {
             input.addEventListener('input', event => {
-                if (scope().scope === 'shared' && power_user.chat_appearance.atelier?.width === undefined) return;
                 event.stopImmediatePropagation();
+                if (input.type === 'number' && !input.validity.valid) return;
                 if (Number.isFinite(input.valueAsNumber)) changeLook({ width: input.valueAsNumber }, input);
+            }, true);
+            input.addEventListener('change', event => {
+                event.stopImmediatePropagation();
+                input.value = currentValues().width;
             }, true);
             document.addEventListener(chatAppearanceChanged, () => { input.value = currentValues().width; });
         }
@@ -184,10 +196,11 @@ export function addChatWindowControls(size, composer, addChatWidth) {
     const reset = button(t`Reset chat layout`, () => {
         const changes = { position: 'center', width: undefined };
         for (const [key, { fallback }] of Object.entries(chatSizeControls)) changes[key] = fallback;
-        if (scope().scope === 'shared') resetChatWidth();
-        else for (const key of Object.keys(changes)) changes[key] = undefined;
+        if (scope().scope !== 'shared') {
+            for (const key of Object.keys(changes)) changes[key] = undefined;
+        }
         changeLook(changes);
     });
-    reset.title = t`Center the chat and restore the theme width and default sizing.`;
+    reset.title = t`Restore inherited window and composer dimensions.`;
     size.append(reset);
 }

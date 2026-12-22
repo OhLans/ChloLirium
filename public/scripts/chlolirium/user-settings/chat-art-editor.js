@@ -1,3 +1,4 @@
+import { addInheritance } from './chat-appearance.js';
 import { changeLook } from './atelier-state.js';
 import { effectiveAppearance } from '../moonlit-echoes/src/services/atelier.js';
 import { power_user } from '../../power-user.js';
@@ -266,11 +267,16 @@ export function mountArtControls(root) {
         if (artStyles.includes(power_user.chat_display)) openEditor(false);
     });
     const framing = button('Avatar framing', () => openEditor(false, 'character', null, true));
-    root.append(art, framing, frames);
+    for (const [control, key] of [[art, 'Art'], [framing, 'Icon'], [frames, 'Frame']]) {
+        const row = element('div', 'atelier-row');
+        row.append(control);
+        addInheritance(row, speakers.map(role => role + key), control.textContent);
+        root.append(row);
+    }
     const sync = () => {
         const style = power_user.chat_display;
-        framing.hidden = frames.hidden = illustrated(style) || style === 2;
-        art.hidden = !artStyles.includes(style);
+        framing.parentElement.hidden = frames.parentElement.hidden = illustrated(style) || style === 2;
+        art.parentElement.hidden = !artStyles.includes(style);
         art.textContent = illustrated(style) ? 'Portraits' : 'Banners';
     };
     document.addEventListener(chatAppearanceChanged, sync);

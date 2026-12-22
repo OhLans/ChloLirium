@@ -1,5 +1,5 @@
 import { describe, expect, test } from '@jest/globals';
-import { appearanceSnapshot, readThemeImport, resolveLeftRailBackground, resolveThemeAppearance, themeAppearanceKey } from '../public/scripts/chlolirium/user-settings/theme-data.js';
+import { appearanceSnapshot, readThemeImport, resolveLeftRailBackground, resolveThemeAppearance, themeAppearanceKey, withChatLayout } from '../public/scripts/chlolirium/user-settings/theme-data.js';
 
 describe('Unified UI theme format', () => {
     const controls = [
@@ -49,4 +49,20 @@ describe('Unified UI theme format', () => {
         expect(readThemeImport({ name: 'Ordinary' })).toEqual({ name: 'Ordinary', appearance: null, legacyAppearance: false });
         expect(() => readThemeImport({ name: 'Bad', [themeAppearanceKey]: [] })).toThrow('Invalid extended appearance');
     });
+});
+
+test('preserving a layout keeps chat geometry and typography without modifying either theme', () => {
+    const layout = { surface: { 3: 'air' }, height: 83, atelier: { fontSize: 18 } };
+    const current = { chat_display: 3, chat_width: 50, chat_appearance: layout, chlo_appearance: {
+        'custom-EchoAvatarWidth': '20%', 'custom-EchoAvatarMobileWidth': '24%', messageTextFontSize: '15px',
+    } };
+    const preset = { chat_display: 7, chat_width: 65, chat_appearance: { height: 95 }, chlo_appearance: {
+        'custom-EchoAvatarWidth': '25%', 'custom-EchoAvatarMobileWidth': '28%', messageTextFontSize: '16px',
+        sheldBackgroundColor: 'rgba(38, 34, 32, 0.88)',
+    } };
+    const before = JSON.stringify({ current, preset });
+    expect(withChatLayout(preset, current)).toEqual({
+        ...current, chlo_appearance: { ...current.chlo_appearance, sheldBackgroundColor: 'rgba(38, 34, 32, 0.88)' },
+    });
+    expect(JSON.stringify({ current, preset })).toBe(before);
 });

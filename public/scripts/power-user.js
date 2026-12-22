@@ -1,6 +1,6 @@
 import { systemMotion } from './chlolirium/motion.js';
 import { setChatRenderWindow } from './util/chat-render-window.js';
-import { appearanceOnlyKey, isThemeObject, readThemeImport, resolveThemeAppearance, themeAppearanceKey, themeDisplayName } from './chlolirium/user-settings/theme-data.js';
+import { appearanceOnlyKey, isThemeObject, readThemeImport, resolveThemeAppearance, themeAppearanceKey, themeDisplayName, withChatLayout } from './chlolirium/user-settings/theme-data.js';
 import { applyChatAppearance, chatStyleClasses, normalizeChatAppearance, resolveChatStyle } from './chlolirium/moonlit-echoes/src/services/chat-controls.js';
 import { settingsKey as moonlitSettingsKey } from './chlolirium/moonlit-echoes/src/services/settings-service.js';
 import { getToolbarPlacement, setToolbarPlacement, toolbarPlacementKey } from './chlolirium/chat-toolbar/placement.js';
@@ -206,6 +206,7 @@ export const power_user = {
     mesIDDisplay_enabled: false,
     hideChatAvatars_enabled: false,
     chat_appearance: null,
+    keep_chat_layout: true,
     speaker_styles: null,
     max_context_unlocked: false,
     message_token_count_enabled: false,
@@ -1545,7 +1546,8 @@ function characterThemePreset() {
 function applyThemeForCharacter(base, preset = characterThemePreset()) {
     themeBeforeCharacter = preset ? base : undefined;
     appliedCharacterTheme = preset?.name;
-    applyThemeState(preset ? mergeThemeState(base, preset) : base);
+    const next = preset ? mergeThemeState(base, preset) : base;
+    applyThemeState(power_user.keep_chat_layout ? withChatLayout(next, getThemeObject(power_user.theme)) : next);
 }
 
 function refreshCharacterTheme() {
@@ -2713,8 +2715,9 @@ function getNewTheme(parsed) {
 /** Save the account look while a character preset is temporarily applied. */
 export function getThemeSettingsForSave() {
     const storage = accountStorage.getState();
-    const base = themeBeforeCharacter;
+    let base = themeBeforeCharacter;
     if (!base) return { power_user, extension_settings, accountStorage: storage, background: background_settings };
+    if (power_user.keep_chat_layout) base = withChatLayout(base, getThemeObject(power_user.theme));
     const tracker = extension_settings[trackerSettingsKey];
     return {
         power_user: {

@@ -61,3 +61,33 @@ export function readThemeImport(data) {
     }
     return { name: data.name.trim(), appearance: withoutLegacyAppearanceToggle(data[themeAppearanceKey]) ?? null, legacyAppearance: false };
 }
+
+// Theme files keep their original layout for users who opt into it. Apply
+// account layout fields only to a fresh copy at the point of switching.
+const chatLayoutFields = [
+    'chat_display', 'chat_width', 'chat_appearance', 'hideChatAvatars_enabled', 'avatar_style', 'font_scale',
+    'timestamps_enabled', 'mesIDDisplay_enabled', 'message_token_count_enabled', 'timestamp_model_icon',
+    'timer_enabled', 'expand_message_actions', 'compact_input_area', 'media_display', 'waifuMode',
+    'show_swipe_num_all_messages', 'quick_continue', 'quick_impersonate', 'show_group_chat_queue', 'top_info_bar_placement',
+];
+const chatArtworkFields = [
+    'custom-ChatAvatar', 'mesParagraphSpacingTop', 'mesParagraphSpacingBottom', 'charNameFontSize', 'userNameFontSize',
+    'messageTextFontSize', 'messageLineHeight', 'messageTextLetterSpacing', 'justifyParagraphText',
+    'custom-EchoAvatarWidth', 'custom-EchoAvatarHeight', 'custom-EchoAvatarMobileWidth', 'custom-EchoAvatarMobileHeight',
+    'hideEchoUserIllustration', 'hideMobileEchoBackground', 'customWhisperAvatarWidth', 'customWhisperAvatarAlign',
+    'customRippleAvatarWidth', 'customRippleAvatarMobileWidth', 'hideRippleUserAvatar', 'inlineMobileMeta',
+    'increaseMobileInputSpacing', 'increaseDesktopInputSpacing', 'mobileQRsBarHeight', 'moveQRsBelowInputMobile',
+];
+
+export function withChatLayout(theme, current) {
+    const next = { ...theme };
+    for (const key of chatLayoutFields) if (Object.hasOwn(current, key)) next[key] = current[key];
+    const appearance = current[themeAppearanceKey];
+    if (appearance && theme[themeAppearanceKey]) {
+        next[themeAppearanceKey] = { ...theme[themeAppearanceKey] };
+        for (const key of chatArtworkFields) {
+            if (Object.hasOwn(appearance, key)) next[themeAppearanceKey][key] = appearance[key];
+        }
+    }
+    return next;
+}

@@ -8,16 +8,6 @@ export const fonts = {
     Inter: 'AtelierInter, sans-serif', System: 'system-ui, sans-serif', 'DM Sans': 'ChloDM, sans-serif',
 };
 
-export const looks = [
-    ['Atelier', 'lake', '#251e21', 68, 3, 21, '#fff4ea', '#f6d4c3', 'Lora'],
-    ['Rosewater', 'rose', '#492631', 64, 7, 23, '#fff3f1', '#ffcfda', 'Garamond'],
-    ['Midnight', 'moon', '#121827', 81, 10, 26, '#eef2ff', '#bbd3ff', 'Lora'],
-    ['Paper', 'paper', '#f7ebd8', 94, 2, 24, '#36291f', '#733f31', 'Georgia'],
-].map(([name, thumbnail, tint, opacity, blur, dim, ink, accent, font]) => ({
-    name, thumbnail, values: { tint, opacity, blur, dim, ink, accent, font, glass: true,
-        bold: false, italic: false, fontSize: font === 'Garamond' ? 20 : 16, nameFont: 'Garamond', nameSize: 21 },
-}));
-
 // Absent properties inherit. In particular false, 0 and a transparent panel
 // must survive saving, loading and switching between scopes.
 export const areaDefaults = { areaBlur: 6, areaSoft: 90, areaSpread: 48, areaDim: 30, areaComposer: false };
@@ -57,8 +47,7 @@ export function cleanLook(raw, style) {
     return out;
 }
 
-// Only these three layouts have a separate Canvas layer. Never spread these
-// defaults into the exportable theme, Cards, Air or another style's settings.
+// Additional Canvas defaults apply only to the styles that support them.
 const bubbles = { font: 'DM Sans', fontSize: 17, line: 155, measure: 94, spacing: 26, outline: 10, blur: 8 };
 export const canvasDefaults = {
     1: { ...bubbles, wash: 33, pad: 18, corners: 19, para: 12 },
@@ -67,12 +56,6 @@ export const canvasDefaults = {
         showNames: false, showTitle: true, dropCap: true, dividers: true, italic: true, ribbon: true },
 };
 export const canvasLimits = { pageBlur: [0, 32], measure: [55, 100], wash: [0, 85], outline: [0, 40], stack: [2, 20] };
-
-export function bookshop(style) {
-    return { ...canvasDefaults[style], glass: true, tint: '#201916', opacity: style === 2 ? 80 : 72,
-        ...style !== 2 && { showNames: true, showAvatar: true, italic: false, showTitle: false },
-        ink: '#f4e9dc', accent: '#efc9ab', sceneBlur: 0, dim: 16, wallOpacity: 100 };
-}
 
 export function cleanCanvas(raw, style) {
     const defaults = canvasDefaults[style];
@@ -94,29 +77,41 @@ export function cleanCanvas(raw, style) {
     return values;
 }
 
-// Shared can be previewed while editing a customized style. No conversation
-// identifier participates in rendering, even on profiles with older settings.
+// A surface is a navigation choice. Previewing shared values must never
+// change the selected surface or turn its defaults into saved overrides.
 export const preview = { scope: '', style: null };
 export function layers(settings) {
     const style = settings.chat_display;
-    const byStyle = cleanLook(settings.chat_atelier?.styles?.[style], style);
-    const editing = preview.style === style && preview.scope;
-    const shared = settings.chat_appearance.surface[style] ?? ([1, 5, 7].includes(style) ? 'cards' : 'canvas');
-    const surface = style === 2 ? 'canvas' : editing === 'shared' ? shared : (byStyle.surface ?? shared);
+    const db = settings.chat_atelier;
+    const { surface: legacySurface, ...legacy } = cleanLook(db?.styles?.[style], style);
+    const selected = settings.chat_appearance.surface[style] ?? ([1, 5, 7].includes(style) ? 'cards' : 'canvas');
+    const surface = style === 2 ? 'canvas' : legacySurface ?? selected;
     const canvas = surface === 'canvas' && !!canvasDefaults[style];
-    const scope = editing || (canvas || Object.keys(byStyle).length ? 'style' : 'shared');
-    return { scope, byStyle, surface, canvas };
+    const scope = preview.style === style && preview.scope === 'shared' ? 'shared' : 'style';
+    // Lazily detach a pair on its first edit. An empty object means the user
+    // reset this pair, even when other surfaces still use pre-upgrade values.
+    const saved = db?.overrides?.[style]?.[surface];
+    const own = saved == null
+        ? { ...legacy, ...canvas && cleanCanvas(db?.canvas?.[style], style) }
+        : cleanOverrides(saved, style, surface);
+    return { scope, surface, canvas, own };
+}
+
+export function cleanOverrides(raw, style, surface) {
+    if (surface === 'canvas' && canvasDefaults[style]) return cleanCanvas(raw, style);
+    const result = cleanLook(raw, style);
+    delete result.surface;
+    return result;
 }
 
 export function resolveLook(settings) {
     const style = settings.chat_display;
-    const { byStyle, scope, surface, canvas } = layers(settings);
+    const { own, scope, surface, canvas } = layers(settings);
     const shared = settings.chat_appearance;
     const values = {
         ...areaDefaults, ...canvas && canvasDefaults[style], ...shared.atelier, dim: shared.dim,
         ...canvas && style !== 2 && shared.corners != null && { corners: shared.corners },
-        ...scope === 'style' && byStyle,
-        ...canvas && scope === 'style' && cleanCanvas(settings.chat_atelier?.canvas?.[style], style),
+        ...scope === 'style' && own,
         surface,
     };
     if (canvas) {

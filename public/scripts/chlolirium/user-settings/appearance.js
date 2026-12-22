@@ -1,4 +1,4 @@
-import { eventSource, event_types } from '../../../script.js';
+import { eventSource, event_types, saveSettingsDebounced } from '../../../script.js';
 import { t } from '../../i18n.js';
 import { getThemeCharacter, power_user, setCharacterTheme } from '../../power-user.js';
 import { toolbarPlacementSetting } from '../chat-toolbar/placement.js';
@@ -7,7 +7,7 @@ import { mountSpeakerStyleSettings } from '../speaker-styles/settings.js';
 import { mountArtControls } from './chat-art-editor.js';
 import { bindDisplayControls } from './atelier-state.js';
 import { mountAtelier } from './atelier.js';
-import { addGlassControls, addChatWindowControls, addMessageBadgeControls } from './chat-appearance.js';
+import { addInheritance, addChatWindowControls, addMessageBadgeControls } from './chat-appearance.js';
 import { byId, button, check, element, group, icon, labelInput, move, nativeRange, selectRow } from './components.js';
 import { themeDisplayName } from './theme-data.js';
 
@@ -130,6 +130,19 @@ function manageThemes(root) {
     labelInput(select, t`Character theme`);
     characterRow.append(label, select);
     root.append(characterRow);
+
+    const keep = element('input');
+    keep.type = 'checkbox';
+    keep.checked = power_user.keep_chat_layout !== false;
+    const keepLabel = element('label', 'checkbox_label');
+    const keepTitle = t`Keep my chat layout when changing themes`;
+    labelInput(keep, keepTitle);
+    keepLabel.append(keep, element('span', '', keepTitle));
+    keep.addEventListener('change', () => {
+        power_user.keep_chat_layout = keep.checked;
+        saveSettingsDebounced();
+    });
+    root.append(keepLabel);
 
     const actions = fold(root, 'Theme actions', 'chlo-appearance-actions');
     const options = [
@@ -310,8 +323,8 @@ export function populateAppearance(pages, navRow, navigate) {
     tracker.append(trackerControls);
     mountTrackerAppearanceControls(trackerControls);
 
-    const { Glass, Artwork, Reading, Layout: layout, Details } = mountAtelier(chat);
-    const reading = fold(Reading, 'Theme typography').body;
+    const { Glass, Artwork, Reading, Layout: layout, Details } = mountAtelier(chat, fold);
+    const reading = fold(Reading, 'Theme typography · all styles').body;
     friendlyValue(reading, take('messageTextFontSize'), 'Message text size', [
         ['Small', '13px'], ['Medium', '15px'], ['Large', '17px'], ['Extra large', '20px'],
     ]);
@@ -328,38 +341,50 @@ export function populateAppearance(pages, navRow, navigate) {
     ]);
     const avatars = group(Artwork, 'Artwork & avatars');
     selectRow(avatars, 'avatar_style', 'Avatar shape');
-    move(avatars, check('hideChatAvatarsEnabled'));
+    addInheritance(avatars.lastChild, 'shape', 'Avatar shape');
+    const hide = element('div', 'atelier-row');
+    move(hide, check('hideChatAvatarsEnabled'));
+    addInheritance(hide, 'showAvatar', 'Avatar visibility');
+    avatars.append(hide);
     mountArtControls(avatars);
-    const avatarDetails = fold(avatars, 'More avatar options').body;
+    const avatarDetails = fold(avatars, 'More avatar options · all styles').body;
     move(avatarDetails, source.querySelector(':scope > label'));
     add(avatarDetails, 'hideAvatarBorder');
     friendlyValue(avatarDetails, take('custom-ChatAvatar'), 'Avatar size', [
         ['Small', '32px'], ['Medium', '40px'], ['Large', '56px'],
     ]);
     const messages = fold(Details, 'Message details & layout').body;
+    for (const [id, key] of [['messageTimestampsEnabled', 'time'], ['mesIDDisplayEnabled', 'nums'], ['messageTokensEnabled', 'tokens']]) {
+        const label = check(id);
+        const row = element('div', 'atelier-row');
+        row.append(label);
+        messages.append(row);
+        addInheritance(row, key, label.textContent.trim());
+    }
+    messages.append(element('h4', '', 'All styles'));
     selectRow(messages, 'media_display', 'Media style');
-    move(messages, ...['waifuMode', 'expandMessageActions', 'messageTimerEnabled', 'messageTimestampsEnabled', 'messageModelIconEnabled', 'mesIDDisplayEnabled', 'messageTokensEnabled', 'show_swipe_num_all_messages', 'quick_continue', 'quick_impersonate', 'show_group_chat_queue'].map(check));
+    move(messages, ...['waifuMode', 'expandMessageActions', 'messageTimerEnabled', 'messageModelIconEnabled', 'show_swipe_num_all_messages', 'quick_continue', 'quick_impersonate', 'show_group_chat_queue'].map(check));
     bindDisplayControls();
     addByCategory(messages, 'chat-general', 'visual-novel');
     addMessageBadgeControls(fold(Details, 'Message badges & buttons').body);
-    const layouts = fold(Artwork, 'Theme artwork dimensions').body;
+    const layouts = fold(Artwork, 'Theme artwork dimensions · all styles').body;
     for (const [category, title] of [
         ['chat-echo', 'Echo layout'], ['chat-whisper', 'Whisper layout'], ['chat-ripple', 'Ripple layout'],
     ]) addByCategory(fold(layouts, title).body, category);
-    addByCategory(fold(Reading, 'Exact typography').body, 'chat-style');
+    addByCategory(fold(Reading, 'Exact typography · all styles').body, 'chat-style');
 
     const size = group(layout, 'Chat window');
+    layout.querySelector('.atelier-diagram').after(size);
     const composer = group(layout, 'Composer');
     addChatWindowControls(size, composer, () => nativeRange(size, 'chat_width_slider', 'Chat width'));
-    nativeRange(group(layout, 'Interface scale'), 'font_scale', 'Interface text scale');
-    group(layout, 'Top Info Bar').append(toolbarPlacementSetting());
-    addGlassControls(Glass);
+    nativeRange(group(layout, 'Interface scale · all styles'), 'font_scale', 'Interface text scale');
+    group(layout, 'Top Info Bar · all styles').append(toolbarPlacementSetting());
     const background = fold(Glass, 'Theme & interface defaults').body;
     add(background, 'customCSS-bg-opacity', 'Default wallpaper opacity');
     add(background, 'customCSS-bg-blur', 'Default wallpaper blur');
     add(background, 'sheldBlurStrength', 'Default chat panel blur');
     nativeRange(background, 'blur_strength', 'Menu blur');
-    move(Glass, check('fast_ui_mode'));
+    move(background, check('fast_ui_mode'));
     const phone = fold(Glass, 'On phones').body;
     add(phone, 'mobileSheldBlurStrength', 'Mobile chat panel blur');
     move(phone, check('compact_input_area'));

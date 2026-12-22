@@ -1,6 +1,6 @@
 import { saveSettingsDebounced } from '../../../script.js';
 import { power_user } from '../../power-user.js';
-import { canvasDefaults, cleanCanvas, cleanLook, looks, scenePath } from '../moonlit-echoes/src/services/atelier.js';
+import { canvasDefaults, cleanCanvas, cleanLook, scenePath } from '../moonlit-echoes/src/services/atelier.js';
 import { chatAppearanceChanged } from '../moonlit-echoes/src/services/chat-controls.js';
 import { changeLook, currentValues, savedPresets } from './atelier-state.js';
 import { button, element, labelInput } from './components.js';
@@ -74,13 +74,13 @@ function namePreset(source, rename = false) {
     error.setAttribute('role', 'alert');
     const save = button('Save preset', () => {
         const name = field.value.trim();
-        const used = [...looks, ...savedPresets()].some(p => !(rename && p === source) && p.name.toLowerCase() === name.toLowerCase());
+        const used = savedPresets().some(p => !(rename && p === source) && p.name.toLowerCase() === name.toLowerCase());
         if (!name || used) {
             error.textContent = used ? 'That name is taken.' : 'Enter a name.';
             return;
         }
         if (rename) source.name = name;
-        else savedPresets().push({ name, values: source ? { ...source.values } : presetValues(currentValues()) });
+        else savedPresets(true).push({ name, values: source ? { ...source.values } : presetValues(currentValues()) });
         changed();
         dialog.close();
     });
@@ -98,20 +98,18 @@ function manage() {
     const { body, dialog } = sheet('Manage presets');
     function list() {
         body.replaceChildren();
-        for (const preset of [...looks, ...savedPresets()]) {
+        for (const preset of savedPresets()) {
             const row = element('div', 'atelier-row');
             row.append(element('strong', '', preset.name), button('Duplicate ' + preset.name, () => namePreset(preset), 'copy'));
-            if (!looks.includes(preset)) {
-                const ask = (title, apply) => {
-                    const { dialog, body } = sheet(title + ' preset?');
-                    body.append(element('p', '', preset.name), button(title, () => { apply(); changed(); dialog.close(); }));
-                };
-                row.append(button('Rename ' + preset.name, () => namePreset(preset, true), 'pen'),
-                    button('Update ' + preset.name, () => ask('Update', () => {
-                        preset.values = presetValues(currentValues());
-                    }), 'floppy-disk'),
-                    button('Delete ' + preset.name, () => ask('Delete', () => savedPresets().splice(savedPresets().indexOf(preset), 1)), 'trash'));
-            }
+            const ask = (title, apply) => {
+                const { dialog, body } = sheet(title + ' preset?');
+                body.append(element('p', '', preset.name), button(title, () => { apply(); changed(); dialog.close(); }));
+            };
+            row.append(button('Rename ' + preset.name, () => namePreset(preset, true), 'pen'),
+                button('Update ' + preset.name, () => ask('Update', () => {
+                    preset.values = presetValues(currentValues());
+                }), 'floppy-disk'),
+                button('Delete ' + preset.name, () => ask('Delete', () => savedPresets().splice(savedPresets().indexOf(preset), 1)), 'trash'));
             body.append(row);
         }
     }
@@ -120,34 +118,20 @@ function manage() {
     dialog.addEventListener('close', () => document.removeEventListener('chlo:presets-changed', list));
 }
 
-export function presetRail(root) {
+export function personalLooks(root) {
     const row = element('div', 'atelier-row');
-    row.append(element('strong', '', 'Appearance presets'), button('Save as', () => namePreset()), button('Manage presets', manage, 'sliders'));
-    const rail = element('div', 'atelier-presets');
+    const edit = button('Manage presets', manage, 'sliders');
+    row.append(button('Save as', () => namePreset()), edit);
+    const list = element('div', 'atelier-stack');
     const sync = () => {
-        rail.replaceChildren();
-        for (const preset of [...looks, ...savedPresets()]) {
+        list.replaceChildren();
+        for (const preset of savedPresets()) {
             const choice = button(preset.name, () => changeLook(presetValues(preset.values)));
-            // Only bundled artwork belongs on these buttons, even for imported looks.
-            const sample = looks.find(look => look.values.tint === preset.values?.tint);
-            const thumb = element('img');
-            thumb.alt = '';
-            thumb.src = scenePath + (sample?.thumbnail ?? 'bloom') + '.webp';
-            choice.title = preset.name;
-            choice.setAttribute('aria-label', preset.name);
-            choice.prepend(thumb);
-            rail.append(choice);
+            list.append(choice);
         }
+        edit.hidden = list.hidden = !list.childElementCount;
     };
-    root.append(row, rail);
+    root.append(row, list);
     document.addEventListener('chlo:presets-changed', sync);
     sync();
-    return values => {
-        const items = [...looks, ...savedPresets()];
-        for (const [i, node] of [...rail.children].entries()) {
-            const matches = Object.entries(presetValues(items[i].values)).every(([k, v]) => typeof v === 'object'
-                ? JSON.stringify(v) === JSON.stringify(values[k]) : values[k] === v);
-            node.setAttribute('aria-pressed', String(matches));
-        }
-    };
 }

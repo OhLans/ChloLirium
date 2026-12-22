@@ -79,12 +79,12 @@ test('Atelier inherits field by field by style and ignores obsolete thread overr
         expect(shared.height).toBe(100);
         expect(shared.decorations.character.design).toBe('Moonlight');
         Object.assign(preview, { style: 7, scope: 'shared' });
-        expect(resolveLook(settings)).toMatchObject({ opacity: 69, areaDim: 55, surface: 'cards' });
+        expect(resolveLook(settings)).toMatchObject({ opacity: 69, areaDim: 55, surface: 'air' });
         preview.scope = '';
         shared.atelier.areaBlur = 17;
         expect(resolveLook(settings)).toMatchObject({ areaBlur: 17, opacity: 45 });
         settings.chat_display = 5;
-        expect(layers(settings).scope).toBe('shared');
+        expect(layers(settings).scope).toBe('style');
         expect(resolveLook(settings)).toMatchObject({ areaDim: 55, opacity: 69, areaOn: false });
     } finally {
         preview.style = null;
@@ -138,4 +138,30 @@ test('saved looks reject untrusted artwork and CSS and clamp visual controls', (
         surface: 'unknown', areaSoft: -3, areaBlur: 99, opacity: 0, wallpaper: 'private', areaOn: '0',
         characterIcon: { image: 'data:image/svg+xml;base64,AAAA' }, personaArt: { image: 'https://example.org/a.png' } }, 3);
     expect(values).toEqual({ areaSoft: 0, areaBlur: 24, opacity: 0, characterIcon: artwork(3, {}, 'character'), personaArt: artwork(3, {}, 'persona') });
+});
+
+test('surface overrides inherit by field and detach independently from legacy settings', () => {
+    const base = normalizeChatAppearance({ atelier: { opacity: 73, fontSize: 17, glass: true } }, 3);
+    const db = { styles: { 3: { opacity: 68 } }, canvas: { 7: { wash: 53 } }, overrides: {
+        3: { canvas: { opacity: 0, glass: false, surface: 'air' }, cards: {} },
+        7: { cards: { wash: 11, opacity: 88 }, canvas: { stack: 17 } },
+    } };
+    const settings = { chat_appearance: base, chat_display: 3, chat_atelier: db };
+    const before = JSON.stringify(db);
+    const read = (style, surface) => {
+        settings.chat_display = style;
+        base.surface[style] = surface;
+        return resolveLook(settings);
+    };
+    expect(read(3, 'canvas')).toMatchObject({ opacity: 0, glass: false, fontSize: 17, surface: 'canvas' });
+    expect(read(3, 'cards')).toMatchObject({ opacity: 73, glass: true });
+    expect(read(3, 'air')).toMatchObject({ opacity: 68, glass: true });
+    base.atelier.fontSize = 21;
+    base.atelier.opacity = 65;
+    expect(read(3, 'canvas')).toMatchObject({ opacity: 0, fontSize: 21 });
+    expect(read(3, 'cards')).toMatchObject({ opacity: 65, fontSize: 21 });
+    expect(read(7, 'cards')).not.toHaveProperty('wash');
+    expect(read(7, 'canvas')).toMatchObject({ opacity: 65, stack: 17, wash: 30 });
+    expect(read(1, 'canvas')).toMatchObject({ opacity: 65, wash: 33 });
+    expect(JSON.stringify(db)).toEqual(before);
 });
