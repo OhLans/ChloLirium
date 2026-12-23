@@ -1,6 +1,6 @@
 import { cleanCanvas, cleanLook, effectiveAppearance, layers, preview, resolveLook } from '../public/scripts/chlolirium/moonlit-echoes/src/services/atelier.js';
 import { readFileSync } from 'node:fs';
-import { chatSurfaceForStyle, chatStyleClasses, normalizeChatAppearance, resolveChatStyle } from '../public/scripts/chlolirium/moonlit-echoes/src/services/chat-controls.js';
+import { chatSurfaceForStyle, chatStyleClasses, normalizeChatAppearance, resolveChatStyle, selectChatStyle, selectChatSurface } from '../public/scripts/chlolirium/moonlit-echoes/src/services/chat-controls.js';
 import { artwork, decoration, designs, normalizeChatArt } from '../public/scripts/chlolirium/moonlit-echoes/src/services/chat-art.js';
 
 test('style ids stay stable and old Flat settings resolve to Hush', () => {
@@ -61,6 +61,44 @@ test('all seven named layouts preserve all three surfaces without changing Docum
             expect(look.surface).toBe(surface);
             expect(look.areaOn).toBe(surface === 'air');
         }
+    }
+});
+
+test('explicit style switches carry the rendered surface across conflicting legacy choices without copying appearance', () => {
+    const settings = {
+        chat_display: 3,
+        chat_appearance: normalizeChatAppearance({ surface: { 3: 'cards', 6: 'cards' } }, 3),
+        chat_atelier: {
+            styles: { 3: { surface: 'air', opacity: 73 }, 6: { surface: 'canvas', spacing: 16 } },
+            overrides: { 6: { canvas: { height: 91 }, cards: { height: 80 }, air: { height: 62 } } },
+        },
+    };
+    const original = structuredClone(settings.chat_atelier.overrides);
+    expect(resolveLook(settings).surface).toBe('air');
+    selectChatStyle(settings, 6);
+    expect(resolveLook(settings)).toMatchObject({ surface: 'air', height: 62 });
+    expect(settings.chat_atelier.styles[6]).toEqual({ spacing: 16 });
+    selectChatSurface(settings, 'cards');
+    selectChatStyle(settings, 3);
+    expect(resolveLook(settings)).toMatchObject({ surface: 'cards', opacity: 73 });
+    selectChatStyle(settings, 6);
+    expect(resolveLook(settings)).toMatchObject({ surface: 'cards', height: 80 });
+    selectChatSurface(settings, 'canvas');
+    expect(resolveLook(settings)).toMatchObject({ surface: 'canvas', height: 91 });
+    expect(settings.chat_atelier.overrides).toEqual(original);
+});
+
+test('Document renders as Canvas and restores the previous surface even after a theme round trip', () => {
+    for (const surface of ['canvas', 'cards', 'air']) {
+        const settings = { chat_display: 3, chat_appearance: normalizeChatAppearance({ surface: { 3: surface } }, 3) };
+        selectChatStyle(settings, 2);
+        settings.chat_appearance = normalizeChatAppearance(JSON.parse(JSON.stringify(settings.chat_appearance)), 2);
+        selectChatStyle(settings, 2);
+        expect(resolveLook(settings).surface).toBe('canvas');
+        expect(selectChatSurface(settings, 'air')).toBe(false);
+        selectChatStyle(settings, 7);
+        expect(resolveLook(settings).surface).toBe(surface);
+        expect(settings.chat_appearance).not.toHaveProperty('surfaceBeforeDocument');
     }
 });
 

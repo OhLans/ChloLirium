@@ -1,5 +1,5 @@
 import { normalizeSpeakerDefaults } from '../../../speaker-styles/model.js';
-import { cleanLook, effectiveAppearance, paintLook, resolveLook, surfaces } from './atelier.js';
+import { cleanLook, effectiveAppearance, layers, paintLook, resolveLook, surfaces } from './atelier.js';
 import { illustrated, normalizeChatArt } from './chat-art.js';
 
 // Preserve the public numeric IDs. Zero was Flat and now opens Hush.
@@ -65,6 +65,9 @@ export function normalizeChatAppearance(value, style, legacyHide) {
     if (!surface[8]) surface[8] = 'canvas';
     const dim = Number.isFinite(saved?.dim) ? Math.max(0, Math.min(100, Math.round(saved.dim))) : 21;
     const appearance = { ...normalizeChatArt(saved), dim, surface, hideAvatars, position: ['left', 'right'].includes(saved?.position) ? saved.position : 'center' };
+    if (style === 2 && ['cards', 'air'].includes(saved?.surfaceBeforeDocument)) {
+        appearance.surfaceBeforeDocument = saved.surfaceBeforeDocument;
+    }
     if (saved?.atelier) appearance.atelier = cleanLook(saved.atelier);
     appearance.messageControls = normalizeMessageControls(saved?.messageControls);
     if (saved && Object.hasOwn(saved, 'speakerDefaults')) appearance.speakerDefaults = normalizeSpeakerDefaults(saved.speakerDefaults);
@@ -79,6 +82,33 @@ export function chatSurfaceForStyle(appearance, style) {
     if (!chatSurfaceChoices.includes(style)) return 'canvas';
     const value = appearance.surface[style];
     return surfaces.includes(value) ? value : [1, 5, 7].includes(style) ? 'cards' : 'canvas';
+}
+
+/** Both the surface buttons and style selector use the same navigation path.
+ * Older themes may still have a style-level surface that takes precedence. */
+export function selectChatSurface(settings, surface) {
+    const style = settings.chat_display;
+    if (!surfaces.includes(surface) || !chatSurfaceChoices.includes(style) || layers(settings).surface === surface) return false;
+    settings.chat_appearance.surface[style] = surface;
+    const legacy = settings.chat_atelier?.styles?.[style];
+    if (legacy && typeof legacy === 'object') delete legacy.surface;
+    return true;
+}
+
+/** Carry the current surface only for explicit style switches. Loading a theme
+ * still restores its saved choice. Document temporarily renders on Canvas. */
+export function selectChatStyle(settings, value) {
+    const style = resolveChatStyle(value);
+    if (settings.chat_display === style) return;
+    const appearance = settings.chat_appearance;
+    const surface = settings.chat_display === 2 ? appearance.surfaceBeforeDocument ?? 'canvas' : layers(settings).surface;
+    settings.chat_display = style;
+    if (style === 2) {
+        appearance.surfaceBeforeDocument = surface;
+    } else {
+        delete appearance.surfaceBeforeDocument;
+        selectChatSurface(settings, surface);
+    }
 }
 
 export const chatAppearanceChanged = 'chlo:chat-appearance-changed';

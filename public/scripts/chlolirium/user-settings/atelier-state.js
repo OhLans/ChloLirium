@@ -1,6 +1,6 @@
 import { eventSource, event_types, getCurrentChatId } from '../../../script.js';
 import { power_user as prefs } from '../../power-user.js';
-import { applyChatAppearance, chatAppearanceChanged, chatSizeControls, chatSurfaceChoices } from '../moonlit-echoes/src/services/chat-controls.js';
+import { applyChatAppearance, chatAppearanceChanged, chatSizeControls, selectChatSurface } from '../moonlit-echoes/src/services/chat-controls.js';
 import { artStyles, speakers } from '../moonlit-echoes/src/services/chat-art.js';
 import { cleanLook, cleanOverrides, effectiveAppearance, layers, preview, resolveLook } from '../moonlit-echoes/src/services/atelier.js';
 import { getSettings } from '../moonlit-echoes/src/services/settings-service.js';
@@ -117,15 +117,8 @@ function remember() {
 
 export function changeLook(patch, source) {
     const { surface, ...changes } = patch;
-    const style = prefs.chat_display;
-    const navigate = surface && chatSurfaceChoices.includes(style) && surface !== scope().surface;
-    if (navigate) {
-        clearHistory();
-        // Keep the per-style choice in the existing exportable surface map.
-        prefs.chat_appearance.surface[style] = surface;
-        const legacy = prefs.chat_atelier?.styles?.[style];
-        if (legacy && typeof legacy === 'object') delete legacy.surface;
-    }
+    const navigate = selectChatSurface(prefs, surface);
+    if (navigate) clearHistory();
     if (Object.keys(changes).length) {
         if (!source || drag !== source) remember();
         drag = source;

@@ -859,7 +859,40 @@ test('character themes keep the active theme and its saved settings as the fallb
     await expect(height).toHaveValue('88');
 });
 
-test('Illustrated styles remember their surfaces and keep the two portrait layouts free of icons', async ({ page }) => {
+test('changing chat style keeps the active surface across styles and Document on desktop and phone', async ({ page }) => {
+    test.setTimeout(180_000);
+    await seedConversation(page);
+    const drawer = await openAppearance(page);
+    const style = drawer.getByRole('combobox', { name: 'Chat style', exact: true });
+    const surface = drawer.getByRole('group', { name: 'Chat surface' });
+    const choose = name => surface.getByRole('button', { name, exact: true });
+    const check = async name => {
+        await expect(page.locator('body')).toHaveAttribute('data-chat-surface', name.toLowerCase());
+        await expect(choose(name)).toHaveAttribute('aria-pressed', 'true');
+    };
+    // Reproduce a previous Cards selection conflicting with Echo on Canvas.
+    await style.selectOption('Ripple');
+    await choose('Cards').click();
+    await style.selectOption('Echo');
+    await choose('Canvas').click();
+    for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const mode of ['Canvas', 'Cards', 'Air']) {
+            await choose(mode).click();
+            for (const name of ['Ripple', 'Whisper', 'Veil', 'Hush', 'Tide', 'Bubbles', 'Echo']) {
+                await style.selectOption(name);
+                await check(mode);
+            }
+            await style.selectOption('Document');
+            await expect(surface).toBeHidden();
+            await expect(page.locator('body')).toHaveAttribute('data-chat-surface', 'canvas');
+            await style.selectOption('Echo');
+            await check(mode);
+        }
+    }
+});
+
+test('Illustrated styles retain the active surface and keep the two portrait layouts free of icons', async ({ page }) => {
     await seedConversation(page);
     const drawer = await openAppearance(page);
     const style = drawer.getByRole('combobox', { name: 'Chat style', exact: true });
@@ -880,17 +913,14 @@ test('Illustrated styles remember their surfaces and keep the two portrait layou
     await expect(last.locator('.mes_text')).toHaveCSS('background-color', 'rgba(52, 34, 28, 0.94)');
     await expect(last.locator('.mes_text')).toHaveCSS('backdrop-filter', 'blur(12px)');
     await style.selectOption('Whisper');
-    await expect(surface.getByRole('button', { name: 'Canvas' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(surface.getByRole('button', { name: 'Cards' })).toHaveAttribute('aria-pressed', 'true');
     await expect(hide).not.toBeChecked();
     await expect.poll(() => last.evaluate(node => getComputedStyle(node, '::before').backgroundImage)).toContain('url(');
-    await surface.getByRole('button', { name: 'Cards' }).click();
     await expect.poll(async () => (await canvas(page)).content).toBe('none');
     await expect(last).toHaveCSS('backdrop-filter', 'blur(12px)');
     await expect(last.locator('.mes_text')).toHaveCSS('border-top-width', '0px');
     await style.selectOption('Ripple');
-    await expect(last.locator('.avatar')).toBeHidden();
-    await expect(surface.getByRole('button', { name: 'Canvas' })).toHaveAttribute('aria-pressed', 'true');
-    await surface.getByRole('button', { name: 'Cards' }).click();
+    await expect(surface.getByRole('button', { name: 'Cards' })).toHaveAttribute('aria-pressed', 'true');
     await expect(last.locator('.avatar')).toBeHidden();
     await expect(last).toHaveCSS('backdrop-filter', 'blur(12px)');
     await expect(last.locator('.mes_text')).toHaveCSS('border-top-width', '0px');
@@ -1001,6 +1031,7 @@ test('Tide and Bubbles have distinct layouts, a detached composer, and readable 
     const drawer = await openAppearance(page);
     const style = drawer.getByRole('combobox', { name: 'Chat style', exact: true });
     await style.selectOption('Tide');
+    await drawer.getByRole('button', { name: 'Cards', exact: true }).click();
     await expect.poll(async () => (await canvas(page)).content).toBe('none');
     const turn = page.locator('#chat .mes').last();
     await expect(turn.locator('.avatar')).toBeVisible();
@@ -2812,6 +2843,7 @@ test('Hush aligns both speakers’ cards and content at desktop and phone widths
     await seedConversation(page, true);
     const drawer = await openAppearance(page);
     await drawer.getByRole('combobox', { name: 'Chat style', exact: true }).selectOption('Hush');
+    await drawer.getByRole('button', { name: 'Cards', exact: true }).click();
     await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
     await expect(drawer).toBeHidden();
 
@@ -2840,6 +2872,7 @@ test('Shared glass and avatar decorations follow both speakers across style chan
     const dialog = page.getByRole('dialog', { name: 'Avatar decorations' });
     const btn = name => dialog.getByRole('button', { name, exact: true });
     await style.selectOption('Hush');
+    await drawer.getByRole('button', { name: 'Cards', exact: true }).click();
     await drawer.getByRole('button', { name: 'Edit shared defaults' }).click();
     await expandAppearance(drawer, 'Glass');
     await drawer.locator('#atelier-tint').fill('#201e1e');
@@ -3608,6 +3641,8 @@ test('Atelier scopes follow styles across conversations, preserve drafts and kee
     await expect(page.locator('body')).toHaveAttribute('data-chat-surface', 'air');
     await openAppearance(page);
     await style.selectOption('Echo');
+    await expect(page.locator('body')).toHaveAttribute('data-chat-surface', 'air');
+    await action('Cards');
     await expandAppearance(drawer, 'Glass');
     await expect(slider('Panel opacity')).toHaveValue('43');
     await drawer.getByText('My saved looks', { exact: true }).click();
@@ -3874,6 +3909,8 @@ test('Surface editor keeps Echo overrides independent and restores shared fields
     await expect(field('spacing')).toHaveValue('31');
     await expect(field('portraitWidth')).toHaveValue('18');
     await drawer.locator('#chat_display').selectOption('Whisper');
+    await expect(page.locator('body')).toHaveAttribute('data-chat-surface', 'air');
+    await action('Canvas');
     await expect(page.locator('body')).toHaveAttribute('data-chat-surface', 'canvas');
     await expect(field('opacity')).toHaveValue('65');
 });

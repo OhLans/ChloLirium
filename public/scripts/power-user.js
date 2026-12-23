@@ -1,7 +1,7 @@
 import { systemMotion } from './chlolirium/motion.js';
 import { setChatRenderWindow } from './util/chat-render-window.js';
 import { appearanceOnlyKey, isThemeObject, readThemeImport, resolveThemeAppearance, themeAppearanceKey, themeDisplayName } from './chlolirium/user-settings/theme-data.js';
-import { applyChatAppearance, chatStyleClasses, normalizeChatAppearance, resolveChatStyle } from './chlolirium/moonlit-echoes/src/services/chat-controls.js';
+import { applyChatAppearance, chatStyleClasses, normalizeChatAppearance, resolveChatStyle, selectChatStyle } from './chlolirium/moonlit-echoes/src/services/chat-controls.js';
 import { settingsKey as moonlitSettingsKey } from './chlolirium/moonlit-echoes/src/services/settings-service.js';
 import { getToolbarPlacement, setToolbarPlacement, toolbarPlacementKey } from './chlolirium/chat-toolbar/placement.js';
 import { applyIdentityAppearance, identityAppearanceSnapshot } from './chlolirium/identity-switch/index.js';
@@ -3540,7 +3540,7 @@ jQuery(() => {
 
     $('#chat_display').on('change', function () {
         const value = $(this).find(':selected').val();
-        power_user.chat_display = Number(value);
+        selectChatStyle(power_user, Number(value));
         applyChatDisplay();
     });
 
