@@ -193,6 +193,7 @@ async function checkCanvasEdges(page, name, width) {
 }
 
 test.beforeEach(async ({ page }) => {
+    await rm(path.join(dataRoot, 'default-user/speaker-styles.json'), { force: true });
     await writeFile(path.join(dataRoot, 'default-user/settings.json'), initialSettings);
     await writeFile(path.join(dataRoot, 'default-user/themes/QA initial.json'), JSON.stringify({ name: 'QA initial' }));
     await page.goto(url);
@@ -361,6 +362,12 @@ test('Speaker Styles opens below Chat Interface without a chat and search reveal
     for (const width of [1440, 390, 320]) {
         await page.setViewportSize({ width, height: 844 });
         expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        const titleEnd = await drawer.locator('#chlo-settings-heading').evaluate(heading => {
+            const text = document.createRange();
+            text.selectNodeContents(heading);
+            return text.getBoundingClientRect().right;
+        });
+        expect(titleEnd).toBeLessThan((await drawer.getByRole('button', { name: 'Save changes' }).boundingBox()).x);
     }
     await panel.getByText('Name font & effects', { exact: true }).click();
     await back.click();
@@ -513,15 +520,16 @@ test('speaker styles stay with each avatar and share controls across appearance 
     const saved = await saveAppearance(page);
     const profile = JSON.parse(await readFile(path.join(user, 'settings.json'), 'utf8'));
     expect(profile.power_user.speaker_styles).toEqual({ persona: {}, character: {} });
-    expect(saved.speaker_styles).toMatchObject({
+    const shared = JSON.parse(await readFile(path.join(user, 'speaker-styles.json'), 'utf8'));
+    expect(shared.speakers).toMatchObject({
         persona: { 'qa-persona.png': { nameColor: '#84bbd7', messageCss: 'text-align: left;', nameCss: 'text-transform: uppercase;' } },
         character: { 'qa-card.png': { nameColor: '#c191a9', fontFile, nameSize: 150, glow: true, shadow: true, gradient: true,
             glowColor: '#b284dd', shadowColor: '#253648', gradientStart: '#eaba96', gradientEnd: '#c191a9' } },
     });
     expect(await readFile(characterPng)).toEqual(originalCard);
-    const theme = await page.evaluate(async () => (await import('/scripts/power-user.js')).getThemeObject('Speaker defaults'));
-    expect(theme.chat_appearance.speakerDefaults).toEqual({ persona: {}, character: { textColor: '#e2c4ac' } });
-    expect(theme.speaker_styles).toEqual(saved.speaker_styles);
+    expect(shared.defaults).toEqual({ persona: {}, character: { textColor: '#e2c4ac' } });
+    expect(saved.speaker_styles).toEqual({ persona: {}, character: {} });
+    expect(saved.chat_appearance.speakerDefaults).toEqual({ persona: {}, character: {} });
 
     const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     try {
@@ -551,12 +559,105 @@ test('speaker styles stay with each avatar and share controls across appearance 
     }
 });
 
+test('shared speaker edits require Save and theme exceptions reset independently', async ({ page }) => {
+    test.setTimeout(180_000);
+    const user = path.join(dataRoot, 'default-user');
+    const readJSON = async file => JSON.parse(await readFile(path.join(user, file), 'utf8'));
+    const readShared = () => readJSON('speaker-styles.json');
+    const readTheme = () => readJSON('themes/QA initial.json');
+    const switchTo = value => page.evaluate(name => {
+        const select = document.getElementById('themes');
+        select.value = name;
+        select.dispatchEvent(new Event('change'));
+        return select.value;
+    }, value);
+    await seedConversation(page);
+    const drawer = await openInterfaceSettings(page, /^Speaker Styles/);
+    const panel = drawer.locator('.chlo-speaker-settings');
+    const name = panel.getByLabel('Name color', { exact: true });
+    const dialogue = panel.getByLabel('Dialogue color', { exact: true });
+    const action = label => panel.getByRole('button', { name: label, exact: true });
+    const save = drawer.getByRole('button', { name: 'Save changes' });
+    const commit = async () => {
+        const response = page.waitForResponse('**/api/themes/save');
+        await save.click();
+        expect((await response).ok()).toBe(true);
+        await expect(save).toBeEnabled();
+    };
+    await expect(panel.locator('#chlo-speaker-target')).toHaveValue('qa-card.png');
+    await expect(action('Shared')).toHaveAttribute('aria-pressed', 'true');
+    await expect(action('Make shared')).toBeHidden();
+    const original = await name.inputValue();
+    await name.fill('#123456');
+    await page.evaluate(async () => (await import('/script.js')).saveSettings());
+    await expect(readShared()).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await switchTo('Dark Lite')).toBe('Dark Lite');
+    await switchTo('QA initial');
+    await expect(name).toHaveValue(original);
+
+    await name.fill('#336699');
+    await dialogue.fill('#456789');
+    await page.route('**/api/themes/save', route => route.fulfill({ status: 500 }), { times: 1 });
+    await save.click();
+    await expect(page.getByText('Theme could not be saved', { exact: true })).toBeVisible();
+    await expect(save).toBeEnabled();
+    await expect(name).toHaveValue('#336699');
+    await expect(readShared()).rejects.toMatchObject({ code: 'ENOENT' });
+    await commit();
+    expect((await readShared()).speakers.character['qa-card.png']).toEqual({ nameColor: '#336699', dialogueColor: '#456789' });
+    expect((await readTheme()).speaker_styles.character).toEqual({});
+    await switchTo('Dark Lite');
+    await expect(name).toHaveValue('#336699');
+    await switchTo('QA initial');
+    await action('This theme').click();
+    await name.fill('#998877');
+    const source = panel.getByLabel('Font source', { exact: true });
+    await source.selectOption('installed');
+    const family = panel.getByLabel('Font name', { exact: true });
+    await family.fill('Georgia');
+    await family.press('Tab');
+    await source.selectOption('');
+    await expect(dialogue).toHaveValue('#456789');
+    await expect(panel.locator('.chlo-speaker-source').filter({ hasText: 'Shared' }).first()).toBeVisible();
+    await commit();
+    const saved = await readTheme();
+    expect(saved).not.toHaveProperty('shared_speaker_styles');
+    expect(saved.speaker_styles.character['qa-card.png']).toEqual({ nameColor: '#998877' });
+    await switchTo('Dark Lite');
+    await expect(name).toHaveValue('#336699');
+    await switchTo('QA initial');
+    await expect(name).toHaveValue('#998877');
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await action('Reset to shared').click();
+    await expect(name).toHaveValue('#336699');
+    await name.fill('#112233');
+    await page.evaluate(async () => (await import('/script.js')).saveSettings());
+    await page.reload();
+    await waitReady(page);
+    await seedConversation(page);
+    await openInterfaceSettings(page, /^Speaker Styles/);
+    await expect(name).toHaveValue('#998877');
+    await action('Make shared').click();
+    await expect(action('Shared')).toHaveAttribute('aria-pressed', 'true');
+    await expect(dialogue).toHaveValue('#456789');
+    expect((await readShared()).speakers.character['qa-card.png'].nameColor).toBe('#336699');
+    await commit();
+    expect((await readTheme()).speaker_styles.character).toEqual({});
+    await switchTo('Dark Lite');
+    await expect(name).toHaveValue('#998877');
+    await expect(dialogue).toHaveValue('#456789');
+});
+
 test('Interface settings and the shortcuts share appearance and restore it from an exported theme', async ({ page }) => {
     test.setTimeout(60_000);
     await seedConversation(page);
     await page.evaluate(async () => {
         const { changeTrackerAppearance } = await import('/scripts/chlolirium/story-tracker/appearance.js');
         changeTrackerAppearance({ x: 180, y: 145, folded: true, opacity: '65' });
+        const { setSpeakerStyle } = await import('/scripts/chlolirium/speaker-styles/index.js');
+        setSpeakerStyle('character', 'qa-card.png', { glow: true, nameColor: '#ffffff' }, 'shared');
+        setSpeakerStyle('character', 'qa-card.png', { nameColor: '#123456' }, 'theme');
     });
 
     const drawer = await openInterfaceSettings(page, /^Chat Interface/);
@@ -607,7 +708,10 @@ test('Interface settings and the shortcuts share appearance and restore it from 
     expect(snapshot.top_info_bar_placement).toBe('top');
     expect(snapshot.story_tracker_appearance).toMatchObject({ theme: false, tint: '#202f42', opacity: 73, spark: '#efbe86' });
     expect(Object.keys(snapshot.story_tracker_appearance).sort()).toEqual(['accent', 'blur', 'grudge', 'ink', 'opacity', 'sent', 'spark', 'theme', 'tint']);
+    expect(snapshot.speaker_styles.character['qa-card.png']).toEqual({ nameColor: '#123456', glow: true });
     await importAppearanceTheme(page, { ...snapshot, name: 'QA appearance round trip' });
+    // Importing an export must not implicitly save the shared preview.
+    await expect(readFile(path.join(dataRoot, 'default-user/speaker-styles.json'))).rejects.toMatchObject({ code: 'ENOENT' });
 
     await close.click();
     await openInterfaceSettings(page, /^Chat Interface/);
@@ -623,6 +727,7 @@ test('Interface settings and the shortcuts share appearance and restore it from 
     await close.click();
     await openInterfaceSettings(page, /^Theme & Colors/);
     await drawer.getByLabel('Theme preset', { exact: true }).selectOption('QA appearance round trip');
+    await expect(page.locator('#chat > .mes[data-speaker-avatar="qa-card.png"] .name_text').last()).toHaveCSS('color', 'rgb(18, 52, 86)');
     await close.click();
     await openInterfaceSettings(page, /^Chat Interface/);
     await expandAppearance(drawer, 'Layout');
@@ -649,7 +754,14 @@ test('character themes keep the active theme and its saved settings as the fallb
     await drawer.getByRole('button', { name: 'Edit shared defaults' }).click();
     await expandAppearance(drawer, 'Layout');
     await height.fill('88');
+    await page.evaluate(async () => {
+        const { setSpeakerStyle } = await import('/scripts/chlolirium/speaker-styles/index.js');
+        setSpeakerStyle('character', 'qa-card.png', { nameColor: '#224466' }, 'shared');
+        setSpeakerStyle('character', 'qa-card.png', { nameColor: '#113355' }, 'theme');
+    });
+    const name = page.locator('#chat > .mes[data-speaker-avatar="qa-card.png"] .name_text').last();
     expect((await saveAppearance(page)).chat_appearance.height).toBe(88);
+    await expect(name).toHaveCSS('color', 'rgb(17, 51, 85)');
     await close.click();
 
     const wandColors = drawer.getByRole('button', { name: 'Theme & Colors', exact: true });
@@ -674,6 +786,7 @@ test('character themes keep the active theme and its saved settings as the fallb
         name: 'QA character theme.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(characterTheme)),
     });
     await character.selectOption('QA character theme');
+    await expect(name).toHaveCSS('color', 'rgb(34, 68, 102)');
     await expect(active).toHaveValue(activeName);
     await expect(page.locator('body')).toHaveAttribute('data-chat-position', 'right');
     await expect(page.locator('body')).toHaveClass(/whisperstyle/);

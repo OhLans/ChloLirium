@@ -1,7 +1,8 @@
-import { eventSource, event_types, saveSettingsDebounced } from '../../../script.js';
+import { eventSource, event_types } from '../../../script.js';
 import { power_user } from '../../power-user.js';
 import { chatAppearanceChanged } from '../moonlit-echoes/src/services/chat-controls.js';
-import { effectBlur, normalizeSpeakerOverrides, normalizeSpeakerStyle, shadowDistance, speakerRoles } from './model.js';
+import { editSpeaker, resolveSpeakers, sharedSpeakers, speakerEntry } from './collection.js';
+import { effectBlur, normalizeSpeakerOverrides, shadowDistance, speakerRoles } from './model.js';
 
 const genericFonts = new Set(['serif', 'sans-serif', 'monospace', 'system-ui', 'cursive', 'fantasy']);
 const googleFonts = new Map();
@@ -12,24 +13,28 @@ let renderFrame;
 
 const cssString = value => '"' + CSS.escape(value) + '"';
 
-export function getSpeakerStyle(role, avatar = '') {
-    if (!avatar) return power_user.chat_appearance.speakerDefaults?.[role] ?? {};
-    const overrides = power_user.speaker_styles[role];
-    return Object.hasOwn(overrides, avatar) ? overrides[avatar] : {};
+function themeSpeakers() {
+    power_user.chat_appearance.speakerDefaults ??= { persona: {}, character: {} };
+    return { defaults: power_user.chat_appearance.speakerDefaults, speakers: power_user.speaker_styles };
 }
 
-export function setSpeakerStyle(role, avatar, change) {
-    const style = normalizeSpeakerStyle({ ...getSpeakerStyle(role, avatar), ...change });
-    if (avatar) {
-        const overrides = power_user.speaker_styles[role];
-        if (Object.keys(style).length) {
-            power_user.speaker_styles[role] = { ...overrides, [avatar]: style };
-        } else {
-            delete overrides[avatar];
-        }
-    } else {
-        power_user.chat_appearance.speakerDefaults = { ...power_user.chat_appearance.speakerDefaults, [role]: style };
-    }
+export function getSpeakerStyle(role, avatar = '', scope = 'effective') {
+    const shared = speakerEntry(sharedSpeakers, role, avatar);
+    if (scope === 'shared') return shared;
+    const local = speakerEntry(themeSpeakers(), role, avatar);
+    return scope === 'theme' ? local : { ...shared, ...local };
+}
+
+export function setSpeakerStyle(role, avatar, change, scope = 'theme') {
+    editSpeaker(scope === 'shared' ? sharedSpeakers : themeSpeakers(), role, avatar, change);
+    queueRender();
+}
+
+export function useSharedSpeaker(role, avatar, promote = false) {
+    const local = themeSpeakers();
+    if (promote) editSpeaker(sharedSpeakers, role, avatar, speakerEntry(local, role, avatar));
+    if (avatar) delete local.speakers[role][avatar];
+    else local.defaults[role] = {};
     queueRender();
 }
 
@@ -137,11 +142,12 @@ function renderStyles() {
     const rules = [];
     const files = new Set();
     const families = new Set();
+    const resolved = resolveSpeakers(sharedSpeakers, themeSpeakers());
     for (const role of speakerRoles) {
         const selector = `#sheld #chat > .mes[is_user="${role === 'persona'}"][is_system="false"]:not(.smallSysMes, .toolCall)`;
-        const defaults = getSpeakerStyle(role);
+        const defaults = resolved.defaults[role];
         addSpeakerRules(rules, selector, defaults, files, families);
-        for (const [avatar, override] of Object.entries(power_user.speaker_styles[role])) {
+        for (const [avatar, override] of Object.entries(resolved.speakers[role])) {
             addSpeakerRules(rules, selector + '[data-speaker-avatar=' + cssString(avatar) + ']',
                 { ...defaults, ...override }, files, families);
         }
@@ -167,13 +173,14 @@ function queueRender() {
 export function initSpeakerStyles() {
     power_user.speaker_styles = normalizeSpeakerOverrides(power_user.speaker_styles);
     document.addEventListener(chatAppearanceChanged, queueRender);
+    eventSource.on(event_types.UI_THEME_CHANGED, queueRender);
     eventSource.on(event_types.CHARACTER_RENAMED, (before, after) => {
-        const overrides = power_user.speaker_styles.character;
-        if (!Object.hasOwn(overrides, before)) return;
-        power_user.speaker_styles.character = { ...overrides, [after]: overrides[before] };
-        delete power_user.speaker_styles.character[before];
+        for (const { speakers } of [sharedSpeakers, themeSpeakers()]) {
+            if (!Object.hasOwn(speakers.character, before)) continue;
+            speakers.character = { ...speakers.character, [after]: speakers.character[before] };
+            delete speakers.character[before];
+        }
         queueRender();
-        saveSettingsDebounced();
     });
     renderStyles();
 }

@@ -3,7 +3,8 @@ import fs from 'node:fs';
 
 import express from 'express';
 import sanitize from 'sanitize-filename';
-import { sync as writeFileAtomicSync } from 'write-file-atomic';
+
+import { saveThemeFiles } from '../storage/speaker-styles.js';
 
 export const router = express.Router();
 
@@ -12,8 +13,14 @@ router.post('/save', (request, response) => {
         return response.sendStatus(400);
     }
 
-    const filename = path.join(request.user.directories.themes, sanitize(`${request.body.name}.json`));
-    writeFileAtomicSync(filename, JSON.stringify(request.body, null, 4), 'utf8');
+    const { shared_speaker_styles: shared, ...theme } = request.body;
+    if (shared !== undefined && (!shared?.defaults || !shared?.speakers ||
+        typeof shared.defaults !== 'object' || typeof shared.speakers !== 'object' ||
+        Array.isArray(shared.defaults) || Array.isArray(shared.speakers))) {
+        return response.sendStatus(400);
+    }
+    const filename = sanitize(`${theme.name}.json`);
+    saveThemeFiles(request.user.directories, filename, theme, shared);
 
     return response.sendStatus(200);
 });

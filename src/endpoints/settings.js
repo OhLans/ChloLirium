@@ -6,6 +6,7 @@ import _ from 'lodash';
 import { sync as writeFileAtomicSync } from 'write-file-atomic';
 import bytes from 'bytes';
 
+import { readSpeakerStyles } from '../storage/speaker-styles.js';
 import { SETTINGS_FILE } from '../constants.js';
 import { getConfigValue, generateTimestamp, removeOldBackups } from '../util.js';
 import { getAllUserHandles, getUserDirectories } from '../users.js';
@@ -277,6 +278,7 @@ router.post('/get', (request, response) => {
         textgenerationwebui_presets,
         textgenerationwebui_preset_names,
         themes,
+        shared_speaker_styles: readSpeakerStyles(request.user.directories),
         movingUIPresets,
         quickReplyPresets,
         instruct,

@@ -7,6 +7,7 @@ import { getToolbarPlacement, setToolbarPlacement, toolbarPlacementKey } from '.
 import { applyIdentityAppearance, identityAppearanceSnapshot } from './chlolirium/identity-switch/index.js';
 import { changeTrackerAppearance, trackerAppearanceSnapshot, trackerSettingsKey } from './chlolirium/story-tracker/appearance.js';
 import { themeAtelier } from './chlolirium/moonlit-echoes/src/services/atelier.js';
+import { discardSharedEdits, loadSharedSpeakers, pendingSpeakers, resolveSpeakers, sharedSpeakers } from './chlolirium/speaker-styles/collection.js';
 import { normalizeSpeakerDefaults, normalizeSpeakerOverrides } from './chlolirium/speaker-styles/model.js';
 import { Fuse, Handlebars } from '../lib.js';
 
@@ -1515,7 +1516,6 @@ function mergeThemeState(base, preset) {
     const hasLayout = isThemeObject(preset.chat_appearance);
     const layout = hasLayout ? preset.chat_appearance : base.chat_appearance;
     next.chat_appearance = normalizeChatAppearance(layout, savedStyle, next.hideChatAvatars_enabled);
-    next.chat_appearance.speakerDefaults ??= normalizeSpeakerDefaults(base.chat_appearance.speakerDefaults);
     if (!hasLayout && typeof preset.hideChatAvatars_enabled === 'boolean' && style !== chat_styles.DOCUMENT) {
         if (preset.hideChatAvatars_enabled) next.chat_appearance.hideAvatars[style] = true;
         else delete next.chat_appearance.hideAvatars[style];
@@ -1540,7 +1540,14 @@ function restoreTheme(preset = characterThemePreset()) {
     const saved = themes.find(theme => theme.name === power_user.theme);
     const base = mergeThemeState(profileAppearance, saved ?? {});
     appliedCharacterTheme = preset?.name;
-    applyThemeState(preset ? mergeThemeState(base, preset) : base);
+    discardSharedEdits();
+    const next = preset ? mergeThemeState(base, preset) : base;
+    // A theme without exceptions follows shared styles, even when assigned
+    // to a character on top of a base theme with its own exceptions.
+    const active = preset ?? saved;
+    next.chat_appearance.speakerDefaults = normalizeSpeakerDefaults(active?.chat_appearance?.speakerDefaults);
+    next.speaker_styles = active?.speaker_styles;
+    applyThemeState(next);
 }
 
 function refreshCharacterTheme() {
@@ -1729,6 +1736,11 @@ export async function loadPowerUserSettings(settings, data) {
 
     if (data.themes !== undefined) {
         themes = data.themes;
+        // Pre-theme profiles already had one set of account-wide styles.
+        loadSharedSpeakers(data.shared_speaker_styles ?? {
+            defaults: settings.power_user?.chat_appearance?.speakerDefaults,
+            speakers: settings.power_user?.speaker_styles,
+        });
     }
 
     if (data.movingUIPresets !== undefined) {
@@ -2568,6 +2580,11 @@ async function deleteTheme() {
 /** Export both appearance layers without changing the saved theme. */
 function exportTheme() {
     const theme = getThemeObject(themeDisplayName(getAppliedThemeName()) || 'UI Theme');
+    // Portable exports include the visible styles. Importing them creates
+    // local overrides and cannot replace another profile's shared collection.
+    const resolved = resolveSpeakers(sharedSpeakers, { defaults: theme.chat_appearance.speakerDefaults, speakers: theme.speaker_styles });
+    theme.chat_appearance.speakerDefaults = resolved.defaults;
+    theme.speaker_styles = resolved.speakers;
     download(JSON.stringify(theme, null, 4), `${theme.name}.json`, 'application/json');
 }
 
@@ -2632,11 +2649,12 @@ export async function saveTheme(name = undefined, theme = undefined, { select = 
     }
 
     if (!name) return;
+    const shared = typeof theme !== 'object' ? pendingSpeakers() : undefined;
     if (typeof theme !== 'object') {
         theme = getThemeObject(name);
     }
 
-    const body = JSON.stringify(theme);
+    const body = JSON.stringify(shared ? { ...theme, shared_speaker_styles: shared.snapshot } : theme);
     try {
         const response = await fetch('/api/themes/save', {
             method: 'POST',
@@ -2651,6 +2669,8 @@ export async function saveTheme(name = undefined, theme = undefined, { select = 
 
     // Match the exact submitted revision, even if a slider moved during the request.
     theme = JSON.parse(body);
+    delete theme.shared_speaker_styles;
+    shared?.commit();
     const themeIndex = themes.findIndex(item => item.name === name);
     legacyAppearanceOptions.delete(name);
     if (themeIndex === -1) {

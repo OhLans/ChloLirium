@@ -33,6 +33,23 @@
     text-wrap: balance;
 }
 
+/* Let the title wrap instead of painting over Save in narrow drawers. */
+#user-settings-block .chlo-settings-header:has(.chlo-save-theme:not([hidden])) {
+    container-type: inline-size;
+    gap: 4px;
+    padding-inline: 10px;
+
+    #chlo-settings-heading {
+        font-size: clamp(1.05em, 6cqi, 1.25em);
+        letter-spacing: .025em;
+        white-space: normal;
+        text-wrap: balance;
+        overflow-wrap: anywhere;
+    }
+
+    .chlo-save-theme { padding-inline: 9px; }
+}
+
 .chlo-settings-header h3:focus { outline: none; }
 
 .chlo-appearance-segments {

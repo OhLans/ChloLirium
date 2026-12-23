@@ -2,12 +2,13 @@ import { characters, eventSource, event_types, this_chid } from '../../../script
 import { getGroupMembers, selected_group } from '../../group-chats.js';
 import { t } from '../../i18n.js';
 import { user_avatar } from '../../personas.js';
-import { power_user } from '../../power-user.js';
+import { getAppliedThemeName, power_user } from '../../power-user.js';
 import { rgbaToHex } from '../moonlit-echoes/src/utils/color.js';
 import { chatAppearanceChanged } from '../moonlit-echoes/src/services/chat-controls.js';
 import { button, element, group, icon, labelInput } from '../user-settings/components.js';
+import { themeDisplayName } from '../user-settings/theme-data.js';
 import { effectBlur, nameSize, shadowDistance } from './model.js';
-import { getSpeakerStyle, initSpeakerStyles, setSpeakerStyle } from './index.js';
+import { getSpeakerStyle, initSpeakerStyles, setSpeakerStyle, useSharedSpeaker } from './index.js';
 
 function choice(parent, label, input) {
     const row = element('label', 'chlo-appearance-choice');
@@ -70,7 +71,48 @@ export function mountSpeakerStyleSettings(page, linksHost, openSpeaker, readChat
     const speaker = selectField(body, t`Speaker`, []);
     speaker.id = 'chlo-speaker-target';
     const note = element('small', 'chlo-appearance-note');
-    body.append(note);
+    let scope = 'shared';
+    let editingTheme;
+    const scopes = element('div', 'chlo-appearance-segments');
+    scopes.setAttribute('role', 'group');
+    scopes.setAttribute('aria-label', t`Edit speaker styles for`);
+    const sharedTab = button(t`Shared`, () => chooseScope('shared'));
+    const themeTab = button(t`This theme`, () => chooseScope('theme'));
+    scopes.append(sharedTab, themeTab);
+    const actions = element('div', 'chlo-speaker-actions');
+    const promote = button(t`Make shared`, () => inherit(true));
+    promote.title = t`Use these changes across themes when you save`;
+    const reset = button(t`Reset to shared`, () => inherit(false));
+    reset.title = t`Remove this theme’s overrides for the selected speaker`;
+    actions.append(promote, reset);
+    body.append(scopes, note, actions);
+
+    function inherit(promote) {
+        useSharedSpeaker(role, target[role] ?? '', promote);
+        chooseScope('shared');
+    }
+
+    function chooseScope(value) {
+        scope = value;
+        refresh();
+        if (source.value === 'file') void loadFonts();
+    }
+
+    function hasOverrides() {
+        return Object.keys(getSpeakerStyle(role, target[role], 'theme')).length > 0;
+    }
+
+    function refreshScope() {
+        const overrides = hasOverrides();
+        sharedTab.setAttribute('aria-pressed', String(scope === 'shared'));
+        themeTab.setAttribute('aria-pressed', String(scope === 'theme'));
+        actions.hidden = scope !== 'theme' || !overrides;
+        const name = themeDisplayName(getAppliedThemeName()) || t`this theme`;
+        note.textContent = scope === 'theme' ? t`Only changed settings override Shared in ${name}.`
+            : overrides ? t`${name} overrides some shared settings. Save to update other themes too.`
+                : t`Save to use these settings across themes.`;
+    }
+
     const fields = group(page, t`Colors`);
 
     function selectTarget(value = role, avatar) {
@@ -112,7 +154,8 @@ export function mountSpeakerStyleSettings(page, linksHost, openSpeaker, readChat
     }
 
     function update(key, value) {
-        setSpeakerStyle(role, target[role] ?? '', { [key]: value });
+        setSpeakerStyle(role, target[role] ?? '', { [key]: value }, scope);
+        refreshScope();
     }
 
     function resetButton(key, label) {
@@ -148,7 +191,7 @@ export function mountSpeakerStyleSettings(page, linksHost, openSpeaker, readChat
         colorField(fields, key, title);
     }
     const clearText = button(t`Reset speaker colors`, () => {
-        setSpeakerStyle(role, target[role] ?? '', { textColor: undefined, dialogueColor: undefined, nameColor: undefined });
+        setSpeakerStyle(role, target[role] ?? '', { textColor: undefined, dialogueColor: undefined, nameColor: undefined }, scope);
         refresh({ refreshFiles: false });
     });
     clearText.dataset.settingsSearch = 'ignore';
@@ -242,17 +285,17 @@ export function mountSpeakerStyleSettings(page, linksHost, openSpeaker, readChat
         label.append(textarea);
         cssBody.append(label);
         textarea.addEventListener('change', () => update(key, textarea.value));
-        return { key, textarea };
+        return { key, textarea, placeholder };
     });
 
     function refresh({ refreshFiles = true } = {}) {
         const avatar = target[role] ?? '';
-        const current = getSpeakerStyle(role, avatar);
-        const effective = { ...getSpeakerStyle(role), ...current };
+        const current = getSpeakerStyle(role, avatar, scope);
+        const shared = getSpeakerStyle(role, avatar, 'shared');
+        const shown = scope === 'shared' ? 'shared' : 'effective';
+        const effective = { ...getSpeakerStyle(role, '', shown), ...getSpeakerStyle(role, avatar, shown) };
         const theme = getComputedStyle(document.documentElement);
-        note.textContent = avatar ? t`Applies to this speaker across chat styles.`
-            : role === 'persona' ? t`Applies to all personas without individual overrides.`
-                : t`Applies to all characters without individual overrides.`;
+        refreshScope();
         clearText.hidden = !Object.keys(chatKeys).some(key => current[key]);
         const chat = readChat();
         for (const { key, input, reset, origin, themeColor, fallback } of colorRows) {
@@ -262,21 +305,22 @@ export function mountSpeakerStyleSettings(page, linksHost, openSpeaker, readChat
             if (input.value !== color.toLowerCase()) input.value = color;
             input.title = color;
             origin.hidden = !chatKey || !!current[key];
-            origin.textContent = effective[key] ? (role === 'persona' ? t`All personas` : t`All characters`) : t`Chat`;
+            origin.textContent = scope === 'theme' && shared[key] ? t`Shared`
+                : effective[key] ? (role === 'persona' ? t`All personas` : t`All characters`) : t`Chat`;
             reset.hidden = !current[key];
         }
         source.value = current.fontSource ?? '';
-        source.options[0].text = avatar ? t`Use role default` : t`Use theme font`;
-        source.options[1].hidden = !avatar && source.value !== 'theme';
+        source.options[0].text = scope === 'theme' ? t`Use shared` : avatar ? t`Use role default` : t`Use theme font`;
+        source.options[1].hidden = scope === 'shared' && !avatar && source.value !== 'theme';
         familyRow.hidden = !['installed', 'google'].includes(source.value);
-        family.placeholder = source.value === 'google' ? 'Cormorant Garamond' : 'Georgia';
+        family.placeholder = effective.fontFamily ?? (source.value === 'google' ? 'Cormorant Garamond' : 'Georgia');
         if (document.activeElement !== family) family.value = current.fontFamily ?? '';
         localFont.parentElement.hidden = source.value !== 'file';
         fontHelp.hidden = source.value !== 'file';
-        if (refreshFiles) showFontFiles(current.fontFile);
+        if (refreshFiles) showFontFiles(effective.fontFile);
         for (const { key, select, fields } of effects) {
             select.value = current[key] === undefined ? '' : current[key] ? 'on' : 'off';
-            select.options[0].text = avatar ? t`Use role default` : t`Default`;
+            select.options[0].text = scope === 'theme' ? t`Use shared` : avatar ? t`Use role default` : t`Default`;
             fields.hidden = effective[key] !== true;
         }
         for (const { key, slider, value, reset, bounds, unit } of sliders) {
@@ -284,7 +328,8 @@ export function mountSpeakerStyleSettings(page, linksHost, openSpeaker, readChat
             value.value = slider.value + unit;
             reset.disabled = current[key] === undefined;
         }
-        for (const { key, textarea } of cssFields) {
+        for (const { key, textarea, placeholder } of cssFields) {
+            textarea.placeholder = scope === 'theme' && shared[key] ? shared[key] : placeholder;
             if (document.activeElement !== textarea) textarea.value = current[key] ?? '';
         }
     }
@@ -300,6 +345,8 @@ export function mountSpeakerStyleSettings(page, linksHost, openSpeaker, readChat
         speaker.replaceChildren(new Option(role === 'persona' ? t`All personas` : t`All characters`, ''),
             ...speakers.map(({ avatar, name }) => new Option(counts.get(name) > 1 ? `${name} (${avatar})` : name, avatar)));
         speaker.value = target[role];
+        editingTheme = getAppliedThemeName();
+        scope = hasOverrides() ? 'theme' : 'shared';
         refresh();
     }
 
@@ -320,7 +367,7 @@ export function mountSpeakerStyleSettings(page, linksHost, openSpeaker, readChat
             .finally(() => { fontRequest = undefined; });
         try {
             fontFiles = await fontRequest;
-            showFontFiles(getSpeakerStyle(role, target[role]).fontFile);
+            showFontFiles(getSpeakerStyle(role, target[role], scope === 'shared' ? 'shared' : 'effective').fontFile);
         } catch {
             fontHelp.textContent = t`Couldn’t open the fonts folder. Reopen the style settings to try again.`;
         }
@@ -330,7 +377,10 @@ export function mountSpeakerStyleSettings(page, linksHost, openSpeaker, readChat
         selectTarget(role, speaker.value);
     });
     source.addEventListener('change', () => {
-        update('fontSource', source.value);
+        // Returning to the inherited font must also release any chosen
+        // family or file, or it can still replace the inherited face.
+        if (source.value) update('fontSource', source.value);
+        else setSpeakerStyle(role, target[role] ?? '', { fontSource: undefined, fontFamily: undefined, fontFile: undefined }, scope);
         refresh();
         if (source.value === 'file') void loadFonts();
     });
@@ -363,7 +413,10 @@ export function mountSpeakerStyleSettings(page, linksHost, openSpeaker, readChat
         if (!page.hidden) refresh({ refreshFiles: false });
     });
     eventSource.on(event_types.UI_THEME_CHANGED, () => {
-        if (!page.hidden) selectTarget();
+        if (!page.hidden) {
+            if (editingTheme === getAppliedThemeName()) refresh();
+            else selectTarget();
+        }
         if (glass.open) showExceptions();
     });
     // Keep unavailable effect and font fields out of search before the editor first opens.

@@ -149,7 +149,7 @@ function manageThemes(root) {
         });
         actions.body.append(action);
     }
-    actions.body.append(element('small', 'chlo-appearance-note', t`Export includes speaker styles, avatar filenames and custom CSS.`));
+    actions.body.append(element('small', 'chlo-appearance-note', t`Export includes shared speaker styles, avatar filenames and custom CSS.`));
     // Preserve the original actions and their handlers, including the file chooser.
     if (importFile) source.append(importFile);
 

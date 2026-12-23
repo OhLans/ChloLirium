@@ -42,6 +42,15 @@
     gap: 6px;
 }
 .chlo-speaker-settings .chlo-appearance-note { margin: 0; line-height: 1.4; }
+.chlo-speaker-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+}
+.chlo-speaker-actions > button {
+    min-height: 36px;
+    overflow-wrap: anywhere;
+}
 .chlo-speaker-selection {
     display: grid;
     gap: 5px;
