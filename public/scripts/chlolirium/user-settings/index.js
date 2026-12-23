@@ -2,7 +2,7 @@ import { currentValues, finishPreview } from './atelier-state.js';
 import { mountSpeakerStyleSettings } from '../speaker-styles/settings.js';
 import { eventSource, event_types } from '../../../script.js';
 import { t } from '../../i18n.js';
-import { getAppliedThemeName } from '../../power-user.js';
+import { getAppliedThemeName, updateTheme } from '../../power-user.js';
 import { appearancePages, populateAppearance } from './appearance.js';
 import { byId, button, element, icon } from './components.js';
 import { populatePreferences, preferencePages } from './preferences.js';
@@ -81,7 +81,19 @@ export function initUserSettings() {
         ['shortcut-colors', button(t`Theme & Colors`, () => openPage('shortcut-colors', { focus: false }))],
     ];
     appearanceTabs.append(...appearanceTabButtons.map(([, tab]) => tab));
-    top.append(back, heading, close);
+    const save = button(t`Save`, async () => {
+        save.disabled = true;
+        try {
+            await updateTheme();
+        } catch (error) {
+            console.error('Unable to save theme', error);
+        } finally {
+            save.disabled = false;
+        }
+    });
+    save.classList.add('chlo-save-theme');
+    save.setAttribute('aria-label', t`Save changes`);
+    top.append(back, heading, save, close);
     const scroll = element('div', 'chlo-settings-scroll');
     const home = element('div', 'chlo-settings-home');
     const results = element('div', 'chlo-settings-results');
@@ -92,6 +104,10 @@ export function initUserSettings() {
     for (const [id] of preferencePages) pages[id].classList.add('chlo-preference-page');
     pages.snippets.classList.add('chlo-snippets');
     const themeLabel = element('span', 'chlo-settings-badge');
+    function syncThemeLabel() {
+        themeLabel.textContent = themeDisplayName(getAppliedThemeName()) || 'Themes';
+        save.title = t`Save changes` + ' · ' + themeLabel.textContent;
+    }
     const names = Object.fromEntries(allPages.map(([id, name]) => [id, name]));
     const trail = [];
     let current = 'home';
@@ -119,6 +135,7 @@ export function initUserSettings() {
         searchRow.hidden = id !== 'home' && id !== 'search';
         back.hidden = shortcut || id === 'home' || id === 'search';
         appearanceTabs.hidden = !shortcut;
+        save.hidden = !shortcut && id !== 'interface' && !appearancePages.some(([key]) => key === id);
         drawer.classList.toggle('chlo-appearance-shortcut', shortcut);
         wandAction?.setAttribute('aria-expanded', String(shortcut));
         close.setAttribute('aria-label', shortcut ? t`Close chat appearance` : t`Close User Settings`);
@@ -128,7 +145,7 @@ export function initUserSettings() {
             : id === 'shortcut-colors' ? ['appearance-colors'] : [id];
         for (const [key, page] of Object.entries(pages)) page.hidden = !visible.includes(key);
         if (id === 'speaker-styles') speakers.open(role, avatar);
-        themeLabel.textContent = themeDisplayName(getAppliedThemeName()) || 'Themes';
+        syncThemeLabel();
         scroll.scrollTop = 0;
         if (focus) heading.focus({ preventScroll: true });
     }
@@ -211,9 +228,7 @@ export function initUserSettings() {
         openPage('snippets');
     });
 
-    eventSource.on(event_types.UI_THEME_CHANGED, () => {
-        themeLabel.textContent = themeDisplayName(getAppliedThemeName()) || 'Themes';
-    });
+    eventSource.on(event_types.UI_THEME_CHANGED, syncThemeLabel);
     for (const [key, name, detail, glyph] of categories) {
         const row = navRow(name, () => navigate(key), detail, glyph, key === 'interface' ? themeLabel : null);
         if (key === 'interface') row.classList.add('chlo-settings-category-primary');
@@ -233,7 +248,7 @@ export function initUserSettings() {
     });
     new MutationObserver(() => {
         const open = drawer.classList.contains('openDrawer');
-        if (open && !wasOpen) themeLabel.textContent = themeDisplayName(getAppliedThemeName()) || 'Themes';
+        if (open && !wasOpen) syncThemeLabel();
         railToggle?.setAttribute('aria-expanded', String(open));
         if (!open && wasOpen) {
             query.value = '';

@@ -31,7 +31,7 @@ function applyAppearanceStyles(settings) {
  * Includes settings panel, chat style and color picker
  */
 function initThemeUI() {
-    // Account settings hold live edits that may not have been saved as a theme.
+    // Initialize the profile fallback before restoring the selected theme.
     applyAppearanceStyles(getExtensionSettings());
     renderThemeSettings();
     initChatDisplaySwitcher();
@@ -126,7 +126,6 @@ function renderThemeSettings() {
 
     originalAvatarCheckbox.addEventListener('change', () => {
         settings.useOriginalAvatarImages = originalAvatarCheckbox.checked;
-        saveExtensionSettings(context);
         window.updateAvatars?.();
     });
 

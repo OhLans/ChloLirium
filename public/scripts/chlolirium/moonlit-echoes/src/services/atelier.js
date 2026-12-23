@@ -110,6 +110,24 @@ export function cleanOverrides(raw, style, surface) {
     return result;
 }
 
+// Only appearance layers travel with a theme. Saved looks are a separate
+// library. Keep empty overrides: they suppress legacy values after a reset.
+export function themeAtelier(value) {
+    const snapshot = { styles: {}, canvas: {}, overrides: {} };
+    const record = entry => entry && typeof entry === 'object' && !Array.isArray(entry);
+    for (let style = 1; style <= 8; style++) {
+        if (record(value?.styles?.[style])) snapshot.styles[style] = cleanLook(value.styles[style], style);
+        if (canvasDefaults[style] && record(value?.canvas?.[style])) snapshot.canvas[style] = cleanCanvas(value.canvas[style], style);
+        for (const surface of surfaces) {
+            const saved = value?.overrides?.[style]?.[surface];
+            if (!record(saved)) continue;
+            snapshot.overrides[style] ??= {};
+            snapshot.overrides[style][surface] = cleanOverrides(saved, style, surface);
+        }
+    }
+    return snapshot;
+}
+
 export function resolveLook(settings) {
     const style = settings.chat_display;
     const { own, scope, surface, canvas } = layers(settings);

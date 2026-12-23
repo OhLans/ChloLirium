@@ -1,4 +1,4 @@
-import { eventSource, event_types, saveSettingsDebounced } from '../../../script.js';
+import { eventSource, event_types } from '../../../script.js';
 import { t } from '../../i18n.js';
 import { getThemeCharacter, power_user, setCharacterTheme } from '../../power-user.js';
 import { toolbarPlacementSetting } from '../chat-toolbar/placement.js';
@@ -131,22 +131,10 @@ function manageThemes(root) {
     characterRow.append(label, select);
     root.append(characterRow);
 
-    const keep = element('input');
-    keep.type = 'checkbox';
-    keep.checked = power_user.keep_chat_layout !== false;
-    const keepLabel = element('label', 'checkbox_label');
-    const keepTitle = t`Keep my chat layout when changing themes`;
-    labelInput(keep, keepTitle);
-    keepLabel.append(keep, element('span', '', keepTitle));
-    keep.addEventListener('change', () => {
-        power_user.keep_chat_layout = keep.checked;
-        saveSettingsDebounced();
-    });
-    root.append(keepLabel);
+    root.append(element('small', 'chlo-appearance-note', t`Changes are previews until you save. Switching themes or reloading discards them.`));
 
     const actions = fold(root, 'Theme actions', 'chlo-appearance-actions');
     const options = [
-        ['ui-preset-update-button', 'Save changes'],
         ['ui-preset-save-button', 'Save as new theme'],
         ['ui_preset_import_button', 'Import theme'],
         ['ui_preset_export_button', 'Export theme'],
@@ -161,6 +149,7 @@ function manageThemes(root) {
         });
         actions.body.append(action);
     }
+    actions.body.append(element('small', 'chlo-appearance-note', t`Export includes speaker styles, avatar filenames and custom CSS.`));
     // Preserve the original actions and their handlers, including the file chooser.
     if (importFile) source.append(importFile);
 

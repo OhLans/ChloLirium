@@ -1,12 +1,13 @@
 import { systemMotion } from './chlolirium/motion.js';
 import { setChatRenderWindow } from './util/chat-render-window.js';
-import { appearanceOnlyKey, isThemeObject, readThemeImport, resolveThemeAppearance, themeAppearanceKey, themeDisplayName, withChatLayout } from './chlolirium/user-settings/theme-data.js';
+import { appearanceOnlyKey, isThemeObject, readThemeImport, resolveThemeAppearance, themeAppearanceKey, themeDisplayName } from './chlolirium/user-settings/theme-data.js';
 import { applyChatAppearance, chatStyleClasses, normalizeChatAppearance, resolveChatStyle } from './chlolirium/moonlit-echoes/src/services/chat-controls.js';
 import { settingsKey as moonlitSettingsKey } from './chlolirium/moonlit-echoes/src/services/settings-service.js';
 import { getToolbarPlacement, setToolbarPlacement, toolbarPlacementKey } from './chlolirium/chat-toolbar/placement.js';
 import { applyIdentityAppearance, identityAppearanceSnapshot } from './chlolirium/identity-switch/index.js';
 import { changeTrackerAppearance, trackerAppearanceSnapshot, trackerSettingsKey } from './chlolirium/story-tracker/appearance.js';
-import { normalizeSpeakerDefaults } from './chlolirium/speaker-styles/model.js';
+import { themeAtelier } from './chlolirium/moonlit-echoes/src/services/atelier.js';
+import { normalizeSpeakerDefaults, normalizeSpeakerOverrides } from './chlolirium/speaker-styles/model.js';
 import { Fuse, Handlebars } from '../lib.js';
 
 import {
@@ -206,7 +207,6 @@ export const power_user = {
     mesIDDisplay_enabled: false,
     hideChatAvatars_enabled: false,
     chat_appearance: null,
-    keep_chat_layout: true,
     speaker_styles: null,
     max_context_unlocked: false,
     message_token_count_enabled: false,
@@ -357,7 +357,9 @@ export const power_user = {
 
 let themes = [];
 let themeAppearance;
-let themeBeforeCharacter;
+// Frozen in time at startup. Legacy files can omit fields, but a live
+// preview must never become another theme's fallback or an account save.
+let profileAppearance;
 let appliedCharacterTheme;
 const legacyAppearanceOptions = new Set();
 
@@ -377,9 +379,7 @@ export function refreshLegacyThemeOptions() {
     }
     for (const name of legacy) {
         if (themes.some(theme => theme.name === name)) continue;
-        const theme = getBaseThemeObject(name);
-        theme[appearanceOnlyKey] = true;
-        themes.push(theme);
+        themes.push({ name, [appearanceOnlyKey]: true });
         legacyAppearanceOptions.add(name);
         $('#themes').append(new Option(themeDisplayName(name), name));
     }
@@ -406,6 +406,7 @@ export function setCharacterTheme(avatar, name) {
 }
 
 export function initCharacterThemes() {
+    profileAppearance = getThemeObject(power_user.theme);
     eventSource.on(event_types.CHAT_CHANGED, refreshCharacterTheme);
     eventSource.on(event_types.CHARACTER_RENAMED, (before, after) => {
         const name = power_user.character_themes[before];
@@ -420,7 +421,7 @@ export function initCharacterThemes() {
             saveSettingsDebounced();
         }
     });
-    refreshCharacterTheme();
+    restoreTheme();
 }
 
 let movingUIPresets = [];
@@ -1297,6 +1298,8 @@ function showMediaDisplayReloadPrompt() {
     );
 }
 
+// Only appearance settings belong here. Editing behavior and sampling
+// limits are account preferences, even when present in older theme files.
 const themeProperties = [
     { key: 'main_text_color', selector: '#main-text-color-picker', type: 'main' },
     { key: 'italics_text_color', selector: '#italics-color-picker', type: 'italics' },
@@ -1416,12 +1419,6 @@ const themeProperties = [
         },
     },
     {
-        key: 'enableLabMode',
-        action: () => {
-            switchMessageActions();
-        },
-    },
-    {
         key: 'hotswap_enabled',
         action: () => {
             switchHotswap();
@@ -1457,12 +1454,6 @@ const themeProperties = [
         action: () => {
             $('#show_swipe_num_all_messages').prop('checked', power_user.show_swipe_num_all_messages);
             switchSwipeNumAllMessages();
-        },
-    },
-    {
-        key: 'click_to_edit',
-        action: () => {
-            $('#click_to_edit').prop('checked', power_user.click_to_edit);
         },
     },
     {
@@ -1504,6 +1495,8 @@ function applyThemeState(theme) {
         if (action) action(oldValue, newValue);
     }
     power_user.chat_appearance = theme.chat_appearance;
+    power_user.chat_atelier = { ...power_user.chat_atelier, ...themeAtelier(theme.chat_atelier) };
+    power_user.speaker_styles = normalizeSpeakerOverrides(theme.speaker_styles);
     applyChatDisplay();
     if (theme[themeAppearanceKey]) themeAppearance?.apply(theme[themeAppearanceKey]);
     changeTrackerAppearance(theme.story_tracker_appearance, { save: false });
@@ -1513,7 +1506,7 @@ function applyThemeState(theme) {
     announceThemeChange();
 }
 
-/** Unspecified values in older presets follow the account's live appearance. */
+/** Unspecified values in older presets follow the saved fallback. */
 function mergeThemeState(base, preset) {
     const next = { ...base, ...preset };
     const savedStyle = Number(next.chat_display);
@@ -1522,7 +1515,7 @@ function mergeThemeState(base, preset) {
     const hasLayout = isThemeObject(preset.chat_appearance);
     const layout = hasLayout ? preset.chat_appearance : base.chat_appearance;
     next.chat_appearance = normalizeChatAppearance(layout, savedStyle, next.hideChatAvatars_enabled);
-    next.chat_appearance.speakerDefaults ??= base.chat_appearance.speakerDefaults;
+    next.chat_appearance.speakerDefaults ??= normalizeSpeakerDefaults(base.chat_appearance.speakerDefaults);
     if (!hasLayout && typeof preset.hideChatAvatars_enabled === 'boolean' && style !== chat_styles.DOCUMENT) {
         if (preset.hideChatAvatars_enabled) next.chat_appearance.hideAvatars[style] = true;
         else delete next.chat_appearance.hideAvatars[style];
@@ -1543,27 +1536,25 @@ function characterThemePreset() {
     return name && name !== power_user.theme ? themes.find(theme => theme.name === name) : undefined;
 }
 
-function applyThemeForCharacter(base, preset = characterThemePreset()) {
-    themeBeforeCharacter = preset ? base : undefined;
+function restoreTheme(preset = characterThemePreset()) {
+    const saved = themes.find(theme => theme.name === power_user.theme);
+    const base = mergeThemeState(profileAppearance, saved ?? {});
     appliedCharacterTheme = preset?.name;
-    const next = preset ? mergeThemeState(base, preset) : base;
-    applyThemeState(power_user.keep_chat_layout ? withChatLayout(next, getThemeObject(power_user.theme)) : next);
+    applyThemeState(preset ? mergeThemeState(base, preset) : base);
 }
 
 function refreshCharacterTheme() {
     const preset = characterThemePreset();
     if (appliedCharacterTheme === preset?.name) return false;
-    applyThemeForCharacter(themeBeforeCharacter ?? getThemeObject(power_user.theme), preset);
+    restoreTheme(preset);
     return true;
 }
 
 function applyTheme(name) {
-    const preset = themes.find(theme => theme.name === name);
-    if (!preset) return;
-    const base = mergeThemeState(themeBeforeCharacter ?? getThemeObject(power_user.theme), preset);
+    if (!themes.some(theme => theme.name === name)) return;
     power_user.theme = name;
     $('#themes').val(name);
-    applyThemeForCharacter(base);
+    restoreTheme();
 }
 
 async function applyMovingUIPreset(name) {
@@ -2523,9 +2514,11 @@ export function sortEntitiesList(entities, forceSearch, filterHelper = null) {
 /**
  * Updates the current UI theme file.
  */
-async function updateTheme() {
-    await saveTheme(getAppliedThemeName(), undefined, { select: false });
-    toastr.success('Theme saved.');
+export async function updateTheme() {
+    const name = getAppliedThemeName();
+    if (!name) return saveTheme();
+    await saveTheme(name, undefined, { select: false });
+    toastr.success(themeDisplayName(name), 'Theme saved.');
 }
 
 async function deleteTheme() {
@@ -2606,13 +2599,13 @@ async function importTheme(file) {
 
     let theme;
     if (incoming.legacyAppearance) {
-        theme = { ...(existing ?? getBaseThemeObject(name)), name };
-        theme[themeAppearanceKey] = themeAppearance.normalize(incoming.appearance);
+        theme = { ...existing, name };
+        theme[themeAppearanceKey] = themeAppearance.normalize(incoming.appearance, profileAppearance[themeAppearanceKey]);
         if (!existing || virtual) theme[appearanceOnlyKey] = true;
     } else {
         theme = getNewTheme({ ...parsed, name });
         const appearance = incoming.appearance ?? existing?.[themeAppearanceKey] ?? themeAppearance?.legacy(name);
-        if (appearance && themeAppearance) theme[themeAppearanceKey] = themeAppearance.normalize(appearance);
+        if (appearance && themeAppearance) theme[themeAppearanceKey] = themeAppearance.normalize(appearance, profileAppearance[themeAppearanceKey]);
         if (incoming.appearance && parsed[appearanceOnlyKey] === true) theme[appearanceOnlyKey] = true;
     }
     await saveTheme(name, theme, { select: false });
@@ -2643,18 +2636,21 @@ export async function saveTheme(name = undefined, theme = undefined, { select = 
         theme = getThemeObject(name);
     }
 
-    const response = await fetch('/api/themes/save', {
-        method: 'POST',
-        headers: getRequestHeaders(),
-        body: JSON.stringify(theme),
-    });
-
-    if (!response.ok) {
-        toastr.error('Check the server connection and reload the page to prevent data loss.', 'Theme could not be saved');
-        console.error('Theme could not be saved', response);
-        throw new Error('Theme could not be saved');
+    const body = JSON.stringify(theme);
+    try {
+        const response = await fetch('/api/themes/save', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+            body,
+        });
+        if (!response.ok) throw new Error('Theme could not be saved (HTTP ' + response.status + ')');
+    } catch (error) {
+        toastr.error('Keep this preview open and try saving again.', 'Theme could not be saved');
+        throw error;
     }
 
+    // Match the exact submitted revision, even if a slider moved during the request.
+    theme = JSON.parse(body);
     const themeIndex = themes.findIndex(item => item.name === name);
     legacyAppearanceOptions.delete(name);
     if (themeIndex === -1) {
@@ -2671,7 +2667,9 @@ export async function saveTheme(name = undefined, theme = undefined, { select = 
         $('#themes').val(power_user.theme);
         announceThemeChange();
     }
-    saveSettingsDebounced();
+    // Persist the selection before reporting success, including Save As.
+    // The profile payload is always independent of edits to the preview.
+    await saveSettings();
     return theme;
 }
 
@@ -2681,6 +2679,8 @@ export function getThemeObject(name) {
     if (themeAppearance) theme[themeAppearanceKey] = themeAppearance.capture();
     theme.chat_appearance = normalizeChatAppearance(power_user.chat_appearance, power_user.chat_display, power_user.hideChatAvatars_enabled);
     theme.chat_appearance.speakerDefaults ??= normalizeSpeakerDefaults();
+    theme.chat_atelier = themeAtelier(power_user.chat_atelier);
+    theme.speaker_styles = normalizeSpeakerOverrides(power_user.speaker_styles);
     theme.story_tracker_appearance = trackerAppearanceSnapshot(extension_settings[trackerSettingsKey]?.appearance);
     theme.identity_appearance = identityAppearanceSnapshot();
     theme.top_info_bar_placement = getToolbarPlacement();
@@ -2698,32 +2698,36 @@ function getBaseThemeObject(name) {
  * @returns {Theme} Theme assigned to the parsed object.
  */
 function getNewTheme(parsed) {
-    const theme = getBaseThemeObject(parsed.name);
-    for (const key in parsed) {
-        if (Object.hasOwn(theme, key)) {
-            theme[key] = parsed[key];
-        }
+    const theme = { name: parsed.name };
+    for (const { key } of themeProperties) {
+        if (Object.hasOwn(parsed, key)) theme[key] = parsed[key];
     }
+    if (isThemeObject(parsed.chat_atelier)) theme.chat_atelier = themeAtelier(parsed.chat_atelier);
+    if (isThemeObject(parsed.speaker_styles)) theme.speaker_styles = normalizeSpeakerOverrides(parsed.speaker_styles);
     if (isThemeObject(parsed.chat_appearance)) theme.chat_appearance = normalizeChatAppearance(parsed.chat_appearance, theme.chat_display, theme.hideChatAvatars_enabled);
     if (isThemeObject(parsed.story_tracker_appearance)) theme.story_tracker_appearance = trackerAppearanceSnapshot(parsed.story_tracker_appearance);
-    if (isThemeObject(parsed.identity_appearance)) theme.identity_appearance = identityAppearanceSnapshot(parsed.identity_appearance, identityAppearanceSnapshot());
+    if (isThemeObject(parsed.identity_appearance)) theme.identity_appearance = identityAppearanceSnapshot(parsed.identity_appearance, profileAppearance.identity_appearance);
     if (['chat', 'top', 'floating'].includes(parsed.top_info_bar_placement)) theme.top_info_bar_placement = parsed.top_info_bar_placement;
     if (typeof parsed.background_thumbnails_animation === 'boolean') theme.background_thumbnails_animation = parsed.background_thumbnails_animation;
     return theme;
 }
 
-/** Save the account look while a character preset is temporarily applied. */
+/**
+ * Account saves may run during any preview. Keep the legacy fallback intact
+ * and persist only the theme selection, libraries and unrelated preferences.
+ */
 export function getThemeSettingsForSave() {
     const storage = accountStorage.getState();
-    let base = themeBeforeCharacter;
+    const base = profileAppearance;
     if (!base) return { power_user, extension_settings, accountStorage: storage, background: background_settings };
-    if (power_user.keep_chat_layout) base = withChatLayout(base, getThemeObject(power_user.theme));
     const tracker = extension_settings[trackerSettingsKey];
     return {
         power_user: {
             ...power_user,
             ...Object.fromEntries(themeProperties.map(({ key }) => [key, base[key]])),
             chat_appearance: base.chat_appearance,
+            chat_atelier: { ...power_user.chat_atelier, ...base.chat_atelier },
+            speaker_styles: base.speaker_styles,
         },
         extension_settings: {
             ...extension_settings,
@@ -3483,18 +3487,15 @@ jQuery(() => {
     $('#fast_ui_mode').on('change', function () {
         power_user.fast_ui_mode = $(this).prop('checked');
         switchUiMode();
-        saveSettingsDebounced();
     });
 
     $('#waifuMode').on('change', () => {
         power_user.waifuMode = !!$('#waifuMode').prop('checked');
         switchWaifuMode();
-        saveSettingsDebounced();
     });
 
     $('#customCSS').on('input', () => {
         power_user.custom_css = String($('#customCSS').val());
-        saveSettingsDebounced();
         applyCustomCSS();
     });
 
@@ -3507,7 +3508,6 @@ jQuery(() => {
     $('#noShadowsmode').on('change', function () {
         power_user.noShadows = $(this).prop('checked');
         applyNoShadows();
-        saveSettingsDebounced();
     });
 
     $('#movingUIreset').on('click', resetMovablePanels);
@@ -3516,28 +3516,24 @@ jQuery(() => {
         const value = $(this).find(':selected').val();
         power_user.avatar_style = Number(value);
         applyAvatarStyle();
-        saveSettingsDebounced();
     });
 
     $('#chat_display').on('change', function () {
         const value = $(this).find(':selected').val();
         power_user.chat_display = Number(value);
         applyChatDisplay();
-        saveSettingsDebounced();
     });
 
     $('#toastr_position').on('change', function () {
         const value = $(this).find(':selected').val();
         power_user.toastr_position = String(value);
         applyToastrPosition();
-        saveSettingsDebounced();
     });
 
     $('#chat_width_slider').on('input', function (e, data) {
         const applyMode = data?.forced ? 'forced' : 'normal';
         power_user.chat_width = Number($(this).val());
         applyChatWidth(applyMode);
-        saveSettingsDebounced();
         setHotswapsDebounced();
     });
     $('#chat_width_slider').on('change', () => applyChatWidth('forced'));
@@ -3553,81 +3549,68 @@ jQuery(() => {
         power_user.font_scale = Number($(this).val());
         $('#font_scale_counter').val(power_user.font_scale);
         applyFontScale(applyMode);
-        saveSettingsDebounced();
     });
 
     $('input[name="blur_strength"]').on('input', async function (e) {
         power_user.blur_strength = Number($(this).val());
         $('#blur_strength_counter').val(power_user.blur_strength);
         applyBlurStrength();
-        saveSettingsDebounced();
     });
 
     $('input[name="shadow_width"]').on('input', async function (e) {
         power_user.shadow_width = Number($(this).val());
         $('#shadow_width_counter').val(power_user.shadow_width);
         applyShadowWidth();
-        saveSettingsDebounced();
     });
 
     $('#main-text-color-picker').on('change', (/** @type {ColorPickerEvent} */ evt) => {
         power_user.main_text_color = evt.detail.rgba;
         applyThemeColor('main');
-        saveSettingsDebounced();
     });
 
     $('#italics-color-picker').on('change', (/** @type {ColorPickerEvent} */ evt) => {
         power_user.italics_text_color = evt.detail.rgba;
         applyThemeColor('italics');
-        saveSettingsDebounced();
     });
 
     $('#underline-color-picker').on('change', (/** @type {ColorPickerEvent} */ evt) => {
         power_user.underline_text_color = evt.detail.rgba;
         applyThemeColor('underline');
-        saveSettingsDebounced();
     });
 
     $('#quote-color-picker').on('change', (/** @type {ColorPickerEvent} */ evt) => {
         power_user.quote_text_color = evt.detail.rgba;
         applyThemeColor('quote');
-        saveSettingsDebounced();
     });
 
     $('#blur-tint-color-picker').on('change', (/** @type {ColorPickerEvent} */ evt) => {
         power_user.blur_tint_color = evt.detail.rgba;
         applyThemeColor('blurTint');
-        saveSettingsDebounced();
     });
 
     $('#chat-tint-color-picker').on('change', (/** @type {ColorPickerEvent} */ evt) => {
         power_user.chat_tint_color = evt.detail.rgba;
         applyThemeColor('chatTint');
-        saveSettingsDebounced();
     });
 
     $('#user-mes-blur-tint-color-picker').on('change', (/** @type {ColorPickerEvent} */ evt) => {
         power_user.user_mes_blur_tint_color = evt.detail.rgba;
         applyThemeColor('userMesBlurTint');
-        saveSettingsDebounced();
     });
 
     $('#bot-mes-blur-tint-color-picker').on('change', (/** @type {ColorPickerEvent} */ evt) => {
         power_user.bot_mes_blur_tint_color = evt.detail.rgba;
         applyThemeColor('botMesBlurTint');
-        saveSettingsDebounced();
     });
 
     $('#shadow-color-picker').on('change', (/** @type {ColorPickerEvent} */ evt) => {
         power_user.shadow_color = evt.detail.rgba;
         applyThemeColor('shadow');
-        saveSettingsDebounced();
     });
 
     $('#border-color-picker').on('change', (/** @type {ColorPickerEvent} */ evt) => {
         power_user.border_color = evt.detail.rgba;
         applyThemeColor('border');
-        saveSettingsDebounced();
     });
 
     $('#themes').on('change', function () {

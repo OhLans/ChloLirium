@@ -31,7 +31,6 @@ export function setSpeakerStyle(role, avatar, change) {
         power_user.chat_appearance.speakerDefaults = { ...power_user.chat_appearance.speakerDefaults, [role]: style };
     }
     queueRender();
-    saveSettingsDebounced();
 }
 
 function nameFont(style, files, families) {

@@ -380,7 +380,6 @@ export function initIdentityControls() {
         input.checked = Boolean(settings[key]);
         input.addEventListener('change', () => {
             applyIdentityAppearance({ [key]: input.checked });
-            saveSettingsDebounced();
         });
     }
     const count = document.getElementById('chlo-switcher-count');
@@ -388,7 +387,6 @@ export function initIdentityControls() {
     count.addEventListener('change', () => {
         applyIdentityAppearance({ numCards: Math.max(1, Math.min(100, Math.round(Number(count.value) || 10))) });
         count.value = settings.numCards;
-        saveSettingsDebounced();
     });
     bindTriggers();
     syncLayoutModeClass();

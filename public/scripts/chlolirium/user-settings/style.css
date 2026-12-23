@@ -169,6 +169,13 @@
 
 .chlo-settings-button:disabled { opacity: .5; cursor: default; }
 .chlo-settings-header .chlo-settings-button { border-color: transparent; background: none; }
+.chlo-settings-header .chlo-save-theme {
+    flex: none;
+    min-height: 34px;
+    padding: 4px 12px;
+    border-color: var(--SmartThemeBorderColor);
+    background: color-mix(in srgb, currentColor 10%, transparent);
+}
 
 .chlo-settings-category,
 .chlo-settings-link {

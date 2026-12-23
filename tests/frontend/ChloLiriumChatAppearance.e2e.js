@@ -29,6 +29,7 @@ test.beforeAll(async () => {
         fitting: 'classic',
     };
     Object.assign(settings.power_user, {
+        theme: 'QA initial',
         chat_display: 3, hideChatAvatars_enabled: true, chat_appearance: { surface: {}, hideAvatars: { 3: true } }, fast_ui_mode: false, mesIDDisplay_enabled: true,
         message_token_count_enabled: true, chat_width: 52,
     });
@@ -96,6 +97,15 @@ async function openInterfaceSettings(page, section) {
     await drawer.getByRole('button', { name: /^Interface / }).click();
     await drawer.getByRole('button', { name: section }).click();
     return drawer;
+}
+
+async function saveAppearance(page) {
+    const name = await page.evaluate(async () => {
+        const { updateTheme, getAppliedThemeName } = await import('/scripts/power-user.js');
+        await updateTheme();
+        return getAppliedThemeName();
+    });
+    return JSON.parse(await readFile(path.join(dataRoot, 'default-user/themes', name + '.json'), 'utf8'));
 }
 
 async function importAppearanceTheme(page, theme) {
@@ -184,6 +194,7 @@ async function checkCanvasEdges(page, name, width) {
 
 test.beforeEach(async ({ page }) => {
     await writeFile(path.join(dataRoot, 'default-user/settings.json'), initialSettings);
+    await writeFile(path.join(dataRoot, 'default-user/themes/QA initial.json'), JSON.stringify({ name: 'QA initial' }));
     await page.goto(url);
     await waitReady(page);
 });
@@ -499,8 +510,9 @@ test('speaker styles stay with each avatar and share controls across appearance 
     await selectRole('Character');
     await expect(field('Font file')).toHaveValue(fontFile);
     await expect(field('Name color')).toHaveValue('#c191a9');
-    await page.evaluate(async () => (await import('/script.js')).saveSettings());
-    const { power_user: saved } = JSON.parse(await readFile(path.join(user, 'settings.json'), 'utf8'));
+    const saved = await saveAppearance(page);
+    const profile = JSON.parse(await readFile(path.join(user, 'settings.json'), 'utf8'));
+    expect(profile.power_user.speaker_styles).toEqual({ persona: {}, character: {} });
     expect(saved.speaker_styles).toMatchObject({
         persona: { 'qa-persona.png': { nameColor: '#84bbd7', messageCss: 'text-align: left;', nameCss: 'text-transform: uppercase;' } },
         character: { 'qa-card.png': { nameColor: '#c191a9', fontFile, nameSize: 150, glow: true, shadow: true, gradient: true,
@@ -509,7 +521,7 @@ test('speaker styles stay with each avatar and share controls across appearance 
     expect(await readFile(characterPng)).toEqual(originalCard);
     const theme = await page.evaluate(async () => (await import('/scripts/power-user.js')).getThemeObject('Speaker defaults'));
     expect(theme.chat_appearance.speakerDefaults).toEqual({ persona: {}, character: { textColor: '#e2c4ac' } });
-    expect(theme).not.toHaveProperty('speaker_styles');
+    expect(theme.speaker_styles).toEqual(saved.speaker_styles);
 
     const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     try {
@@ -610,7 +622,6 @@ test('Interface settings and the shortcuts share appearance and restore it from 
     await drawer.getByLabel('Spark', { exact: true }).fill('#aa1166');
     await close.click();
     await openInterfaceSettings(page, /^Theme & Colors/);
-    await drawer.getByRole('checkbox', { name: 'Keep my chat layout when changing themes' }).uncheck();
     await drawer.getByLabel('Theme preset', { exact: true }).selectOption('QA appearance round trip');
     await close.click();
     await openInterfaceSettings(page, /^Chat Interface/);
@@ -629,7 +640,7 @@ test('Interface settings and the shortcuts share appearance and restore it from 
     await expect(page.locator('#chlo-tracker')).toHaveCSS('--tracker-spark', '#efbe86');
 });
 
-test('character themes keep the active theme and its live settings as the fallback', async ({ page }) => {
+test('character themes keep the active theme and its saved settings as the fallback', async ({ page }) => {
     test.setTimeout(60_000);
     await seedConversation(page);
     const drawer = await openInterfaceSettings(page, /^Chat Interface/);
@@ -638,13 +649,13 @@ test('character themes keep the active theme and its live settings as the fallba
     await drawer.getByRole('button', { name: 'Edit shared defaults' }).click();
     await expandAppearance(drawer, 'Layout');
     await height.fill('88');
+    expect((await saveAppearance(page)).chat_appearance.height).toBe(88);
     await close.click();
 
     const wandColors = drawer.getByRole('button', { name: 'Theme & Colors', exact: true });
     const closeWand = drawer.getByRole('button', { name: 'Close chat appearance' });
     await openAppearance(page);
     await wandColors.click();
-    await drawer.getByRole('checkbox', { name: 'Keep my chat layout when changing themes' }).uncheck();
     const active = drawer.getByLabel('Theme preset', { exact: true });
     const character = drawer.getByLabel('Character theme', { exact: true });
     const activeName = await active.inputValue();
@@ -698,7 +709,7 @@ test('character themes keep the active theme and its live settings as the fallba
     expect(saved.power_user).toMatchObject({
         theme: activeName, chat_display: 3, chat_width: 52,
         character_themes: { 'qa-card.png': 'QA character theme' },
-        chat_appearance: { position: 'center', height: 88 },
+        chat_appearance: { position: 'center', height: 100 },
     });
     expect(saved.extension_settings.chloStoryTracker.appearance.spark).toBe('#d8ae5d');
 
@@ -776,11 +787,11 @@ test('Illustrated styles remember their surfaces and keep the two portrait layou
     await style.selectOption('Echo');
     await expect(hide).toBeChecked();
     await expect(surface.getByRole('button', { name: 'Cards' })).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(async () => {
-        const data = JSON.parse(await readFile(path.join(dataRoot, 'default-user/settings.json'), 'utf8'));
-        const prefs = data.power_user.chat_appearance;
-        return [data.power_user.chat_display, prefs?.surface, prefs?.hideAvatars, data.power_user.chat_atelier?.styles];
-    }).toEqual([3, { 3: 'cards', 4: 'cards', 6: 'cards', 8: 'cards' }, { 3: true }, undefined]);
+    const saved = await saveAppearance(page);
+    expect(saved.chat_display).toBe(3);
+    expect(saved.chat_appearance.surface).toEqual({ 3: 'cards', 4: 'cards', 6: 'cards', 8: 'cards' });
+    expect(saved.chat_appearance.hideAvatars).toEqual({ 3: true });
+    expect(saved.chat_atelier.styles).toEqual({});
     await page.reload();
     await waitReady(page);
     await openAppearance(page);
@@ -1078,7 +1089,6 @@ test('Detached turns use the available width without an outer frame, and reset r
     const lastId = await seedConversation(page, true);
     const drawer = await openAppearance(page);
     await drawer.getByRole('button', { name: 'Theme & Colors', exact: true }).click();
-    await drawer.getByRole('checkbox', { name: 'Keep my chat layout when changing themes' }).uncheck();
     await drawer.getByRole('combobox', { name: 'Theme preset' }).selectOption({ label: 'Celestial Macaron' });
     await drawer.getByRole('button', { name: 'Chat Interface', exact: true }).click();
     const layout = page.locator('#sheld');
@@ -1128,10 +1138,9 @@ test('Detached turns use the available width without an outer frame, and reset r
     expect(frame.x + frame.width / 2).toBeCloseTo(720, 0);
     expect(frame.width).toBeCloseTo(1440 * .58, 0);
     expect(frame.height).toBeGreaterThan(800);
-    await expect.poll(async () => {
-        const { power_user: saved } = JSON.parse(await readFile(path.join(dataRoot, 'default-user/settings.json'), 'utf8'));
-        return [saved.chat_width, saved.chat_appearance?.position, saved.chat_appearance?.height, saved.chat_appearance?.inputWidth];
-    }).toEqual([58, 'center', 100, 100]);
+    const saved = await saveAppearance(page);
+    expect(saved.chat_width).toBe(58);
+    expect(saved.chat_appearance).toMatchObject({ position: 'center', height: 100, inputWidth: 100 });
 });
 
 test('message badges share a saved tint and reveal from the header or keyboard focus', async ({ page, browser }) => {
@@ -1238,10 +1247,8 @@ test('message badges share a saved tint and reveal from the header or keyboard f
     await leaveMessage();
     await expect(badge).toHaveCSS('opacity', '0');
     await expect.poll(() => readTint(last.locator('.tokenCounterDisplay')).then(rgba => rgba[3])).toBe(107);
-    await expect.poll(async () => {
-        const file = JSON.parse(await readFile(path.join(dataRoot, 'default-user/settings.json'), 'utf8'));
-        return file.power_user.chat_appearance.messageControls;
-    }).toEqual({ color: '#865d6e', opacity: 42, revealOnHover: true, fadeIn: 75, fadeOut: 300, fadeCurve: 'linear' });
+    const saved = await saveAppearance(page);
+    expect(saved.chat_appearance.messageControls).toEqual({ color: '#865d6e', opacity: 42, revealOnHover: true, fadeIn: 75, fadeOut: 300, fadeCurve: 'linear' });
 
     const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     try {
@@ -2759,10 +2766,8 @@ test('Shared glass and avatar decorations follow both speakers across style chan
     await expect(turn.locator('.chlo-frame .halo')).toHaveCSS('animation-play-state', 'paused');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await expect(turn.locator('.chlo-frame .halo')).toHaveCSS('animation-name', 'none');
-    await expect.poll(async () => {
-        const saved = JSON.parse(await readFile(path.join(dataRoot, 'default-user/settings.json'), 'utf8'));
-        return saved.power_user.chat_appearance.decorations.character.design;
-    }).toBe('Frost');
+    const saved = await saveAppearance(page);
+    expect(saved.chat_appearance.decorations.character.design).toBe('Frost');
     await page.reload();
     await waitReady(page);
     await seedConversation(page);
@@ -3473,7 +3478,7 @@ test('Atelier scopes follow styles across conversations, preserve drafts and kee
     expect(await page.evaluate(async () => (await import('/script.js')).getCurrentChatId())).toEqual(files[0]);
     await expect(draft).toHaveValue('An unsent thought');
     expect(await readFile(path.join(folder, files[1] + '.jsonl'), 'utf8')).toBe(source);
-    await page.evaluate(async () => (await import('/script.js')).saveSettings());
+    await saveAppearance(page);
     await page.reload();
     await waitReady(page);
     await open(files[1]);
@@ -3671,7 +3676,7 @@ test('Canvas reading controls stay with their own layout across surface switches
     await expect(drawer.locator('#atelier-opacity')).toHaveValue('94');
     expect(await shared()).toEqual({ ...base, surface: { ...base.surface, 7: 'canvas', 1: 'canvas' } });
     await style.selectOption('Document');
-    await page.evaluate(async () => (await import('/script.js')).saveSettings());
+    await saveAppearance(page);
     await page.reload();
     await waitReady(page);
     await seedConversation(page, true, false, 24);
@@ -3738,7 +3743,7 @@ test('Surface editor keeps Echo overrides independent and restores shared fields
     await action('Reset Portrait width');
     await expect(field('portraitWidth')).toHaveValue('18');
     await expect(field('opacity')).toHaveValue('0');
-    await page.evaluate(async () => (await import('/script.js')).saveSettings());
+    await saveAppearance(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
     await waitReady(page);
@@ -3760,40 +3765,113 @@ test('Surface editor keeps Echo overrides independent and restores shared fields
     await expect(field('opacity')).toHaveValue('65');
 });
 
-test('Layout protection keeps geometry through theme and character changes while applying new colors', async ({ page }) => {
+test('a failed phone save keeps the preview available without changing the saved theme', async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const drawer = await openInterfaceSettings(page, /^Theme & Colors/);
+    const save = drawer.getByRole('button', { name: 'Save changes' });
+    const active = drawer.getByLabel('Theme preset', { exact: true });
+    const themeFile = path.join(dataRoot, 'default-user/themes/QA initial.json');
+    const edit = () => page.evaluate(async () => {
+        const { power_user } = await import('/scripts/power-user.js');
+        const { setSpeakerStyle } = await import('/scripts/chlolirium/speaker-styles/index.js');
+        const { getSettings } = await import('/scripts/chlolirium/moonlit-echoes/src/services/settings-service.js');
+        const { setToolbarPlacement } = await import('/scripts/chlolirium/chat-toolbar/placement.js');
+        const { changeTrackerAppearance } = await import('/scripts/chlolirium/story-tracker/appearance.js');
+        setSpeakerStyle('character', 'qa-card.png', { nameColor: '#123456' });
+        setSpeakerStyle('persona', '', { textColor: '#987654' });
+        setToolbarPlacement('floating');
+        changeTrackerAppearance({ opacity: 57 });
+        power_user.custom_css = 'body { --example: 1; }';
+        power_user.chat_atelier.overrides[3] = { canvas: { opacity: 0 } };
+        getSettings().sheldBlurStrength = '7';
+        power_user.chat_appearance.height = 63;
+        power_user.confirm_message_delete = !power_user.confirm_message_delete;
+        await (await import('/script.js')).saveSettings();
+        return power_user.confirm_message_delete;
+    });
+    const read = () => page.evaluate(async () => {
+        const { getThemeObject, power_user } = await import('/scripts/power-user.js');
+        return { appearance: getThemeObject('QA initial'), confirmDelete: power_user.confirm_message_delete };
+    });
+    const initial = await read();
+    initial.confirmDelete = await edit();
+    await page.route('**/api/themes/save', route => route.fulfill({ status: 500 }), { times: 1 });
+    await save.click();
+    await expect(page.getByText('Theme could not be saved', { exact: true })).toBeVisible();
+    await expect(save).toBeEnabled();
+    expect((await read()).appearance.chat_appearance.height).toBe(63);
+    await active.selectOption('Dark Lite');
+    await active.selectOption('QA initial');
+    expect(await read()).toEqual(initial);
+    initial.confirmDelete = await edit();
+    await page.reload();
+    await waitReady(page);
+    expect(await read()).toEqual(initial);
+    expect(JSON.parse(await readFile(themeFile, 'utf8'))).toEqual({ name: 'QA initial' });
+
+    await openInterfaceSettings(page, /^Theme & Colors/);
+    await edit();
+    const expected = await read();
+    await save.click();
+    await expect(save).toBeEnabled();
+    expect(JSON.parse(await readFile(themeFile, 'utf8'))).toEqual(expected.appearance);
+    await page.reload();
+    await waitReady(page);
+    expect(await read()).toEqual(expected);
+});
+
+test('only Save commits appearance across theme switches, account saves and reloads', async ({ page }) => {
+    test.setTimeout(180_000);
     await seedConversation(page);
     const drawer = await openAppearance(page);
-    await drawer.getByRole('button', { name: 'Cards', exact: true }).click();
-    await drawer.getByRole('button', { name: 'Theme & Colors', exact: true }).click();
-    const keep = drawer.getByRole('checkbox', { name: 'Keep my chat layout when changing themes' });
-    await expect(keep).toBeChecked();
-    const theme = {
-        name: 'QA geometry test', chat_display: 4, chat_width: 72,
-        chat_appearance: { position: 'right', height: 74 },
-        chlo_appearance: { 'custom-EchoAvatarWidth': '34%', sheldBackgroundColor: 'rgba(55, 22, 33, 0.81)' },
+    const themeFile = path.join(dataRoot, 'default-user/themes/QA initial.json');
+    const readTheme = async () => JSON.parse(await readFile(themeFile, 'utf8'));
+    const accountSave = () => page.evaluate(async () => (await import('/script.js')).saveSettings());
+    const height = drawer.locator('#atelier-height');
+    const action = name => drawer.getByRole('button', { name, exact: true }).click();
+    const switchBack = async () => {
+        await action('Theme & Colors');
+        const active = drawer.getByLabel('Theme preset', { exact: true });
+        await active.selectOption('QA alternate');
+        await expect(height).toHaveValue('74');
+        await active.selectOption('QA initial');
+        await action('Chat Interface');
     };
-    const active = drawer.getByLabel('Theme preset', { exact: true });
-    const character = drawer.getByLabel('Character theme', { exact: true });
-    const message = page.locator('#chat .mes[is_user="true"] .mes_text').last();
-    const portrait = () => message.evaluate(el => getComputedStyle(el, '::before').width);
-    const original = await portrait();
-    await importAppearanceTheme(page, theme);
-    await character.selectOption({ label: theme.name });
-    await expect(message).toHaveCSS('background-color', 'rgba(55, 22, 33, 0.81)');
+    await importAppearanceTheme(page, { name: 'QA alternate', chat_appearance: { height: 74 } });
+    await expandAppearance(drawer, 'Layout');
+    await height.fill('87');
+    await accountSave();
+    expect(await readTheme()).toEqual({ name: 'QA initial' });
+    await switchBack();
+    await expect(height).toHaveValue('100');
+    await expandAppearance(drawer, 'Layout');
+    await action('Edit shared defaults');
+    await height.fill('83');
+    await action('Cards');
+    const saved = page.waitForResponse('**/api/themes/save');
+    await action('Save changes');
+    expect((await saved).ok()).toBe(true);
+    await expect(drawer.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+    const snapshot = await readTheme();
+    expect(snapshot.chat_appearance).toMatchObject({ height: 83, surface: { 3: 'cards' } });
+    await height.fill('71');
+    await action('Air');
+    await switchBack();
+    await expect(height).toHaveValue('83');
     await expect(page.locator('body')).toHaveAttribute('data-chat-surface', 'cards');
-    await expect(drawer.locator('#chat_display')).toHaveValue('3');
-    await expect.poll(portrait).toBe(original);
-    await character.selectOption('');
-    await expect(message).toHaveCSS('background-color', 'rgba(52, 34, 28, 0.94)');
-    await active.selectOption({ label: theme.name });
-    await expect(message).toHaveCSS('background-color', 'rgba(55, 22, 33, 0.81)');
-    await expect.poll(portrait).toBe(original);
-    await expect(drawer.locator('#atelier-height')).toHaveValue('100');
-    await keep.uncheck();
-    await importAppearanceTheme(page, { ...theme, name: 'QA alternate layout' });
-    await character.selectOption({ label: 'QA alternate layout' });
-    await expect(drawer.locator('#chat_display')).toHaveValue('4');
-    await expect(drawer.locator('#atelier-height')).toHaveValue('74');
+    await expandAppearance(drawer, 'Layout');
+    await height.fill('78');
+    await action('Canvas');
+    await accountSave();
+    expect(await readTheme()).toEqual(snapshot);
+    const profile = JSON.parse(await readFile(path.join(dataRoot, 'default-user/settings.json'), 'utf8'));
+    expect(profile.power_user.chat_appearance.height).toBe(100);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await waitReady(page);
+    await expect(page.locator('body')).toHaveAttribute('data-chat-surface', 'cards');
+    await expect(height).toHaveValue('83');
 });
 
 test('Chat colors resolve one fill per role, preserve shared text and reset independently on phones', async ({ page }) => {
@@ -3840,7 +3918,7 @@ test('Chat colors resolve one fill per role, preserve shared text and reset inde
     await expect(other).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(other).toHaveCSS('color', 'rgb(225, 226, 227)');
     await action('Cards');
-    await page.evaluate(async () => (await import('/script.js')).saveSettings());
+    await saveAppearance(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
     await waitReady(page);

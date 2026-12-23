@@ -83,7 +83,7 @@ export function chatSurfaceForStyle(appearance, style) {
 
 export const chatAppearanceChanged = 'chlo:chat-appearance-changed';
 
-/** Layout is account state. The old checkbox, class and settings key remain
+/** Layout is part of the theme preview. The old checkbox, class and settings key remain
  * the live value for the selected style, including for installed add-ons. */
 export function applyChatAppearance(settings) {
     const style = settings.chat_display;

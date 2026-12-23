@@ -88,7 +88,7 @@ export function mountTrackerAppearanceControls(host) {
     host.addEventListener('input', ({ target }) => {
         if (!fields.includes(target)) return;
         const value = target.type === 'checkbox' ? target.checked : target.type === 'range' ? target.valueAsNumber : target.value;
-        changeTrackerAppearance({ [target.name]: value });
+        changeTrackerAppearance({ [target.name]: value }, { save: false });
     });
     trackerEvents.addEventListener('appearance', refresh);
     refresh();

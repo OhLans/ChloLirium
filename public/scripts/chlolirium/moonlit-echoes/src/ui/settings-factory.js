@@ -1,7 +1,7 @@
 import { getContext } from '../../../context.js';
 import { t } from '../../../../i18n.js';
 import { themeCustomSettings } from '../config/theme-settings.js';
-import { getSettings as getExtensionSettings, saveSettings as saveExtensionSettings } from '../services/settings-service.js';
+import { getSettings as getExtensionSettings } from '../services/settings-service.js';
 import { rgbaToHex, getAlphaFromRgba } from '../utils/color.js';
 
 let applyThemeSettingFn = () => {};
@@ -43,7 +43,6 @@ export function createSettingItem(container, setting, settings) {
 }
 
 function createColorPicker(container, setting, settings) {
-    const context = getContext();
     const { varId, default: defaultValue } = setting;
     const currentValue = settings[varId] || defaultValue;
 
@@ -164,7 +163,6 @@ function createColorPicker(container, setting, settings) {
                         updateSliderThumbColor(hexColor);
                         settings[varId] = rgbaColor;
                         applyThemeSettingFn(varId, rgbaColor);
-                        saveExtensionSettings(context);
                     }
                 }
             } catch {
@@ -189,7 +187,6 @@ function createColorPicker(container, setting, settings) {
                         updateSliderThumbColor(hexColor);
                         settings[varId] = rgbaColor;
                         applyThemeSettingFn(varId, rgbaColor);
-                        saveExtensionSettings(context);
                     }
                 } else {
                     const previousHex = rgbaToHex(settings[varId]);
@@ -240,7 +237,6 @@ function createColorPicker(container, setting, settings) {
 
         settings[varId] = rgbaColor;
         applyThemeSettingFn(varId, rgbaColor);
-        saveExtensionSettings(context);
 
         document.dispatchEvent(new CustomEvent('colorChanged', {
             detail: { varId, value: rgbaColor, hexColor },
@@ -263,7 +259,6 @@ function createColorPicker(container, setting, settings) {
 }
 
 function createSlider(container, setting, settings) {
-    const context = getContext();
     const { varId, default: defaultValue, min, max, step } = setting;
 
     const sliderContainer = document.createElement('div');
@@ -296,7 +291,6 @@ function createSlider(container, setting, settings) {
         numberInput.value = slider.value;
         settings[varId] = slider.value;
         applyThemeSettingFn(varId, slider.value);
-        saveExtensionSettings(context);
     });
 
     numberInput.addEventListener('change', () => {
@@ -310,7 +304,6 @@ function createSlider(container, setting, settings) {
 }
 
 function createSelect(container, setting, settings) {
-    const context = getContext();
     const { varId, default: defaultValue, options } = setting;
 
     const select = document.createElement('select');
@@ -328,14 +321,12 @@ function createSelect(container, setting, settings) {
     select.addEventListener('change', () => {
         settings[varId] = select.value;
         applyThemeSettingFn(varId, select.value);
-        saveExtensionSettings(context);
     });
 
     container.appendChild(select);
 }
 
 function createTextInput(container, setting, settings) {
-    const context = getContext();
     const { varId, default: defaultValue } = setting;
 
     const input = document.createElement('input');
@@ -347,14 +338,12 @@ function createTextInput(container, setting, settings) {
     input.addEventListener('change', () => {
         settings[varId] = input.value;
         applyThemeSettingFn(varId, input.value);
-        saveExtensionSettings(context);
     });
 
     container.appendChild(input);
 }
 
 function createTextareaInput(container, setting, settings) {
-    const context = getContext();
     const { varId, default: defaultValue } = setting;
 
     const textarea = document.createElement('textarea');
@@ -369,7 +358,6 @@ function createTextareaInput(container, setting, settings) {
         if (varId === 'rawCustomCss') {
             applyRawCustomCssFn(settings[varId]);
         }
-        saveExtensionSettings(context);
     };
 
     textarea.addEventListener('change', apply);
@@ -379,7 +367,6 @@ function createTextareaInput(container, setting, settings) {
 }
 
 function createCheckbox(container, setting, settings) {
-    const context = getContext();
     const { varId, displayText, description } = setting;
 
     const checkboxContainer = document.createElement('div');
@@ -407,7 +394,6 @@ function createCheckbox(container, setting, settings) {
     checkbox.addEventListener('change', () => {
         settings[varId] = checkbox.checked;
         applyThemeSettingFn(varId, checkbox.checked);
-        saveExtensionSettings(context);
     });
 
     checkboxRow.appendChild(label);

@@ -1,4 +1,4 @@
-import { eventSource, event_types, getCurrentChatId, saveSettingsDebounced } from '../../../script.js';
+import { eventSource, event_types, getCurrentChatId } from '../../../script.js';
 import { power_user as prefs } from '../../power-user.js';
 import { applyChatAppearance, chatAppearanceChanged, chatSizeControls, chatSurfaceChoices } from '../moonlit-echoes/src/services/chat-controls.js';
 import { artStyles, speakers } from '../moonlit-echoes/src/services/chat-art.js';
@@ -72,7 +72,6 @@ export function currentValues() {
 function refresh(art = false) {
     applyChatAppearance(prefs);
     if (art) window.updateAvatars?.();
-    saveSettingsDebounced();
 }
 
 function replace(raw) {
