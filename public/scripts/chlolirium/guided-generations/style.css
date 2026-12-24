@@ -723,3 +723,176 @@ body.square-avatars .gg-group-picker-avatar {
 }
 .chlo-gg-field textarea { inline-size: 100%; min-inline-size: 0; resize: vertical; }
 .gg-popup-content :is(textarea, select, input) { max-inline-size: 100%; }
+
+/* The two menus belong to the typing bar, independent of the Quick Replies row. */
+#leftSendForm .chlo-gg-trigger {
+    order: 5;
+    position: relative;
+    inline-size: var(--bottomFormBlockSize);
+    block-size: var(--bottomFormBlockSize);
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--SmartThemeIconColor, inherit);
+    cursor: pointer;
+    padding: 0;
+}
+
+#leftSendForm .chlo-gg-trigger[hidden] {
+    display: none;
+}
+
+#chlo-gg-guides-button { --gg-icon: url('../courtyard/assets/icons/persistent-guides.svg'); }
+#chlo-gg-tools-button { --gg-icon: url('../courtyard/assets/icons/guided-tools.svg'); }
+
+.chlo-gg-trigger::before {
+    content: "";
+    inline-size: 19px;
+    block-size: 19px;
+    background: currentColor;
+    mask: var(--gg-icon) center / contain no-repeat;
+    opacity: .8;
+}
+
+#leftSendForm .chlo-gg-trigger:is(:hover, :focus-visible, [aria-expanded="true"]) {
+    color: var(--customThemeColor, var(--SmartThemeBodyColor));
+    background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.chlo-gg-count {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: -2px;
+    padding-inline: 3px;
+    min-inline-size: 14px;
+    border-radius: 10px;
+    font: 600 11px/15px var(--mainFontFamily);
+    font-variant-numeric: tabular-nums;
+    background: var(--chlo-panel-tint);
+    color: var(--SmartThemeBodyColor);
+    pointer-events: none;
+}
+
+.chlo-gg-count[hidden] { display: none; }
+
+.chlo-gg-count.has-guides {
+    color: var(--customThemeColor, var(--SmartThemeQuoteColor));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent);
+}
+
+.options-content.chlo-gg-menu {
+    z-index: 29999;
+    padding: 5px;
+    inline-size: min(16em, 94vw);
+    max-block-size: min(65dvh, 36rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background-color: var(--chlo-panel-tint);
+    -webkit-backdrop-filter: var(--chlo-panel-filter);
+    backdrop-filter: var(--chlo-panel-filter);
+    color: var(--SmartThemeBodyColor);
+}
+
+.chlo-gg-menu > div + div {
+    border-block-start: 1px solid var(--SmartThemeBorderColor);
+    margin-block-start: 4px;
+    padding-block-start: 4px;
+}
+
+.chlo-gg-menu button.chlo-settings-button {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 6px 10px;
+    inline-size: 100%;
+    min-block-size: 34px;
+    font: inherit;
+    text-align: start;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.chlo-gg-menu button.chlo-settings-button:is(:hover, :focus-visible) {
+    background: color-mix(in srgb, currentColor 11%, transparent);
+}
+
+.chlo-gg-menu button i {
+    color: var(--customThemeColor, currentColor);
+    flex: none;
+    font-size: 1em;
+}
+
+.chlo-gg-settings .chlo-gg-menus {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 4px 8px 8px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 8px;
+}
+
+.chlo-gg-menus legend {
+    color: var(--gg-accent);
+    padding-inline: 4px;
+    font-weight: 600;
+}
+
+.chlo-gg-menus .chlo-gg-field {
+    flex-wrap: nowrap;
+    min-block-size: 36px;
+    cursor: pointer;
+}
+
+.chlo-gg-menus .chlo-gg-field:has(:disabled) {
+    opacity: .55;
+    cursor: default;
+}
+
+.chlo-gg-guide-list small {
+    opacity: .8;
+}
+
+.chlo-gg-guide-list {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+@media (max-width: 1000px) {
+    .chlo-gg-menu button.chlo-settings-button {
+        min-block-size: 42px;
+    }
+
+    /* Leave room for Send and the emoji picker, even with both menus pinned. */
+    #send_form.compact #nonQRFormItems:has(.chlo-gg-trigger:not([hidden])) {
+        grid-template-columns: minmax(0, 1fr) max-content;
+    }
+
+    #send_form.compact #leftSendForm:has(.chlo-gg-trigger:not([hidden])) {
+        column-gap: clamp(0px, 10vw - 38px, 6px);
+        margin-inline-start: -8px;
+        padding-inline-start: 0;
+    }
+
+    #send_form.compact #leftSendForm:has(.chlo-gg-trigger:not([hidden])) > * {
+        flex: 0 1 var(--bottomFormBlockSize);
+        min-inline-size: 0;
+    }
+
+    #send_form.compact #leftSendForm:has(.chlo-gg-trigger:not([hidden])) #quickPersona {
+        margin: 0 !important;
+        aspect-ratio: 1;
+        height: auto;
+    }
+
+    #send_form.compact #nonQRFormItems:has(.chlo-gg-trigger:not([hidden])) #rightSendForm {
+        padding-inline-end: 0;
+        margin-inline-end: -8px;
+    }
+
+    #send_form.compact #nonQRFormItems:has(.chlo-gg-trigger:not([hidden])) #rightSendForm > div {
+        max-inline-size: clamp(26px, 10vw - 5px, var(--bottomFormBlockSize));
+    }
+}

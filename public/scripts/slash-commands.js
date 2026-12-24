@@ -3782,6 +3782,7 @@ function injectCallback(args, value) {
 
     setExtensionPrompt(prefixedId, String(value), position, depth, scan, role, filterFunction);
     saveMetadataDebounced();
+    void eventSource.emit(event_types.SCRIPT_INJECTIONS_CHANGED);
 
     if (ephemeral) {
         let deleted = false;
@@ -3793,6 +3794,7 @@ function injectCallback(args, value) {
             delete chat_metadata.script_injects[id];
             setExtensionPrompt(prefixedId, '', position, depth, scan, role, filterFunction);
             saveMetadataDebounced();
+            void eventSource.emit(event_types.SCRIPT_INJECTIONS_CHANGED);
             deleted = true;
         };
         eventSource.once(event_types.GENERATION_ENDED, unsetInject);
@@ -3828,24 +3830,27 @@ async function listInjectsCallback(args) {
  * @returns {string} Empty string
  */
 function flushInjectsCallback(_, value) {
-    if (!chat_metadata.script_injects) {
-        return '';
-    }
-
-    const idArgument = value;
-
-    for (const [id, inject] of Object.entries(chat_metadata.script_injects)) {
-        if (idArgument && id !== idArgument) {
-            continue;
-        }
-
-        const prefixedId = `${SCRIPT_PROMPT_KEY}${id}`;
-        setExtensionPrompt(prefixedId, '', inject.position, inject.depth, inject.scan, inject.role);
-        delete chat_metadata.script_injects[id];
-    }
-
-    saveMetadataDebounced();
+    const ids = value ? [value] : Object.keys(chat_metadata.script_injects ?? {});
+    removeScriptInjections(ids);
     return '';
+}
+
+/** Remove only the specified injections from the current chat, including live prompts. */
+export function removeScriptInjections(ids) {
+    const injections = chat_metadata.script_injects;
+    if (!injections) return;
+    let changed = false;
+    for (const id of ids) {
+        if (!Object.hasOwn(injections, id)) continue;
+        const inject = injections[id];
+        setExtensionPrompt(SCRIPT_PROMPT_KEY + id, '', inject.position, inject.depth, inject.scan, inject.role);
+        delete injections[id];
+        changed = true;
+    }
+    if (changed) {
+        saveMetadataDebounced();
+        void eventSource.emit(event_types.SCRIPT_INJECTIONS_CHANGED);
+    }
 }
 
 export function processChatSlashCommands() {

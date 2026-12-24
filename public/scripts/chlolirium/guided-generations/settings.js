@@ -161,8 +161,21 @@ function addPrompts(root) {
     }
 }
 
-export function mountSettings(root, onShortcutsChanged) {
+export function mountSettings(root, onComposerChanged) {
     const settings = getGuidedSettings();
+    const menus = document.createElement('fieldset');
+    menus.className = 'chlo-gg-menus';
+    const title = document.createElement('legend');
+    title.textContent = 'Chat interface';
+    menus.append(title);
+    root.append(menus);
+    const guides = checkbox(menus, 'Show Persistent Guides', 'showPersistentGuidesMenu');
+    const count = checkbox(menus, 'Show active guide count', 'showGuideCount');
+    const syncCount = () => { count.disabled = !guides.checked; };
+    guides.addEventListener('change', syncCount);
+    syncCount();
+    checkbox(menus, 'Show Guided Generations Tools', 'showGuidedToolsMenu');
+
     const shortcuts = details('Composer shortcuts', root);
     const enabled = checkbox(shortcuts, 'Show shortcuts in the composer with Quick Replies', 'integrateQrBar');
     const primary = primaryShortcuts.map(([label, , key]) => checkbox(shortcuts, label, key));
@@ -172,7 +185,7 @@ export function mountSettings(root, onShortcutsChanged) {
             settings[input.dataset.setting] = input.checked;
         }
         saveSettingsDebounced();
-        onShortcutsChanged();
+        onComposerChanged();
     };
     button('Use only these three', selectPrimary, shortcuts);
     const more = details('Other shortcuts', shortcuts);
@@ -201,6 +214,6 @@ export function mountSettings(root, onShortcutsChanged) {
         }
         settings[key] = input.type === 'checkbox' ? input.checked : input.type === 'number' ? input.valueAsNumber : input.value;
         saveSettingsDebounced();
-        if (key === 'integrateQrBar' || key.startsWith('show')) onShortcutsChanged();
+        if (key === 'integrateQrBar' || key.startsWith('show')) onComposerChanged();
     });
 }

@@ -1,5 +1,6 @@
 import { isGenerating } from '../../../script.js';
 import { getContext } from '../../extensions.js';
+import { initComposerMenus } from './composer-menus.js';
 import { openExtensionPage } from '../extensions/drawer.js';
 import { actionGroups, otherShortcuts, primaryShortcuts } from './actions.js';
 import { initGuidedAutomation } from './automation.js';
@@ -8,6 +9,7 @@ import { getGuidedSettings } from './settings-state.js';
 const settingsTitle = 'Settings';
 let view;
 let shortcuts;
+let refreshMenus;
 let activePanel;
 let actionRunning = false;
 
@@ -36,7 +38,7 @@ function actionButton(action, shortcut = false) {
             toastr.info('Open a chat to use Guided Generations.');
             return;
         }
-        view?.close();
+        if (view?.open) view.close();
         actionRunning = true;
         try {
             await run();
@@ -49,8 +51,9 @@ function actionButton(action, shortcut = false) {
     return button;
 }
 
-function refreshShortcuts() {
+function refreshComposer() {
     const settings = getGuidedSettings();
+    refreshMenus(settings);
     for (const button of shortcuts.children) {
         button.hidden = !settings[button.dataset.shortcut];
     }
@@ -91,7 +94,7 @@ async function mountView() {
             panel.hidden = false;
             content.scrollTop = 0;
             if (!actions && !settingsMount) {
-                settingsMount = import('./settings.js').then(module => module.mountSettings(panel, refreshShortcuts))
+                settingsMount = import('./settings.js').then(module => module.mountSettings(panel, refreshComposer))
                     .catch(error => {
                         settingsMount = null;
                         toastr.error(error.message || 'Could not load Guided Generations settings.');
@@ -129,7 +132,8 @@ export function initGuidedGenerations() {
     shortcuts.setAttribute('role', 'group');
     shortcuts.append(...[...primaryShortcuts, ...otherShortcuts].map(action => actionButton(action, true)));
     document.getElementById('chlo-composer-shortcuts').append(shortcuts);
-    refreshShortcuts();
+    refreshMenus = initComposerMenus(actionButton);
+    refreshComposer();
 
     document.getElementById('chlo-guided-generations-settings')?.addEventListener('click', event => {
         void openExtensionPage(event.currentTarget, openGuidedGenerations)

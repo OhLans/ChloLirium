@@ -1,4 +1,4 @@
-import { dismissTool, openTool, showMessageBar } from './frontent-test-utils.js';
+import { dismissTool, openDefaultChat, openTool, showMessageBar } from './frontent-test-utils.js';
 import { test, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
@@ -695,3 +695,136 @@ test('text and linked submenus work together and a duplicate survives reload', a
         });
     })).toEqual([['menu', 'Opening', true], ['menu', 'Opening', true]]);
 });
+
+async function guidedMenuSettings(page) {
+    await openTool(page, 'extensions');
+    await page.locator('#chlo-guided-generations-settings').click();
+    const settings = page.locator('.chlo-gg-menus');
+    await expect(settings).toBeVisible();
+    return settings;
+}
+
+async function closeGuidedSettings(page) {
+    await page.locator('#chlo-extensions-close-inspector').click();
+    if (page.viewportSize().width <= 1000) await dismissTool(page);
+}
+
+for (const width of [1440, 390]) {
+    test('Guided menus keep the draft, count only guides and persist independently at ' + width, async ({ page }) => {
+        test.setTimeout(90000);
+        const key = 'GuidedGenerations-Extension';
+        // Start with a pre-menu profile and a collapsed Quick Replies row.
+        await page.route('**/api/settings/get', async route => {
+            const response = await route.fetch();
+            const data = await response.json();
+            const settings = JSON.parse(data.settings);
+            settings.extension_settings[key] = { integrateQrBar: true, depthPromptState: 7 };
+            settings.extension_settings.quickReplyV2.isBarCollapsed = true;
+            await route.fulfill({ response, json: { ...data, settings: JSON.stringify(settings) } });
+        }, { times: 1 });
+        await openApp(page, width, 844);
+        await openDefaultChat(page);
+        const button = page.locator('#chlo-gg-guides-button');
+        const badge = button.locator('.chlo-gg-count');
+        const tools = page.locator('#chlo-gg-tools-button');
+        const menu = page.locator('#chlo-gg-guides-menu');
+        const draft = page.locator('#send_textarea');
+        const run = script => page.evaluate(script => SillyTavern.getContext().executeSlashCommandsWithOptions(script), script);
+        await expect(page.locator('#chlo-composer-shortcuts')).toBeHidden();
+        await expect(button).toBeVisible();
+        await expect(tools).toBeHidden();
+        await expect(badge).toHaveText('0');
+        await draft.fill('Still writing');
+        await button.click();
+        await expect(menu).toBeVisible();
+        await expect(menu.getByText('Edit guides')).toBeInViewport();
+        await menu.getByRole('button', { name: 'Custom guide', exact: true }).click();
+        await expect(page.locator('#editGuidesPopup')).toBeVisible();
+        await page.locator('#newGuideName').fill('scene');
+        await page.locator('#createGuideButton').click();
+        await page.locator('#editGuideTextarea').fill('The door is open.');
+        await page.locator('#editGuideSaveButton').click();
+        await expect(badge).toHaveText('1');
+        await run('/inject id=unrelated position=chat Keep me | /inject id=rules position=chat Rule | /inject id=thinking position=none Disabled');
+        await expect(badge).toHaveText('2');
+        await button.press('Enter');
+        await expect(menu.getByRole('button').first()).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(button).toBeFocused();
+        await expect(menu).toBeHidden();
+        await button.click();
+        await menu.getByText('Show guides').click();
+        const list = page.locator('.chlo-gg-guide-list');
+        await expect(list).toContainText('The door is open.');
+        await expect(list).toContainText('Inactive');
+        await expect(list).not.toContainText('Keep me');
+        await page.locator('dialog[open] .popup-button-ok').click();
+        await button.click();
+        await menu.getByText('Edit guides').click();
+        await expect(page.locator('#editGuideSelect')).not.toContainText('unrelated');
+        await page.locator('#editGuideSelect').selectOption({ label: 'rules' });
+        await page.locator('#editGuidePosition').selectOption({ label: 'Inactive' });
+        await page.locator('#editGuideSaveButton').click();
+        await expect(badge).toHaveText('1');
+
+        const settings = await guidedMenuSettings(page);
+        const count = settings.getByLabel('Show active guide count');
+        await count.uncheck();
+        await expect(badge).toBeHidden();
+        await settings.getByLabel('Show Guided Generations Tools').check();
+        await settings.getByLabel('Show Persistent Guides').uncheck();
+        await expect(count).toBeDisabled();
+        await expect(button).toBeHidden();
+        await expect(tools).toBeVisible();
+        await settings.getByLabel('Show Persistent Guides').check();
+        await expect(count).not.toBeChecked();
+        await count.check();
+        await closeGuidedSettings(page);
+        await expect(badge).toHaveText('1');
+        await expect(draft).toHaveValue('Still writing');
+        await button.click();
+        await tools.click();
+        await expect(menu).toBeHidden();
+        const toolsMenu = page.locator('#chlo-gg-tools-menu');
+        await toolsMenu.getByText('Clear Input').click();
+        await expect(draft).toHaveValue('');
+        await tools.click();
+        await toolsMenu.getByText('Recover Input').click();
+        await expect(draft).toHaveValue('Still writing');
+
+        // Switch to a different saved chat and back. Neither its guides nor its menu state should leak.
+        const { original, avatar } = await page.evaluate(async () => {
+            const ctx = SillyTavern.getContext();
+            await ctx.saveMetadata();
+            return { original: ctx.chatId, avatar: ctx.characters[ctx.characterId].avatar };
+        });
+        const other = 'No guides ' + width;
+        await writeFile(path.join(dataRoot, 'default-user/chats', path.parse(avatar).name, other + '.jsonl'), [
+            { chat_metadata: { integrity: 'other-chat' } }, { name: 'Seraphina', mes: 'A new story.' },
+        ].map(row => JSON.stringify(row)).join('\n'));
+        const switchChat = name => page.evaluate(file => SillyTavern.getContext().openCharacterChat(file), name);
+        await button.click();
+        await switchChat(other);
+        await expect(menu).toBeHidden();
+        await expect(badge).toHaveText('0');
+        await switchChat(original);
+        await expect(badge).toHaveText('1');
+        await button.click();
+        await menu.getByText('Flush guides').click();
+        const popup = page.locator('dialog.popup[open]').filter({ hasText: 'Remove a persistent guide' });
+        await expect(popup.locator('select')).not.toContainText('unrelated');
+        await popup.locator('select').selectOption({ label: 'All persistent guides' });
+        await popup.locator('.popup-button-ok').click();
+        await expect(badge).toHaveText('0');
+        expect(await page.evaluate(() => Object.keys(SillyTavern.getContext().chatMetadata.script_injects))).toEqual(['unrelated']);
+        await run('/flushinject unrelated');
+        const saved = await guidedMenuSettings(page);
+        await saved.getByLabel('Show Persistent Guides').uncheck();
+        await expect.poll(async () => JSON.parse(await readFile(path.join(dataRoot, 'default-user/settings.json'), 'utf8')).extension_settings[key]).toMatchObject({
+            depthPromptState: 7, showGuidedToolsMenu: true, showPersistentGuidesMenu: false, showGuideCount: true, integrateQrBar: true,
+        });
+        await openApp(page, width, 844);
+        await expect(button).toBeHidden();
+        await expect(tools).toBeVisible();
+    });
+}

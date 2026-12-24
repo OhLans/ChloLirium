@@ -1686,6 +1686,8 @@ test('Guided Generations uses one native view and sends guide and reply requests
     const replyPrompt = requests[2].messages.map(message => message.content).join('\n');
     expect(replyPrompt).toContain('Guide the reply | with a quiet ending.');
     expect(replyPrompt).toContain('The archivist remembers the key.');
+    const guideCount = page.locator('#chlo-gg-guides-button .chlo-gg-count');
+    await expect(guideCount).toHaveText('1');
     expect(await page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings)).toEqual(before);
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -1735,6 +1737,7 @@ test('Guided Generations uses one native view and sends guide and reply requests
     await tracker.locator('#trackerTrackerPrompt').fill('QA tracker update');
     await tracker.getByRole('button', { name: 'Run Stat Tracker', exact: true }).click();
     await expect.poll(() => page.evaluate(() => SillyTavern.getContext().chatMetadata.script_injects?.tracker?.value)).toContain('Keys: 2');
+    await expect(guideCount).toHaveText('2');
     expect(requests).toHaveLength(8);
     await expect(page.locator('#chat .mes_text').last()).toContainText('Keys: 2');
 });

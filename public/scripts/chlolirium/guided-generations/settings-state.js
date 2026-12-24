@@ -24,6 +24,9 @@ export const defaultSettings = {
     showClearInputButton: false,
     showUndoButton: false, // Default off for Undo Last Addition button
     showRevertButton: false, // Default off for Revert to Original button
+    showGuidedToolsMenu: false,
+    showPersistentGuidesMenu: true,
+    showGuideCount: true,
     integrateQrBar: false,
     debugMode: false, // Default off: Toggle for debug logging
     persistentGuidesInChatlog: true, // Default on: Show persistent guides in chatlog

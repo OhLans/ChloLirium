@@ -4,7 +4,7 @@ import { runLiteralScript } from '../utils/literalScript.js';
 /**
  * Edit Guides Popup - Handles UI for editing guide injections.
  */
-import { extension_settings, extensionName, debugLog, requestCompletion, shouldUseDirectCall, getPromptValue, fillPromptTemplate } from './guideExports.js'; // Import from central hub
+import { eventSource, event_types, extension_settings, extensionName, debugLog, requestCompletion, shouldUseDirectCall, getPromptValue, fillPromptTemplate } from './guideExports.js'; // Import from central hub
 
 export class EditGuidesPopup {
     constructor() {
@@ -156,7 +156,7 @@ export class EditGuidesPopup {
                     editDepthInput.value = guideData.depth ?? 1;
                 }
                 if (editPositionInput) {
-                    editPositionInput.value = guideData.position ?? 0;
+                    editPositionInput.value = guideData.position === -1 ? 3 : guideData.position ?? 0;
                 }
 
                 if (editSection) editSection.style.display = 'block';
@@ -418,9 +418,6 @@ export class EditGuidesPopup {
             debugLog(`[EditGuidesPopup] Guide "${this.selectedGuideKey}" updated directly in context.`);
             this.injectionData[this.selectedGuideKey].value = newContent;
             this.close();
-            if (window.GuidedGenerations && typeof window.GuidedGenerations.updatePersistentGuideCounter === 'function') {
-                window.GuidedGenerations.updatePersistentGuideCounter();
-            }
         } else {
             console.error(`[GuidedGenerations] Failed to update guide "${this.selectedGuideKey}" directly.`);
         }
@@ -462,6 +459,8 @@ export class EditGuidesPopup {
                         null, // filterFunction - not supported by this editor
                     );
                 }
+
+                void eventSource.emit(event_types.SCRIPT_INJECTIONS_CHANGED);
 
                 // Persist the changes without reloading the whole chat
                 if (typeof context.saveMetadata === 'function') {

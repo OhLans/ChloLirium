@@ -613,10 +613,11 @@ function autoConnectInputHandler() {
     saveSettingsDebounced();
 }
 
-function bindComposerMenu(button, dropdown, keepOpen = '') {
+export function bindComposerMenu(button, dropdown, { keepOpen = '', modifiers = [] } = {}) {
     let isDropdownVisible = false;
     const popper = Popper.createPopper(button.get(0), dropdown.get(0), {
         placement: 'top-start',
+        modifiers,
     });
     const keepOpenTargets = [`#${button.attr('id')}`, keepOpen].filter(Boolean).join(', ');
 
@@ -662,7 +663,7 @@ async function addExtensionsButtonAndMenu() {
     $(document.body).append(extensionsMenuHTML);
     $('#leftSendForm').append(buttonHTML);
 
-    bindComposerMenu($('#extensionsMenuButton'), $('#extensionsMenu'), '#roll_dice');
+    bindComposerMenu($('#extensionsMenuButton'), $('#extensionsMenu'), { keepOpen: '#roll_dice' });
     bindComposerMenu($('#options_button'), $('#options'));
     const mediaButton = $('#chlo-chat-media-button');
     const mediaMenu = $('#chlo-chat-media-menu');
