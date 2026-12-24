@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { Buffer } from 'node:buffer';
 
-/** Process-local LRU for small derived summaries, never authoritative file contents.
+/** Process-local LRU for derived summaries and validated listing text. Never used to decide writes.
  * Callers stat the file on every read so external edits and atomic replacements are visible.
  * Consumers must not mutate returned summaries. Keys include the full user directory.
  */
@@ -38,7 +38,7 @@ export class FileSummaryCache {
             this.#entries.delete(key);
             this.#bytes -= old.bytes;
         }
-        const bytes = Buffer.byteLength(JSON.stringify(value)) + Buffer.byteLength(key);
+        const bytes = Buffer.byteLength(typeof value === 'string' ? value : JSON.stringify(value)) + Buffer.byteLength(key);
         if (bytes > this.maxBytes || !this.maxEntries) return;
         this.#entries.set(key, { value, bytes, stamp: this.#stamp(stat) });
         this.#bytes += bytes;

@@ -282,8 +282,8 @@ router.post('/generate', async function (request, response) {
         console.debug(request.body);
 
         const controller = new AbortController();
-        request.socket.removeAllListeners('close');
-        request.socket.on('close', async function () {
+        response.once('close', async function () {
+            if (response.writableFinished) return;
             if (request.body.api_type === TEXTGEN_TYPES.KOBOLDCPP && !response.writableEnded) {
                 await abortKoboldCppRequest(request, trimV1(baseUrl));
             }

@@ -1,9 +1,9 @@
-import { beforeAll, afterAll, describe, test, expect } from '@jest/globals';
+import { beforeAll, afterAll, describe, test, expect, jest } from '@jest/globals';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// chats.js reads these config values at module load. Environment variables take
+// Chat storage reads these config values at module load. Environment variables take
 // precedence over config.yaml, so setting them here lets the module import
 // without a config file present. The short throttle interval keeps lodash
 // timers from delaying the Jest process while still being long enough that a
@@ -55,6 +55,30 @@ describe('getBackupKey', () => {
 });
 
 describe('chat backups', () => {
+    test('a one-file quota retains the new snapshot even when the filesystem timestamps tie', async () => {
+        const { backupChat } = await import('../src/storage/chat-writes.js');
+        const dir = path.join(workDir, 'coarse-clock');
+        const stat = fs.statSync;
+        const RealDate = Date;
+        const date = jest.spyOn(global, 'Date').mockImplementation(() => new RealDate(1700000000000));
+        const tied = jest.spyOn(fs, 'statSync').mockImplementation((file, options) => {
+            const info = stat(file, options);
+            if (info && path.dirname(file) === dir) info.mtimeMs = 1000;
+            return info;
+        });
+        try {
+            for (const text of ['original', 'changed', 'latest']) {
+                backupChat(dir, 'Test', text);
+                const files = fs.readdirSync(dir);
+                expect(files).toHaveLength(1);
+                expect(fs.readFileSync(path.join(dir, files[0]), 'utf8')).toBe(text);
+            }
+        } finally {
+            tied.mockRestore();
+            date.mockRestore();
+        }
+    });
+
     test('chats with equal-length CJK names get independent backups and quotas', async () => {
         const backupsDir = path.join(workDir, 'backups');
         const chatsDir = path.join(workDir, 'chats');

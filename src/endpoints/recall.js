@@ -2,7 +2,7 @@ import { saveLorebookPlan } from '../storage/memory-lorebooks.js';
 import { assistantState } from '../storage/memory-assistant.js';
 import { personalMemory } from '../storage/damon-memory.js';
 import { qdrantIndex, qdrantStatus } from '../storage/memory-qdrant.js';
-import { createChapter, snapshotDigest } from '../storage/memory-chapters.js';
+import { createChapter, snapshotDigest, validMemoryRanges } from '../storage/memory-chapters.js';
 import path from 'node:path';
 import express from 'express';
 import { storyCatalog, isRecallFile, listRecallFiles, MAX_FULL_RECALL_LENGTH, readRecallBatch, readRecallChat, recallDirectory, recallMatch, recallSource, recallWordMatcher, resolveRecallSource } from '../storage/chat-recall.js';
@@ -83,13 +83,7 @@ router.post('/chapter', handle((body, { directory }) => createChapter(directory,
 router.post('/check', handle(async (body, { directory, signal }) => {
     const scope = await savedScope(body, directory);
     if (!Array.isArray(body.ranges) || body.ranges.length > 64) return 400;
-    const valid = [];
-    for (const [i, range] of body.ranges.entries()) {
-        signal.throwIfAborted();
-        if (!scope?.links.has(range?.file)) continue;
-        const snapshot = await readRecallChat(directory, range.file);
-        if (snapshot?.ids.includes(scope.links.get(range.file)) && range.digest && snapshotDigest(snapshot, range.start, range.end) === range.digest) valid.push(i);
-    }
+    const valid = await validMemoryRanges(directory, scope?.links, body.ranges, signal);
     return { valid };
 }));
 

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { chapterSeries, lastStoryTurn, sourceDigest, storyMessages } from '../public/shared/story-memory.js';
 import { bookRevision, saveLorebookPlan } from '../src/storage/memory-lorebooks.js';
 import { assistantState } from '../src/storage/memory-assistant.js';
-import { createChapter, snapshotDigest } from '../src/storage/memory-chapters.js';
+import { createChapter, snapshotDigest, validMemoryRanges } from '../src/storage/memory-chapters.js';
 import { qdrantIndex, qdrantStatus } from '../src/storage/memory-qdrant.js';
 import { digest, readRecallChat } from '../src/storage/chat-recall.js';
 import { recallEmbeddingSearch, recallVectorIndex } from '../src/storage/recall-vectors.js';
@@ -535,4 +535,22 @@ test('a saved agent and its approved input choice follow Damon from chat to Home
         reply: { question: 'Remove Ada', answer: 'Review', sources: [], proposal: remove } });
     await assistantState(dir, { ...home, action: 'approve', revision: next.revision, consent: 'delete' });
     expect((await assistantState(dir, { ...chat, action: 'load' })).agents).toEqual([]);
+});
+
+test('range checks preserve interleaved chapter order and reject stale identities and changed text', async () => {
+    const links = new Map();
+    const ranges = [];
+    for (const name of [file, prior.file]) {
+        const messages = [{ name: 'A', mes: 'one' }, { name: 'B', mes: 'two' }];
+        await writeFile(path.join(dir, name), [{ chat_metadata: { integrity: name } }, ...messages].map(row => JSON.stringify(row)).join('\n'));
+        links.set(name, (await readRecallChat(dir, name)).ids[0]);
+        ranges.push({ file: name, start: 0, end: 1, digest: sourceDigest(storyMessages(messages)) });
+    }
+    ranges.push({ ...ranges[0], digest: 'stale' }, ranges[0], null, { ...ranges[1], file: 'unlinked.jsonl' });
+    const check = () => validMemoryRanges(dir, links, ranges, new AbortController().signal);
+    expect(await check()).toEqual([0, 1, 3]);
+    links.set(prior.file, 'different');
+    expect(await check()).toEqual([0, 3]);
+    await writeFile(path.join(dir, file), JSON.stringify({ chat_metadata: { integrity: file } }) + '\n{"mes":"edited"}');
+    expect(await check()).toEqual([]);
 });

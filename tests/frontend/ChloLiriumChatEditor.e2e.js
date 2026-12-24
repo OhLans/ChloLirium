@@ -1,4 +1,4 @@
-import { openTool } from './frontent-test-utils.js';
+import { dismissTool, openTool } from './frontent-test-utils.js';
 import { test, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -139,6 +139,15 @@ async function openChapter(page, name) {
     await expect(page.locator('.splash-screen')).toBeHidden();
 }
 
+async function checkSelectedChat(page, phone, title) {
+    if (phone) {
+        await dismissTool(page);
+        await page.locator('.cm-brand').click();
+    }
+    await expect(page.getByRole('combobox', { name: 'Switch chat' })).toHaveValue(title);
+    if (phone) await dismissTool(page);
+}
+
 async function editor(page) {
     await openTool(page, 'extensions');
     await page.locator('#rm_extensions_block').getByRole('button', { name: 'Edit with instructions', exact: true }).click();
@@ -192,7 +201,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await panel.getByRole('button', { name: 'Save changes', exact: true }).click();
             await expect(panel).toBeHidden();
             await expect(page.locator('#chat .mes[mesid="1"] .mes_text')).toContainText(replacement);
-            await expect(page.getByRole('combobox', { name: 'Switch chat' })).toHaveValue('Chapter 7');
+            await checkSelectedChat(page, phone, 'Chapter 7');
             const edited = (await readFile(chapter, 'utf8')).split('\n').map(line => JSON.parse(line));
             expect(edited[2]).toMatchObject({ mes: firstText.replace(line, replacement), swipes: [originalAlternate, firstText.replace(line, replacement)] });
             expect((await readdir(path.dirname(chapter))).sort()).toEqual(existingChats);

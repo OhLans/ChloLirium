@@ -117,7 +117,7 @@ async function scan(file, stat, headerOnly) {
             if (!line.trim()) continue;
             let turn;
             try {
-                turn = JSON.parse(line);
+                turn = JSON.parse(header === undefined ? line.replace(/^\uFEFF/, '') : line);
             } catch {
                 // Core load also skips malformed lines.
                 continue;
@@ -145,7 +145,8 @@ async function scan(file, stat, headerOnly) {
             for (const passage of splitRecallPassages(turn.mes)) {
                 const words = tokens(passage.text);
                 if (!words.length) continue;
-                passages.push({ ...passage, index: position, words, key: digest(JSON.stringify([role, name, passage.text])) });
+                const key = passage.text === turn.mes ? hash : digest(JSON.stringify([role, name, passage.text]));
+                passages.push({ ...passage, index: position, words, key });
             }
         }
         const live = await safeStat(file);
@@ -166,10 +167,8 @@ export async function readRecallChat(directory, file, headerOnly = false) {
     const fullPath = path.join(directory, file);
     const stat = await safeStat(fullPath);
     if (!stat?.isFile()) return null;
-    const full = snapshots.get(fullPath, stat);
-    if (full) return full;
     const cache = headerOnly ? identities : snapshots;
-    const cached = cache.get(fullPath, stat);
+    const cached = snapshots.get(fullPath, stat) ?? (headerOnly ? identities.get(fullPath, stat) : undefined);
     if (cached) return cached;
     const key = JSON.stringify([fullPath, stat.ino, stat.mtimeMs, stat.ctimeMs, stat.size, headerOnly]);
     if (reading.has(key)) return reading.get(key);
@@ -245,7 +244,8 @@ export function recallWordMatcher(query, automatic = false, shortlist = false) {
     const terms = tokens(query);
     const wanted = new Set(terms.filter(salient));
     const latest = shortlist ? new Set(terms.slice(-60)) : null;
-    const phrase = terms.length <= 8 && terms.length > 1 ? ' ' + terms.join(' ') + ' ' : '';
+    const matchPhrase = terms.length > 1 && terms.length <= 8;
+    const singleCommonWord = terms.length === 1 && !wanted.size;
     const pairs = new Set();
     if (automatic) {
         for (let i = 1; i < terms.length; i++) {
@@ -267,9 +267,17 @@ export function recallWordMatcher(query, automatic = false, shortlist = false) {
             if (automatic && i && pairs.has(words[i - 1] + ' ' + word)) sharedPair = true;
         }
 
-        const joined = phrase || (!wanted.size && terms.length === 1) ? ' ' + words.join(' ') + ' ' : '';
-        const exact = phrase ? joined.includes(phrase)
-            : !wanted.size && terms.length === 1 && joined.includes(' ' + terms[0] + ' ');
+        // Compare tokens in place. Joining every passage rebuilt a second
+        // copy of the searchable text for each short query.
+        let exact = singleCommonWord && words.includes(terms[0]);
+        if (matchPhrase) {
+            for (let i = words.indexOf(terms[0]); i !== -1; i = words.indexOf(terms[0], i + 1)) {
+                if (terms.every((term, j) => words[i + j] === term)) {
+                    exact = true;
+                    break;
+                }
+            }
+        }
         const strong = matched.size >= 2 && sharedPair && longest >= 5;
         if (automatic && !strong && !(exact && matched.size >= 2)) {
             // Loose matches can only nominate a passage for review. Favor distinct

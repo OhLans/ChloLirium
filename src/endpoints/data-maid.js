@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import mime from 'mime-types';
-import { getSettingsBackupFilePrefix } from './settings.js';
-import { CHAT_BACKUPS_PREFIX } from './chats.js';
+import { getSettingsBackupFilePrefix } from '../storage/settings.js';
+import { CHAT_BACKUPS_PREFIX } from '../storage/chat-writes.js';
 import { isPathUnderParent, tryParse } from '../util.js';
 import { SETTINGS_FILE } from '../constants.js';
 

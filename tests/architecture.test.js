@@ -116,3 +116,15 @@ test('the group builder owns its controls, member rows and detached roster while
     expect(new Set(builder).size).toBe(builder.length);
     expect(builder.filter(id => shell.includes(id))).toEqual([]);
 });
+
+test('chat and settings storage can be used without importing another HTTP router', () => {
+    for (const endpoint of ['backups', 'data-maid']) {
+        const deps = imports('src/endpoints/' + endpoint + '.js');
+        expect(deps).not.toContain('src/endpoints/chats.js');
+        expect(deps).not.toContain('src/endpoints/settings.js');
+    }
+    expect(imports('src/endpoints/chats.js')).toEqual(expect.arrayContaining([
+        'src/storage/chat-import.js', 'src/storage/chat-transcript.js', 'src/storage/chat-writes.js',
+    ]));
+    expect(imports('src/endpoints/settings.js')).toContain('src/storage/settings.js');
+});

@@ -44,3 +44,25 @@ export function snapshotDigest(snapshot, start, end) {
         ? { name: row.name, mes: row.text, is_user: row.role === 'user' } : null);
     return sourceDigest(storyMessages(rows).map(row => ({ ...row, index: row.index + start })));
 }
+
+// Verify every range from one chapter against the same revision. Keep only
+// one chapter in use at a time and return indexes in the caller's order.
+export async function validMemoryRanges(directory, links, ranges, signal) {
+    const chapters = new Map();
+    for (const [index, range] of ranges.entries()) {
+        if (!links?.has(range?.file) || !range.digest) continue;
+        if (!chapters.has(range.file)) chapters.set(range.file, []);
+        chapters.get(range.file).push(index);
+    }
+    const valid = [];
+    for (const [file, indexes] of chapters) {
+        signal.throwIfAborted();
+        const snapshot = await readRecallChat(directory, file);
+        if (!snapshot?.ids.includes(links.get(file))) continue;
+        for (const i of indexes) {
+            const { start, end, digest } = ranges[i];
+            if (snapshotDigest(snapshot, start, end) === digest) valid.push(i);
+        }
+    }
+    return valid.sort((a, b) => a - b);
+}

@@ -18,6 +18,15 @@ Review branch: `chlo/stabilize-native-ui`. The [group autosave round](group-auto
 
 Chat and home redesigns, product agents/trackers, a database migration and whole-chat virtualization are outside this stabilization pass. Existing workflows and saved profiles stay in scope for regression checks.
 
+## Backend cleanup
+
+Compared with `8eb0acfba` using disposable profiles. No migration or changes to theme save policy.
+
+- **Save and restore.** Inject a failed rename during settings, character and group writes. The request must fail and the old bytes must remain intact. Invalid snapshots leave live settings untouched. Two same-second snapshots have distinct names. With a one-file quota, keep the just-written backup when file timestamps tie (`tests/chat-backups.test.js`). Interrupt the second file in a CAI Tools batch and check that only files from that batch are rolled back. See `tests/backend-storage.test.js` and `tests/chat-integrity.test.js`.
+- **File work.** On a repeated settings request with 100 unchanged provider presets and otherwise empty collections, synchronous content reads fell from 101 to 1. Each preset still gets a metadata check. The response was 3,156,762 bytes in both runs. Keeping the newest 50 of 100 backups with shuffled modification times took 100 file stat calls, down from 1,058 in this fixture. These counts describe file work only.
+- **Ownership.** Chat routes share the save handler and read transcripts in complete line batches. A completely unreadable nonempty transcript yields a load error. Mixed files retain the existing line recovery behavior. `tests/architecture.test.js` checks storage boundaries. Legacy server exports are in the [ownership map](architecture.md).
+- **Memory and generation.** Check linked evidence once per distinct chapter, keeping input order. A local comparison of 60,000 Recall matcher results across three modes found no score or match differences. With Gemini prompt caching disabled, the simulated OpenRouter path made one request instead of two. `tests/backend-generation.test.js` covers both cache settings, socket listeners, normal completion and client disconnects. `tests/memory-workspace.test.js` checks interleaved chapter references.
+
 ## Next contributor
 
 1. The outstanding verification is physical-device and real-provider streaming. On a long test chat, scroll back and type while a reply streams. Check the reading position, draft text and saved last paragraph. Record the device/browser and provider/model; keep these results separate from Chromium emulation. [Steps](group-autosave-stabilization.md#remaining-device-and-provider-check).

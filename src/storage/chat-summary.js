@@ -102,7 +102,7 @@ async function scan(pathToFile, stats, withMetadata, matcher) {
         let matchBuffer = [];
         rl.on('line', (line) => {
             if (withMetadata && itemCounter === 0) {
-                const jsonData = tryParse(line);
+                const jsonData = tryParse(line.replace(/^\uFEFF/, ''));
                 if (jsonData && typeof jsonData.chat_metadata === 'object' && jsonData.chat_metadata !== null) {
                     chatData.chat_metadata = jsonData.chat_metadata;
                 }

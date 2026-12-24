@@ -1848,7 +1848,12 @@ test('native portrait preferences update immediately and persist without extensi
     await expect.poll(async () => JSON.parse(await readFile(path.join(dataRoot, 'default-user/settings.json'), 'utf8')).extension_settings.identitySwitch.showPersonaAvatar).toBe(true);
 });
 
-test('theme color, alpha, layout and checkbox controls still apply and save', async ({ page }) => {
+test('theme color, alpha, layout and checkbox controls preview until explicit Save', async ({ page }) => {
+    const accountColor = async () => {
+        const settings = JSON.parse(await readFile(path.join(dataRoot, 'default-user/settings.json'), 'utf8'));
+        return settings.extension_settings.SillyTavernMoonlitEchoesTheme?.customTopBarColor;
+    };
+    const before = await accountColor();
     const result = await page.evaluate(async () => {
         const { themeCustomSettings } = await import('/scripts/chlolirium/moonlit-echoes/src/config/theme-settings.js');
         const ids = themeCustomSettings.filter(s => s.varId).map(s => {
@@ -1871,10 +1876,11 @@ test('theme color, alpha, layout and checkbox controls still apply and save', as
     expect(result.color).toBe('rgba(64, 48, 32, 0.4)');
     expect(result.railColor).toBe('rgba(64, 48, 32, 0.4)');
     expect(result.borderRule).toContain('border: unset');
-    await expect.poll(async () => {
-        const settings = JSON.parse(await readFile(path.join(dataRoot, 'default-user/settings.json'), 'utf8'));
-        return settings.extension_settings.SillyTavernMoonlitEchoesTheme.customTopBarColor;
-    }).toBe('rgba(64, 48, 32, 0.4)');
+    await page.evaluate(async () => (await import('/script.js')).saveSettings());
+    expect(await accountColor()).toBe(before);
+    await page.evaluate(async () => (await import('/scripts/power-user.js')).saveTheme('QA explicit colors'));
+    const saved = JSON.parse(await readFile(path.join(dataRoot, 'default-user/themes/QA explicit colors.json'), 'utf8'));
+    expect(saved.chlo_appearance).toMatchObject({ customTopBarColor: result.color, hideAvatarBorder: true });
 });
 
 test('portrait circles share geometry in Navigator, clean toolbar and scaled layouts', async ({ page }) => {

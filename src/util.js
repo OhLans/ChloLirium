@@ -652,22 +652,19 @@ export function generateTimestamp() {
  * @param {string} directory The root directory to remove backups from.
  * @param {string} prefix File prefix to filter backups by.
  * @param {number?} limit Maximum number of backups to keep. If null, the limit is determined by the `backups.common.numberOfBackups` config value.
+ * @param {string} [written] Filename just published, to break ties on coarse filesystem clocks.
  */
-export function removeOldBackups(directory, prefix, limit = null) {
+export function removeOldBackups(directory, prefix, limit = null, written) {
     const MAX_BACKUPS = limit ?? Number(getConfigValue('backups.common.numberOfBackups', 50, 'number'));
 
-    let files = fs.readdirSync(directory).filter(f => f.startsWith(prefix));
+    const files = fs.readdirSync(directory).filter(f => f.startsWith(prefix));
     if (files.length > MAX_BACKUPS) {
-        files = files.map(f => path.join(directory, f));
-        files.sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs);
-
-        while (files.length > MAX_BACKUPS) {
-            const oldest = files.shift();
-            if (!oldest) {
-                break;
-            }
-
-            fs.unlinkSync(oldest);
+        const dated = files.map(name => {
+            const file = path.join(directory, name);
+            return { file, time: fs.statSync(file).mtimeMs, fresh: name === written };
+        }).sort((a, b) => a.time - b.time || Number(a.fresh) - Number(b.fresh));
+        for (const entry of dated.slice(0, dated.length - Math.max(0, Math.floor(MAX_BACKUPS)))) {
+            fs.unlinkSync(entry.file);
         }
     }
 }
@@ -723,6 +720,19 @@ export function getImages(directoryPath, sortBy = 'name', type = MEDIA_REQUEST_T
     }
 }
 
+/** Cancel only the unfinished request. A keep-alive socket can serve other requests. */
+export function generationSignal(response) {
+    const controller = new AbortController();
+    if (response.destroyed) {
+        controller.abort();
+    } else {
+        response.once('close', () => {
+            if (!response.writableFinished) controller.abort();
+        });
+    }
+    return controller.signal;
+}
+
 /**
  * Pipe a fetch() response to an Express.js Response, including status code.
  * @param {import('node-fetch').Response} from The Fetch API response to pipe from.
@@ -760,22 +770,21 @@ export async function forwardFetchResponse(from, to) {
         return;
     }
 
-    if (from.body && to.socket) {
-        from.body.pipe(to);
-
-        to.socket.on('close', function () {
-            if (from.body instanceof Readable) from.body.destroy(); // Close the remote stream
-
-            to.end(); // End the Express response
-        });
-
-        from.body.on('end', function () {
-            console.info('Streaming request finished');
-            to.end();
-        });
-    } else {
-        to.end();
+    if (!from.body || !to.socket || to.destroyed) {
+        if (from.body instanceof Readable) from.body.destroy();
+        if (!to.destroyed) to.end();
+        return;
     }
+
+    to.once('close', () => {
+        if (!to.writableFinished && from.body instanceof Readable) from.body.destroy();
+    });
+    from.body.once('error', () => {
+        // A truncated stream must not look like a completed generation.
+        if (!to.destroyed) to.destroy();
+    });
+    from.body.once('end', () => console.info('Streaming request finished'));
+    from.body.pipe(to);
 }
 
 /**

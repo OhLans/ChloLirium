@@ -25,6 +25,7 @@ import {
 } from '../../constants.js';
 import {
     forwardFetchResponse,
+    generationSignal,
     getConfigValue,
     tryParse,
     uuidv4,
@@ -238,11 +239,7 @@ async function sendClaudeRequest(request, response) {
     }
 
     try {
-        const controller = new AbortController();
-        request.socket.removeAllListeners('close');
-        request.socket.on('close', function () {
-            controller.abort();
-        });
+        const signal = generationSignal(response);
         const additionalHeaders = {};
         const betaHeaders = ['output-128k-2025-02-19', 'context-1m-2025-08-07'];
         const useTools = Array.isArray(request.body.tools) && request.body.tools.length > 0;
@@ -409,7 +406,7 @@ async function sendClaudeRequest(request, response) {
 
         const generateResponse = await fetch(apiUrl + '/messages', {
             method: 'POST',
-            signal: controller.signal,
+            signal,
             body: JSON.stringify(requestBody),
             headers: {
                 'Content-Type': 'application/json',
@@ -670,11 +667,7 @@ async function sendMakerSuiteRequest(request, response) {
     console.debug(`${apiName} request:`, body);
 
     try {
-        const controller = new AbortController();
-        request.socket.removeAllListeners('close');
-        request.socket.on('close', function () {
-            controller.abort();
-        });
+        const signal = generationSignal(response);
 
         const apiVersion = getConfigValue('gemini.apiVersion', 'v1beta');
         const responseType = (stream ? 'streamGenerateContent' : 'generateContent');
@@ -734,7 +727,7 @@ async function sendMakerSuiteRequest(request, response) {
             body: JSON.stringify(body),
             method: 'POST',
             headers: headers,
-            signal: controller.signal,
+            signal,
         });
 
         if (stream) {
@@ -807,11 +800,7 @@ async function sendAI21Request(request, response) {
     }
 
     const bodyParams = {};
-    const controller = new AbortController();
-    request.socket.removeAllListeners('close');
-    request.socket.on('close', function () {
-        controller.abort();
-    });
+    const signal = generationSignal(response);
     // Hack to support JSON schema
     if (request.body.json_schema) {
         bodyParams.response_format = {
@@ -843,7 +832,7 @@ async function sendAI21Request(request, response) {
             Authorization: `Bearer ${apiKey}`,
         },
         body: JSON.stringify(body),
-        signal: controller.signal,
+        signal,
     };
 
     console.debug('AI21 request:', body);
@@ -889,11 +878,7 @@ async function sendMistralAIRequest(request, response) {
 
     try {
         const messages = convertMistralMessages(request.body.messages, getPromptNames(request));
-        const controller = new AbortController();
-        request.socket.removeAllListeners('close');
-        request.socket.on('close', function () {
-            controller.abort();
-        });
+        const signal = generationSignal(response);
 
         const requestBody = {
             'model': request.body.model,
@@ -933,7 +918,7 @@ async function sendMistralAIRequest(request, response) {
                 'Authorization': 'Bearer ' + apiKey,
             },
             body: JSON.stringify(requestBody),
-            signal: controller.signal,
+            signal,
             timeout: 0,
         };
 
@@ -970,11 +955,7 @@ async function sendMistralAIRequest(request, response) {
  */
 async function sendCohereRequest(request, response) {
     const apiKey = readSecret(request.user.directories, SECRET_KEYS.COHERE, request.body.secret_id);
-    const controller = new AbortController();
-    request.socket.removeAllListeners('close');
-    request.socket.on('close', function () {
-        controller.abort();
-    });
+    const signal = generationSignal(response);
 
     if (!apiKey) {
         console.warn('Cohere API key is missing.');
@@ -1032,7 +1013,7 @@ async function sendCohereRequest(request, response) {
                 'Authorization': 'Bearer ' + apiKey,
             },
             body: JSON.stringify(requestBody),
-            signal: controller.signal,
+            signal,
             timeout: 0,
         };
 
@@ -1077,11 +1058,7 @@ async function sendDeepSeekRequest(request, response) {
         return response.status(400).send({ error: true });
     }
 
-    const controller = new AbortController();
-    request.socket.removeAllListeners('close');
-    request.socket.on('close', function () {
-        controller.abort();
-    });
+    const signal = generationSignal(response);
 
     try {
         let bodyParams = {};
@@ -1145,7 +1122,7 @@ async function sendDeepSeekRequest(request, response) {
                 'Authorization': 'Bearer ' + apiKey,
             },
             body: JSON.stringify(requestBody),
-            signal: controller.signal,
+            signal,
         };
 
         console.debug('DeepSeek request:', requestBody);
@@ -1189,11 +1166,7 @@ async function sendXaiRequest(request, response) {
         return response.status(400).send({ error: true });
     }
 
-    const controller = new AbortController();
-    request.socket.removeAllListeners('close');
-    request.socket.on('close', function () {
-        controller.abort();
-    });
+    const signal = generationSignal(response);
 
     try {
         let bodyParams = {};
@@ -1251,7 +1224,7 @@ async function sendXaiRequest(request, response) {
                 'Authorization': 'Bearer ' + apiKey,
             },
             body: JSON.stringify(requestBody),
-            signal: controller.signal,
+            signal,
         };
 
         console.debug('xAI request:', requestBody);
@@ -1295,11 +1268,7 @@ async function sendAimlapiRequest(request, response) {
         return response.status(400).send({ error: true });
     }
 
-    const controller = new AbortController();
-    request.socket.removeAllListeners('close');
-    request.socket.on('close', function () {
-        controller.abort();
-    });
+    const signal = generationSignal(response);
 
     try {
         let bodyParams = {};
@@ -1356,7 +1325,7 @@ async function sendAimlapiRequest(request, response) {
                 ...AIMLAPI_HEADERS,
             },
             body: JSON.stringify(requestBody),
-            signal: controller.signal,
+            signal,
         };
 
         console.debug('AI/ML API request:', requestBody);
@@ -1400,11 +1369,7 @@ async function sendElectronHubRequest(request, response) {
         return response.status(400).send({ error: true });
     }
 
-    const controller = new AbortController();
-    request.socket.removeAllListeners('close');
-    request.socket.on('close', function () {
-        controller.abort();
-    });
+    const signal = generationSignal(response);
 
     try {
         let bodyParams = {};
@@ -1468,7 +1433,7 @@ async function sendElectronHubRequest(request, response) {
                 'Authorization': 'Bearer ' + apiKey,
             },
             body: JSON.stringify(requestBody),
-            signal: controller.signal,
+            signal,
         };
 
         console.debug('Electron Hub request:', requestBody);
@@ -1512,11 +1477,7 @@ async function sendChutesRequest(request, response) {
         return response.status(400).send({ error: true });
     }
 
-    const controller = new AbortController();
-    request.socket.removeAllListeners('close');
-    request.socket.on('close', function () {
-        controller.abort();
-    });
+    const signal = generationSignal(response);
 
     try {
         let bodyParams = {};
@@ -1569,7 +1530,7 @@ async function sendChutesRequest(request, response) {
                 'Authorization': 'Bearer ' + apiKey,
             },
             body: JSON.stringify(requestBody),
-            signal: controller.signal,
+            signal,
         };
 
         console.debug('Chutes request:', requestBody);
@@ -1614,11 +1575,7 @@ async function sendMinimaxRequest(request, response) {
         return response.status(400).send({ error: true });
     }
 
-    const controller = new AbortController();
-    request.socket.removeAllListeners('close');
-    request.socket.on('close', function () {
-        controller.abort();
-    });
+    const signal = generationSignal(response);
 
     try {
         // MiniMax does not allow consecutive messages with the same role.
@@ -1650,7 +1607,7 @@ async function sendMinimaxRequest(request, response) {
                 'Authorization': 'Bearer ' + apiKey,
             },
             body: JSON.stringify(requestBody),
-            signal: controller.signal,
+            signal,
         };
 
         console.debug('MiniMax request:', requestBody);
@@ -1732,9 +1689,7 @@ async function sendAzureOpenAIRequest(request, response) {
         ? OPENAI_FIXED_REASONING_EFFORT[request.body.model] ?? OPENAI_REASONING_EFFORT_MAP[request.body.reasoning_effort] ?? request.body.reasoning_effort
         : undefined;
 
-    const controller = new AbortController();
-    request.socket.removeAllListeners('close');
-    request.socket.on('close', () => controller.abort());
+    const signal = generationSignal(response);
 
     const config = {
         method: 'POST',
@@ -1743,7 +1698,7 @@ async function sendAzureOpenAIRequest(request, response) {
             'api-key': apiKey,
         },
         body: JSON.stringify(apiRequestBody),
-        signal: controller.signal,
+        signal,
     };
 
     console.info(`Sending request to Azure OpenAI: ${endpointUrl}`);
@@ -2366,7 +2321,6 @@ router.post('/generate', async function (request, response) {
 
             const isClaude = /^anthropic\/claude/.test(request.body.model);
             const isGemini = /google\/gemini/.test(request.body.model);
-            const isCacheableGemini = isGemini && await isOpenRouterModelCacheable(request.body.model);
             const enableGeminiSystemPromptCache = getConfigValue('gemini.enableSystemPromptCache', false, 'boolean');
 
             if (Array.isArray(request.body.messages)) {
@@ -2383,7 +2337,7 @@ router.post('/generate', async function (request, response) {
                     }
                 }
 
-                if (isCacheableGemini && enableGeminiSystemPromptCache) {
+                if (isGemini && enableGeminiSystemPromptCache && await isOpenRouterModelCacheable(request.body.model)) {
                     cachingSystemPromptForOpenRouter(request.body.messages);
                 }
             }
@@ -2627,11 +2581,7 @@ router.post('/generate', async function (request, response) {
             `${apiUrl}/completions` :
             `${apiUrl}/chat/completions`;
 
-        const controller = new AbortController();
-        request.socket.removeAllListeners('close');
-        request.socket.on('close', function () {
-            controller.abort();
-        });
+        const signal = generationSignal(response);
 
         if (!isTextCompletion && Array.isArray(request.body.tools) && request.body.tools.length > 0) {
             bodyParams['tools'] = request.body.tools;
@@ -2681,7 +2631,7 @@ router.post('/generate', async function (request, response) {
                 ...headers,
             },
             body: JSON.stringify(requestBody),
-            signal: controller.signal,
+            signal,
         };
 
         console.debug('Chat Completion request:', requestBody);
