@@ -192,7 +192,7 @@ import { createCharacterCard } from './scripts/chlolirium/courtyard/features/cha
 import { mountProviderForms } from './scripts/chlolirium/connections/view.js';
 import { mountPresetDrawer } from './scripts/chlolirium/presets/view.js';
 import { mountGroupBuilder } from './scripts/chlolirium/groups/view.js';
-import { mountCharacterToolbar } from './scripts/chlolirium/courtyard/features/character-panels/toolbar.js';
+import { mountCharacterToolbar, toggleCharacterGrid } from './scripts/chlolirium/courtyard/features/character-panels/toolbar.js';
 import { mountCharacterEditor, closeCharacterDefinitions } from './scripts/chlolirium/courtyard/features/character-panels/editor.js';
 import { mountPersonaDrawer } from './scripts/chlolirium/personas/index.js';
 import { switchDrawer } from './scripts/chlolirium/drawers.js';
@@ -10632,8 +10632,7 @@ export async function updateRemoteChatName(characterId, newName) {
 
 
 function doCharListDisplaySwitch() {
-    power_user.charListGrid = !power_user.charListGrid;
-    document.body.classList.toggle('charListGrid', power_user.charListGrid);
+    toggleCharacterGrid(power_user);
     saveSettingsDebounced();
 }
 
@@ -11591,6 +11590,40 @@ jQuery(async function () {
     $(document).on('click', '.extraMesButtonsHint', function () {
         const $hint = $(this);
         const $buttons = $hint.siblings('.extraMesButtons');
+
+        // A native popover stays in its message for delegated extension actions,
+        // but escapes clipping by the scrolling chat and glass panels.
+        const actions = $buttons[0];
+        if (document.body.classList.contains('chlo-phone') && actions?.showPopover) {
+            if (actions.matches(':popover-open')) {
+                actions.hidePopover();
+                return;
+            }
+            const edit = document.body.matches('.musestyle:not(.expandMessageActions)') && $hint.siblings('.mes_edit')[0];
+            if (edit) actions.prepend(edit);
+            actions.popover = 'auto';
+            actions.setAttribute('role', 'group');
+            actions.setAttribute('aria-label', this.title);
+            actions.showPopover({ source: this });
+            this.setAttribute('aria-expanded', 'true');
+            const close = () => {
+                if (actions.matches(':popover-open')) actions.hidePopover();
+            };
+            const phone = matchMedia('(max-width: 1000px)');
+            actions.addEventListener('click', close);
+            phone.addEventListener('change', close);
+            actions.addEventListener('beforetoggle', () => {
+                actions.removeEventListener('click', close);
+                phone.removeEventListener('change', close);
+                if (edit) actions.parentElement?.append(edit);
+                this.setAttribute('aria-expanded', 'false');
+                // Let the browser finish the close operation before restoring inline mode.
+                queueMicrotask(() => {
+                    if (!actions.matches(':popover-open')) actions.removeAttribute('popover');
+                });
+            }, { once: true });
+            return;
+        }
 
         $hint.transition({
             opacity: 0,

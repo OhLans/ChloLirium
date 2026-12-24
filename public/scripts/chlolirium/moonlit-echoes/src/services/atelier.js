@@ -2,18 +2,29 @@ import { artwork, artStyles, decoration, speakers } from './chat-art.js';
 import { chatColors, panelColors, textColors } from './chat-colors.js';
 
 export const surfaces = ['canvas', 'cards', 'air'];
-export const chatSurfaceChoices = [3, 6, 4, 8, 5, 7, 1];
+export const museStyle = 9;
+export const chatSurfaceChoices = [3, 6, 4, 8, 5, 7, 1, museStyle];
+export const phoneLayout = globalThis.matchMedia?.('(max-width: 1000px)');
+
+// The native chat_display is always the desktop choice, including during
+// theme capture. Resizing only changes which pair the editor and chat use.
+export function activeStyle(settings, phone = phoneLayout?.matches) {
+    return phone ? settings.chat_appearance?.phoneStyle ?? settings.chat_display : settings.chat_display;
+}
 
 export function chatSurfaceForStyle(appearance, style) {
     if (!chatSurfaceChoices.includes(style)) return 'canvas';
     const value = appearance.surface?.[style];
-    return surfaces.includes(value) ? value : [1, 5, 7].includes(style) ? 'cards' : 'canvas';
+    return surfaces.includes(value) ? value : [1, 5, 7, museStyle].includes(style) ? 'cards' : 'canvas';
 }
 
 // A legacy style can override the native surface until the user picks a
 // different one. Navigation needs only this choice, never the artwork.
 export function activeSurface(settings) {
-    const style = settings.chat_display;
+    const style = activeStyle(settings);
+    if (phoneLayout?.matches && settings.chat_appearance?.phoneStyle && style !== 2 && settings.chat_appearance.phoneSurface) {
+        return settings.chat_appearance.phoneSurface;
+    }
     const legacy = settings.chat_atelier?.styles?.[style]?.surface;
     return chatSurfaceChoices.includes(style) && surfaces.includes(legacy)
         ? legacy : chatSurfaceForStyle(settings.chat_appearance, style);
@@ -74,6 +85,7 @@ export function cleanLook(raw, style) {
 const bubbles = { font: 'DM Sans', fontSize: 17, line: 155, measure: 94, spacing: 26, outline: 10, blur: 8 };
 export const canvasDefaults = {
     1: { ...bubbles, wash: 33, pad: 18, corners: 19, para: 12 },
+    [museStyle]: { ...bubbles, wash: 32, pad: 16, corners: 20, para: 12, outline: 0 },
     7: { ...bubbles, wash: 30, pad: 16, corners: 17, stack: 8 },
     2: { font: 'Lora', fontSize: 19, line: 174, para: 14, measure: 81, spacing: 22, pageBlur: 15,
         showNames: false, showTitle: true, dropCap: true, dividers: true, italic: true, ribbon: true },
@@ -104,7 +116,7 @@ export function cleanCanvas(raw, style) {
 // change the selected surface or turn its defaults into saved overrides.
 export const preview = { scope: '', style: null };
 export function layers(settings) {
-    const style = settings.chat_display;
+    const style = activeStyle(settings);
     const db = settings.chat_atelier;
     const surface = activeSurface(settings);
     const canvas = surface === 'canvas' && !!canvasDefaults[style];
@@ -131,7 +143,7 @@ export function cleanOverrides(raw, style, surface) {
 export function themeAtelier(value) {
     const snapshot = { styles: {}, canvas: {}, overrides: {} };
     const record = entry => entry && typeof entry === 'object' && !Array.isArray(entry);
-    for (let style = 1; style <= 8; style++) {
+    for (let style = 1; style <= museStyle; style++) {
         if (record(value?.styles?.[style])) snapshot.styles[style] = cleanLook(value.styles[style], style);
         if (canvasDefaults[style] && record(value?.canvas?.[style])) snapshot.canvas[style] = cleanCanvas(value.canvas[style], style);
         for (const surface of surfaces) {
@@ -145,7 +157,7 @@ export function themeAtelier(value) {
 }
 
 export function resolveLook(settings, layer = layers(settings)) {
-    const style = settings.chat_display;
+    const style = activeStyle(settings);
     const { own, scope, surface, canvas } = layer;
     const shared = settings.chat_appearance;
     const values = {
@@ -160,7 +172,7 @@ export function resolveLook(settings, layer = layers(settings)) {
 
 export function effectiveAppearance(settings, look = resolveLook(settings)) {
     const base = settings.chat_appearance;
-    const style = settings.chat_display;
+    const style = activeStyle(settings);
     const effective = { ...base, ...look, surface: { ...base.surface, [style]: look.surface },
         messageControls: { ...base.messageControls }, decorations: { ...base.decorations },
         illustrations: { ...base.illustrations }, hideAvatars: { ...base.hideAvatars } };

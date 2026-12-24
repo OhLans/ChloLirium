@@ -1,6 +1,6 @@
 import { addInheritance } from './chat-appearance.js';
 import { bindAppearance, changeLook } from './atelier-state.js';
-import { effectiveAppearance } from '../moonlit-echoes/src/services/atelier.js';
+import { activeStyle, effectiveAppearance } from '../moonlit-echoes/src/services/atelier.js';
 import { power_user } from '../../power-user.js';
 import { artStyles, artwork, decoration, designs, illustrated, speakers } from '../moonlit-echoes/src/services/chat-art.js';
 import { paintFrame } from '../moonlit-echoes/src/ui/avatar-frames.js';
@@ -169,7 +169,7 @@ function frameControls(body, fx, src) {
 }
 
 function openEditor(frames, initialRole = 'character', initialTurn, icon = false) {
-    const style = power_user.chat_display;
+    const style = activeStyle(power_user);
     const appearance = effectiveAppearance(power_user);
     const original = icon ? Object.fromEntries(speakers.map(who => [who, appearance[who + 'Icon'] || artwork(3, { y: 50 }, who)]))
         : frames ? appearance.decorations : appearance.illustrations[style];
@@ -263,7 +263,7 @@ function openEditor(frames, initialRole = 'character', initialTurn, icon = false
 export function mountArtControls(root) {
     const frames = button('Avatar decorations', () => openEditor(true));
     const art = button('Portraits', () => {
-        if (artStyles.includes(power_user.chat_display)) openEditor(false);
+        if (artStyles.includes(activeStyle(power_user))) openEditor(false);
     });
     const framing = button('Avatar framing', () => openEditor(false, 'character', null, true));
     for (const [control, key] of [[art, 'Art'], [framing, 'Icon'], [frames, 'Frame']]) {
@@ -273,7 +273,7 @@ export function mountArtControls(root) {
         root.append(row);
     }
     bindAppearance(() => {
-        const style = power_user.chat_display;
+        const style = activeStyle(power_user);
         const hideAvatar = illustrated(style) || style === 2;
         framing.parentElement.toggleAttribute('hidden', hideAvatar);
         frames.parentElement.toggleAttribute('hidden', hideAvatar);
@@ -283,7 +283,7 @@ export function mountArtControls(root) {
     });
     document.getElementById('chat').addEventListener('click', event => {
         const target = event.target.closest('.chlo-art-adjust');
-        if (!target || !artStyles.includes(power_user.chat_display)) return;
+        if (!target || !artStyles.includes(activeStyle(power_user))) return;
         event.stopPropagation();
         const turn = target.closest('.mes');
         openEditor(false, turn.getAttribute('is_user') === 'true' ? 'persona' : 'character', turn);

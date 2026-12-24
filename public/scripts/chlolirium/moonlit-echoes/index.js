@@ -9,6 +9,7 @@ import { themeCustomSettings } from './src/config/theme-settings.js';
 import { settingsKey, getSettings as getExtensionSettings, saveSettings as saveExtensionSettings } from './src/services/settings-service.js';
 import { initializeSlashCommands } from './src/services/slash-commands.js';
 import { initThemeSettings } from './src/bootstrap/init-theme.js';
+import { activeStyle } from './src/services/atelier.js';
 import { registerChatDisplaySelect } from './src/services/chat-controls.js';
 import { initControls } from './src/ui/controls.js';
 import {
@@ -163,7 +164,7 @@ function initChatDisplaySwitcher() {
     // Older builds restored a browser-only chat style over the account value.
     // Adopt it once, then let the native UI theme own this setting.
     const legacyStyle = localStorage.getItem('savedChatStyle');
-    const savedStyle = legacyStyle === '0' ? '5' : legacyStyle ?? String(power_user.chat_display);
+    const savedStyle = legacyStyle === '0' ? '5' : legacyStyle ?? String(activeStyle(power_user));
     if (chatDisplaySelect.value !== savedStyle && [...chatDisplaySelect.options].some(option => option.value === savedStyle)) {
         chatDisplaySelect.value = savedStyle;
         chatDisplaySelect.dispatchEvent(new Event('change'));

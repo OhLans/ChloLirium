@@ -65,7 +65,7 @@ test('all seven named layouts preserve all three surfaces without changing Docum
 });
 
 test('rendering and style switches agree on the fallback for an unrecognized surface', () => {
-    expect(chatSurfaceChoices).toEqual([3, 6, 4, 8, 5, 7, 1]);
+    expect(chatSurfaceChoices).toEqual([3, 6, 4, 8, 5, 7, 1, 9]);
     const settings = { chat_display: 7, chat_appearance: { surface: { 7: 'unknown', 3: 'air' } },
         chat_atelier: { styles: { 7: { surface: 'unknown', opacity: 0 } } } };
     expect(chatSurfaceForStyle(settings.chat_appearance, 7)).toBe('cards');

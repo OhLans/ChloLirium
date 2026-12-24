@@ -99,6 +99,17 @@
         inset: auto auto calc(100% + 5px) 8px;
     }
 
+    body.chlo-phone #form_sheld > .chlo-lore-trigger {
+        width: 32px;
+        height: 32px;
+        font-size: 16px;
+        border: 1px solid var(--cm-line);
+        border-radius: 50%;
+        background: var(--cm-surface);
+        color: var(--SmartThemeBodyColor);
+        &:active { color: var(--cm-accent); }
+    }
+
     body.waifuMode #form_sheld > .chlo-lore-trigger {
         inset: calc(var(--topBarBlockSize) + var(--bottomFormBlockSize) + 6px) auto auto 8px;
     }

@@ -2395,17 +2395,18 @@ test('native character and persona drawers, Courtyard layouts and character swit
 
 
 async function expectLorebookControlsToFit(row) {
+    const phone = await row.evaluate(element => !!element.closest('.chlo-phone'));
     expect(await row.evaluate(element => {
         const bounds = element.getBoundingClientRect();
-        const controls = [...element.querySelectorAll('button, select, input')].map(control => control.getBoundingClientRect());
+        const controls = [...element.querySelectorAll('button, select, input')].filter(control => control.getClientRects().length).map(control => control.getBoundingClientRect());
         const centers = controls.map(control => Math.round(control.top + control.height / 2));
         const lines = new Set(centers).size;
         return {
             count: controls.length,
-            aligned: lines === (element.closest('.chlo-phone') ? 2 : 1),
+            aligned: lines === 1,
             fits: controls.every(control => control.width > 0 && control.left >= bounds.left && control.right <= bounds.right),
         };
-    })).toEqual({ count: 7, aligned: true, fits: true });
+    })).toEqual({ count: phone ? 3 : 7, aligned: true, fits: true });
 }
 
 test('Lorebook tabs keep one width beside centered and right-aligned chat', async ({ page }) => {
@@ -3191,6 +3192,38 @@ test('Lorebooks uses a docked library, compact entries, and a split editor with 
     await cleared;
 });
 
+test('Phone lorebook arrows save display order without changing priority or content', async ({ page }) => {
+    const name = 'Phone sorting';
+    const records = ['First entry', 'Second entry'].map((comment, uid) => ({
+        uid, comment, content: comment, key: [comment], displayIndex: uid, order: 120 - uid,
+    }));
+    await page.setViewportSize({ width: 320, height: 760 });
+    await page.evaluate(async ({ name, records }) => {
+        const wi = await import('/scripts/world-info.js');
+        await wi.saveWorldInfo(name, { entries: { ...records } }, true, { checkResponse: true });
+        await wi.updateWorldInfoList();
+        await wi.openWorldInfoEditor(name);
+    }, { name, records });
+    const list = page.locator('#world_popup_entries_list');
+    const reorder = page.getByRole('button', { name: 'Reorder entries' });
+    await reorder.click();
+    const up = list.getByRole('button', { name: 'Move up' });
+    await expect(up).toHaveCount(1);
+    const file = path.join(dataRoot, 'default-user/worlds', name + '.json');
+    await up.click();
+    await expect(list.locator('.chlo-lore-row-title')).toHaveText(['Second entry', 'First entry']);
+    await expect.poll(async () => JSON.parse(await readFile(file, 'utf8')).entries)
+        .toMatchObject({ 0: { ...records[0], displayIndex: 1 }, 1: { ...records[1], displayIndex: 0 } });
+    await reorder.click();
+    await expect(list.getByRole('button', { name: 'Entry enabled' })).toHaveCount(2);
+    await page.evaluate(async name => {
+        const { deleteWorldInfo } = await import('/scripts/world-info.js');
+        await deleteWorldInfo(name);
+        (await import('/scripts/util/AccountStorage.js')).accountStorage.removeItem('world_info_sort_order');
+        await (await import('/script.js')).saveSettings();
+    }, name);
+});
+
 test('Lorebooks opens a linked book and uses a single-pane editor on narrow screens', async ({ page }) => {
     const title = '[CHAPTER 001] Trail guide to the northern watchtower';
     await page.setViewportSize({ width: 390, height: 840 });
@@ -3226,10 +3259,9 @@ test('Lorebooks opens a linked book and uses a single-pane editor on narrow scre
     await expect(entries.getByRole('button', { name: /Trail guide/ })).toBeVisible();
     const row = entries.getByRole('group', { name: title, exact: true });
     const open = row.getByRole('button', { name: title, exact: true });
-    await expect(row.getByRole('combobox', { name: 'Strategy' })).toBeVisible();
-    await expect(row.getByRole('combobox', { name: 'Position' })).toBeVisible();
-    await expect(row.getByRole('spinbutton', { name: 'Depth' })).toBeDisabled();
-    await expect(row.getByRole('spinbutton', { name: 'Order' })).toHaveValue('77');
+    await expect(row.locator('.chlo-lore-row-summary')).toContainText('Priority 77');
+    await expect(row.getByRole('button', { name: 'Entry options' })).toBeVisible();
+    await expect(row.locator('.chlo-lore-entry-delete')).toBeHidden();
     for (const width of [390, 1520]) {
         await page.setViewportSize({ width, height: 840 });
         await expectLorebookControlsToFit(row);
@@ -3248,12 +3280,16 @@ test('Lorebooks opens a linked book and uses a single-pane editor on narrow scre
     await existing.getByRole('tab', { name: 'Activation' }).click();
     await expect(existing.getByRole('spinbutton', { name: 'Insertion order' })).toHaveValue('77');
     await existing.getByRole('button', { name: 'Cancel' }).click();
-    const trash = row.getByRole('button', { name: 'Delete entry' });
+    const more = row.getByRole('button', { name: 'Entry options' });
+    await more.click();
+    await expect(existing.getByRole('tab', { name: 'Activation' })).toHaveAttribute('aria-selected', 'true');
+    const trash = existing.getByRole('button', { name: 'Delete', exact: true });
     const confirmation = page.locator('dialog[open]');
     await trash.click();
     await expect(confirmation).toContainText('Trail guide');
     await confirmation.locator('.popup-button-cancel').click();
     await expect(row).toBeVisible();
+    await more.click();
     await trash.click();
     await confirmation.locator('.popup-button-ok').click();
     await expect(row).toHaveCount(0);

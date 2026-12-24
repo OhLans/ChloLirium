@@ -215,14 +215,21 @@ test('composer separates chat actions, media and wand shortcuts at desktop and p
     const mediaMenu = page.getByRole('group', { name: 'Chat media', exact: true });
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
         await page.setViewportSize(viewport);
+        const phone = viewport.width < 1000;
+        if (phone) {
+            await expect(page.locator('body')).toHaveClass(/chlo-phone/);
+            const toggle = page.locator('#qr_toggle_button');
+            if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+        }
         // Measure both buttons in one frame while the composer is settling after resize.
         const [wandBox, mediaBox] = await mediaButton.evaluate(media =>
             [document.getElementById('extensionsMenuButton'), media].map(button => button.getBoundingClientRect().toJSON()),
         );
-        expect(mediaBox.x - (wandBox.x + wandBox.width)).toBeGreaterThanOrEqual(5);
+        if (phone) expect(mediaBox.y).toBeGreaterThanOrEqual(wandBox.y + wandBox.height);
+        else expect(mediaBox.x - (wandBox.x + wandBox.width)).toBeGreaterThanOrEqual(5);
         expect(mediaBox.width).toBeCloseTo(wandBox.width, 0);
         expect(mediaBox.height).toBeCloseTo(wandBox.height, 0);
-        expect(mediaBox.y + mediaBox.height / 2).toBeCloseTo(wandBox.y + wandBox.height / 2, 0);
+        if (!phone) expect(mediaBox.y + mediaBox.height / 2).toBeCloseTo(wandBox.y + wandBox.height / 2, 0);
         await wand.click();
         await expect(wandMenu.getByRole('button')).toHaveText(['Chat Appearance', 'Preset Control', 'Story Tracker']);
         await expect(wandMenu).toBeInViewport({ ratio: 1 });
@@ -282,6 +289,9 @@ test('the hamburger opens bulk message deletion on desktop and phone', async ({ 
     await expect(messages).toHaveCount(messageCount);
 
     await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('body')).toHaveClass(/chlo-phone/);
+    const toggle = page.locator('#qr_toggle_button');
+    if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
     await hamburger.click();
     await menu.getByRole('button', { name: 'Delete Messages', exact: true }).click();
     await expect(menu).toBeHidden();
@@ -859,6 +869,120 @@ test('character themes keep the active theme and its saved settings as the fallb
     await expect(height).toHaveValue('88');
 });
 
+test('Phone home opens with portraits and can hide recent chats independently', async ({ page }) => {
+    const home = page.locator('#chat > .welcomePanel');
+    const recent = home.locator('.homeJournal');
+    await expect(recent).toBeVisible();
+    await page.setViewportSize({ width: 400, height: 865 });
+    await expect(recent).toBeHidden();
+    await expect(home.locator('.homePortrait').first()).toHaveCSS('border-radius', '50%');
+    await home.locator('.showRecentChats').click();
+    await expect(recent).toBeVisible();
+    await home.locator('.hideRecentChats').click();
+    await expect(recent).toBeHidden();
+    await home.locator('.homeCharacters').click();
+    const gallery = page.locator('#right-nav-panel');
+    await expect(gallery).toHaveAttribute('data-card-shape', 'circle');
+    const cards = gallery.locator('#rm_print_characters_block .rcp-character-card');
+    await expect(cards.first()).toBeVisible();
+    const [left, right] = await Promise.all([cards.first().boundingBox(), cards.nth(1).boundingBox()]);
+    expect(left.y).toBeCloseTo(right.y, 0);
+    expect(right.x).toBeGreaterThan(left.x);
+    await gallery.locator('#rcp-list-close').click();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(recent).toBeVisible();
+});
+
+test('Phone composer grows around its draft and keeps Stop reachable while generating', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 810 });
+    await seedConversation(page);
+    const form = page.locator('#send_form');
+    const input = page.locator('#send_textarea');
+    const send = page.locator('#send_but');
+    const stop = page.locator('#mes_stop');
+    const toggle = page.locator('#qr_toggle_button');
+    await send.evaluate(button => button.classList.remove('displayNone'));
+    await expect(send).toBeVisible();
+    const radius = await form.evaluate(node => getComputedStyle(node).borderRadius);
+    expect(parseFloat(radius)).toBeGreaterThanOrEqual(24);
+    const initial = await input.boundingBox();
+    const draft = 'A long line in the composer. '.repeat(9);
+    await input.fill(draft);
+    await expect.poll(async () => (await input.boundingBox()).height).toBeGreaterThan(initial.height);
+    await toggle.click();
+    await expect(input).toHaveValue(draft);
+    await expect(form).toHaveCSS('border-radius', radius);
+    await stop.evaluate(button => { button.style.display = 'flex'; });
+    await expect(send).toBeHidden();
+    await expect(stop).toBeVisible();
+    await stop.click({ trial: true });
+    expect((await stop.boundingBox()).width).toBeGreaterThanOrEqual(34);
+    await stop.evaluate(button => { button.style.display = 'none'; });
+    await expect(send).toBeVisible();
+    expect(await form.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThan(2);
+});
+
+test('Muse stays on the phone and follows explicit theme saving across reloads', async ({ page }) => {
+    await seedConversation(page, true);
+    const drawer = await openAppearance(page);
+    const select = drawer.locator('#chat_display');
+    const follow = drawer.locator('#atelier-follow-desktop');
+    const body = page.locator('body');
+    await select.selectOption('Echo');
+    await drawer.getByRole('button', { name: 'Canvas', exact: true }).click();
+    await expect(select.locator('option[value="9"]')).toHaveCount(0);
+    await expect(follow).toBeHidden();
+    await page.setViewportSize({ width: 400, height: 865 });
+    await expect(follow).toBeChecked();
+    await select.selectOption('Muse');
+    await expect(follow).not.toBeChecked();
+    await expect(body).toHaveClass(/musestyle/);
+    await expect(body).toHaveAttribute('data-chat-surface', 'canvas');
+    await page.reload();
+    await waitReady(page);
+    await expect(body).not.toHaveClass(/musestyle/);
+    await seedConversation(page, true);
+    await openAppearance(page);
+    await select.selectOption('Muse');
+    await drawer.getByRole('button', { name: 'Cards', exact: true }).click();
+    const saved = await saveAppearance(page);
+    expect(saved.chat_display).toBe(3);
+    expect(saved.chat_appearance).toMatchObject({ phoneStyle: 9, phoneSurface: 'cards' });
+    await page.reload();
+    await waitReady(page);
+    await seedConversation(page, true);
+    await expect(body).toHaveClass(/musestyle/);
+    await expect(body).toHaveAttribute('data-chat-surface', 'cards');
+    await expect(select).toHaveValue('9');
+    const message = page.locator('#chat .mes').last();
+    const portrait = message.locator('.avatar img');
+    await expect(portrait).toHaveCSS('border-radius', '50%');
+    const bubble = message.locator('.mes_text');
+    expect((await bubble.boundingBox()).width).toBeGreaterThan(320);
+    const actions = message.locator('.extraMesButtons');
+    const hint = message.locator('.extraMesButtonsHint');
+    await hint.click();
+    await expect(actions).toBeInViewport({ ratio: 1 });
+    await actions.locator('.mes_edit').click();
+    await expect(message.locator('.edit_textarea')).toBeVisible();
+    await message.locator('.mes_edit_cancel').click();
+    await hint.click();
+    await page.keyboard.press('Escape');
+    await expect(actions).toBeHidden();
+    await hint.click();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(actions).toBeHidden();
+    await expect(body).toHaveClass(/echostyle/);
+    await expect(body).toHaveAttribute('data-chat-surface', 'canvas');
+    await expect(select.locator('option[value="9"]')).toHaveCount(0);
+    await page.setViewportSize({ width: 375, height: 850 });
+    await expect(body).toHaveClass(/musestyle/);
+    await openAppearance(page);
+    await follow.check();
+    await expect(body).toHaveClass(/echostyle/);
+    expect((await saveAppearance(page)).chat_appearance).not.toHaveProperty('phoneStyle');
+});
+
 test('changing chat style keeps the active surface across styles and Document on desktop and phone', async ({ page }) => {
     test.setTimeout(180_000);
     await seedConversation(page);
@@ -1269,12 +1393,12 @@ test('Saved swipes move the new reply once and keep the chat anchored across sur
 test('docked Top Info Bar uses one surface with legacy theme CSS at desktop and phone width', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 980 });
     await seedConversation(page);
-    await page.evaluate(async () => (await import('/scripts/chlolirium/chat-toolbar/placement.js')).setToolbarPlacement('top'));
-
     const drawer = await openAppearance(page);
     await drawer.getByRole('button', { name: 'Theme & Colors', exact: true }).click();
     const legacy = JSON.parse(await readFile(path.join(root, 'default/content/themes/Celestial Macaron.json'), 'utf8'));
     legacy.name = 'Legacy toolbar tint';
+    // Switching themes discards unsaved toolbar placement changes.
+    legacy.top_info_bar_placement = 'top';
     legacy.custom_css = `
         #extensionTopBar {
             background: var(--SmartThemeChatTintColor) !important;

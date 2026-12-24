@@ -3281,3 +3281,103 @@ body.rounded-avatars #sheld, body.big-avatars #sheld { --avatar-corner: 18%; }
     object-fit: cover;
     clip-path: inset(calc(50% - 50% / var(--icon-scale, 1)) round var(--avatar-corner, 50%));
 }
+
+/* The phone composer keeps its end caps as the input and shortcut tray grow. */
+body.chlo-phone[data-chat-surface] #sheld:not(:has(> #chat > .welcomePanel)) > #form_sheld {
+    max-width: calc(100% - 2 * max(var(--cm-left), var(--cm-right))) !important;
+    margin-inline: auto;
+    margin-block-end: max(8px, var(--cm-bottom), var(--chlo-detached-gap, 0px));
+
+    #send_form {
+        border: 1px solid var(--cm-line) !important;
+        border-radius: var(--chlo-composer-corners, 27px) !important;
+        box-shadow: 0 3px 14px #0002;
+        &:focus-within { border-color: color-mix(in srgb, var(--cm-accent) 60%, transparent) !important; }
+    }
+
+    #send_textarea {
+        resize: none;
+        max-height: min(32dvh, 12em);
+        overflow-wrap: anywhere;
+        overscroll-behavior: contain;
+    }
+
+    :is(#send_but, #mes_stop) {
+        aspect-ratio: 1;
+        border-radius: 50%;
+        background-color: var(--cm-accent);
+        color: var(--SmartThemeBlurTintColor);
+        opacity: 1;
+        text-shadow: none;
+    }
+    #send_form:focus-within #send_but { color: var(--SmartThemeBlurTintColor); text-shadow: none; }
+    #qr_toggle_button { border-radius: 50%; background: var(--cm-soft); }
+    #chlo-composer-shortcuts { padding-inline: 5px; }
+}
+
+/* Portraits share the header line. No avatar column down the entire turn. */
+body.chlo-phone:is(.bubblechat, .tidestyle) #sheld > #chat .mes:not(.smallSysMes) {
+    --phone-portrait: clamp(26px, var(--custom-ChatAvatar, 40px), 38px);
+    --phone-indent: calc(var(--phone-portrait) + 14px);
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 0;
+
+    .mesAvatarWrapper, .mes_block { grid-area: 1 / 1; }
+    .mesAvatarWrapper { z-index: 1; justify-self: start; }
+    &[is_user="true"] .mesAvatarWrapper { justify-self: end; }
+    .mesAvatarWrapper .avatar {
+        width: calc(8px + var(--phone-portrait));
+        height: calc(8px + var(--phone-portrait)) !important;
+        min-width: 0 !important;
+        min-height: 0 !important;
+        img {
+            width: var(--phone-portrait);
+            height: var(--phone-portrait);
+            min-width: 0 !important;
+            min-height: 0 !important;
+        }
+    }
+
+    .mes_block {
+        width: 100%;
+        max-width: var(--atelier-measure, 92%);
+        justify-self: start;
+    }
+    &[is_user="true"] .mes_block { justify-self: end; }
+    .ch_name {
+        box-sizing: border-box;
+        padding-inline: var(--phone-indent) 0;
+        min-height: calc(var(--phone-portrait) + 8px);
+        gap: 4px;
+        margin-block-end: 6px;
+        > .chlo-message-identity { flex: 1 1 100px; gap: 2px 6px; }
+        .name_text { width: auto !important; }
+        .alignItemsBaseline { gap: 2px 6px; }
+        .chlo-message-meta { font-size: 11px; gap: 5px; }
+        .chlo-message-meta > * { padding: 0; background: transparent; opacity: .8; }
+    }
+    &[is_user="true"] .ch_name { padding-inline: 0 var(--phone-indent); }
+    .mes_text { width: fit-content; max-width: 100%; overflow-wrap: anywhere; }
+    .chlo-message-identity { text-shadow: 0 1px 4px var(--SmartThemeBlurTintColor); }
+    body.hideChatAvatars & { --phone-indent: 0px; }
+}
+
+body.chlo-phone.bubblechat #sheld > #chat .mes:not(.smallSysMes) .mes_text:not(:empty) {
+    --chlo-thread-radius: var(--chlo-chat-corners, 22px);
+}
+
+body.chlo-phone.musestyle #sheld > #chat .mes:not(.smallSysMes) {
+    --phone-portrait: clamp(26px, calc(var(--custom-ChatAvatar, 40px) * .75), 46px);
+    --avatar-corner: 50%;
+    .ch_name > .chlo-message-identity { gap: 2px 9px; }
+    .ch_name .alignItemsBaseline { gap: 2px 9px; }
+    .ch_name .name_text { font-size: .92em; }
+    .mesAvatarWrapper .avatar, .mesAvatarWrapper .avatar img { border-radius: 50% !important; }
+    .mes_text:not(:empty) {
+        border-radius: var(--chlo-chat-corners, 20px);
+    }
+}
+
+body.chlo-phone:not([data-chat-surface="air"]).bubblechat #sheld > #chat .mes:not(.smallSysMes) .mes_text:not(:empty) {
+    padding: var(--atelier-padding, 13px) var(--atelier-padding, 15px) !important;
+}

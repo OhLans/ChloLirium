@@ -921,3 +921,33 @@ body.rivelle-character-panels #rm_ch_create_block .extension_token_counter {
 body.rivelle-character-panels :has(> #tags_textarea) { display: none; }
 #rcp-create-menu summary { gap: 6px; }
 #rcp-list-tools #rcp-avatar-controls { margin-inline-start: auto; }
+
+/* A phone's gallery and portrait preference are independent of the desktop list. */
+body.chlo-phone.rivelle-character-panels #right-nav-panel {
+    #rm_characters_block.rcp-list-mode { padding-inline: 0; }
+    #rcp-avatar-controls > span { display: none; }
+    #rcp-avatar-shapes button { width: 33px; height: 36px; }
+    #rcp-list-tools { gap: 6px; }
+    #rcp-list-tools :is(summary, #charListGridToggle), #rcp-sort-slot select { min-height: 38px; }
+    #rcp-sort-slot { max-width: 30%; }
+    #rcp-search-slot { min-height: 40px; }
+    #rcp-search-slot input { font-size: 16px; }
+    #rm_print_characters_block { padding: 4px 0 14px; }
+
+    body.charListGrid & #rm_print_characters_block {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px 8px;
+        @media (min-width: 520px) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .character_name_block .ch_name { text-align: center; font-size: 14px; line-height: 1.3; }
+    }
+    body.charListGrid &[data-card-shape="circle"] #rm_print_characters_block > .rcp-character-card {
+        padding: 4px;
+        > .avatar {
+            width: min(112px, 92%);
+            border: 2px solid var(--rcp-line);
+            box-shadow: 0 3px 12px #0002;
+        }
+        > .avatar img { object-position: 50% 20%; }
+        &.is_fav > .avatar { border-color: var(--settings-accent); }
+    }
+}

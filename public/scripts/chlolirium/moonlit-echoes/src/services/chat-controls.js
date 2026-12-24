@@ -1,5 +1,5 @@
 import { normalizeSpeakerDefaults } from '../../../speaker-styles/model.js';
-import { activeSurface, chatSurfaceChoices, cleanLook, effectiveAppearance, paintLook, resolveLook, surfaces } from './atelier.js';
+import { activeStyle, activeSurface, museStyle, phoneLayout, chatSurfaceChoices, cleanLook, effectiveAppearance, paintLook, resolveLook, surfaces } from './atelier.js';
 import { illustrated, normalizeChatArt } from './chat-art.js';
 
 // Preserve the public numeric IDs. Zero was Flat and now opens Hush.
@@ -50,11 +50,11 @@ export function normalizeChatAppearance(value, style, legacyHide) {
     for (const id of chatSurfaceChoices) {
         const choice = saved?.surface?.[id];
         if (choice === 'air') surface[id] = choice;
-        else if ([1, 5, 7].includes(id)) {
+        else if ([1, 5, 7, museStyle].includes(id)) {
             if (choice === 'canvas') surface[id] = choice;
         } else if (!saved || choice === 'cards' || (id === 8 && choice !== 'canvas')) surface[id] = 'cards';
     }
-    for (let id = 0; id < chatStyleClasses.length; id++) {
+    for (let id = 0; id <= museStyle; id++) {
         if (saved?.hideAvatars?.[id] === true) hideAvatars[id] = true;
     }
     if (style === 0 && hideAvatars[0]) hideAvatars[5] = true;
@@ -67,6 +67,10 @@ export function normalizeChatAppearance(value, style, legacyHide) {
     const appearance = { ...normalizeChatArt(saved), dim, surface, hideAvatars, position: ['left', 'right'].includes(saved?.position) ? saved.position : 'center' };
     if (style === 2 && ['cards', 'air'].includes(saved?.surfaceBeforeDocument)) {
         appearance.surfaceBeforeDocument = saved.surfaceBeforeDocument;
+    }
+    if (Number.isInteger(saved?.phoneStyle) && saved.phoneStyle > 0 && saved.phoneStyle <= museStyle) {
+        appearance.phoneStyle = saved.phoneStyle;
+        if (surfaces.includes(saved.phoneSurface)) appearance.phoneSurface = saved.phoneSurface;
     }
     if (saved?.atelier) appearance.atelier = cleanLook(saved.atelier);
     appearance.messageControls = normalizeMessageControls(saved?.messageControls);
@@ -81,8 +85,12 @@ export function normalizeChatAppearance(value, style, legacyHide) {
 /** Both the surface buttons and style selector use the same navigation path.
  * Older themes may still have a style-level surface that takes precedence. */
 export function selectChatSurface(settings, surface) {
-    const style = settings.chat_display;
+    const style = activeStyle(settings);
     if (!surfaces.includes(surface) || !chatSurfaceChoices.includes(style) || activeSurface(settings) === surface) return false;
+    if (phoneLayout?.matches && settings.chat_appearance.phoneStyle) {
+        settings.chat_appearance.phoneSurface = surface;
+        return true;
+    }
     settings.chat_appearance.surface[style] = surface;
     const legacy = settings.chat_atelier?.styles?.[style];
     if (legacy && typeof legacy === 'object') delete legacy.surface;
@@ -92,6 +100,21 @@ export function selectChatSurface(settings, surface) {
 /** Carry the current surface only for explicit style switches. Loading a theme
  * still restores its saved choice. Document temporarily renders on Canvas. */
 export function selectChatStyle(settings, value) {
+    if (phoneLayout?.matches) {
+        const appearance = settings.chat_appearance;
+        if (value === null) {
+            delete appearance.phoneStyle;
+            delete appearance.phoneSurface;
+        } else {
+            // Document renders on Canvas, but switching away returns to the
+            // previous surface without touching any desktop style's choice.
+            appearance.phoneSurface = activeStyle(settings) === 2
+                ? appearance.phoneSurface ?? appearance.surfaceBeforeDocument ?? 'canvas'
+                : activeSurface(settings);
+            appearance.phoneStyle = value === museStyle ? value : resolveChatStyle(value);
+        }
+        return;
+    }
     const style = resolveChatStyle(value);
     if (settings.chat_display === style) return;
     const appearance = settings.chat_appearance;
@@ -110,13 +133,13 @@ export const chatAppearanceChanged = 'chlo:chat-appearance-changed';
 /** Layout is part of the theme preview. The old checkbox, class and settings key remain
  * the live value for the selected style, including for installed add-ons. */
 export function applyChatAppearance(settings) {
-    const style = settings.chat_display;
-    settings.chat_appearance = normalizeChatAppearance(settings.chat_appearance, style, settings.hideChatAvatars_enabled);
+    settings.chat_appearance = normalizeChatAppearance(settings.chat_appearance, settings.chat_display, settings.hideChatAvatars_enabled);
+    const style = activeStyle(settings);
     const look = resolveLook(settings);
     const appearance = effectiveAppearance(settings, look);
     const hide = illustrated(style) || appearance.hideAvatars[style] === true;
     document.body.style.setProperty('--chlo-scenery-dim', appearance.dim + '%');
-    settings.hideChatAvatars_enabled = hide;
+    if (!phoneLayout?.matches || !settings.chat_appearance.phoneStyle) settings.hideChatAvatars_enabled = hide;
     document.body.classList.toggle('hideChatAvatars', hide);
     if (document.body.dataset.chatSurface !== look.surface) document.body.dataset.chatSurface = look.surface;
     if (document.body.dataset.chatPosition !== appearance.position) document.body.dataset.chatPosition = appearance.position;
@@ -128,7 +151,7 @@ export function applyChatAppearance(settings) {
     }
 
     const shell = document.getElementById('sheld');
-    if (shell) paintLook(shell, look, settings);
+    if (shell) paintLook(shell, look, { ...settings, chat_display: style });
     const controls = appearance.messageControls;
     const properties = {
         '--chlo-chat-height-scale': appearance.height / 100,

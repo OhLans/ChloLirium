@@ -1,4 +1,4 @@
-import { effectiveAppearance } from '../services/atelier.js';
+import { activeStyle, effectiveAppearance } from '../services/atelier.js';
 import { observeFrames } from '../ui/avatar-frames.js';
 import { syncArtSources, updateArtwork } from '../ui/chat-artwork.js';
 import { getSettings as getExtensionSettings } from '../services/settings-service.js';
@@ -70,7 +70,7 @@ export function initAvatarInjector(settings) {
         if (event.target.matches?.('.mesAvatarWrapper .avatar img')) sizePortrait(event.target);
     }, true);
     function visualSettings() {
-        return settings?.chat_appearance?.decorations ? { ...settings, chat_appearance: effectiveAppearance(settings) } : settings;
+        return settings?.chat_appearance?.decorations ? { ...settings, chat_display: activeStyle(settings), chat_appearance: effectiveAppearance(settings) } : settings;
     }
     function update(messages, current = visualSettings()) {
         const preferOriginal = getExtensionSettings()?.useOriginalAvatarImages === true
@@ -83,7 +83,7 @@ export function initAvatarInjector(settings) {
             if (!current?.chat_appearance?.decorations) continue;
             const role = mes.getAttribute('is_user') === 'true' ? 'persona' : 'character';
             updateArtwork(mes, current, role);
-            const visible = !settings.hideChatAvatars_enabled && settings.chat_display !== 2 && !mes.matches('.smallSysMes, [is_system="true"]');
+            const visible = !current.chat_appearance.hideAvatars[current.chat_display] && current.chat_display !== 2 && !mes.matches('.smallSysMes, [is_system="true"]');
             frames.update(img.parentElement, visible ? current.chat_appearance.decorations[role] : null);
         }
     }

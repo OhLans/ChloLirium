@@ -336,6 +336,7 @@ body #sheld:has(> #chat > .welcomePanel) {
     .showMoreChats.rotated { transform: rotate(180deg); }
     .noRecentChat { margin: 17px auto 10px; color: color-mix(in srgb, var(--home-ink) 80%, transparent); }
     .openTemporaryChat { padding: 9px; }
+    button.showRecentChats span, button.homeCharacters { display: none; }
     button.showRecentChats { z-index: 3; pointer-events: auto; position: absolute; top: 50%; }
     &:not(.recentHidden) button.showRecentChats, &.recentHidden .homeJournal { display: none; }
 
@@ -659,7 +660,89 @@ body:has(#chat > .welcomePanel.homeHidden) {
    never changes whether the desktop widget was hidden or where it was placed. */
 body.chlo-phone #chat > .welcomePanel {
     --edge: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
-    .homeHeader, button.showRecentChats, button.homeGuide:not(.homeRetry) { display: none; }
+    .homeHeader, button.homeGuide:not(.homeRetry) { display: none; }
+    .homeStage {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding-block-start: 24px;
+        align-items: center;
+        .homeCards {
+            pointer-events: auto;
+            position: static;
+            order: -2;
+            display: flex;
+            flex: none;
+            justify-content: safe center;
+            gap: 10px;
+            max-width: 100%;
+            overflow-x: auto;
+            overscroll-behavior-inline: contain;
+            scroll-snap-type: x proximity;
+            scrollbar-width: none;
+            padding: 3px;
+            &:empty { display: none; }
+            .homeCard[data-slot] {
+                position: relative;
+                inset: auto;
+                transform: none;
+                flex: none;
+                width: clamp(86px, 26vw, 118px);
+                border: 0;
+                padding: 0;
+                background: none;
+                box-shadow: none;
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
+                touch-action: pan-x;
+                scroll-snap-align: center;
+                .homeOpen { align-items: center; touch-action: pan-x; }
+                .homePortrait {
+                    aspect-ratio: 1;
+                    width: min(80%, 12dvh);
+                    object-position: 50% 25%;
+                    border: 2px solid var(--home-line);
+                    border-radius: 50%;
+                    box-shadow: 0 3px 8px #0003;
+                }
+                .homeCardName {
+                    width: 100%;
+                    text-align: center;
+                    font: 500 14px/1.5 ChloDM, var(--mainFontFamily);
+                    text-shadow: 0 1px 5px #000;
+                }
+                .homeResize, .homeQuote { display: none; }
+                .homeEdit { top: 0; right: 0; width: 32px; height: 32px; }
+            }
+        }
+        button.homeCharacters, button.showRecentChats {
+            position: static;
+            display: flex;
+            pointer-events: auto;
+            gap: 7px;
+            width: auto;
+            min-height: 40px;
+            height: auto;
+            padding-inline: 16px;
+            font: 500 14px/1.25 ChloDM, var(--mainFontFamily);
+            span { display: inline; }
+        }
+        button.homeCharacters { order: -1; }
+        .homeJournal:not(.homeSized) {
+            position: relative;
+            inset: auto;
+            transform: none;
+            flex: 1 1 auto;
+            min-height: 0;
+            max-height: 420px;
+        }
+    }
+    &.mobileRecent .homeStage button.showRecentChats { display: none; }
+    @media (max-height: 520px) {
+        .homeStage { flex-direction: row; flex-wrap: wrap; justify-content: center; overflow-y: auto; pointer-events: auto; }
+        .homeStage .homeCards { min-width: 100%; }
+        &.mobileRecent .homeStage :is(.homeCards, button.homeCharacters) { display: none; }
+    }
     &:not(.mobileRecent) .homeJournal { display: none; }
     &.mobileRecent .homeJournal { display: flex; }
     .homeStage { inset-block: calc(var(--topBarBlockSize) + 10px) calc(111px + var(--cm-bottom)); }

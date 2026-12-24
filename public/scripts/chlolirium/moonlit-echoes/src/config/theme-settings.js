@@ -818,84 +818,58 @@ export const themeCustomSettings = [
         'cssBlock': `
             /* Mobile Input Field */
             @media screen and (max-width: 1000px) {
-                #form_sheld {}
-
-                body:has([data-slide-toggle="shown"]) #send_form  {
-                    border-radius: 0 !important;
+                /* Keep the native input and extension hooks in one grid.
+                   The first line is stable even when the tray is expanded. */
+                #sheld #send_form {
+                    padding: 5px 7px;
+                    --bottomFormBlockSize: clamp(35px, 10vw, 42px);
                 }
-
-                /* Mobile Chat Input Overall */
-                #send_form {
-                    margin-bottom: 0 !important;
-                    min-height: 100% !important;
-                    padding: 5px 15px;
-                    padding-top: 8px;
-                    border-radius: var(--chlo-composer-corners, 15px 15px 0 0) !important;
-
-                    &:focus-within {
-                        border-top: 1.25px solid var(--customThemeColor) !important;
-                        box-shadow: 0 0 5px var(--customThemeColor);
-                    }
-
-                    &.compact {
-                        #leftSendForm,
-                        #rightSendForm {
-                            display: flex;
-                            align-items: center;
-                            justify-content: center;
-                            flex-wrap: nowrap;
-                            width: unset;
-                        }
-                    }
-                }
-
-                /* Mobile Chat Menu */
-                #nonQRFormItems {
+                #send_form #nonQRFormItems {
                     display: grid;
-                    grid-template-columns: 1fr 1fr;
-                    grid-template-rows: auto auto;
-                    grid-template-areas:
-                    "textarea textarea"
-                    "left right";
-                    gap: 0;
+                    grid-template-columns: repeat(8, minmax(0, 1fr));
+                    align-items: end;
+                    justify-items: center;
+                    row-gap: 4px;
+                    column-gap: 0;
                     padding: 0;
-
-                    #send_textarea {
-                        grid-area: textarea;
-                        box-sizing: border-box;
-                        width: 100%;
-                        padding: 5px 6px;
-                        margin-top: 3px;
-                    }
                 }
-
-                /* Mobile Left & Right Chat Menu */
-                #leftSendForm,
-                #rightSendForm {
-                    margin: 3px 0;
+                #send_form #nonQRFormItems :is(#leftSendForm, #rightSendForm) {
+                    display: contents;
                 }
-                #leftSendForm {
-                    grid-area: left;
-                    display: flex;
-                    align-items: center;
-                    justify-content: flex-start !important;
-                }
-                #rightSendForm {
-                    grid-area: right;
-                    display: flex;
-                    align-items: center;
-                    justify-content: flex-end !important;
-                }
-
-                #rightSendForm > div,
-                #leftSendForm > div,
-                #options_button,
-                #chlo-chat-media-button {
+                #send_form #nonQRFormItems #send_textarea {
+                    grid-area: 1 / 2 / 2 / -3;
+                    box-sizing: border-box;
+                    width: 100%;
+                    padding: 9px 4px;
+                    line-height: 22px;
                     font-size: 16px;
+                    margin: 0;
+                    text-align: start;
                 }
-
-                #leftSendForm>div {
-                    width: var(--bottomFormBlockSize) !important;
+                #nonQRFormItems:has(#qr_toggle_button[hidden]) #send_textarea { grid-column-start: 1 !important; }
+                #nonQRFormItems:not(:has(#send_but:not(.displayNone), #mes_stop[style*="flex"])) #send_textarea {
+                    grid-column-end: -2 !important;
+                }
+                #nonQRFormItems #qr_toggle_button { grid-area: 1 / 1; }
+                #nonQRFormItems #extensionsMenuButton { grid-area: 1 / -3; }
+                #nonQRFormItems:not(:has(#send_but:not(.displayNone), #mes_stop[style*="flex"])) #extensionsMenuButton { grid-column: -2; }
+                #nonQRFormItems :is(#send_but, #mes_stop) { grid-area: 1 / -2; }
+                #nonQRFormItems:has(#mes_stop[style*="flex"]) #send_but { display: none !important; }
+                #nonQRFormItems #mes_stop {
+                    width: var(--bottomFormBlockSize);
+                    height: var(--bottomFormBlockSize);
+                    padding: 0;
+                    align-items: center;
+                    justify-content: center;
+                }
+                #nonQRFormItems :is(#leftSendForm, #rightSendForm) > * {
+                    max-width: 100%;
+                    align-self: center;
+                    font-size: 17px;
+                }
+                #nonQRFormItems:has(#qr_toggle_button:not([hidden])[aria-expanded="false"])
+                :is(#leftSendForm, #rightSendForm) > :is(#options_button, #quickPersona, #chlo-chat-media-button, #addEmojiButton, #mes_impersonate, #mes_continue) {
+                    display: none !important;
                 }
             }
     `,
@@ -929,7 +903,7 @@ export const themeCustomSettings = [
         'description': t`Add extra bottom padding to chat input fields on mobile devices (screen width ≤ 1000px)`,
         'cssBlock': `
             @media screen and (max-width: 1000px) {
-                #send_form {
+                #sheld #send_form {
                     padding-bottom: 23px;
                 }
             }

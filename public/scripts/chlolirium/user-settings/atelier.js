@@ -1,6 +1,6 @@
 import { eventSource, event_types } from '../../../script.js';
-import { power_user as prefs } from '../../power-user.js';
-import { canvasLimits, fonts, limits } from '../moonlit-echoes/src/services/atelier.js';
+import { power_user as prefs, setFollowDesktop } from '../../power-user.js';
+import { activeStyle, phoneLayout, canvasLimits, fonts, limits } from '../moonlit-echoes/src/services/atelier.js';
 import { panelFields, textColors } from '../moonlit-echoes/src/services/chat-colors.js';
 import { mountReadingRibbon, chapterName } from './reading-ribbon.js';
 import { addChatSurfaceControl } from './chat-appearance.js';
@@ -21,6 +21,17 @@ export function mountAtelier(root, fold) {
     panel.append(top);
     selectRow(top, 'chat_display', 'Chat style');
     addStylePreview(document.getElementById('chat_display'));
+    const followRow = element('label', 'atelier-row');
+    const followDesktop = element('input');
+    followDesktop.type = 'checkbox';
+    followDesktop.id = 'atelier-follow-desktop';
+    followDesktop.addEventListener('change', () => setFollowDesktop(followDesktop.checked));
+    followRow.append(element('span', '', 'Follow desktop style'), followDesktop);
+    top.append(followRow);
+    bindAppearance(() => {
+        followRow.hidden = !phoneLayout.matches;
+        followDesktop.checked = !prefs.chat_appearance?.phoneStyle;
+    });
     addChatSurfaceControl(top);
     const heading = element('div', 'atelier-row atelier-editing');
     const target = element('strong');
@@ -241,7 +252,7 @@ export function mountAtelier(root, fold) {
             delete chat.dataset.atelierTitle;
             return;
         }
-        const title = prefs.chat_display === 2 ? chapterName(chatName()) : chatName();
+        const title = activeStyle(prefs) === 2 ? chapterName(chatName()) : chatName();
         if (chat.dataset.atelierTitle !== title) chat.dataset.atelierTitle = title;
     }
     eventSource.on(event_types.CHAT_CHANGED, () => syncTitle(currentValues()));
@@ -255,7 +266,7 @@ export function mountAtelier(root, fold) {
             column.lastChild.style.width = v.inputWidth + '%';
         }
         syncTitle(v);
-        const style = prefs.chat_display;
+        const style = activeStyle(prefs);
         const isShared = kind === 'shared';
         const local = canvas && !isShared;
         const novel = style === 2;

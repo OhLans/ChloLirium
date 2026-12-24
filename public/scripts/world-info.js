@@ -2518,9 +2518,10 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
                 const current = () => data.entries[uid];
                 return createLorebookRow(entry, {
                     name, isCustomOrder, current,
-                    open: opener => {
+                    reorder: saveEntryOrder,
+                    open: (opener, manage = false) => {
                         const selected = current();
-                        if (selected) return editLorebookEntry(name, data, addMissingWorldInfoFields([selected])[0], { opener });
+                        if (selected) return editLorebookEntry(name, data, addMissingWorldInfoFields([selected])[0], { opener, manage });
                     },
                     save: fields => saveLorebookEntryEdit(name, data, next => {
                         if (!Object.hasOwn(next.entries, uid)) throw new Error('The lorebook entry was removed');
@@ -2754,26 +2755,28 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
                 return;
             }
 
-            const orderedUids = worldEntriesList.children('.world_entry').toArray().map(row => $(row).data('uid'));
-            entryDividers.redraw();
-            try {
-                await saveLorebookEntryEdit(name, data, next => {
-                    const uids = orderedUids.filter(uid => Object.hasOwn(next.entries, uid));
-                    const indices = uids.map(uid => next.entries[uid].displayIndex ?? uid).sort((a, b) => a - b);
-                    for (const [index, uid] of uids.entries()) {
-                        next.entries[uid].displayIndex = indices[index];
-                        setWIOriginalDataValue(next, uid, 'extensions.display_index', indices[index]);
-                    }
-                });
-            } catch (error) {
-                console.error('Could not save lorebook entry order', error);
-                toastr.error(t`Could not save the lorebook entry order.`);
-                if (request === lorebookSelectionRequest) await updateEditor(navigation_option.previous);
-            }
+            await saveEntryOrder();
         },
     });
 
-    //$("#world_popup_entries_list").disableSelection();
+    async function saveEntryOrder() {
+        const orderedUids = worldEntriesList.children('.world_entry').toArray().map(row => $(row).data('uid'));
+        entryDividers.redraw();
+        try {
+            await saveLorebookEntryEdit(name, data, next => {
+                const uids = orderedUids.filter(uid => Object.hasOwn(next.entries, uid));
+                const indices = uids.map(uid => next.entries[uid].displayIndex ?? uid).sort((a, b) => a - b);
+                for (const [index, uid] of uids.entries()) {
+                    next.entries[uid].displayIndex = indices[index];
+                    setWIOriginalDataValue(next, uid, 'extensions.display_index', indices[index]);
+                }
+            });
+        } catch (error) {
+            console.error('Could not save lorebook entry order', error);
+            toastr.error(t`Could not save the lorebook entry order.`);
+            if (request === lorebookSelectionRequest) await updateEditor(navigation_option.previous);
+        }
+    }
 }
 
 export const originalWIDataKeyMap = {
@@ -4018,7 +4021,7 @@ async function removeLorebookEntry(name, data, uid) {
     return true;
 }
 
-async function editLorebookEntry(name, data, entry, { opener = null, isNew = false } = {}) {
+async function editLorebookEntry(name, data, entry, { opener = null, isNew = false, manage = false } = {}) {
     const request = lorebookSelectionRequest;
     if (!await dismissLorebookEntry() || request !== lorebookSelectionRequest) return;
     const uid = entry.uid;
@@ -4035,7 +4038,7 @@ async function editLorebookEntry(name, data, entry, { opener = null, isNew = fal
     let baseline;
     let originalBaseline;
     const state = {
-        uid, name, opener, isNew,
+        uid, name, opener, isNew, manage,
         isDirty: () => JSON.stringify(draftEntry) !== baseline,
         commit: async () => {
             if (!isNew && !state.isDirty()) return;
@@ -4079,7 +4082,7 @@ async function editLorebookEntry(name, data, entry, { opener = null, isNew = fal
         }
         mountLorebookEntry(state, row[0], { activation, focus: !activation });
     }
-    await buildEditor();
+    await buildEditor({ activation: manage });
 }
 
 function currentLorebookName() {

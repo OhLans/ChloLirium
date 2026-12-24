@@ -318,6 +318,19 @@ export function initLorebookDrawer({ getChatBook, setChatBook }) {
     });
     const entrySearch = byId('world_info_search');
     const searchBar = byId('chlo-lore-entry-search');
+    const reorder = byId('chlo-lore-reorder');
+    const sort = byId('world_info_sort_order');
+    reorder.addEventListener('click', () => {
+        const active = reorder.getAttribute('aria-pressed') !== 'true';
+        reorder.setAttribute('aria-pressed', String(active));
+        if (active && sort.value !== '13') {
+            sort.value = '13';
+            sort.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    });
+    sort.addEventListener('change', () => {
+        if (sort.value !== '13') reorder.setAttribute('aria-pressed', 'false');
+    });
     const searchToggle = byId('chlo-lore-search-toggle');
     const tools = byId('world_popup').querySelector('.chlo-lore-tools');
     function toggleSearch(open) {
@@ -365,6 +378,9 @@ export function refreshLorebookLibrary() {
 export function updateLorebookEntryList(hasBook, count = 0, hasSearch = false, message = '') {
     const addDivider = byId('chlo-lore-add-entry-divider');
     addDivider.disabled = !hasBook || hasSearch;
+    const reorder = byId('chlo-lore-reorder');
+    reorder.disabled = !hasBook || hasSearch || count < 2;
+    if (!hasBook || hasSearch) reorder.setAttribute('aria-pressed', 'false');
     if (!hasBook) {
         addDivider.onclick = null;
         entryDividerPage = null;
@@ -504,7 +520,7 @@ function compactSelect(name, accessibleName, labels, abbreviations) {
     };
 }
 
-export function createLorebookRow(entry, { name, isCustomOrder, open, current, save, remove }) {
+export function createLorebookRow(entry, { name, isCustomOrder, open, current, save, remove, reorder }) {
     const row = node('div', 'world_entry chlo-lore-entry-grid chlo-lore-entry-row');
     row.setAttribute('uid', String(entry.uid));
     if (name) row.dataset.damonBook = name;
@@ -516,6 +532,22 @@ export function createLorebookRow(entry, { name, isCustomOrder, open, current, s
         const handle = icon('grip-vertical', 'drag-handle');
         handle.title = t`Rearrange the list without changing insertion order`;
         row.append(handle);
+        for (const up of [true, false]) {
+            const move = node('button', 'chlo-lore-entry-action chlo-lore-step');
+            move.type = 'button';
+            move.setAttribute('aria-label', up ? t`Move up` : t`Move down`);
+            move.append(icon(up ? 'chevron-up' : 'chevron-down'));
+            move.addEventListener('click', () => {
+                const neighbor = up ? row.previousElementSibling : row.nextElementSibling;
+                if (!neighbor?.matches('.world_entry')) return;
+                if (up) neighbor.before(row);
+                else neighbor.after(row);
+                move.focus({ preventScroll: true });
+                row.scrollIntoView({ block: 'nearest' });
+                void reorder();
+            });
+            row.append(move);
+        }
     }
 
     const enabled = node('button', 'chlo-lore-entry-action chlo-lore-entry-toggle');
@@ -534,6 +566,13 @@ export function createLorebookRow(entry, { name, isCustomOrder, open, current, s
         if (editor?.uid === entry.uid) byId('chlo-lore-editor-title').focus();
         else void open(button);
     });
+
+    const more = node('button', 'chlo-lore-entry-action chlo-lore-more');
+    more.type = 'button';
+    more.setAttribute('aria-label', t`Entry options`);
+    more.setAttribute('aria-controls', 'chlo-lore-editor');
+    more.append(icon('ellipsis'));
+    more.addEventListener('click', () => void open(button, true));
 
     const trash = node('button', 'chlo-lore-entry-action chlo-lore-entry-delete');
     trash.type = 'button';
@@ -578,9 +617,14 @@ export function createLorebookRow(entry, { name, isCustomOrder, open, current, s
         control.addEventListener(event, async () => {
             const request = ++version;
             try {
-                await save(change());
+                const fields = change();
+                updateSummary();
+                await save(fields);
             } catch (error) {
-                if (version === request) render(current() ?? entry);
+                if (version === request) {
+                    render(current() ?? entry);
+                    updateSummary();
+                }
                 console.error('Could not save lorebook entry settings', error);
                 toastr.error(t`Could not save this entry setting.`);
             }
@@ -611,7 +655,15 @@ export function createLorebookRow(entry, { name, isCustomOrder, open, current, s
         position.set(value === 4 ? `4:${item.role ?? 0}` : String(value));
         depth.disabled = value !== 4;
     });
-    row.append(enabled, button, strategy.wrapper, position.wrapper, depth, order, trash);
+    const summary = node('small', 'chlo-lore-row-summary');
+    summary.setAttribute('aria-hidden', 'true');
+    function updateSummary() {
+        const placement = depth.disabled ? ({ 0: t`Before`, 1: t`After` }[position.select.value] ?? position.select.title) : t`Depth ${depth.value}`;
+        summary.textContent = [strategy.select.title, placement, t`Priority ${order.value}`].join(' · ');
+    }
+    updateSummary();
+    button.append(summary);
+    row.append(enabled, button, strategy.wrapper, position.wrapper, depth, order, trash, more);
     return row;
 }
 
@@ -730,6 +782,9 @@ function layoutEditor(row, activationSelected) {
     controls.append(...inlineFields, chance);
     const keywords = legacyForm.querySelector('[name="keywordsAndLogicBlock"]');
     keywords.classList.add('chlo-lore-keywords');
+    if (document.body.classList.contains('chlo-phone')) {
+        legacyContent.before(keywords.querySelector('.keyprimary'));
+    }
     const advanced = node('details', 'chlo-lore-card chlo-lore-advanced');
     layoutAdvancedRules(legacyForm, recursion);
     advanced.append(node('summary', '', t`Advanced activation rules`), legacyForm);
@@ -747,7 +802,12 @@ function layoutEditor(row, activationSelected) {
     }
     actions.append(actionRow);
     actions.hidden = editor.isNew;
-    activation.section.append(actions);
+    if (activationSelected && editor.manage) {
+        actions.open = true;
+        activation.section.prepend(actions);
+    } else {
+        activation.section.append(actions);
+    }
     form.append(tabs, content.section, activation.section);
     // Keep the hidden native action elements inside the form for their existing handlers.
     wireTabs(tabs, (tab, focus) => setTab(tabs, tab, focus));

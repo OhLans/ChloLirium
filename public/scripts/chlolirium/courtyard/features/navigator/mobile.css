@@ -3,7 +3,7 @@
 #chlo-mobile[hidden], #chlo-mobile [hidden] { display: none !important; }
 
 body.chlo-phone {
-    --cm-bar: 76px;
+    --cm-bar: 68px;
     --cm-safe: env(safe-area-inset-top, 0px);
     --cm-left: max(10px, env(safe-area-inset-left, 0px));
     --cm-right: max(9px, env(safe-area-inset-right, 0px));
@@ -16,6 +16,9 @@ body.chlo-phone {
     --cm-soft: color-mix(in srgb, var(--SmartThemeBodyColor) 7%, transparent);
     --cm-pick: color-mix(in srgb, var(--cm-accent) 20%, transparent);
     --cm-width: min(490px, max(82dvw, min(320px, 100dvw - 46px)));
+    &:is(.rcp-character-list-active, :has(#WorldInfo.openDrawer)) {
+        --cm-width: min(520px, 100dvw - max(36px, 10dvw));
+    }
     --cm-offset: 0px;
     --cm-controls: 148px;
 
@@ -151,20 +154,21 @@ body.chlo-phone {
             left: 50%;
             top: 100%;
             transform: translateX(-50%);
-            width: 58px;
-            min-height: 34px;
-            padding-bottom: 13px;
+            width: 64px;
+            min-height: 38px;
+            padding-bottom: 6px;
             font-size: 13px;
             color: var(--SmartThemeBodyColor);
             background: none;
             &::before {
                 content: "";
                 position: absolute;
-                inset: -1px 5px 13px;
+                inset: 6px 9px 12px;
                 background: var(--cm-surface);
                 border: 1px solid var(--cm-line);
-                border-top: 0;
-                border-radius: 0 0 16px 16px;
+                border-radius: 20px;
+                box-shadow: 0 2px 6px #0002;
+                backdrop-filter: var(--chlo-panel-filter);
                 z-index: -1;
             }
             &[aria-expanded=false] i { transform: rotate(180deg); }
@@ -190,13 +194,13 @@ body.chlo-phone {
         }
         .cm-brand {
             flex-direction: column;
-            gap: 3px;
+            gap: 2px;
             width: min(200px, calc(100dvw - 176px - var(--cm-left) - var(--cm-right)));
             min-height: 54px;
             padding: 0;
             > span { display: flex; align-items: center; font: clamp(20px, 6.7vw, 29px)/1 ChloCormorant, Georgia, serif; letter-spacing: -.04em; }
             img { width: .96em; margin-right: 5px; }
-            small { font-size: 12px; }
+            small { display: flex; align-items: center; gap: 5px; font-size: 12px; }
             small i { font-size: 10px; }
             &[aria-expanded=true] small i { transform: rotate(180deg); }
         }

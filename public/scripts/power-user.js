@@ -1,6 +1,8 @@
 import { systemMotion } from './chlolirium/motion.js';
 import { setChatRenderWindow } from './util/chat-render-window.js';
 import { appearanceOnlyKey, isThemeObject, readThemeImport, resolveThemeAppearance, themeAppearanceKey, themeDisplayName } from './chlolirium/user-settings/theme-data.js';
+import { applyCharacterGrid } from './chlolirium/courtyard/features/character-panels/toolbar.js';
+import { activeStyle, museStyle, phoneLayout } from './chlolirium/moonlit-echoes/src/services/atelier.js';
 import { applyChatAppearance, chatStyleClasses, normalizeChatAppearance, resolveChatStyle, selectChatStyle } from './chlolirium/moonlit-echoes/src/services/chat-controls.js';
 import { settingsKey as moonlitSettingsKey } from './chlolirium/moonlit-echoes/src/services/settings-service.js';
 import { getToolbarPlacement, setToolbarPlacement, toolbarPlacementKey } from './chlolirium/chat-toolbar/placement.js';
@@ -1120,13 +1122,25 @@ function applyAvatarStyle() {
     $('#avatar_style').val(power_user.avatar_style).prop('selected', true);
 }
 
+export function setFollowDesktop(follow) {
+    selectChatStyle(power_user, follow ? null : activeStyle(power_user));
+    applyChatDisplay();
+}
+
 function applyChatDisplay() {
     const style = Number(power_user.chat_display);
     power_user.chat_display = resolveChatStyle(style);
-    $('#chat_display').val(power_user.chat_display).prop('selected', true);
-
+    const current = activeStyle(power_user);
+    const select = document.getElementById('chat_display');
+    if (select) {
+        const muse = select.querySelector(`option[value="${museStyle}"]`);
+        if (phoneLayout.matches && !muse) select.add(new Option('Muse', String(museStyle)), 0);
+        if (!phoneLayout.matches) muse?.remove();
+        select.value = String(current);
+    }
     document.body.classList.remove(...chatStyleClasses);
-    document.body.classList.add(chatStyleClasses[power_user.chat_display]);
+    document.body.classList.toggle('musestyle', current === museStyle);
+    document.body.classList.add(chatStyleClasses[current === museStyle ? chat_styles.BUBBLES : current]);
     applyChatAppearance(power_user);
     window.updateAvatars?.();
 }
@@ -1855,7 +1869,7 @@ export async function loadPowerUserSettings(settings, data) {
     $('#enableZenSliders').prop('checked', power_user.enableZenSliders).trigger('input');
     $('#enableLabMode').prop('checked', power_user.enableLabMode).trigger('input', { fromInit: true });
     $(`input[name="avatar_style"][value="${power_user.avatar_style}"]`).prop('checked', true);
-    $(`#chat_display option[value=${power_user.chat_display}]`).prop('selected', true).trigger('change');
+    applyChatDisplay();
     $(`#toastr_position option[value=${power_user.toastr_position}]`).prop('selected', true).trigger('change');
     $('#chat_width_slider').val(power_user.chat_width);
     $('#token_padding').val(power_user.token_padding);
@@ -1958,7 +1972,7 @@ function toggleMDHotkeyIconDisplay() {
 }
 
 function loadCharListState() {
-    document.body.classList.toggle('charListGrid', power_user.charListGrid);
+    applyCharacterGrid(power_user.charListGrid);
 }
 
 export function loadMovingUIState() {
@@ -3538,6 +3552,10 @@ jQuery(() => {
         applyAvatarStyle();
     });
 
+    phoneLayout.addEventListener('change', () => {
+        applyCharacterGrid(power_user.charListGrid);
+        applyChatDisplay();
+    });
     $('#chat_display').on('change', function () {
         const value = $(this).find(':selected').val();
         selectChatStyle(power_user, Number(value));
@@ -3863,7 +3881,7 @@ jQuery(() => {
 
     $('#hideChatAvatarsEnabled').on('input', function () {
         power_user.chat_appearance ??= normalizeChatAppearance(null, power_user.chat_display, power_user.hideChatAvatars_enabled);
-        power_user.chat_appearance.hideAvatars[power_user.chat_display] = this.checked;
+        power_user.chat_appearance.hideAvatars[activeStyle(power_user)] = this.checked;
         applyChatAppearance(power_user);
         window.updateAvatars?.();
         saveSettingsDebounced();

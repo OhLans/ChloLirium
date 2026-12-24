@@ -1,6 +1,6 @@
 import { saveSettingsDebounced } from '../../../script.js';
 import { power_user } from '../../power-user.js';
-import { canvasDefaults, cleanCanvas, cleanLook, scenePath } from '../moonlit-echoes/src/services/atelier.js';
+import { activeStyle, canvasDefaults, cleanCanvas, cleanLook, scenePath } from '../moonlit-echoes/src/services/atelier.js';
 import { chatAppearanceChanged } from '../moonlit-echoes/src/services/chat-controls.js';
 import { changeLook, currentValues, savedPresets } from './atelier-state.js';
 import { button, element, labelInput } from './components.js';
@@ -58,7 +58,7 @@ export function addStylePreview(select) {
 }
 
 function presetValues(raw) {
-    const style = power_user.chat_display;
+    const style = activeStyle(power_user);
     if (canvasDefaults[style] && raw?.surface === 'canvas') return { ...cleanCanvas(raw, style), surface: 'canvas' };
     return cleanLook(raw, style);
 }

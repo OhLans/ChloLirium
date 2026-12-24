@@ -855,3 +855,23 @@ body.reduced-motion #chlo-qr-detail { transition: none; }
 }
 .chlo-qr-trigger:has([aria-expanded=true]) { border-color: var(--customThemeColor) !important; }
 .chlo-qr-icon[aria-expanded=true] .chlo-qr-glyph { transform: rotate(90deg); }
+
+/* On a phone the two guided groups stay reachable while long reply sets scroll. */
+body.chlo-phone #qr--bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+    > .qr--buttons {
+        flex-wrap: nowrap;
+        flex-shrink: 0;
+        max-width: none;
+        .qr--button {
+            width: auto;
+            flex: none;
+            max-width: none;
+            .qr--button-label { white-space: nowrap; line-height: 1.25; }
+        }
+    }
+}

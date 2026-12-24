@@ -73,6 +73,8 @@ export function mountHome(panel, chats, openChat) {
     const content = find('.homeContent');
     const assistant = find('.welcomeAssistant');
     const cards = find('.homeCards');
+    const phone = matchMedia('(max-width: 1000px)');
+    find('.homeCharacters').onclick = () => document.querySelector('#rightNavHolder > .drawer-toggle')?.click();
     const state = read();
     const save = () => accountStorage.setItem(key, JSON.stringify(state));
     const characterFor = item => characters.find(c => c.avatar === item.avatar);
@@ -299,12 +301,14 @@ export function mountHome(panel, chats, openChat) {
         page = clamp(page, Math.ceil(items.length / 2) - 1);
         placeCards.length = 0;
         cards.replaceChildren();
-        const current = items.slice(page * 2, page * 2 + 2);
+        // A swipeable row on phones keeps all pinned characters reachable.
+        // Leave the desktop widgets and their saved geometry untouched.
+        const current = phone.matches ? items : items.slice(page * 2, page * 2 + 2);
         current.forEach((item, index) => {
             const character = characterFor(item);
             const card = node('div', 'homeCard homeGlass');
             const face = control('homeOpen', 'Open ' + character.name, () => open(item));
-            face.append(portrait(character, true), node('span', 'homeCardName', character.name));
+            face.append(portrait(character, !phone.matches), node('span', 'homeCardName', character.name));
             if (item.quote) face.append(node('span', 'homeQuote', '“' + item.quote + '”'));
             face.title = [character.name, item.file, item.quote].filter(Boolean).join(' · ');
             const more = control('homeEdit', 'Edit ' + character.name, () => edit(item), '•••');
@@ -312,9 +316,9 @@ export function mountHome(panel, chats, openChat) {
             const grip = control('homeResize', 'Resize ' + character.name, null);
             card.append(face, more, grip);
             cards.append(card);
-            placeCards.push(bindWidget(card, item, face, save));
+            if (!phone.matches) placeCards.push(bindWidget(card, item, face, save));
         });
-        if (items.length > 2) {
+        if (!phone.matches && items.length > 2) {
             cards.append(control('homePages homeGlass', 'Next characters', () => {
                 page = (page + 1) % Math.ceil(items.length / 2);
                 render();
@@ -323,6 +327,7 @@ export function mountHome(panel, chats, openChat) {
     }
 
     render();
+    phone.addEventListener('change', render, { signal });
     const resize = new ResizeObserver(() => {
         placeRecent();
         placeCards.forEach(place => place());

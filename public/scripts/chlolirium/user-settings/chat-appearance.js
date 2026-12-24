@@ -3,7 +3,7 @@ import { power_user } from '../../power-user.js';
 import {
     chatSizeControls, messageControlRanges, messageFadeCurves,
 } from '../moonlit-echoes/src/services/chat-controls.js';
-import { chatSurfaceChoices } from '../moonlit-echoes/src/services/atelier.js';
+import { activeStyle, chatSurfaceChoices } from '../moonlit-echoes/src/services/atelier.js';
 import { rgbaToHex } from '../moonlit-echoes/src/utils/color.js';
 import { badgeKeys, bindAppearance, changeLook, currentValues, scope } from './atelier-state.js';
 import { button, element, labelInput } from './components.js';
@@ -79,7 +79,7 @@ function range(root, key, title, definitions = chatSizeControls) {
 export function addChatSurfaceControl(reading) {
     const choice = choose(reading, 'Chat surface', 'surface', [['canvas', 'Canvas'], ['cards', 'Cards'], ['air', 'Air']]);
     choice.classList.add('chlo-appearance-surface');
-    bindAppearance(() => choice.toggleAttribute('hidden', !chatSurfaceChoices.includes(power_user.chat_display)));
+    bindAppearance(() => choice.toggleAttribute('hidden', !chatSurfaceChoices.includes(activeStyle(power_user))));
 }
 
 export function addMessageBadgeControls(root) {

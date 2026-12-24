@@ -2,7 +2,7 @@ import { eventSource, event_types, getCurrentChatId } from '../../../script.js';
 import { power_user as prefs } from '../../power-user.js';
 import { applyChatAppearance, chatAppearanceChanged, chatSizeControls, selectChatSurface } from '../moonlit-echoes/src/services/chat-controls.js';
 import { artStyles, speakers } from '../moonlit-echoes/src/services/chat-art.js';
-import { cleanLook, cleanOverrides, effectiveAppearance, layers, preview, resolveLook } from '../moonlit-echoes/src/services/atelier.js';
+import { activeStyle, cleanLook, cleanOverrides, effectiveAppearance, layers, preview, resolveLook } from '../moonlit-echoes/src/services/atelier.js';
 import { getSettings } from '../moonlit-echoes/src/services/settings-service.js';
 import { chatColors } from '../moonlit-echoes/src/services/chat-colors.js';
 
@@ -28,7 +28,7 @@ export function savedPresets(create = false) {
 
 function shared() {
     const base = prefs.chat_appearance;
-    const style = prefs.chat_display;
+    const style = activeStyle(prefs);
     const values = { ...base.atelier, dim: base.dim, position: base.position };
     for (const k of Object.keys(chatSizeControls)) values[k] = base[k];
     for (const [k, field] of Object.entries(badgeKeys)) values[field] = base.messageControls[k];
@@ -66,8 +66,8 @@ export function currentValues(layer = scope(), defaults = shared()) {
     const mobile = matchMedia('(max-width: 1000px)').matches;
     const look = resolveLook(prefs, layer);
     const current = effectiveAppearance(prefs, look);
-    const colors = chatColors(look, prefs, theme.sheldBackgroundColor);
-    const style = prefs.chat_display;
+    const colors = chatColors(look, { ...prefs, chat_display: activeStyle(prefs) }, theme.sheldBackgroundColor);
+    const style = activeStyle(prefs);
     // Whisper, Hush and Veil have a smaller default gap on the continuous sheet.
     const spacing = look.surface === 'canvas' && [4, 5, 8].includes(style) ? 10 : 16;
     const values = {
@@ -92,7 +92,7 @@ function refresh(art = false) {
 }
 
 function replace(raw, { scope: kind, surface }) {
-    const style = prefs.chat_display;
+    const style = activeStyle(prefs);
     if (kind === 'style') {
         const db = prefs.chat_atelier ??= {};
         const pairs = db.overrides ??= {};
@@ -175,7 +175,7 @@ function clearHistory() {
 
 function setPreview(kind) {
     preview.scope = kind;
-    preview.style = prefs.chat_display;
+    preview.style = activeStyle(prefs);
 }
 
 export function chooseScope(kind) {
@@ -236,10 +236,10 @@ export function bindDisplayControls() {
 export function attachAtelier() {
     // jQuery-triggered slash commands bypass native select listeners. Observe
     // the applied style before controls refresh, including on theme restores.
-    let style = prefs.chat_display;
+    let style = activeStyle(prefs);
     document.addEventListener(chatAppearanceChanged, () => {
-        if (style !== prefs.chat_display) {
-            style = prefs.chat_display;
+        if (style !== activeStyle(prefs)) {
+            style = activeStyle(prefs);
             leaveScope();
         }
         syncAppearanceControls();

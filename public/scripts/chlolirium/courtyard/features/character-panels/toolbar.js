@@ -3,7 +3,20 @@ import { accountStorage } from '../../../../util/AccountStorage.js';
 import { syncPortraitSources } from './cards.js';
 
 const shapes = ['circle', 'rectangle', 'square'];
-const shapePreference = 'CharacterDrawer_AvatarShape';
+const phone = matchMedia('(max-width: 1000px)');
+const shapePreference = () => phone.matches ? 'CharacterDrawer_PhoneShape' : 'CharacterDrawer_AvatarShape';
+const phoneGrid = 'CharacterDrawer_PhoneGrid';
+
+export function applyCharacterGrid(desktopGrid) {
+    const grid = phone.matches ? accountStorage.getItem(phoneGrid) !== 'false' : desktopGrid;
+    document.body.classList.toggle('charListGrid', grid);
+}
+
+export function toggleCharacterGrid(settings) {
+    if (phone.matches) accountStorage.setItem(phoneGrid, String(!document.body.classList.contains('charListGrid')));
+    else settings.charListGrid = !settings.charListGrid;
+    applyCharacterGrid(settings.charListGrid);
+}
 
 export async function mountCharacterToolbar() {
     const host = document.getElementById('character-library-toolbar-host');
@@ -32,13 +45,15 @@ export function bindCharacterToolbar(signal) {
         }
     }
 
-    applyShape(accountStorage.getItem(shapePreference));
+    const refreshShape = () => applyShape(accountStorage.getItem(shapePreference()));
+    phone.addEventListener('change', refreshShape, { signal });
+    refreshShape();
     syncGridButton(document.body.classList.contains('charListGrid'));
 
     picker.addEventListener('click', event => {
         const shape = event.target.closest('button')?.dataset.shape;
         if (!shapes.includes(shape)) return;
-        accountStorage.setItem(shapePreference, shape);
+        accountStorage.setItem(shapePreference(), shape);
         applyShape(shape);
     }, { signal });
     toolbar.querySelector('#rcp-list-close').addEventListener('click', () => {
