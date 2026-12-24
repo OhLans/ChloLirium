@@ -5,6 +5,7 @@ import util from 'node:util';
 import express from 'express';
 import fetch from 'node-fetch';
 import urlJoin from 'url-join';
+import { applyAdditionalBodyParameters, getAdditionalHeaders, getAdditionalParameters } from '../../additional-parameters.js';
 
 import {
     AIMLAPI_HEADERS,
@@ -30,7 +31,6 @@ import {
     tryParse,
     uuidv4,
     mergeObjectWithYaml,
-    excludeKeysByYaml,
     color,
     trimTrailingSlash,
     flattenSchema,
@@ -248,8 +248,8 @@ async function sendClaudeRequest(request, response) {
         const convertedPrompt = convertClaudeMessages(request.body.messages, request.body.assistant_prefill, useSystemPrompt, useTools, getPromptNames(request));
         // Unanchored to also match prefixed ids passed through proxies, e.g. 'anthropic/claude-fable-5'
         const isFableModel = /claude-fable/.test(request.body.model);
-        const useNativeJsonOutput = /claude-(fable-5-1|opus-5-5)/.test(request.body.model);
-        const isClaude5Model = /claude-(opus-5|sonnet-5)/.test(request.body.model);
+        const useNativeJsonOutput = /claude-(fable-5-[12]|opus-5-5|sonnet-5-5|haiku-5-5)/.test(request.body.model);
+        const isClaude5Model = /claude-(opus-5|sonnet-5|haiku-5)/.test(request.body.model);
         const useThinking = /^claude-(3-7|opus-4|sonnet-4|haiku-4-5|opus-4-5|opus-4-6|sonnet-4-6|opus-4-7)/.test(request.body.model) || isFableModel || isClaude5Model;
         const useWebSearch = (/^claude-(3-5|3-7|opus-4|sonnet-4|haiku-4-5|opus-4-5|opus-4-6|sonnet-4-6|opus-4-7)/.test(request.body.model) || isFableModel || isClaude5Model) && Boolean(request.body.enable_web_search);
         const isLimitedSampling = /^claude-(opus-4-1|sonnet-4-5|haiku-4-5|opus-4-5|opus-4-6|sonnet-4-6)/.test(request.body.model);
@@ -297,7 +297,8 @@ async function sendClaudeRequest(request, response) {
             }
         }
 
-        // Fable 5.1 and Opus 5.5 reject forced tools, but support native JSON outputs.
+        // Fable 5.1 and 5.2, Opus 5.5 and Sonnet 5.5 reject forced tools. Haiku 5.5 accepts them, but a forced tool skips its thinking.
+        // All of them support native JSON outputs.
         if (request.body.json_schema) {
             if (useNativeJsonOutput) {
                 requestBody.output_config = {
@@ -408,12 +409,13 @@ async function sendClaudeRequest(request, response) {
         const generateResponse = await fetch(apiUrl + '/messages', {
             method: 'POST',
             signal,
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             headers: {
                 'Content-Type': 'application/json',
                 'anthropic-version': '2023-06-01',
                 'x-api-key': apiKey,
                 ...additionalHeaders,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
         });
 
@@ -493,6 +495,8 @@ async function sendMakerSuiteRequest(request, response) {
     const imageSize = String(request.body.request_image_resolution);
     const isGemma3 = /gemma-3/.test(model);
     const isLearnLM = model.includes('learnlm');
+    const isGemini4Model = m => typeof m === 'string' && /^gemini-(?:4|helium)(?:-|$)/.test(m);
+    const isGemini4 = isGemini4Model(model);
 
     const responseMimeType = request.body.responseMimeType ?? (request.body.json_schema ? 'application/json' : undefined);
     const responseSchema = request.body.responseSchema ?? (request.body.json_schema ? request.body.json_schema.value : undefined);
@@ -521,10 +525,10 @@ async function sendMakerSuiteRequest(request, response) {
             'gemini-3.1-flash-image',
         ];
 
-        const isThinkingConfigModel = m => (/^gemini-2.5-(flash|pro)/.test(m) && !/-image(-preview)?$/.test(m)) || (/^gemini-3[.\d]*-(flash|pro)/.test(m));
+        const isThinkingConfigModel = m => isGemini4Model(m) || (/^gemini-2.5-(flash|pro)/.test(m) && !/-image(-preview)?$/.test(m)) || (/^gemini-3[.\d]*-(flash|pro)/.test(m));
         const isImageSizeModel = m => /^gemini-3/.test(m);
         // https://ai.google.dev/gemini-api/docs/latest-model#api-changes-and-parameter-updates
-        const noSamplingModel = /gemini-3\.[678]-flash|gemini-3\.5-flash-lite/.test(model);
+        const noSamplingModel = isGemini4 || /gemini-3\.[678]-flash|gemini-3\.5-flash-lite/.test(model);
 
         const noSearchModels = [
             'gemini-2.0-flash-lite',
@@ -543,6 +547,12 @@ async function sendMakerSuiteRequest(request, response) {
             delete generationConfig.topP;
             delete generationConfig.topK;
             delete generationConfig.candidateCount;
+        }
+
+        // Foreground segment output limit for Gemini 4 Carbon / Argon
+        const gemini4UnaryLimit = stream ? 65536 : 32768;
+        if (/^gemini-4-(?:carbon|argon)(?:-|$)/.test(model) && generationConfig.maxOutputTokens > gemini4UnaryLimit) {
+            generationConfig.maxOutputTokens = gemini4UnaryLimit;
         }
 
         const enableImageModality = requestImages && imageGenerationModels.includes(model);
@@ -607,7 +617,7 @@ async function sendMakerSuiteRequest(request, response) {
             }
 
             if (typeof thinkingBudget === 'string' && thinkingBudget.length > 0) {
-                thinkingConfig.thinkingLevel = thinkingBudget;
+                thinkingConfig.thinkingLevel = isGemini4 ? thinkingBudget.toUpperCase() : thinkingBudget;
             }
 
             // Vertex doesn't allow mixing disabled thinking with includeThoughts
@@ -733,9 +743,9 @@ async function sendMakerSuiteRequest(request, response) {
         }
 
         const generateResponse = await fetch(url, {
-            body: JSON.stringify(body),
+            body: JSON.stringify(applyAdditionalBodyParameters(body, getAdditionalParameters(request.body))),
             method: 'POST',
-            headers: headers,
+            headers: { ...headers, ...getAdditionalHeaders(getAdditionalParameters(request.body)) },
             signal,
         });
 
@@ -839,8 +849,9 @@ async function sendAI21Request(request, response) {
             accept: 'application/json',
             'content-type': 'application/json',
             Authorization: `Bearer ${apiKey}`,
+            ...getAdditionalHeaders(getAdditionalParameters(request.body)),
         },
-        body: JSON.stringify(body),
+        body: JSON.stringify(applyAdditionalBodyParameters(body, getAdditionalParameters(request.body))),
         signal,
     };
 
@@ -925,8 +936,9 @@ async function sendMistralAIRequest(request, response) {
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal,
             timeout: 0,
         };
@@ -1020,8 +1032,9 @@ async function sendCohereRequest(request, response) {
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal,
             timeout: 0,
         };
@@ -1129,8 +1142,9 @@ async function sendDeepSeekRequest(request, response) {
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal,
         };
 
@@ -1231,8 +1245,9 @@ async function sendXaiRequest(request, response) {
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal,
         };
 
@@ -1332,8 +1347,9 @@ async function sendAimlapiRequest(request, response) {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
                 ...AIMLAPI_HEADERS,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal,
         };
 
@@ -1440,8 +1456,9 @@ async function sendElectronHubRequest(request, response) {
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal,
         };
 
@@ -1537,8 +1554,9 @@ async function sendChutesRequest(request, response) {
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal,
         };
 
@@ -1614,8 +1632,9 @@ async function sendMinimaxRequest(request, response) {
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal,
         };
 
@@ -1705,8 +1724,9 @@ async function sendAzureOpenAIRequest(request, response) {
         headers: {
             'Content-Type': 'application/json',
             'api-key': apiKey,
+            ...getAdditionalHeaders(getAdditionalParameters(request.body)),
         },
-        body: JSON.stringify(apiRequestBody),
+        body: JSON.stringify(applyAdditionalBodyParameters(apiRequestBody, getAdditionalParameters(request.body))),
         signal,
     };
 
@@ -2328,7 +2348,7 @@ router.post('/generate', async function (request, response) {
                 };
             }
 
-            const isClaude = /^anthropic\/claude/.test(request.body.model);
+            const isClaude = /^~?anthropic\/claude/.test(request.body.model); // "~" marks the "latest" aliases
             const isGemini = /google\/gemini/.test(request.body.model);
             const enableGeminiSystemPromptCache = getConfigValue('gemini.enableSystemPromptCache', false, 'boolean');
 
@@ -2369,7 +2389,6 @@ router.post('/generate', async function (request, response) {
                 bodyParams.logprobs = true;
             }
 
-            mergeObjectWithYaml(bodyParams, request.body.custom_include_body);
             mergeObjectWithYaml(headers, request.body.custom_include_headers);
             embedOpenRouterMedia(request.body.messages, { audio: true, video: false });
             if (request.body.json_schema) {
@@ -2627,9 +2646,8 @@ router.post('/generate', async function (request, response) {
             ...bodyParams,
         };
 
-        if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.CUSTOM) {
-            excludeKeysByYaml(requestBody, request.body.custom_exclude_body);
-        }
+        // The user's additional parameters come last and win over everything built above.
+        applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body));
 
         /** @type {import('node-fetch').RequestInit} */
         const config = {
@@ -2638,6 +2656,8 @@ router.post('/generate', async function (request, response) {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
                 ...headers,
+                // Custom merged its own headers above: a Manual connection may set any header.
+                ...(request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.CUSTOM ? {} : getAdditionalHeaders(getAdditionalParameters(request.body))),
             },
             body: JSON.stringify(requestBody),
             signal,

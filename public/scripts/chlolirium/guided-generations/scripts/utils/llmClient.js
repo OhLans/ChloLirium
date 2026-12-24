@@ -357,6 +357,7 @@ async function buildPresetOverridePayload(presetManager, presetName, apiId, mode
             'cometapi_model',
             'custom_model',
             'custom_url',
+            'additional_parameters',
             'custom_include_body',
             'custom_exclude_body',
             'custom_include_headers',

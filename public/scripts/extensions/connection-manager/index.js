@@ -34,6 +34,8 @@ const DEFAULT_SETTINGS = {
 const ALLOW_EMPTY = [
     'stop-strings',
     'start-reply-with',
+    // A profile without additional parameters has to remove the ones of the previous connection
+    'additional-parameters',
 ];
 
 const CC_COMMANDS = [
@@ -48,6 +50,7 @@ const CC_COMMANDS = [
     'start-reply-with',
     'reasoning-template',
     'prompt-post-processing',
+    'additional-parameters',
     'secret-id',
     'regex-preset',
 ];
@@ -87,6 +90,7 @@ const FANCY_NAMES = {
     'start-reply-with': 'Start Reply With',
     'reasoning-template': 'Reasoning Template',
     'prompt-post-processing': 'Prompt Post-Processing',
+    'additional-parameters': 'Additional Parameters',
     'secret-id': 'Secret',
     'regex-preset': 'Regex Preset',
 };

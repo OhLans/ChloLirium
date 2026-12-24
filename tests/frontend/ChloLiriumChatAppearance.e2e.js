@@ -4548,3 +4548,30 @@ test('Chat colors use only one message fill on every desktop and phone surface',
         expect(errors, 'Colors at ' + width).toEqual([]);
     }
 });
+
+test('connection parameters stay with their source and the preset owns the output limit', async ({ page }) => {
+    const data = await page.evaluate(async () => {
+        const { getAdditionalParameters, setAdditionalParameters, applyOpenAITokenLimit, oai_settings } = await import('/scripts/openai.js');
+        const { SlashCommandParser } = await import('/scripts/slash-commands/SlashCommandParser.js');
+        const command = SlashCommandParser.commands['additional-parameters'];
+        const source = oai_settings.chat_completion_source;
+        const old = getAdditionalParameters();
+        const other = source === 'openai' ? 'claude' : 'openai';
+        const before = getAdditionalParameters(oai_settings, other);
+        await command.callback({ include_body: 'temperature: 0.21' }, '');
+        const saved = await command.callback({}, '');
+        await command.callback({ force: 'true' }, '');
+        const cleared = await command.callback({}, '');
+        await command.callback({}, saved);
+        const same = JSON.stringify(before) === JSON.stringify(getAdditionalParameters(oai_settings, other));
+        const active = getAdditionalParameters().include_body;
+        setAdditionalParameters(old);
+        const requests = [['openai', 'gpt-6.1-sol'], ['openai', 'gpt-4o'], ['openrouter', 'openai/gpt-6.1-terra']].map(([chat_completion_source, model]) => {
+            const payload = { model, chat_completion_source, max_tokens: 1749 };
+            applyOpenAITokenLimit(payload, 1749);
+            return [payload.max_tokens ?? null, payload.max_completion_tokens ?? null];
+        });
+        return { requests, active, same, cleared, buttons: document.querySelectorAll('#customize_additional_parameters').length };
+    });
+    expect(data).toEqual({ requests: [[null, 1749], [1749, null], [1749, null]], active: 'temperature: 0.21', same: true, cleared: '', buttons: 1 });
+});

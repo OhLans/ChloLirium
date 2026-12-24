@@ -3,7 +3,7 @@ import { extractJsonFromData, extractMessageFromData, getGenerateUrl, getRequest
 import { getTextGenServer, createTextGenGenerationData, setting_names, textgenerationwebui_settings } from './textgen-settings.js';
 import { extractReasoningFromData } from './reasoning.js';
 import { formatInstructModeChat, formatInstructModePrompt, getInstructStoppingSequences } from './instruct-mode.js';
-import { getStreamingReply, tryParseStreamingError, createGenerationParameters, settingsToUpdate, oai_settings } from './openai.js';
+import { applyOpenAITokenLimit, getStreamingReply, tryParseStreamingError, createGenerationParameters, settingsToUpdate, oai_settings } from './openai.js';
 import EventSourceStream from './sse-stream.js';
 
 // #region Type Definitions
@@ -544,6 +544,7 @@ export class ChatCompletionService {
     static async processRequest(requestData, options, extractData = true, signal = null) {
         const { presetName } = options;
         requestData = this.createRequestData(requestData);
+        let hasSettings = false;
 
         // Apply generation preset if specified
         if (presetName) {
@@ -553,12 +554,18 @@ export class ChatCompletionService {
                 if (preset) {
                     // Convert preset to payload and merge with custom parameters
                     requestData = await this.presetToGeneratePayload(preset, {}, requestData);
+                    hasSettings = true;
                 } else {
                     console.warn(`Preset "${presetName}" not found, continuing with default settings`);
                 }
             } else {
                 console.warn('Preset manager not found, continuing with default settings');
             }
+        }
+
+        // Newer OpenAI models reject max_tokens. With a preset, this is already done.
+        if (!hasSettings) {
+            applyOpenAITokenLimit(requestData, requestData.max_completion_tokens ?? requestData.max_tokens);
         }
 
         return await this.sendRequest(requestData, extractData, signal);
@@ -598,10 +605,13 @@ export class ChatCompletionService {
         });
 
         // Convert from settings to generation payload
+        settings.chat_completion_source = overridePayload.chat_completion_source ?? settings.chat_completion_source;
         const data = await createGenerationParameters(settings, overridePayload.model, 'quiet', overridePayload.messages);
         const payload = data.generate_data;
 
         // apply overrides
-        return this.createRequestData({ ...payload, ...overridePayload });
+        const result = this.createRequestData({ ...payload, ...overridePayload });
+        applyOpenAITokenLimit(result, overridePayload.max_completion_tokens ?? overridePayload.max_tokens ?? settings.openai_max_tokens);
+        return result;
     }
 }

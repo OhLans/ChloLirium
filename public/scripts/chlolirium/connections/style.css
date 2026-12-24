@@ -183,3 +183,16 @@
 #AdvancedFormatting .chlo-formatting-scroll h4 {
     margin-top: 0;
 }
+
+#rm_api_block .additional_parameters_summary {
+    order: 1;
+    flex-basis: 100%;
+    font-size: .85em;
+    overflow-wrap: anywhere;
+}
+
+#rm_api_block .additional_parameters_count:not(:empty) {
+    padding-inline: .4em;
+    background: var(--SmartThemeBorderColor);
+    border-radius: 1em;
+}

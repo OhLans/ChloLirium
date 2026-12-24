@@ -389,6 +389,28 @@ export async function getWebLlmContextSize() {
 /**
  * It uses the profiles to send a generate request to the API.
  */
+/**
+ * Gets the additional parameters a Connection Profile saved, as a request field.
+ * A profile saved before the feature existed has none; the request then uses the ones of its source.
+ * @param {object} profile Connection profile
+ * @returns {{additional_parameters?: object}} Field to spread into the request data
+ */
+function getProfileAdditionalParameters(profile) {
+    const saved = profile?.['additional-parameters'];
+    if (typeof saved !== 'string') return {};
+    const isCustom = profile.api === 'custom';
+    const fields = parameters => isCustom
+        ? Object.fromEntries(['include_body', 'exclude_body', 'include_headers'].map(key => ['custom_' + key, substituteParams(String(parameters[key] ?? ''))]))
+        : { additional_parameters: Object.fromEntries(Object.entries(parameters).map(([key, value]) => [key, substituteParams(String(value))])) };
+    if (!saved.trim()) return fields({});
+    try {
+        const parsed = JSON.parse(saved);
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? fields(parsed) : {};
+    } catch {
+        return {};
+    }
+}
+
 export class ConnectionManagerRequestService {
     static defaultSendRequestParams = {
         stream: false,
@@ -449,6 +471,7 @@ export class ConnectionManagerRequestService {
                 custom_prompt_post_processing: profile['prompt-post-processing'],
                 provider: openRouter?.providers,
                 allow_fallbacks: openRouter?.allowFallbacks,
+                ...getProfileAdditionalParameters(profile),
                 ...overridePayload,
             }, {
                 presetName: includePreset ? profile.preset : undefined,
