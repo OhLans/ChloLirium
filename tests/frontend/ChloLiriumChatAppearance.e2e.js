@@ -2443,7 +2443,11 @@ for (const width of [1440, 390]) {
         await chat.evaluate(el => { el.scrollTop = 9; });
         await frames();
         const before = await top(60);
-        await page.locator('#show_more_messages').click();
+        // Locator.click scrolls a partially visible button fully into view on
+        // narrow screens, moving the transcript *before* the app receives the click.
+        const more = page.locator('#show_more_messages');
+        await expect(more).toBeInViewport();
+        await more.evaluate(button => button.click());
         await expect(row(0)).toBeAttached();
         await frames();
         expect(Math.abs(await top(60) - before)).toBeLessThan(2);

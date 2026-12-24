@@ -200,7 +200,7 @@ test('accepts a quoted message number and typographic quotes in reply evidence',
         clock: evidence('The next morning'),
         event: { ...evidence('the Guide returned'), kind: 'event', text: 'The Guide returned.' },
         present: ['Guide'], castEvidence: evidence('the Guide returned'), bonds: [],
-        thoughts: [{ ...evidence("I'll look for the key"), who: 'Guide', thought: "I'll look for the key", inferred: false }],
+        thoughts: [{ ...evidence('I\'ll look for the key'), who: 'Guide', thought: 'I\'ll look for the key', inferred: false }],
     }), state, row(line));
     expect(foldTrackerUpdate(state, update)).toMatchObject({
         clock: { date: '2017-08-31', part: 'morning' },

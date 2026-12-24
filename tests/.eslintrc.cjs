@@ -7,10 +7,9 @@ module.exports = {
     extends: [
         'eslint:recommended',
         'plugin:jest/recommended',
-        'plugin:playwright/recommended',
     ],
     env: {
-        es6: true,
+        es2021: true,
         node: true,
         browser: true,
         jquery: true,
@@ -21,6 +20,9 @@ module.exports = {
         sourceType: 'module',
     },
     overrides: [
+        // Jest helpers share assertions outside individual tests. Playwright
+        // rules apply to the browser suite and its fixtures.
+        { files: ['frontend/**/*.js', 'playwright.config.js'], extends: ['plugin:playwright/recommended'] },
     ],
     ignorePatterns: [
         '*.min.js',

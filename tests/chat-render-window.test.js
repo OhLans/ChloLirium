@@ -50,3 +50,21 @@ test('changing rendering policy at the end follows the new bottom exactly once',
     setChatRenderWindow(chat, true);
     expect(chat.scrollTop).toBe(70);
 });
+
+test.each([
+    [null, 478], ['touchstart', 140], ['wheel', 140], ['pointerdown', 140], ['keydown', 140],
+])('layout settling corrects estimated heights unless interrupted by %s', (event, expected) => {
+    const { chat, first } = reader();
+    const frames = [];
+    chat.ownerDocument = new EventTarget();
+    chat.ownerDocument.defaultView = { requestAnimationFrame: callback => frames.push(callback) };
+    chat.classList = { contains: () => false, toggle: () => {} };
+    // A subpixel sliver of the previous row must not become the anchor.
+    chat.children[0].getBoundingClientRect = () => ({ top: 0, bottom: 100.25 });
+    setChatRenderWindow(chat, true);
+    frames.shift()();
+    first.getBoundingClientRect = () => ({ top: 185 + 338 - chat.scrollTop, bottom: 460 + 338 - chat.scrollTop });
+    if (event) chat.ownerDocument.dispatchEvent(new Event(event));
+    frames.shift()();
+    expect(chat.scrollTop).toBe(expected);
+});
