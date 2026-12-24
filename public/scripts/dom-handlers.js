@@ -1,5 +1,20 @@
 import { throttle } from './utils.js';
 
+// Delegate once per group. These controls can be replaced while editing
+// presets, and both native events and jQuery's trigger('input') must work.
+export function bindSettingSliders(sliders, save) {
+    const byId = new Map(sliders.map(slider => [slider.sliderId, slider]));
+    $(document).on('input', 'input, textarea, select', function () {
+        const slider = byId.get('#' + this.id);
+        if (!slider) return;
+        const value = $(this).val();
+        const formattedValue = slider.format(value);
+        slider.setValue(value);
+        $(slider.counterId).val(formattedValue);
+        save();
+    });
+}
+
 export function initDomHandlers() {
     handleInputWheel();
 }

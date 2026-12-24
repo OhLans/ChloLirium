@@ -4,7 +4,7 @@ import { getThemeCharacter, power_user, setCharacterTheme } from '../../power-us
 import { toolbarPlacementSetting } from '../chat-toolbar/placement.js';
 import { mountTrackerAppearanceControls } from '../story-tracker/appearance.js';
 import { mountArtControls } from './chat-art-editor.js';
-import { bindDisplayControls } from './atelier-state.js';
+import { attachAtelier, bindDisplayControls } from './atelier-state.js';
 import { mountAtelier } from './atelier.js';
 import { addInheritance, addChatWindowControls, addMessageBadgeControls } from './chat-appearance.js';
 import { byId, button, check, element, group, icon, labelInput, move, nativeRange, selectRow } from './components.js';
@@ -425,5 +425,6 @@ export function populateAppearance(pages, navRow, navigate) {
     };
     for (const row of rows.values()) appendCustom(row);
     source.addEventListener('chlo:appearance-control-added', event => appendCustom(event.detail));
+    attachAtelier();
     return SpeakerLinks;
 }

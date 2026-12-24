@@ -295,7 +295,7 @@ import { initAccessibility } from './scripts/a11y.js';
 import { ChatStreamFollower, ChatStreamRenderQueue, patchChatStreamHtml } from './scripts/util/chat-stream-render.js';
 import { captureChatAnchor } from './scripts/util/chat-render-window.js';
 import { reducedMotion } from './scripts/chlolirium/motion.js';
-import { initDomHandlers } from './scripts/dom-handlers.js';
+import { bindSettingSliders, initDomHandlers } from './scripts/dom-handlers.js';
 import { SimpleMutex } from './scripts/util/SimpleMutex.js';
 import { AudioPlayer } from './scripts/audio-player.js';
 import { MacroEnvBuilder } from './scripts/macros/engine/MacroEnvBuilder.js';
@@ -11528,15 +11528,7 @@ jQuery(async function () {
         },
     ];
 
-    sliders.forEach(slider => {
-        $(document).on('input', slider.sliderId, function () {
-            const value = $(this).val();
-            const formattedValue = slider.format(value);
-            slider.setValue(value);
-            $(slider.counterId).val(formattedValue);
-            saveSettingsDebounced();
-        });
-    });
+    bindSettingSliders(sliders, saveSettingsDebounced);
 
     //////////////////////////////////////////////////////////////
 

@@ -1,8 +1,7 @@
 import { addInheritance } from './chat-appearance.js';
-import { changeLook } from './atelier-state.js';
+import { bindAppearance, changeLook } from './atelier-state.js';
 import { effectiveAppearance } from '../moonlit-echoes/src/services/atelier.js';
 import { power_user } from '../../power-user.js';
-import { chatAppearanceChanged } from '../moonlit-echoes/src/services/chat-controls.js';
 import { artStyles, artwork, decoration, designs, illustrated, speakers } from '../moonlit-echoes/src/services/chat-art.js';
 import { paintFrame } from '../moonlit-echoes/src/ui/avatar-frames.js';
 import { paintArtwork } from '../moonlit-echoes/src/ui/chat-artwork.js';
@@ -273,14 +272,15 @@ export function mountArtControls(root) {
         addInheritance(row, speakers.map(role => role + key), control.textContent);
         root.append(row);
     }
-    const sync = () => {
+    bindAppearance(() => {
         const style = power_user.chat_display;
-        framing.parentElement.hidden = frames.parentElement.hidden = illustrated(style) || style === 2;
-        art.parentElement.hidden = !artStyles.includes(style);
-        art.textContent = illustrated(style) ? 'Portraits' : 'Banners';
-    };
-    document.addEventListener(chatAppearanceChanged, sync);
-    sync();
+        const hideAvatar = illustrated(style) || style === 2;
+        framing.parentElement.toggleAttribute('hidden', hideAvatar);
+        frames.parentElement.toggleAttribute('hidden', hideAvatar);
+        art.parentElement.toggleAttribute('hidden', !artStyles.includes(style));
+        const title = illustrated(style) ? 'Portraits' : 'Banners';
+        if (art.textContent !== title) art.textContent = title;
+    });
     document.getElementById('chat').addEventListener('click', event => {
         const target = event.target.closest('.chlo-art-adjust');
         if (!target || !artStyles.includes(power_user.chat_display)) return;

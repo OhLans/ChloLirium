@@ -459,6 +459,59 @@ test('prompt-only card and dropdown selections keep unspecified parameters and t
     expect(await shared(page)).toEqual(before);
 });
 
+test('generation inputs keep provider values and counters independent after controls are replaced', async ({ page }) => {
+    for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        const result = await page.evaluate(async phone => {
+            const app = await import('/script.js');
+            const { kai_settings } = await import('/scripts/kai-settings.js');
+            const { nai_settings } = await import('/scripts/nai-settings.js');
+            const { textgenerationwebui_settings: settings, textgen_types } = await import('/scripts/textgen-settings.js');
+            const set = (id, value) => {
+                const input = document.getElementById(id);
+                if (typeof value === 'boolean') input.checked = value;
+                else input.value = value;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+            };
+
+            set('amount_gen', phone ? 320 : 256);
+            $('#max_context').val(phone ? 3072 : 2048).trigger('input');
+            set('temp', phone ? 1.15 : 0.85);
+            set('grammar', 'root ::= "test"');
+            $('#temp_novel').val(phone ? 1.5 : 1.4).trigger('input');
+            set('nai_banned_tokens', 'example');
+            const slider = document.getElementById('temp_textgenerationwebui');
+            slider.replaceWith(slider.cloneNode(true));
+            set('temp_textgenerationwebui', phone ? 1.2 : 0.8);
+            set('dynatemp_textgenerationwebui', !phone);
+            set('negative_prompt_textgenerationwebui', 'test text');
+            settings.type = textgen_types.VLLM;
+            set('top_k_textgenerationwebui', 0);
+            const topK = [settings.top_k, $('#top_k_textgenerationwebui').val(), $('#top_k_counter_textgenerationwebui').val()];
+            const unrelated = document.createElement('input');
+            unrelated.id = 'unlisted_textgenerationwebui';
+            document.body.append(unrelated);
+            set(unrelated.id, 123);
+            unrelated.remove();
+            return {
+                length: [app.amount_gen, $('#amount_gen_counter').val(), app.max_context, $('#max_context_counter').val()],
+                kobold: [kai_settings.temp, $('#temp_counter').val(), kai_settings.grammar],
+                novel: [nai_settings.temperature, $('#temp_counter_novel').val(), nai_settings.banned_tokens],
+                text: [settings.temp, $('#temp_counter_textgenerationwebui').val(), settings.dynatemp, settings.negative_prompt],
+                topK, unknown: Object.hasOwn(settings, 'unlisted') || Object.hasOwn(settings, 'undefined'),
+            };
+        }, width === 390);
+        const phone = width === 390;
+        expect(result).toEqual({
+            length: phone ? [320, '320', 3072, '3072'] : [256, '256', 2048, '2048'],
+            kobold: [phone ? 1.15 : 0.85, phone ? '1.15' : '0.85', 'root ::= "test"'],
+            novel: [phone ? 1.5 : 1.4, phone ? '1.50' : '1.40', 'example'],
+            text: [phone ? 1.2 : 0.8, phone ? '1.2' : '0.8', !phone, 'test text'],
+            topK: [-1, '-1', '-1'], unknown: false,
+        });
+    }
+});
+
 test('parameter groups reuse native inputs and preserve exact values across tabs', async ({ page }) => {
     const input = await page.locator('#temp_openai').elementHandle();
     const parameters = page.locator('#openai-tab-content-parameters');

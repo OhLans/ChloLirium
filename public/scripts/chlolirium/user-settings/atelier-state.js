@@ -39,15 +39,32 @@ function shared() {
     return values;
 }
 
-export function ownValues() {
-    const { scope: kind, own } = scope();
-    return kind === 'shared' ? shared() : own;
+export function ownValues({ scope: kind, own } = scope(), defaults) {
+    return kind === 'shared' ? defaults ?? shared() : own;
 }
 
-export function currentValues() {
+// All mounted controls read the same snapshot on a refresh. Never keep
+// resolved values across inputs, theme changes or viewport changes.
+const controls = [];
+export function bindAppearance(sync) {
+    controls.push(sync);
+}
+
+export function syncAppearanceControls() {
+    const layer = scope();
+    const defaults = shared();
+    const state = {
+        ...layer,
+        own: ownValues(layer, defaults),
+        values: currentValues(layer, defaults),
+    };
+    for (const sync of controls) sync(state);
+}
+
+export function currentValues(layer = scope(), defaults = shared()) {
     const theme = getSettings() || {};
     const mobile = matchMedia('(max-width: 1000px)').matches;
-    const look = resolveLook(prefs);
+    const look = resolveLook(prefs, layer);
     const current = effectiveAppearance(prefs, look);
     const colors = chatColors(look, prefs, theme.sheldBackgroundColor);
     const style = prefs.chat_display;
@@ -64,7 +81,7 @@ export function currentValues() {
         bannerWidth: style === 8 ? 65 : parseInt(theme.customWhisperAvatarWidth) || 100,
         shape: prefs.avatar_style,
         ...Object.fromEntries(switches.map(([key, , native]) => [key, !!prefs[native]])),
-        ...shared(), ...look, ...colors.values, suppressed: colors.suppressed, colorSources: colors.sources,
+        ...defaults, ...look, ...colors.values, suppressed: colors.suppressed, colorSources: colors.sources,
     };
     return values;
 }
@@ -74,9 +91,8 @@ function refresh(art = false) {
     if (art) window.updateAvatars?.();
 }
 
-function replace(raw) {
+function replace(raw, { scope: kind, surface }) {
     const style = prefs.chat_display;
-    const { scope: kind, surface } = scope();
     if (kind === 'style') {
         const db = prefs.chat_atelier ??= {};
         const pairs = db.overrides ??= {};
@@ -109,8 +125,8 @@ function replace(raw) {
     }
 }
 
-function remember() {
-    past.push(ownValues());
+function remember(values) {
+    past.push(values);
     if (past.length > 35) past.shift();
     future.length = 0;
 }
@@ -119,18 +135,22 @@ export function changeLook(patch, source) {
     const { surface, ...changes } = patch;
     const navigate = selectChatSurface(prefs, surface);
     if (navigate) clearHistory();
-    if (Object.keys(changes).length) {
-        if (!source || drag !== source) remember();
+    const keys = Object.keys(changes);
+    if (keys.length) {
+        const layer = scope();
+        const values = ownValues(layer);
+        if (!source || drag !== source) remember(values);
         drag = source;
-        replace({ ...ownValues(), ...changes });
+        replace({ ...values, ...changes }, layer);
     } else if (!navigate) return;
-    refresh(navigate || Object.keys(changes).some(k => /Art$|Frame$|Icon$|showAvatar/.test(k)));
+    refresh(navigate || keys.some(k => /Art$|Frame$|Icon$|showAvatar/.test(k)));
 }
 
 export function resetLook() {
-    if (scope().scope === 'shared') return;
-    remember();
-    replace({});
+    const layer = scope();
+    if (layer.scope === 'shared') return;
+    remember(layer.own);
+    replace({}, layer);
     refresh(true);
 }
 
@@ -141,9 +161,10 @@ export function historyAvailable(redo) {
 export function travel(redo) {
     const entry = (redo ? future : past).pop();
     if (!entry) return;
-    (redo ? past : future).push(ownValues());
+    const layer = scope();
+    (redo ? past : future).push(ownValues(layer));
     drag = null;
-    replace(entry);
+    replace(entry, layer);
     refresh(true);
 }
 
@@ -161,8 +182,7 @@ export function chooseScope(kind) {
     if (scope().scope === kind) return;
     clearHistory();
     setPreview(kind);
-    applyChatAppearance(prefs);
-    window.updateAvatars?.();
+    refresh(true);
 }
 
 function leaveScope() {
@@ -172,10 +192,11 @@ function leaveScope() {
 }
 
 export function finishPreview() {
-    if (!preview.scope) return clearHistory();
+    if (!preview.scope && !past.length && !future.length) return;
+    const wasShared = preview.scope === 'shared';
     leaveScope();
-    applyChatAppearance(prefs);
-    window.updateAvatars?.();
+    if (wasShared) refresh(true);
+    else syncAppearanceControls();
 }
 
 // Reuse the native inputs without writing the active pair into the account defaults.
@@ -198,24 +219,32 @@ export function bindDisplayControls() {
             changeLook({ [key]: event.target.checked });
         }, true);
     }
-    const sync = () => {
-        const v = currentValues();
+    bindAppearance(({ values: v, scope: kind }) => {
         for (const [key, id, , cls] of switches) {
             document.getElementById(id).checked = v[key];
             document.body.classList.toggle(cls, !v[key]);
         }
-        caption.textContent = scope().scope === 'shared' ? 'Hide avatars by default' : label;
+        const title = kind === 'shared' ? 'Hide avatars by default' : label;
+        if (caption.textContent !== title) caption.textContent = title;
         shape.value = v.shape;
         for (const [i, cls] of ['big-avatars', 'square-avatars', 'rounded-avatars'].entries()) {
             document.body.classList.toggle(cls, v.shape === i + 1);
         }
-    };
-    document.addEventListener(chatAppearanceChanged, sync);
-    sync();
+    });
 }
 
 export function attachAtelier() {
-    document.getElementById('chat_display').addEventListener('change', leaveScope, true);
+    // jQuery-triggered slash commands bypass native select listeners. Observe
+    // the applied style before controls refresh, including on theme restores.
+    let style = prefs.chat_display;
+    document.addEventListener(chatAppearanceChanged, () => {
+        if (style !== prefs.chat_display) {
+            style = prefs.chat_display;
+            leaveScope();
+        }
+        syncAppearanceControls();
+    });
+    syncAppearanceControls();
     document.getElementById('user-settings-block').addEventListener('change', () => { drag = null; }, true);
     eventSource.on(event_types.UI_THEME_CHANGED, finishPreview);
     eventSource.on(event_types.APP_READY, () => applyChatAppearance(prefs));

@@ -1,6 +1,6 @@
 import { cleanCanvas, cleanLook, effectiveAppearance, layers, preview, resolveLook } from '../public/scripts/chlolirium/moonlit-echoes/src/services/atelier.js';
 import { readFileSync } from 'node:fs';
-import { chatSurfaceForStyle, chatStyleClasses, normalizeChatAppearance, resolveChatStyle, selectChatStyle, selectChatSurface } from '../public/scripts/chlolirium/moonlit-echoes/src/services/chat-controls.js';
+import { chatSurfaceChoices, chatSurfaceForStyle, chatStyleClasses, normalizeChatAppearance, resolveChatStyle, selectChatStyle, selectChatSurface } from '../public/scripts/chlolirium/moonlit-echoes/src/services/chat-controls.js';
 import { artwork, decoration, designs, normalizeChatArt } from '../public/scripts/chlolirium/moonlit-echoes/src/services/chat-art.js';
 
 test('style ids stay stable and old Flat settings resolve to Hush', () => {
@@ -62,6 +62,18 @@ test('all seven named layouts preserve all three surfaces without changing Docum
             expect(look.areaOn).toBe(surface === 'air');
         }
     }
+});
+
+test('rendering and style switches agree on the fallback for an unrecognized surface', () => {
+    expect(chatSurfaceChoices).toEqual([3, 6, 4, 8, 5, 7, 1]);
+    const settings = { chat_display: 7, chat_appearance: { surface: { 7: 'unknown', 3: 'air' } },
+        chat_atelier: { styles: { 7: { surface: 'unknown', opacity: 0 } } } };
+    expect(chatSurfaceForStyle(settings.chat_appearance, 7)).toBe('cards');
+    expect(resolveLook(settings)).toMatchObject({ surface: 'cards', opacity: 0 });
+    expect(settings.chat_appearance.surface[7]).toBe('unknown');
+    selectChatStyle(settings, 3);
+    expect(resolveLook(settings).surface).toBe('cards');
+    expect(settings.chat_atelier.styles[7]).toEqual({ surface: 'unknown', opacity: 0 });
 });
 
 test('explicit style switches carry the rendered surface across conflicting legacy choices without copying appearance', () => {

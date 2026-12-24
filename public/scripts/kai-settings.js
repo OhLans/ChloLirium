@@ -13,6 +13,7 @@ import {
     eventSource,
     event_types,
 } from '../script.js';
+import { bindSettingSliders } from './dom-handlers.js';
 import { t } from './i18n.js';
 import { autoSelectInstructPreset } from './instruct-mode.js';
 
@@ -450,15 +451,7 @@ export async function getStatusKobold() {
 }
 
 export function initKoboldSettings() {
-    sliders.forEach(slider => {
-        $(document).on('input', slider.sliderId, function () {
-            const value = $(this).val();
-            const formattedValue = slider.format(value);
-            slider.setValue(value);
-            $(slider.counterId).val(formattedValue);
-            saveSettingsDebounced();
-        });
-    });
+    bindSettingSliders(sliders, saveSettingsDebounced);
 
     $('#api_button').on('click', function (e) {
         if ($('#api_url_text').val() != '') {

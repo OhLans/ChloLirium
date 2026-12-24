@@ -10,6 +10,7 @@ import {
     setOnlineStatus,
     startStatusLoading,
 } from '../script.js';
+import { bindSettingSliders } from './dom-handlers.js';
 import { MAX_CONTEXT_DEFAULT, MAX_RESPONSE_DEFAULT, power_user } from './power-user.js';
 import { getTextTokens, tokenizers } from './tokenizers.js';
 import { getEventSourceStream } from './sse-stream.js';
@@ -859,15 +860,7 @@ export async function getStatusNovel() {
 }
 
 export function initNovelAISettings() {
-    sliders.forEach(slider => {
-        $(document).on('input', slider.sliderId, function () {
-            const value = $(this).val();
-            const formattedValue = slider.format(value);
-            slider.setValue(value);
-            $(slider.counterId).val(formattedValue);
-            saveSettingsDebounced();
-        });
-    });
+    bindSettingSliders(sliders, saveSettingsDebounced);
 
     $('#api_button_novel').on('click', async function (e) {
         e.stopPropagation();

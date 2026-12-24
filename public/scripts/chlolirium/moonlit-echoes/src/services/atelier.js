@@ -2,6 +2,23 @@ import { artwork, artStyles, decoration, speakers } from './chat-art.js';
 import { chatColors, panelColors, textColors } from './chat-colors.js';
 
 export const surfaces = ['canvas', 'cards', 'air'];
+export const chatSurfaceChoices = [3, 6, 4, 8, 5, 7, 1];
+
+export function chatSurfaceForStyle(appearance, style) {
+    if (!chatSurfaceChoices.includes(style)) return 'canvas';
+    const value = appearance.surface?.[style];
+    return surfaces.includes(value) ? value : [1, 5, 7].includes(style) ? 'cards' : 'canvas';
+}
+
+// A legacy style can override the native surface until the user picks a
+// different one. Navigation needs only this choice, never the artwork.
+export function activeSurface(settings) {
+    const style = settings.chat_display;
+    const legacy = settings.chat_atelier?.styles?.[style]?.surface;
+    return chatSurfaceChoices.includes(style) && surfaces.includes(legacy)
+        ? legacy : chatSurfaceForStyle(settings.chat_appearance, style);
+}
+
 export const scenePath = '/scripts/chlolirium/moonlit-echoes/theme/atelier/';
 export const fonts = {
     Lora: 'AtelierLora, Georgia, serif', Georgia: 'Georgia, serif', Garamond: 'AtelierGaramond, Georgia, serif',
@@ -89,17 +106,16 @@ export const preview = { scope: '', style: null };
 export function layers(settings) {
     const style = settings.chat_display;
     const db = settings.chat_atelier;
-    const { surface: legacySurface, ...legacy } = cleanLook(db?.styles?.[style], style);
-    const selected = settings.chat_appearance.surface[style] ?? ([1, 5, 7].includes(style) ? 'cards' : 'canvas');
-    const surface = style === 2 ? 'canvas' : legacySurface ?? selected;
+    const surface = activeSurface(settings);
     const canvas = surface === 'canvas' && !!canvasDefaults[style];
     const scope = preview.style === style && preview.scope === 'shared' ? 'shared' : 'style';
     // Lazily detach a pair on its first edit. An empty object means the user
     // reset this pair, even when other surfaces still use pre-upgrade values.
     const saved = db?.overrides?.[style]?.[surface];
     const own = saved == null
-        ? { ...legacy, ...canvas && cleanCanvas(db?.canvas?.[style], style) }
+        ? { ...cleanLook(db?.styles?.[style], style), ...canvas && cleanCanvas(db?.canvas?.[style], style) }
         : cleanOverrides(saved, style, surface);
+    delete own.surface;
     return { scope, surface, canvas, own };
 }
 
@@ -128,9 +144,9 @@ export function themeAtelier(value) {
     return snapshot;
 }
 
-export function resolveLook(settings) {
+export function resolveLook(settings, layer = layers(settings)) {
     const style = settings.chat_display;
-    const { own, scope, surface, canvas } = layers(settings);
+    const { own, scope, surface, canvas } = layer;
     const shared = settings.chat_appearance;
     const values = {
         ...areaDefaults, ...canvas && canvasDefaults[style], ...shared.atelier, dim: shared.dim,

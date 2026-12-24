@@ -1031,32 +1031,33 @@ export function initTextGenSettings() {
         }
     });
 
-    for (const i of setting_names) {
-        $(`#${i}_textgenerationwebui`).attr('x-setting-id', i);
-        $(document).on('input', `#${i}_textgenerationwebui`, function () {
-            const isCheckbox = $(this).attr('type') == 'checkbox';
-            const isText = $(this).attr('type') == 'text' || $(this).is('textarea');
-            const id = $(this).attr('x-setting-id');
-
-            if (isCheckbox) {
-                const value = $(this).prop('checked');
-                textgenerationwebui_settings[id] = value;
-            } else if (isText) {
-                const value = $(this).val();
-                textgenerationwebui_settings[id] = value;
-            } else {
-                const value = Number($(this).val());
-                $(`#${id}_counter_textgenerationwebui`).val(value);
-                textgenerationwebui_settings[id] = value;
-                //special handling for vLLM/Aphrodite using -1 as disabled instead of 0
-                if ($(this).attr('id') === 'top_k_textgenerationwebui' && [INFERMATICAI, APHRODITE, VLLM].includes(textgenerationwebui_settings.type) && value === 0) {
-                    textgenerationwebui_settings[id] = -1;
-                    $(this).val(-1);
-                }
-            }
-            saveSettingsDebounced();
-        });
+    // Keep x-setting-id for extensions, but only route known inputs. Counters
+    // and provider buttons also have the _textgenerationwebui suffix.
+    const inputsById = new Map();
+    for (const name of setting_names) {
+        const id = name + '_textgenerationwebui';
+        inputsById.set(id, name);
+        $('#' + id).attr('x-setting-id', name);
     }
+    $(document).on('input', '[id$="_textgenerationwebui"]', function () {
+        const id = inputsById.get(this.id);
+        if (!id) return;
+        if (this.type === 'checkbox') {
+            textgenerationwebui_settings[id] = this.checked;
+        } else if (this.type === 'text' || this.tagName === 'TEXTAREA') {
+            textgenerationwebui_settings[id] = $(this).val();
+        } else {
+            let value = Number($(this).val());
+            // These providers use -1 to disable top-k.
+            if (id === 'top_k' && [INFERMATICAI, APHRODITE, VLLM].includes(textgenerationwebui_settings.type) && value === 0) {
+                value = -1;
+                $(this).val(value);
+            }
+            $(`#${id}_counter_textgenerationwebui`).val(value);
+            textgenerationwebui_settings[id] = value;
+        }
+        saveSettingsDebounced();
+    });
 
     $('#textgen_logit_bias_new_entry').on('click', () => createNewLogitBiasEntry(textgenerationwebui_settings.logit_bias, BIAS_KEY));
 

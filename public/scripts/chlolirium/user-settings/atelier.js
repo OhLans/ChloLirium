@@ -1,19 +1,20 @@
 import { eventSource, event_types } from '../../../script.js';
 import { power_user as prefs } from '../../power-user.js';
-import { chatAppearanceChanged } from '../moonlit-echoes/src/services/chat-controls.js';
 import { canvasLimits, fonts, limits } from '../moonlit-echoes/src/services/atelier.js';
 import { panelFields, textColors } from '../moonlit-echoes/src/services/chat-colors.js';
 import { mountReadingRibbon, chapterName } from './reading-ribbon.js';
 import { addChatSurfaceControl } from './chat-appearance.js';
 import { addStylePreview, personalLooks } from './atelier-library.js';
-import { attachAtelier, changeLook, chatName, chooseScope, currentValues, historyAvailable, ownValues, resetLook, scope, styleName, travel } from './atelier-state.js';
+import { bindAppearance, changeLook, chatName, chooseScope, currentValues, historyAvailable, resetLook, scope, styleName, syncAppearanceControls, travel } from './atelier-state.js';
 import { button, element, group, labelInput, selectRow } from './components.js';
 
+function setText(node, text) {
+    if (node.textContent !== text) node.textContent = text;
+}
+
 export function mountAtelier(root, fold) {
-    attachAtelier();
     mountReadingRibbon();
     const updates = [];
-    const canvasOnly = new Set([...Object.keys(canvasLimits), 'ribbon', 'dropCap', 'dividers']);
     const panel = element('div', 'atelier');
     root.append(panel);
     const top = element('div', 'atelier-top');
@@ -61,10 +62,12 @@ export function mountAtelier(root, fold) {
         labelInput(input, title);
         const state = element('div', 'atelier-value');
         const output = element('output');
-        const source = element('small', 'atelier-source');
+        const colorField = textColors.includes(key) || panelFields.includes(key);
+        const source = colorField ? element('small', 'atelier-source') : null;
         const clear = button('Reset ' + title, () => changeLook({ [key]: undefined }), 'rotate-left');
         clear.classList.add('atelier-inherit');
-        state.append(source, clear);
+        if (source) state.append(source);
+        state.append(clear);
         if (type !== 'select') input.type = type;
         if (type === 'range') {
             [input.min, input.max] = limits[key] ?? canvasLimits[key];
@@ -82,28 +85,34 @@ export function mountAtelier(root, fold) {
             let v = input.value || undefined;
             if (type === 'checkbox') v = input.checked;
             else if (type === 'range') v = input.valueAsNumber;
-            else if (key === 'font' && scope().canvas && scope().scope === 'style') v = input.value;
+            else if (key === 'font' && !input.value) {
+                const layer = scope();
+                if (layer.canvas && layer.scope === 'style') v = '';
+            }
             changeLook({ [key]: v }, type === 'range' || type === 'color' ? input : undefined);
         };
         input.addEventListener(type === 'checkbox' || type === 'select' ? 'change' : 'input', save);
         updates.push((v, own, isShared, canvas) => {
             if (type === 'color') {
-                input.title = v[key];
+                if (input.title !== v[key]) input.title = v[key];
                 if (input.value !== v[key].toLowerCase()) input.value = v[key];
             }
-            if (key === 'blur') input.max = canvas && !isShared ? 32 : limits.blur[1];
+            if (key === 'blur') {
+                const max = canvas && !isShared ? 32 : limits.blur[1];
+                if (Number(input.max) !== max) input.max = max;
+            }
             if (type === 'checkbox') input.checked = !!v[key];
             else if (type !== 'color' && input.value !== String(v[key] ?? '')) input.value = v[key] ?? '';
-            if (type === 'range') output.value = v[key] + unit;
+            if (type === 'range' && output.value !== v[key] + unit) output.value = v[key] + unit;
             const overridden = Object.hasOwn(own, key);
-            const colorField = textColors.includes(key) || panelFields.includes(key);
-            const inherited = !isShared && Object.hasOwn(prefs.chat_appearance.atelier ?? {}, key);
-            source.hidden = !colorField;
-            source.textContent = v.suppressed.includes(key) ? 'Theme' : overridden ? 'Custom'
-                : inherited ? 'Shared' : canvasOnly.has(key) ? 'Style'
-                    : v.colorSources[key] ?? 'Theme';
-            clear.hidden = !overridden || (key === 'dim' && isShared);
-            state.hidden = type !== 'range' && source.hidden && clear.hidden;
+            if (source) {
+                const inherited = !isShared && Object.hasOwn(prefs.chat_appearance.atelier ?? {}, key);
+                setText(source, v.suppressed.includes(key) ? 'Theme' : overridden ? 'Custom'
+                    : inherited ? 'Shared' : Object.hasOwn(canvasLimits, key) ? 'Style'
+                        : v.colorSources[key] ?? 'Theme');
+            }
+            clear.toggleAttribute('hidden', !overridden || (key === 'dim' && isShared));
+            state.toggleAttribute('hidden', type !== 'range' && !source && clear.hidden);
         });
         return row;
     }
@@ -113,7 +122,7 @@ export function mountAtelier(root, fold) {
     function resetColors(parent, title, keys) {
         const clear = button(title, () => changeLook(Object.fromEntries(keys.map(key => [key, undefined]))));
         parent.append(clear);
-        updates.push((v, own) => { clear.hidden = !keys.some(key => Object.hasOwn(own, key)); });
+        updates.push((v, own) => clear.toggleAttribute('hidden', !keys.some(key => Object.hasOwn(own, key))));
     }
 
     const area = group(sections.Glass, 'Reading area');
@@ -228,15 +237,17 @@ export function mountAtelier(root, fold) {
     }
     function syncTitle(v) {
         const chat = document.getElementById('chat');
-        if (v.showTitle) chat.dataset.atelierTitle = prefs.chat_display === 2 ? chapterName(chatName()) : chatName();
-        else delete chat.dataset.atelierTitle;
+        if (!v.showTitle) {
+            delete chat.dataset.atelierTitle;
+            return;
+        }
+        const title = prefs.chat_display === 2 ? chapterName(chatName()) : chatName();
+        if (chat.dataset.atelierTitle !== title) chat.dataset.atelierTitle = title;
     }
     eventSource.on(event_types.CHAT_CHANGED, () => syncTitle(currentValues()));
-    function sync() {
-        const v = currentValues();
-        const own = ownValues();
+    bindAppearance(({ values: v, own, scope: kind, canvas }) => {
         if (sections.Layout.parentElement.open) {
-            diagram.dataset.surface = v.surface;
+            if (diagram.dataset.surface !== v.surface) diagram.dataset.surface = v.surface;
             diagram.style.justifyContent = { left: 'start', right: 'end', center: 'center' }[v.position];
             column.style.width = v.width + '%';
             column.style.height = v.height + '%';
@@ -245,70 +256,73 @@ export function mountAtelier(root, fold) {
         }
         syncTitle(v);
         const style = prefs.chat_display;
-        const { scope: kind, canvas } = scope();
         const isShared = kind === 'shared';
         const local = canvas && !isShared;
         const novel = style === 2;
         const pair = styleName() + ' · ' + v.surface[0].toUpperCase() + v.surface.slice(1);
-        for (const fold of panel.querySelectorAll('.atelier-theme-defaults')) fold.hidden = !isShared;
+        for (const fold of panel.querySelectorAll('.atelier-theme-defaults')) fold.toggleAttribute('hidden', !isShared);
         const title = isShared ? 'Editing shared defaults' : 'Editing ' + pair;
-        if (target.textContent !== title) target.textContent = title;
-        shared.textContent = isShared ? 'Back to ' + pair : 'Edit shared defaults';
-        note.hidden = !isShared;
-        actions.hidden = isShared || !Object.keys(own).length;
-        reset.textContent = 'Reset ' + pair + ' to shared defaults';
-        reset.hidden = isShared || !Object.keys(own).length;
-        library.details.hidden = isShared;
-        measure.hidden = !local;
-        sections.Features.parentElement.hidden = !local && style !== 6;
-        sections.Artwork.parentElement.hidden = novel;
-        portraitNote.hidden = ![3, 6].includes(style);
-        bubble.firstChild.textContent = style === 7 ? 'Paragraph bubbles' : 'Message bubbles';
-        bubble.hidden = !local || novel;
-        page.hidden = pageBlur.hidden = !novel || !local;
+        setText(target, title);
+        setText(shared, isShared ? 'Back to ' + pair : 'Edit shared defaults');
+        note.toggleAttribute('hidden', !isShared);
+        const canReset = !isShared && Object.keys(own).length > 0;
+        actions.toggleAttribute('hidden', !canReset);
+        setText(reset, 'Reset ' + pair + ' to shared defaults');
+        reset.toggleAttribute('hidden', !canReset);
+        library.details.toggleAttribute('hidden', isShared);
+        measure.toggleAttribute('hidden', !local);
+        sections.Features.parentElement.toggleAttribute('hidden', !local && style !== 6);
+        sections.Artwork.parentElement.toggleAttribute('hidden', novel);
+        portraitNote.toggleAttribute('hidden', ![3, 6].includes(style));
+        setText(bubble.firstChild, style === 7 ? 'Paragraph bubbles' : 'Message bubbles');
+        bubble.toggleAttribute('hidden', !local || novel);
+        page.toggleAttribute('hidden', !novel || !local);
+        pageBlur.toggleAttribute('hidden', !novel || !local);
         labelSlider(measure, novel ? 'Text width' : 'Max bubble width');
         labelSlider(panelBlur, local && !novel ? 'Bubble blur' : 'Panel blur');
         labelSlider(spacing, local && novel && v.dividers ? 'Divider spacing' : 'Message spacing');
-        spacing.lastChild.max = local && novel ? 52 : limits.spacing[1];
-        padding.hidden = novel;
-        stack.hidden = !local || style !== 7;
-        para.hidden = !stack.hidden;
-        undo.disabled = !historyAvailable(false);
-        redo.disabled = !historyAvailable(true);
-        area.hidden = fade.hidden = v.surface === 'canvas';
-        panelBlur.hidden = style === 2;
-        blurNote.hidden = panelBlur.hidden || v.surface !== 'canvas';
-        effect.hidden = !v.areaOn;
-        warning.hidden = !document.body.classList.contains('no-blur') && !matchMedia('(prefers-reduced-transparency: reduce)').matches;
-        panels.hidden = v.surface === 'air';
-        panels.firstChild.textContent = v.surface === 'canvas' ? 'Canvas' : 'Message panels';
-        glass.hidden = !v.glass;
-        wash.hidden = bubble.hidden;
-        speakerFills.details.hidden = novel;
+        const maxSpacing = local && novel ? 52 : limits.spacing[1];
+        if (Number(spacing.lastChild.max) !== maxSpacing) spacing.lastChild.max = maxSpacing;
+        padding.toggleAttribute('hidden', novel);
+        stack.toggleAttribute('hidden', !local || style !== 7);
+        para.toggleAttribute('hidden', !stack.hidden);
+        undo.toggleAttribute('disabled', !historyAvailable(false));
+        redo.toggleAttribute('disabled', !historyAvailable(true));
+        area.toggleAttribute('hidden', v.surface === 'canvas');
+        fade.toggleAttribute('hidden', v.surface === 'canvas');
+        panelBlur.toggleAttribute('hidden', style === 2);
+        blurNote.toggleAttribute('hidden', panelBlur.hidden || v.surface !== 'canvas');
+        effect.toggleAttribute('hidden', !v.areaOn);
+        warning.toggleAttribute('hidden', !document.body.classList.contains('no-blur') && !matchMedia('(prefers-reduced-transparency: reduce)').matches);
+        panels.toggleAttribute('hidden', v.surface === 'air');
+        setText(panels.firstChild, v.surface === 'canvas' ? 'Canvas' : 'Message panels');
+        glass.toggleAttribute('hidden', !v.glass);
+        wash.toggleAttribute('hidden', bubble.hidden);
+        speakerFills.details.toggleAttribute('hidden', novel);
         for (const [i, role] of ['persona', 'character'].entries()) {
             const hex = v[role + 'Tint'];
             swatches[i].style.setProperty('--swatch', hex);
-            swatches[i].title = swatches[i].getAttribute('aria-label') + ' · ' + hex + ' · ' + v[role + 'Opacity'] + '%';
+            const label = swatches[i].getAttribute('aria-label') + ' · ' + hex + ' · ' + v[role + 'Opacity'] + '%';
+            if (swatches[i].title !== label) swatches[i].title = label;
         }
-        fillNote.textContent = v.opacity === 0 ? 'Raise panel opacity above zero to show message backgrounds.'
+        setText(fillNote, v.opacity === 0 ? 'Raise panel opacity above zero to show message backgrounds.'
             : v.surface === 'canvas' ? 'These backgrounds sit on the page. Set their opacity to zero to show the page alone.'
-                : 'Cards follow panel opacity until you set a separate value.';
-        paperNote.hidden = !v.suppressed.length;
-        colorDefaults.details.hidden = !isShared;
-        portrait.hidden = height.hidden = ![3, 6].includes(style);
-        follow.hidden = style !== 6;
-        banner.hidden = ![4, 8].includes(style);
-        avatar.hidden = [2, 3, 6].includes(style);
-        options.hidden = style === 2;
+                : 'Cards follow panel opacity until you set a separate value.');
+        paperNote.toggleAttribute('hidden', !v.suppressed.length);
+        colorDefaults.details.toggleAttribute('hidden', !isShared);
+        portrait.toggleAttribute('hidden', ![3, 6].includes(style));
+        height.toggleAttribute('hidden', ![3, 6].includes(style));
+        follow.toggleAttribute('hidden', style !== 6);
+        banner.toggleAttribute('hidden', ![4, 8].includes(style));
+        avatar.toggleAttribute('hidden', [2, 3, 6].includes(style));
+        options.toggleAttribute('hidden', style === 2);
         for (const update of updates) update(v, own, isShared, canvas);
-    }
-    sections.Layout.parentElement.addEventListener('toggle', sync);
-    document.addEventListener(chatAppearanceChanged, sync);
-    document.addEventListener('themeSettingChanged', () => { if (!root.hidden) sync(); });
-    document.getElementById('fast_ui_mode')?.addEventListener('change', sync);
-    eventSource.on(event_types.UI_THEME_CHANGED, sync);
-    matchMedia('(max-width: 1000px)').addEventListener('change', sync);
-    matchMedia('(prefers-reduced-transparency: reduce)').addEventListener('change', sync);
-    sync();
+    });
+    sections.Layout.parentElement.addEventListener('toggle', syncAppearanceControls);
+    document.addEventListener('themeSettingChanged', () => { if (!root.hidden) syncAppearanceControls(); });
+    document.getElementById('fast_ui_mode')?.addEventListener('change', syncAppearanceControls);
+    eventSource.on(event_types.UI_THEME_CHANGED, syncAppearanceControls);
+    matchMedia('(max-width: 1000px)').addEventListener('change', syncAppearanceControls);
+    matchMedia('(prefers-reduced-transparency: reduce)').addEventListener('change', syncAppearanceControls);
     return sections;
 }

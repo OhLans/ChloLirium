@@ -40,6 +40,7 @@ jest.unstable_mockModule('../public/scripts/utils.js', () => ({
     getSortableDelay: jest.fn(),
     getStringHash: jest.fn(),
     onlyUnique: jest.fn(),
+    throttle: jest.fn(),
 }));
 jest.unstable_mockModule('../public/scripts/logit-bias.js', () => ({
     BIAS_CACHE: new Map(),

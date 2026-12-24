@@ -892,6 +892,81 @@ test('changing chat style keeps the active surface across styles and Document on
     }
 });
 
+test('opacity drag updates its readout without rewriting typography and undoes as one edit', async ({ page }) => {
+    await seedConversation(page);
+    const drawer = await openAppearance(page);
+    await expandAppearance(drawer, 'Glass');
+    const opacity = drawer.locator('#atelier-opacity');
+    const output = opacity.locator('..').locator('output');
+    for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await opacity.fill('60');
+        const changes = await opacity.evaluate(slider => {
+            const typography = document.querySelector('#user-settings-block details[data-section="Reading"]');
+            const observer = new MutationObserver(() => {});
+            observer.observe(typography, { attributes: true, childList: true, characterData: true, subtree: true });
+            for (const value of [61, 62, 63]) {
+                slider.valueAsNumber = value;
+                slider.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+            const records = observer.takeRecords();
+            observer.disconnect();
+            slider.dispatchEvent(new Event('change', { bubbles: true }));
+            return records.length;
+        });
+        expect(changes).toBe(0);
+        await expect(output).toHaveText('63%');
+        await drawer.getByRole('button', { name: 'Undo appearance change' }).click();
+        await expect(opacity).toHaveValue('60');
+        await drawer.getByRole('button', { name: 'Redo appearance change' }).click();
+        await expect(opacity).toHaveValue('63');
+    }
+});
+
+test('appearance history stays with the active editor across slash commands and tab changes', async ({ page }) => {
+    await seedConversation(page);
+    const drawer = await openAppearance(page);
+    await expandAppearance(drawer, 'Glass');
+    const opacity = drawer.locator('#atelier-opacity');
+    const button = name => drawer.getByRole('button', { name, exact: true });
+    const undo = button('Undo appearance change');
+    const redo = button('Redo appearance change');
+    const command = text => page.evaluate(async command => {
+        const { executeSlashCommandsWithOptions } = await import('/scripts/slash-commands.js');
+        await executeSlashCommandsWithOptions(command);
+    }, text);
+
+    for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await opacity.fill(width === 1440 ? '45' : '48');
+        await expect(undo).toBeEnabled();
+        await command('/bubbles');
+        await expect(drawer.locator('#chat_display')).toHaveValue('1');
+        await expect(undo).toBeDisabled();
+        await expect(redo).toBeDisabled();
+        await expect(page.locator('body')).toHaveAttribute('data-chat-surface', 'canvas');
+        await opacity.fill('52');
+        await undo.click();
+        await expect(redo).toBeEnabled();
+        await command('/story');
+        await expect(drawer.locator('#chat_display')).toHaveValue('2');
+        await expect(redo).toBeDisabled();
+        await button('Edit shared defaults').click();
+        await opacity.fill(width === 1440 ? '67' : '68');
+        await command('/flat');
+        await expect(drawer.locator('#chat_display')).toHaveValue('5');
+        await expect(undo).toBeDisabled();
+        await command('/echostyle');
+        await expect(opacity).toHaveValue(width === 1440 ? '45' : '48');
+        await opacity.fill('51');
+        await expect(undo).toBeEnabled();
+        await button('Theme & Colors').click();
+        await button('Chat Interface').click();
+        await expect(undo).toBeDisabled();
+        await expect(opacity).toHaveValue('51');
+    }
+});
+
 test('Illustrated styles retain the active surface and keep the two portrait layouts free of icons', async ({ page }) => {
     await seedConversation(page);
     const drawer = await openAppearance(page);

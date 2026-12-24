@@ -1,5 +1,5 @@
 import { normalizeSpeakerDefaults } from '../../../speaker-styles/model.js';
-import { cleanLook, effectiveAppearance, layers, paintLook, resolveLook, surfaces } from './atelier.js';
+import { activeSurface, chatSurfaceChoices, cleanLook, effectiveAppearance, paintLook, resolveLook, surfaces } from './atelier.js';
 import { illustrated, normalizeChatArt } from './chat-art.js';
 
 // Preserve the public numeric IDs. Zero was Flat and now opens Hush.
@@ -8,7 +8,7 @@ export function resolveChatStyle(style) {
 }
 
 export const chatStyleClasses = ['flatchat', 'bubblechat', 'documentstyle', 'echostyle', 'whisperstyle', 'hushstyle', 'ripplestyle', 'tidestyle', 'veilstyle'];
-export const chatSurfaceChoices = [3, 6, 4, 8, 5, 7, 1];
+export { chatSurfaceChoices, chatSurfaceForStyle } from './atelier.js';
 
 export const chatSizeControls = {
     height: { min: 50, max: 100, fallback: 100, suffix: '%' },
@@ -78,17 +78,11 @@ export function normalizeChatAppearance(value, style, legacyHide) {
     return appearance;
 }
 
-export function chatSurfaceForStyle(appearance, style) {
-    if (!chatSurfaceChoices.includes(style)) return 'canvas';
-    const value = appearance.surface[style];
-    return surfaces.includes(value) ? value : [1, 5, 7].includes(style) ? 'cards' : 'canvas';
-}
-
 /** Both the surface buttons and style selector use the same navigation path.
  * Older themes may still have a style-level surface that takes precedence. */
 export function selectChatSurface(settings, surface) {
     const style = settings.chat_display;
-    if (!surfaces.includes(surface) || !chatSurfaceChoices.includes(style) || layers(settings).surface === surface) return false;
+    if (!surfaces.includes(surface) || !chatSurfaceChoices.includes(style) || activeSurface(settings) === surface) return false;
     settings.chat_appearance.surface[style] = surface;
     const legacy = settings.chat_atelier?.styles?.[style];
     if (legacy && typeof legacy === 'object') delete legacy.surface;
@@ -101,7 +95,7 @@ export function selectChatStyle(settings, value) {
     const style = resolveChatStyle(value);
     if (settings.chat_display === style) return;
     const appearance = settings.chat_appearance;
-    const surface = settings.chat_display === 2 ? appearance.surfaceBeforeDocument ?? 'canvas' : layers(settings).surface;
+    const surface = settings.chat_display === 2 ? appearance.surfaceBeforeDocument ?? 'canvas' : activeSurface(settings);
     settings.chat_display = style;
     if (style === 2) {
         appearance.surfaceBeforeDocument = surface;
@@ -124,13 +118,13 @@ export function applyChatAppearance(settings) {
     document.body.style.setProperty('--chlo-scenery-dim', appearance.dim + '%');
     settings.hideChatAvatars_enabled = hide;
     document.body.classList.toggle('hideChatAvatars', hide);
-    document.body.dataset.chatSurface = chatSurfaceForStyle(appearance, style);
-    document.body.dataset.chatPosition = appearance.position;
+    if (document.body.dataset.chatSurface !== look.surface) document.body.dataset.chatSurface = look.surface;
+    if (document.body.dataset.chatPosition !== appearance.position) document.body.dataset.chatPosition = appearance.position;
     document.getElementById('chat')?.classList.toggle('chlo-message-controls-on-hover', appearance.messageControls.revealOnHover);
     const checkbox = document.getElementById('hideChatAvatarsEnabled');
     if (checkbox instanceof HTMLInputElement) {
         checkbox.checked = hide;
-        checkbox.disabled = style === 2 || illustrated(style);
+        checkbox.toggleAttribute('disabled', style === 2 || illustrated(style));
     }
 
     const shell = document.getElementById('sheld');

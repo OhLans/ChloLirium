@@ -1,6 +1,5 @@
 #user-settings-block.chlo-user-settings > :not(.chlo-settings-shell),
-#user-settings-block.chlo-user-settings [hidden],
-#user-settings-block .chlo-settings-retired {
+#user-settings-block.chlo-user-settings [hidden] {
     display: none !important;
 }
 
@@ -632,7 +631,7 @@ dialog.chlo-art-editor {
 .atelier-styles img { height: 55px; max-width: 100%; }
 .atelier-value { grid-area: value; font-size: .9em; min-height: 24px; font-variant-numeric: tabular-nums; }
 .atelier-value output { min-width: 40px; text-align: end; }
-.atelier-value .atelier-inherit { min-height: 23px; padding: 3px 6px; font-size: .8em; background: transparent; border: 0; }
+.atelier-value .atelier-inherit { min-width: 30px; min-height: 30px; padding: 3px 6px; font-size: .8em; background: transparent; border: 0; }
 #user-settings-block .atelier-row > select { width: 46%; min-width: 0; margin: 0; }
 #user-settings-block .atelier-row input[type="checkbox"] {
     /* Moonlit checkboxes are round, centered and vertically offset. A
@@ -794,7 +793,6 @@ dialog.chlo-art-editor .chlo-art-color > input[type="color"] {
 }
 .atelier-section .chlo-appearance-choice > label { min-width: 0; overflow-wrap: anywhere; }
 .atelier-source { font-size: 11px; opacity: .73; }
-.atelier-value .atelier-inherit { min-width: 30px; min-height: 30px; }
 .atelier > .chlo-settings-button, .atelier .atelier-actions button, .atelier-personal .atelier-stack button { min-height: 39px; overflow-wrap: anywhere; }
 .atelier-actions .atelier-reset { border: 0; background: none; }
 .atelier-personal { background: none; border-color: transparent; }
