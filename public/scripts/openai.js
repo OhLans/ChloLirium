@@ -4467,6 +4467,12 @@ export function setOpenRouterProviders(providers) {
         const option = options.get(provider);
         if (option) {
             $select.append(option);
+        } else {
+            // Keep profile routing even before the provider catalog has loaded.
+            const pending = new Option(provider, provider);
+            pending.disabled = true;
+            options.set(provider, pending);
+            $select.append(pending);
         }
     }
     $select.val(order).trigger('change');
@@ -4700,6 +4706,7 @@ export async function saveChatCompletionPromptPreset(name, settings, { select = 
             await getPresetApplicationPromise();
         }
         await eventSource.emit(event_types.PROMPT_PRESET_SAVED, { name: data.name });
+        await eventSource.emit(event_types.OAI_PRESET_SAVED, { data: presetBody, presetName: data.name });
         return data.name;
     } else {
         toastr.error(t`Failed to save preset`);
@@ -6967,6 +6974,28 @@ function updateFeatureSupportFlags() {
 export function initOpenAI() {
     $('#save_proxy').on('click', saveProxyPreset);
     $('#delete_proxy').on('click', deleteProxyPreset);
+    SlashCommandParser.addCommandObject(SlashCommand.fromProps({
+        name: 'openrouter-providers',
+        callback: (_args, value) => {
+            if (value) {
+                const providers = JSON.parse(String(value));
+                if (!Array.isArray(providers) || !providers.every(provider => typeof provider === 'string')) {
+                    throw new Error('OpenRouter providers must be a JSON array of strings.');
+                }
+                setOpenRouterProviders(providers);
+            }
+            return JSON.stringify(oai_settings.openrouter_providers);
+        },
+        returns: 'JSON array of selected OpenRouter providers',
+        unnamedArgumentList: [
+            SlashCommandArgument.fromProps({
+                description: 'JSON array of provider names; [] clears the selection',
+                typeList: [ARGUMENT_TYPE.LIST],
+            }),
+        ],
+        helpString: 'Gets or sets the OpenRouter providers for Chat Completion. Omit the argument to read the current selection.',
+    }));
+
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
         name: 'proxy',
         callback: runProxyCallback,

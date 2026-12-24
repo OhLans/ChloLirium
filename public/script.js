@@ -1678,6 +1678,23 @@ export async function sendTextareaMessage() {
     return generation;
 }
 
+const userInputGenerateMutex = new SimpleMutex(sendTextareaMessage);
+
+/**
+ * Sends from the chat box exactly like the send button: slash commands run, attachments go along,
+ * and a generation starts. A send that is already running wins, so concurrent calls are ignored.
+ * @param {string} [text] Text to put into the chat box first. Leave it out to send what is already typed.
+ * @returns {Promise<void>}
+ */
+export async function sendChatInput(text) {
+    if (typeof text === 'string') {
+        const textarea = /** @type {HTMLTextAreaElement} */ (document.getElementById('send_textarea'));
+        textarea.value = text;
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    await userInputGenerateMutex.update();
+}
+
 /**
  * Formats raw message text into an HTML string ready for DOM insertion.
  *
@@ -1762,7 +1779,7 @@ export function messageFormatting(mes, ch_name, isSystem, isUser, messageId, san
         const regexPlacement = getRegexPlacement();
         const index = Number(messageId);
         let depth;
-        if (index >= 0 && chat[index] && !chat[index].is_system) {
+        if (index >= 0 && chat[index]) {
             depth = 0;
             for (let i = index + 1; i < chat.length; i++) {
                 if (!chat[i].is_system) depth++;
@@ -3292,14 +3309,14 @@ export async function getExtensionPrompt(position = extension_prompt_types.IN_PR
         }
         return true;
     };
-    const promptPromises = Object.keys(requestPrompts)
+    const candidates = Object.keys(requestPrompts)
         .sort()
         .map((x) => requestPrompts[x])
         .filter(x => x.position == position && x.value)
         .filter(x => depth === undefined || x.depth === undefined || x.depth === depth)
-        .filter(x => role === undefined || x.role === undefined || x.role === role)
-        .filter(filterByFunction);
-    const prompts = await Promise.all(promptPromises);
+        .filter(x => role === undefined || x.role === undefined || x.role === role);
+    const passes = await Promise.all(candidates.map(filterByFunction));
+    const prompts = candidates.filter((_, index) => passes[index]);
 
     let values = prompts.map(x => x.value.trim()).join(separator);
     if (wrap && values.length && !values.startsWith(separator)) {
@@ -3322,11 +3339,15 @@ export async function getExtensionPrompt(position = extension_prompt_types.IN_PR
  * @param {string} value Input string
  * @param {string?} name1Override Override for name1
  * @param {string?} name2Override Override for name2
+ * @param {Object} [options] Macro substitution options
+ * @param {boolean} [options.deferOriginal=false] Preserve {{original}} for the prompt override pass
  * @returns {string} Processed string
  */
-export function baseChatReplace(value, name1Override = null, name2Override = null) {
+export function baseChatReplace(value, name1Override = null, name2Override = null, { deferOriginal = false } = {}) {
     if (typeof value === 'string' && value.length > 0) {
-        value = substituteParams(value, { name1Override, name2Override, replaceCharacterCard: false });
+        // The experimental engine needs an explicit placeholder until the base prompt is available.
+        const dynamicMacros = deferOriginal && power_user.experimental_macro_engine ? { original: '{{original}}' } : undefined;
+        value = substituteParams(value, { name1Override, name2Override, replaceCharacterCard: false, dynamicMacros });
 
         if (power_user.collapse_newlines) {
             value = collapseNewlines(value);
@@ -3399,11 +3420,11 @@ export function getCharacterCardFieldsLazy({ chid = undefined, sceneReply = chid
         system: () => {
             if (!character) return '';
             const systemPrompt = chat_metadata.system_prompt || (sceneReply ? '' : character.data?.system_prompt) || '';
-            return power_user.prefer_character_prompt ? baseChatReplace(systemPrompt.trim()) : '';
+            return power_user.prefer_character_prompt ? baseChatReplace(systemPrompt.trim(), null, null, { deferOriginal: true }) : '';
         },
         jailbreak: () => {
             if (!character || sceneReply) return '';
-            return power_user.prefer_character_jailbreak ? baseChatReplace(character.data?.post_history_instructions?.trim()) : '';
+            return power_user.prefer_character_jailbreak ? baseChatReplace(character.data?.post_history_instructions?.trim(), null, null, { deferOriginal: true }) : '';
         },
         version: () => character?.data?.character_version ?? '',
         charDepthPrompt: () => {
@@ -7591,6 +7612,11 @@ export function saveChatDebounced() {
  * @returns {Promise<void>}
  */
 export async function saveChat({ chatName, withMetadata, mesId, force = false, chatData = undefined, signal, isNewChat = false } = {}) {
+    if (areChatSavesPaused) {
+        console.warn('saveChat skipped: another character is selected for a moment');
+        return;
+    }
+
     if (selected_group) {
         toastr.error(t`Operation was aborted to prevent data corruption.`, t`saveChat called for a group chat`);
         throw new Error('saveChat called for a group chat');
@@ -7835,6 +7861,13 @@ export async function unshallowCharacter(characterId) {
 
 // Capture intent before a transition or any async work. Character and group
 // reads compete for the same transcript, including while Home is still visible.
+let areChatSavesPaused = false;
+
+// /ask temporarily changes the selected character while the transcript belongs to the previous one.
+export function setChatSavesPaused(value) {
+    areChatSavesPaused = value;
+}
+
 let pendingChatRead;
 export function beginChatSelection() {
     pendingChatRead?.abort();
@@ -11145,9 +11178,8 @@ jQuery(async function () {
         $('#option_continue').trigger('click');
     });
 
-    const userInputGenerateMutex = new SimpleMutex(sendTextareaMessage);
     $('#send_but').on('click', async function () {
-        await userInputGenerateMutex.update();
+        await sendChatInput();
     });
 
     //menu buttons setup

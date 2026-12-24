@@ -1,5 +1,5 @@
-import { Fuse, DOMPurify } from '../lib.js';
-import { canUseNegativeLookbehind, copyText, escapeHtml, findPersona, flashHighlight, resolveAvatarData } from './utils.js';
+import { Fuse, DOMPurify, sha256 } from '../lib.js';
+import { canUseNegativeLookbehind, copyText, findPersona, flashHighlight, resolveAvatarData } from './utils.js';
 
 import {
     Generate,
@@ -43,6 +43,7 @@ import {
     renameCharacter,
     renameChat,
     saveChatConditional,
+    setChatSavesPaused,
     saveSettings,
     saveSettingsDebounced,
     selectCharacterById,
@@ -76,7 +77,7 @@ import { user_avatar } from './personas.js';
 import { addEphemeralStoppingString, chat_styles, context_presets, flushEphemeralStoppingStrings, playMessageSound, power_user } from './power-user.js';
 import { SERVER_INPUTS, textgen_types, textgenerationwebui_settings } from './textgen-settings.js';
 import { decodeTextTokens, getAvailableTokenizers, getFriendlyTokenizerName, getTextTokens, getTokenCountAsync, selectTokenizer } from './tokenizers.js';
-import { debounce, delay, equalsIgnoreCaseAndAccents, findChar, getCharIndex, isFalseBoolean, isTrueBoolean, onlyUnique, regexFromString, showFontAwesomePicker, stringToRange, trimToEndSentence, trimToStartSentence, waitUntilCondition } from './utils.js';
+import { debounce, delay, equalsIgnoreCaseAndAccents, escapeHtml, findChar, getCharIndex, isFalseBoolean, isTrueBoolean, onlyUnique, regexFromString, showFontAwesomePicker, stringToRange, trimToEndSentence, trimToStartSentence, waitUntilCondition } from './utils.js';
 import { evalBoolean, parseBooleanOperands, registerVariableCommands, resolveVariable } from './variables.js';
 import { registerActionLoaderSlashCommands } from './action-loader-slashcommands.js';
 import { background_settings, selectBackgroundForCommand } from './backgrounds.js';
@@ -3837,6 +3838,10 @@ function injectCallback(args, value) {
     if (value) {
         const inject = { value, position, depth, scan, role, filter };
         chat_metadata.script_injects[id] = inject;
+        if (filter) {
+            // A filter set by running /inject here needs no further confirmation for this chat
+            approveInjectFilters(getCurrentChatId(), [filter]);
+        }
     } else {
         delete chat_metadata.script_injects[id];
     }
@@ -3914,12 +3919,123 @@ export function removeScriptInjections(ids) {
     }
 }
 
+const INJECT_FILTER_APPROVAL_KEY_PREFIX = 'InjectFilterApproval_';
+
+/**
+ * Filter confirmations that were declined in this session, as `chatId:hash` keys.
+ * Declined filters are not asked about again until the page is reloaded.
+ * @type {Set<string>}
+ */
+const declinedInjectFilters = new Set();
+
+/**
+ * Chats that currently have an open filter confirmation.
+ * @type {Set<string>}
+ */
+const pendingInjectFilterPrompts = new Set();
+
+/**
+ * Gets a stable hash of an inject filter text.
+ * @param {string} filter Filter closure text
+ * @returns {string} Hash of the filter text
+ */
+function getInjectFilterHash(filter) {
+    return sha256(String(filter));
+}
+
+/**
+ * Gets the hashes of the inject filters approved on this account for a chat.
+ * Approvals are kept in account storage, not in the chat file.
+ * @param {string} chatId Chat ID
+ * @returns {Set<string>} Approved filter hashes
+ */
+function getApprovedInjectFilters(chatId) {
+    if (!chatId) {
+        return new Set();
+    }
+
+    try {
+        const stored = JSON.parse(accountStorage.getItem(`${INJECT_FILTER_APPROVAL_KEY_PREFIX}${chatId}`) ?? '[]');
+        return new Set(Array.isArray(stored) ? stored.filter(x => typeof x === 'string') : []);
+    } catch {
+        return new Set();
+    }
+}
+
+/**
+ * Marks inject filters as approved for a chat.
+ * @param {string} chatId Chat ID
+ * @param {string[]} filters Filter closure texts
+ */
+function approveInjectFilters(chatId, filters) {
+    if (!chatId || !filters.length) {
+        return;
+    }
+
+    const approved = getApprovedInjectFilters(chatId);
+    const sizeBefore = approved.size;
+    filters.forEach(filter => approved.add(getInjectFilterHash(filter)));
+
+    if (approved.size !== sizeBefore) {
+        accountStorage.setItem(`${INJECT_FILTER_APPROVAL_KEY_PREFIX}${chatId}`, JSON.stringify([...approved]));
+    }
+}
+
+/**
+ * Asks once whether the stored inject filters of a chat may run.
+ * On approval, the chat's injections are applied again with their filters.
+ * @param {string} chatId Chat ID
+ * @param {string[]} filters Filter closure texts that are not approved yet
+ */
+async function confirmInjectFilters(chatId, filters) {
+    const unasked = filters.filter(filter => !declinedInjectFilters.has(`${chatId}:${getInjectFilterHash(filter)}`));
+    if (!unasked.length || pendingInjectFilterPrompts.has(chatId)) {
+        return;
+    }
+
+    pendingInjectFilterPrompts.add(chatId);
+    try {
+        const filterList = unasked.map(filter => `<pre><code>${escapeHtml(filter)}</code></pre>`).join('');
+        const content = `
+            <h3>${t`Run injection filters for this chat?`}</h3>
+            <div class="justifyLeft">
+                <p>${t`This chat has script injections with filters that run STscript before each generation. Only allow them if you trust where this chat came from.`}</p>
+                ${filterList}
+                <p>${t`Until they are allowed, these injections are not applied. Running /inject again replaces a filter.`}</p>
+            </div>`;
+        const result = await callGenericPopup(content, POPUP_TYPE.CONFIRM, '', {
+            okButton: t`Allow`,
+            cancelButton: t`Keep disabled`,
+            defaultResult: POPUP_RESULT.NEGATIVE,
+            allowVerticalScrolling: true,
+            wide: true,
+        });
+
+        if (result !== POPUP_RESULT.AFFIRMATIVE) {
+            unasked.forEach(filter => declinedInjectFilters.add(`${chatId}:${getInjectFilterHash(filter)}`));
+            return;
+        }
+
+        approveInjectFilters(chatId, unasked);
+        if (getCurrentChatId() === chatId) {
+            processChatSlashCommands();
+        }
+    } finally {
+        pendingInjectFilterPrompts.delete(chatId);
+    }
+}
+
 export function processChatSlashCommands() {
     const context = getContext();
 
     if (!(context.chatMetadata.script_injects)) {
         return;
     }
+
+    const chatId = getCurrentChatId();
+    const approvedFilters = getApprovedInjectFilters(chatId);
+    /** @type {string[]} */
+    const unapprovedFilters = [];
 
     for (const id of Object.keys(context.extensionPrompts)) {
         if (!id.startsWith(SCRIPT_PROMPT_KEY)) {
@@ -3949,10 +4065,23 @@ export function processChatSlashCommands() {
         }
 
         const prefixedId = `${SCRIPT_PROMPT_KEY}${id}`;
+
+        if (inject.filter && !approvedFilters.has(getInjectFilterHash(inject.filter))) {
+            // Not applied until the filter is allowed on this account or set again with /inject
+            console.log('Holding script injection until its filter is allowed', id);
+            unapprovedFilters.push(String(inject.filter));
+            setExtensionPrompt(prefixedId, inject.value, inject.position, inject.depth, inject.scan, inject.role, async () => false);
+            continue;
+        }
+
         const filterClosure = reviveFilterClosure();
         const filter = filterClosure ? closureToFilter(filterClosure) : null;
         console.log('Adding script injection', id);
         setExtensionPrompt(prefixedId, inject.value, inject.position, inject.depth, inject.scan, inject.role, filter);
+    }
+
+    if (chatId && unapprovedFilters.length) {
+        confirmInjectFilters(chatId, unapprovedFilters.filter(onlyUnique));
     }
 }
 
@@ -4649,7 +4778,7 @@ async function addSwipeCallback(args, value) {
         return '';
     }
 
-    if (!value) {
+    if (value == null) {
         console.warn('WARN: No argument provided for /addswipe command');
         return '';
     }
@@ -4709,7 +4838,15 @@ async function deleteSwipeCallback(_, arg) {
     return String(newSwipeId);
 }
 
+/** Set while an /ask runs. A second one would select its character while the first one's is still selected. */
+let isAskRunning = false;
+
 async function askCharacter(args, text) {
+    if (isAskRunning) {
+        toastr.warning(t`Wait for the running /ask command to finish.`);
+        return '';
+    }
+
     // Prevent generate recursion
     $('#send_textarea').val('')[0].dispatchEvent(new Event('input', { bubbles: true }));
 
@@ -4735,7 +4872,25 @@ async function askCharacter(args, text) {
     }
 
     const chId = getCharIndex(character);
+    isAskRunning = true;
 
+    try {
+        return await askSelectedCharacter(args, text, prevChId, character, chId);
+    } finally {
+        isAskRunning = false;
+    }
+}
+
+/**
+ * Selects the character for a moment, generates its reply in the current chat, then selects the previous character again.
+ * @param {object} args The /ask arguments
+ * @param {string} text The message to send first, if any
+ * @param {string|undefined} prevChId The character selected before
+ * @param {object} character The character to ask
+ * @param {number} chId Its index
+ * @returns {Promise<string>} The /ask result
+ */
+async function askSelectedCharacter(args, text, prevChId, character, chId) {
     if (text) {
         const mesText = getRegexedString(text.trim(), regex_placement.SLASH_COMMAND);
         // Sending a message implicitly saves the chat, so this needs to be done before changing the character
@@ -4743,15 +4898,17 @@ async function askCharacter(args, text) {
         await sendMessageAsUser(mesText, '');
     }
 
-    // Override character and send a user message
-    setCharacterId(String(chId));
-
+    // Override character and send a user message. Until the previous character is selected again,
+    // a save would write this chat into the asked character's chat file.
     const { name, force_avatar, original_avatar } = getNameAndAvatarForMessage(character, args?.name);
+    setChatSavesPaused(true);
+    setCharacterId(String(chId));
 
     setCharacterName(name);
 
     const restoreCharacter = () => {
         if (String(this_chid) !== String(chId)) {
+            setChatSavesPaused(false);
             return;
         }
 
@@ -4762,6 +4919,7 @@ async function askCharacter(args, text) {
             setCharacterId(undefined);
             setCharacterName(neutralCharacterName);
         }
+        setChatSavesPaused(false);
 
         // Only force the new avatar if the character name is the same
         // This skips if an error was fired
@@ -4774,15 +4932,23 @@ async function askCharacter(args, text) {
 
     let askResult = '';
 
+    const onMessageReceived = () => {
+        eventSource.removeListener(event_types.MESSAGE_RECEIVED, onMessageReceived);
+        restoreCharacter();
+    };
+
     // Run generate and restore previous character
     try {
-        eventSource.once(event_types.MESSAGE_RECEIVED, restoreCharacter);
+        eventSource.on(event_types.MESSAGE_RECEIVED, onMessageReceived);
         toastr.info(t`Asking ${name} something...`);
         askResult = await Generate('normal');
     } catch (error) {
-        restoreCharacter();
         console.error('Error running /ask command', error);
     } finally {
+        // Generate can also return without a reply, for example with no API connected. The previous character
+        // must be selected again then too, and the listener must not fire on a later, unrelated message.
+        eventSource.removeListener(event_types.MESSAGE_RECEIVED, onMessageReceived);
+        restoreCharacter();
         if (String(this_chid) === String(prevChId)) {
             await saveChatConditional();
         } else {
@@ -4791,6 +4957,11 @@ async function askCharacter(args, text) {
     }
 
     const message = askResult ? chat[chat.length - 1] : null;
+
+    // No reply, for example when the generation was stopped: return nothing instead of failing on the missing message.
+    if (!message) {
+        return '';
+    }
 
     return await slashCommandReturnHelper.doReturn(args.return ?? 'pipe', message, { objectToStringFunc: x => x.mes });
 }

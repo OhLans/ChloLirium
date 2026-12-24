@@ -68,6 +68,8 @@ import {
     scrollOnMediaLoad,
     getOneCharacter,
     getCharacterSource,
+    sendChatInput,
+    isGenerating,
 } from '../script.js';
 import {
     extension_settings,
@@ -141,6 +143,8 @@ export function getContext() {
         deleteLastMessage,
         deleteMessage,
         generate: Generate,
+        sendChatInput,
+        isGenerating,
         sendStreamingRequest,
         sendGenerationRequest,
         stopGeneration,

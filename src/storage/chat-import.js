@@ -50,6 +50,31 @@ function convertJson(data, userName, characterName) {
     throw new Error('Unknown chat format');
 }
 
+const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+// Imported guides retain their content. Only the executable filter on each guide is local to the source installation.
+export function removeInjectFilters(data) {
+    const newlineIndex = data.indexOf('\n');
+    const headerLine = newlineIndex === -1 ? data : data.slice(0, newlineIndex);
+    const rest = newlineIndex === -1 ? '' : data.slice(newlineIndex);
+    const header = tryParse(headerLine.replace(/^\uFEFF/, ''));
+    const injects = header?.chat_metadata?.script_injects;
+
+    if (!isRecord(injects)) {
+        return data;
+    }
+
+    let changed = false;
+    for (const inject of Object.values(injects)) {
+        if (isRecord(inject) && Object.hasOwn(inject, 'filter')) {
+            delete inject.filter;
+            changed = true;
+        }
+    }
+
+    return changed ? JSON.stringify(header) + rest : data;
+}
+
 function convertJsonl(text) {
     const lines = text.split('\n');
     const header = JSON.parse(lines[0].replace(/^\uFEFF/, ''));
@@ -79,7 +104,7 @@ export async function importChats(upload, directory, format, userName, character
     try {
         for (const chat of chats) {
             const stem = characterName + ' - ' + humanizedDateTime() + ' imported';
-            files.push(writeNewFile(directory, stem, '.jsonl', chat));
+            files.push(writeNewFile(directory, stem, '.jsonl', removeInjectFilters(chat)));
         }
         return files;
     } catch (error) {
@@ -94,14 +119,16 @@ export async function importChats(upload, directory, format, userName, character
     }
 }
 
-// Group uploads are already serialized. Copy bytes directly, reserving the
-// destination exclusively even when two uploads share a timestamp.
+// Keep original bytes for unmodified files and reserve names exclusively.
 export async function importGroupChat(upload, directory) {
+    const raw = await fs.promises.readFile(upload);
+    const text = raw.toString('utf8');
+    const filtered = removeInjectFilters(text);
     const stem = humanizedDateTime();
     for (let n = 1; ; n++) {
         const name = n === 1 ? stem : stem + ' (' + n + ')';
         try {
-            await fs.promises.copyFile(upload, path.join(directory, name + '.jsonl'), fs.constants.COPYFILE_EXCL);
+            await fs.promises.writeFile(path.join(directory, name + '.jsonl'), filtered === text ? raw : filtered, { flag: 'wx' });
             return name;
         } catch (error) {
             if (error.code !== 'EEXIST') throw error;

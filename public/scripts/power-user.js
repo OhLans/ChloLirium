@@ -1115,11 +1115,18 @@ function applyNoShadows() {
     scrollChatToBottom();
 }
 
+/**
+ * Tells listeners that a theme value was applied: a colour, blur, shadow, avatar style, chat style or Custom CSS.
+ * Switching themes applies many values at once, so the event fires once after they settle.
+ */
+const emitThemeUpdated = debounce(() => eventSource.emit(event_types.THEME_UPDATED));
+
 function applyAvatarStyle() {
     $('body').toggleClass('big-avatars', power_user.avatar_style === avatar_styles.RECTANGULAR);
     $('body').toggleClass('square-avatars', power_user.avatar_style === avatar_styles.SQUARE);
     $('body').toggleClass('rounded-avatars', power_user.avatar_style === avatar_styles.ROUNDED);
     $('#avatar_style').val(power_user.avatar_style).prop('selected', true);
+    emitThemeUpdated();
 }
 
 export function setFollowDesktop(follow) {
@@ -1231,6 +1238,7 @@ function applyThemeColor(type) {
     if (type === 'border') {
         document.documentElement.style.setProperty('--SmartThemeBorderColor', power_user.border_color);
     }
+    emitThemeUpdated();
 }
 
 function applyCustomCSS() {
@@ -1243,19 +1251,22 @@ function applyCustomCSS() {
         style.setAttribute('id', styleId);
         document.head.appendChild(style);
     }
-    style.innerHTML = power_user.custom_css;
+    style.textContent = power_user.custom_css;
+    emitThemeUpdated();
 }
 
 function applyBlurStrength() {
     document.documentElement.style.setProperty('--blurStrength', String(power_user.blur_strength));
     $('#blur_strength_counter').val(power_user.blur_strength);
     $('#blur_strength').val(power_user.blur_strength);
+    emitThemeUpdated();
 }
 
 function applyShadowWidth() {
     document.documentElement.style.setProperty('--shadowWidth', String(power_user.shadow_width));
     $('#shadow_width_counter').val(power_user.shadow_width);
     $('#shadow_width').val(power_user.shadow_width);
+    emitThemeUpdated();
 }
 
 function applyFontScale(type) {
@@ -2991,6 +3002,7 @@ async function loadUntilMesId(mesId) {
             break;
         }
     }
+    emitThemeUpdated();
 
     if (!target.length) {
         toastr.error(`Could not find message with ID: ${mesId}`);

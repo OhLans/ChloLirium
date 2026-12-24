@@ -25,6 +25,8 @@ let activeFolderId = null;
 const selectedSystemBackgroundFiles = new Set();
 /** @type {boolean} Whether click-to-select mode is active for system backgrounds */
 let isBackgroundSelectionMode = false;
+/** @type {string|null} CSS url() of the background currently shown */
+let shownBackgroundUrl = null;
 
 // A single transparent PNG pixel used as a placeholder for errored backgrounds
 const PNG_PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
@@ -133,7 +135,12 @@ export function getEffectiveBackground(chatBackground, avatar) {
 }
 
 function applyEffectiveBackground() {
-    $('#bg1').css('background-image', getEffectiveBackground(chat_metadata[BG_METADATA_KEY], currentBackgroundCharacter()));
+    const url = getEffectiveBackground(chat_metadata[BG_METADATA_KEY], currentBackgroundCharacter());
+    $('#bg1').css('background-image', url);
+    if (url !== shownBackgroundUrl) {
+        shownBackgroundUrl = url;
+        eventSource.emit(event_types.BACKGROUND_CHANGED, url);
+    }
 }
 
 function setCharacterBackground(avatar, file) {
