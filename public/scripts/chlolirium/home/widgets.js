@@ -8,12 +8,12 @@ export function resetWidget(owner) {
 }
 
 /** The grips face inward so both panels can grow away from the screen edge. */
-export function bindWidget(widget, owner, handle, save) {
+export function bindWidget(widget, owner, handle, save, phone) {
     const stage = widget.closest('.homeStage');
     const grip = widget.querySelector('.homeResize');
     const recent = widget.classList.contains('homeJournal');
     const compact = area => Math.round(area.width) < 610 || Math.round(area.height) < 320;
-    const key = area => compact(area) ? 'compactPosition' : 'position';
+    const key = area => phone?.matches || compact(area) ? 'compactPosition' : 'position';
     const box = () => {
         const bounds = widget.getBoundingClientRect();
         const area = stage.getBoundingClientRect();
@@ -43,6 +43,14 @@ export function bindWidget(widget, owner, handle, save) {
             return;
         }
         const x = position.x * 100, y = position.y * 100;
+        if (phone?.matches && !point.height) {
+            // The unsized phone panel is a flex item below the portraits. Keep
+            // its responsive size, but measure movement from the stage origin
+            // just like the absolutely positioned, manually resized panel.
+            style.inset = '';
+            style.transform = `translate(calc(${x}cqw - ${x}% - ${widget.offsetLeft}px), calc(${y}cqh - ${y}% - ${widget.offsetTop}px))`;
+            return;
+        }
         style.inset = y + '% auto auto ' + x + '%';
         style.transform = 'translate(' + -x + '%, ' + -y + '%)';
     }
@@ -99,28 +107,57 @@ export function bindWidget(widget, owner, handle, save) {
         const schedule = createFrameTask(() => {
             if (widget.isConnected) update(start, dx, dy, resize);
         });
-        target.onpointerdown = event => {
-            if (start || event.button !== 0 || !event.isPrimary) return;
-            start = { ...box(), id: event.pointerId, left: event.clientX, top: event.clientY };
+        function begin(contact) {
+            start = { ...box(), id: contact.pointerId, touch: contact.identifier, left: contact.clientX, top: contact.clientY };
             moved = false;
-            target.setPointerCapture(event.pointerId);
-        };
-        target.onpointermove = event => {
-            if (start?.id !== event.pointerId) return;
-            dx = event.clientX - start.left;
-            dy = event.clientY - start.top;
+        }
+        function move(contact) {
+            dx = contact.clientX - start.left;
+            dy = contact.clientY - start.top;
             if (!moved && Math.hypot(dx, dy) < 5) return;
             if (!moved) widget.classList.add('homeMoving');
             moved = true;
             schedule();
-        };
-        target.onlostpointercapture = event => {
-            if (start?.id !== event.pointerId) return;
+        }
+        function finish() {
             // A release can arrive before the first scheduled paint.
             schedule.flush();
             start = null;
             widget.classList.remove('homeMoving');
             if (moved) save();
+        }
+
+        // WebKit can cancel the pointer stream during a finger drag while
+        // continuing to deliver touch events to the original handle.
+        const useTouch = recent && 'ontouchstart' in window;
+        if (useTouch) {
+            const contact = event => Array.from(event.changedTouches).find(touch => touch.identifier === start?.touch);
+            target.ontouchstart = event => {
+                if (!start && event.touches.length === 1) begin(event.changedTouches[0]);
+            };
+            target.addEventListener('touchmove', event => {
+                const touch = contact(event);
+                if (!touch) return;
+                if (event.cancelable) event.preventDefault();
+                move(touch);
+            }, { passive: false });
+            target.ontouchend = target.ontouchcancel = event => {
+                const touch = contact(event);
+                if (!touch) return;
+                if (event.type === 'touchend') move(touch);
+                finish();
+            };
+        }
+        target.onpointerdown = event => {
+            if (start || event.button !== 0 || !event.isPrimary || (useTouch && event.pointerType === 'touch')) return;
+            begin(event);
+            target.setPointerCapture(event.pointerId);
+        };
+        target.onpointermove = event => {
+            if (start?.id === event.pointerId) move(event);
+        };
+        target.onlostpointercapture = event => {
+            if (start?.id === event.pointerId) finish();
         };
         target.addEventListener('click', event => {
             if (moved && event.detail) event.stopImmediatePropagation();

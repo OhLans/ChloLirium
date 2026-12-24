@@ -171,7 +171,7 @@ export function mountHome(panel, chats, openChat) {
 
     const recent = find('.homeJournal');
     state.recentChats ??= {};
-    const placeRecent = bindWidget(recent, state.recentChats, find('.recentChatsTitle'), save);
+    const placeRecent = bindWidget(recent, state.recentChats, find('.recentChatsTitle'), save, phone);
     const journal = () => find('.showRecentChats').click();
     const route = mountJourney(panel, state, save, signal, journal, defaultScene());
     find('.homeIndex').onclick = () => {
@@ -328,11 +328,17 @@ export function mountHome(panel, chats, openChat) {
 
     render();
     phone.addEventListener('change', render, { signal });
-    const resize = new ResizeObserver(() => {
+    const stage = find('.homeStage');
+    const resize = new ResizeObserver(entries => {
+        // Opening the list or loading portraits can shift its flex origin
+        // without resizing the stage. Desktop widgets only need stage changes.
+        if (!phone.matches && !entries.some(entry => entry.target === stage)) return;
         placeRecent();
         placeCards.forEach(place => place());
     });
-    resize.observe(find('.homeStage'));
+    resize.observe(stage);
+    resize.observe(recent);
+    resize.observe(cards);
     const cleanup = new MutationObserver(() => {
         if (panel.isConnected) return;
         cleanup.disconnect();

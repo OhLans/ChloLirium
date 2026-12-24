@@ -893,6 +893,76 @@ test('Phone home opens with portraits and can hide recent chats independently', 
     await expect(recent).toBeVisible();
 });
 
+test.describe('Phone Recent chats', () => {
+    test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+    test('title drags track the finger, recover a stuck panel and leave the list scrollable', async ({ page }) => {
+        const home = page.locator('#chat > .welcomePanel');
+        const stage = home.locator('.homeStage');
+        const panel = home.locator('.homeJournal');
+        const title = panel.locator('.recentChatsTitle');
+        const list = panel.locator('.welcomeRecent');
+        const touch = await page.context().newCDPSession(page);
+        const swipe = async (target, dx, dy) => {
+            const box = await target.boundingBox();
+            for (let i = 0; i <= 6; i++) {
+                const x = Math.round(box.x + box.width / 2 + dx * i / 6);
+                const y = Math.round(box.y + box.height / 2 + dy * i / 6);
+                await touch.send('Input.dispatchTouchEvent', { type: i ? 'touchMove' : 'touchStart', touchPoints: [{ x, y }] });
+            }
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await expect(panel).not.toHaveClass(/homeMoving/);
+        };
+        const expectAt = async (expected) => {
+            await expect.poll(async () => {
+                const actual = await panel.boundingBox();
+                return Math.max(...Object.keys(expected).map(key => Math.abs(actual[key] - expected[key])));
+            }).toBeLessThan(1);
+        };
+        await home.locator('.showRecentChats').tap();
+        await page.evaluate(() => document.fonts.ready);
+        const initial = await panel.boundingBox();
+        await swipe(title, 0, -45);
+        await expectAt({ ...initial, y: initial.y - 45 });
+        await swipe(title, 0, 230);
+        const bounds = await stage.boundingBox();
+        const bottom = bounds.y + bounds.height - initial.height;
+        await expectAt({ y: bottom });
+
+        // The old layout saved y=1 after jumping past the bottom edge.
+        await page.route('**/api/chats/recent', route => route.fulfill({
+            json: Array.from({ length: 20 }, (_, i) => ({
+                avatar: 'qa-card.png', file_name: 'Chapter ' + i + '.jsonl', last_mes: '2026-01-01',
+            })),
+        }));
+        await page.evaluate(async () => (await import('/scripts/welcome-screen.js')).openWelcomeScreen({ force: true, expand: true }));
+        await home.locator('.showRecentChats').tap();
+        await expectAt({ y: bottom });
+        // A phone browser may release pointer capture before touchend.
+        await title.evaluate(handle => handle.addEventListener('pointermove', event => {
+            handle.releasePointerCapture(event.pointerId);
+        }, { once: true }));
+        await swipe(title, 0, -60);
+        await expectAt({ y: bottom - 60 });
+        await panel.locator('.hideRecentChats').tap();
+        await home.locator('.showRecentChats').tap();
+        await expectAt({ y: bottom - 60 });
+        await swipe(panel.locator('.homeResize'), -70, -100);
+        await swipe(title, 42, 30);
+        const moved = { x: initial.x + 42, y: bottom - 30, width: initial.width - 70, height: initial.height - 100 };
+        await expectAt(moved);
+        await page.setViewportSize({ width: 844, height: 390 });
+        await expect(panel).toBeInViewport({ ratio: 1 });
+        await expect(title).toBeInViewport({ ratio: 1 });
+        await page.setViewportSize({ width: 390, height: 844 });
+        await expectAt(moved);
+        await swipe(list, 0, -90);
+        await expect.poll(() => list.evaluate(node => node.scrollTop)).toBeGreaterThan(10);
+        await expectAt(moved);
+        await touch.detach();
+    });
+});
+
 test('Phone composer grows around its draft and keeps Stop reachable while generating', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 810 });
     await seedConversation(page);

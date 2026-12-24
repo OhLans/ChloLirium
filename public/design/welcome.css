@@ -665,7 +665,6 @@ body.chlo-phone #chat > .welcomePanel {
         display: flex;
         flex-direction: column;
         gap: 12px;
-        padding-block-start: 24px;
         align-items: center;
         .homeCards {
             pointer-events: auto;
@@ -728,24 +727,32 @@ body.chlo-phone #chat > .welcomePanel {
             span { display: inline; }
         }
         button.homeCharacters { order: -1; }
+        button.recentChatsTitle {
+            min-height: 40px;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+        }
+        .welcomeRecent { flex: 1; touch-action: pan-y pinch-zoom; }
         .homeJournal:not(.homeSized) {
             position: relative;
             inset: auto;
             transform: none;
             flex: 1 1 auto;
             min-height: 0;
-            max-height: 420px;
+            max-height: min(100%, 420px);
         }
     }
     &.mobileRecent .homeStage button.showRecentChats { display: none; }
     @media (max-height: 520px) {
         .homeStage { flex-direction: row; flex-wrap: wrap; justify-content: center; overflow-y: auto; pointer-events: auto; }
         .homeStage .homeCards { min-width: 100%; }
+        &.mobileRecent .homeStage { flex-flow: column nowrap; overflow: visible; }
         &.mobileRecent .homeStage :is(.homeCards, button.homeCharacters) { display: none; }
     }
     &:not(.mobileRecent) .homeJournal { display: none; }
     &.mobileRecent .homeJournal { display: flex; }
-    .homeStage { inset-block: calc(var(--topBarBlockSize) + 10px) calc(111px + var(--cm-bottom)); }
+    /* Keep the header pull tab outside the draggable area. */
+    .homeStage { inset-block: calc(var(--topBarBlockSize) + 34px) calc(111px + var(--cm-bottom)); }
     .homeFooter { bottom: calc(12px + var(--cm-bottom)); }
     #homeMenu { top: calc(var(--topBarBlockSize) + 4px); max-height: calc(100% - var(--topBarBlockSize) - 24px - var(--cm-bottom)); }
     /* The menu drops down. Sheets translate by half their height, so center
