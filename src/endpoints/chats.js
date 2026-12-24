@@ -17,6 +17,8 @@ import validateAvatarUrlMiddleware from '../middleware/validateFileName.js';
 import {
     tryDeleteFile,
     isPathUnderParent,
+    sanitizeFileName,
+    tryParse,
 } from '../util.js';
 
 export { getChatData } from '../storage/chat-transcript.js';
@@ -233,9 +235,9 @@ router.post('/export', validateAvatarUrlMiddleware, async function (request, res
         });
         let buffer = '';
         rl.on('line', (line) => {
-            const data = JSON.parse(line);
-            // Skip non-printable/prompt-hidden messages
-            if (data.is_system) {
+            const data = tryParse(line);
+            // Skip lines that are no messages, and non-printable/prompt-hidden messages
+            if (!data || data.is_system) {
                 return;
             }
             if (data.mes) {
@@ -377,14 +379,14 @@ router.post('/search', validateAvatarUrlMiddleware, async function (request, res
             // Find group chat files for given group ID
             const groupChatsDir = path.join(request.user.directories.groupChats);
             chatFiles = targetGroup.chats
-                .map(chatId => path.join(groupChatsDir, `${chatId}.jsonl`))
+                .map(chatId => path.join(groupChatsDir, sanitize(`${chatId}.jsonl`)))
                 .filter(fileName => fs.existsSync(fileName));
         } else {
             // Regular character chat directory
-            const character_name = avatar_url.replace('.png', '');
+            const character_name = sanitizeFileName(String(avatar_url ?? '').replace('.png', ''));
             const directoryPath = path.join(request.user.directories.chats, character_name);
 
-            if (!fs.existsSync(directoryPath)) {
+            if (!character_name || !fs.existsSync(directoryPath)) {
                 return response.send([]);
             }
 
@@ -468,7 +470,7 @@ router.post('/recent', async function (request, response) {
 
                     if (Array.isArray(groupData.chats)) {
                         for (const chat of groupData.chats) {
-                            const filePath = path.join(request.user.directories.groupChats, `${chat}.jsonl`);
+                            const filePath = path.join(request.user.directories.groupChats, sanitize(`${chat}.jsonl`));
                             if (!fs.existsSync(filePath)) {
                                 continue;
                             }

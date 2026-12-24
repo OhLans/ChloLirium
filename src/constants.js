@@ -61,6 +61,11 @@ export const DEFAULT_USER = Object.freeze({
     salt: '',
 });
 
+/**
+ * Extensions of the image files that are stored from imported archives (character cards, sprite packs).
+ */
+export const IMPORT_IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'apng', 'avif', 'bmp', 'jfif']);
+
 export const UNSAFE_EXTENSIONS = [
     '.php',
     '.exe',
@@ -331,7 +336,6 @@ export const OLLAMA_KEYS = [
     'top_k',
     'top_p',
     'tfs_z',
-    'typical_p',
     'seed',
     'repeat_last_n',
     'min_p',
