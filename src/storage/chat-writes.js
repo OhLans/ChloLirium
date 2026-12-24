@@ -109,7 +109,6 @@ async function checkChatIntegrity(filePath, integritySlug, editRevision) {
     // If the first line of a non-empty file is not a JSON object, the file may be corrupted or truncated.
     // Fail the check so the client asks for an explicit overwrite confirmation instead of silently losing data.
     if (typeof jsonData !== 'object' || jsonData === null || Array.isArray(jsonData)) {
-        if (!integritySlug) return true;
         console.warn(`File "${filePath}" is not empty, but its first line could not be parsed as a chat header. Overwriting it requires an explicit confirmation.`);
         return false;
     }
@@ -117,7 +116,6 @@ async function checkChatIntegrity(filePath, integritySlug, editRevision) {
     const metadata = jsonData.chat_metadata;
     // A tab open before an in-place review must reload before saving the whole chat.
     if (metadata?.[CHAT_EDIT_REVISION] && metadata[CHAT_EDIT_REVISION] !== editRevision) return false;
-    if (!integritySlug) return true;
     const chatIntegrity = metadata?.integrity;
 
     // If the chat has no integrity metadata, assume it's intact (legacy chats created before integrity checks existed)
@@ -142,14 +140,27 @@ export class IntegrityMismatchError extends Error {
  * @param {string} handle The users handle, passed to getBackupFunction.
  * @param {string} cardName Passed to backupChat.
  * @param {string} backupDirectory Passed to backupChat.
+ * @param {boolean} isNewChat Prevent a fresh greeting from replacing existing messages.
  */
-export async function trySaveChat(chatData, filePath, skipIntegrityCheck = false, handle, cardName, backupDirectory) {
+export async function trySaveChat(chatData, filePath, skipIntegrityCheck = false, handle, cardName, backupDirectory, isNewChat = false) {
     const jsonlData = chatData.map(m => JSON.stringify(m)).join('\n');
     const doIntegrityCheck = (checkIntegrity && !skipIntegrityCheck);
     const metadata = chatData[0]?.chat_metadata;
     await withChatFileWrite(filePath, async () => {
-        if (doIntegrityCheck && !await checkChatIntegrity(filePath, metadata?.integrity, metadata?.[CHAT_EDIT_REVISION])) {
-            throw new IntegrityMismatchError(`Chat integrity check failed for "${filePath}". The chat has changed since it was opened.`);
+        const stat = () => fs.statSync(filePath, { bigint: true, throwIfNoEntry: false });
+        const before = stat();
+        if (doIntegrityCheck) {
+            const valid = await checkChatIntegrity(filePath, metadata?.integrity, metadata?.[CHAT_EDIT_REVISION]);
+            const after = stat();
+            if (!valid || before?.ino !== after?.ino || before?.ctimeNs !== after?.ctimeNs || before?.size !== after?.size
+                || (isNewChat && after?.size && fs.readFileSync(filePath, 'utf8').trim().includes('\n'))) {
+                throw new IntegrityMismatchError('Chat integrity check failed. The chat has changed since it was opened.');
+            }
+        }
+        // Bypass throttling and let I/O errors stop the overwrite. Preserve the exact bytes.
+        if (skipIntegrityCheck && before?.size && isBackupEnabled) {
+            fs.mkdirSync(backupDirectory, { recursive: true });
+            writeNewFile(backupDirectory, `chat_pre_overwrite_${getBackupKey(cardName)}_${generateTimestamp()}`, '.jsonl', fs.readFileSync(filePath));
         }
         tryWriteFileSync(filePath, jsonlData);
         if (isBackupEnabled) getBackupFunction(handle, cardName)(backupDirectory, cardName, jsonlData);

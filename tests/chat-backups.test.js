@@ -100,3 +100,17 @@ describe('chat backups', () => {
         expect(backupFiles.some(f => f.startsWith(`chat_${keyB}_`))).toBe(true);
     });
 });
+
+test('a confirmed overwrite snapshots the exact previous bytes and stops if the snapshot fails', async () => {
+    const { trySaveChat } = await import('../src/storage/chat-writes.js');
+    const file = path.join(workDir, 'existing.jsonl');
+    const dir = path.join(workDir, 'snapshots');
+    const original = Buffer.from('\uFEFF{}\r\n{"mes":"old"}\r\n{"partial"');
+    fs.writeFileSync(file, original);
+    await expect(trySaveChat(makeChat('new'), file, true, 'test', 'test', file)).rejects.toThrow();
+    expect(fs.readFileSync(file)).toEqual(original);
+    await trySaveChat(makeChat('new'), file, true, 'test', 'test', dir);
+    const saved = fs.readdirSync(dir).find(name => name.startsWith('chat_pre_overwrite_'));
+    expect(fs.readFileSync(path.join(dir, saved))).toEqual(original);
+    expect(fs.readFileSync(file, 'utf8')).toContain('"mes":"new"');
+});

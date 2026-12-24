@@ -199,14 +199,17 @@ test('provider presets are reused only while unchanged and still present', async
     expect((await get()).openai_settings).toEqual(['{}']);
 });
 
-test.each([false, true])('chat read preserves multibyte content, swipes and tolerated damaged lines, group=%s', async group => {
+test.each([false, true])('chat read preserves multibyte content, swipes and rejects partial transcripts, group=%s', async group => {
     const file = path.join(group ? dirs.groupChats : chatDir, 'story.jsonl');
     const rows = [{ chat_metadata: { integrity: 'a' } }, { mes: '雪🦋'.repeat(220000), swipes: ['a', 'b'] }, { mes: 'end' }];
     const data = rows.map(row => JSON.stringify(row)).join('\r\nbad line\r\n');
     const get = async () => (await (group ? post('chats/group/get', { id: 'story' }) : post('chats/get', target))).json();
     expect(await get()).toEqual([]);
-    fs.writeFileSync(file, data);
+    fs.writeFileSync(file, rows.map(row => JSON.stringify(row)).join('\r\n'));
     expect(await get()).toEqual(rows);
+    fs.writeFileSync(file, data);
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await (group ? post('chats/group/get', { id: 'story' }) : post('chats/get', target))).status).toBe(500);
     expect(fs.readFileSync(file, 'utf8')).toBe(data);
 });
 

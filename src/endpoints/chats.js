@@ -73,7 +73,7 @@ async function saveChat(request, response, group) {
             return response.status(400).send({ error: 'The request\'s body.chat is not an array.' });
         }
 
-        await trySaveChat(body.chat, target, body.force, user.profile.handle, cardName, user.directories.backups);
+        await trySaveChat(body.chat, target, body.force === true, user.profile.handle, cardName, user.directories.backups, body.is_new_chat === true);
         return response.send({ ok: true });
     } catch (error) {
         if (error instanceof IntegrityMismatchError) {

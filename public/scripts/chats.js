@@ -316,7 +316,7 @@ export async function getFileAttachment(url) {
         const text = await result.text();
         return text;
     } catch (error) {
-        toastr.error(error, t`Could not download file`);
+        toastr.error(String(error?.message ?? error), t`Could not download file`);
         console.error('Could not download file', error);
     }
 }
@@ -519,6 +519,9 @@ export async function appendFileContent(message, messageText) {
             if (fileText) {
                 fileTexts.push(fileText);
             }
+        }
+        if (!fileTexts.length) {
+            return messageText;
         }
         const mergedFileTexts = fileTexts.join('\n\n') + '\n\n';
         message.extra.fileLength = mergedFileTexts.length;
@@ -2292,7 +2295,9 @@ export function initChatUtilities() {
         if (!power_user.click_to_edit) return;
         if (window.getSelection().toString()) return;
         if ($('.edit_textarea').length) return;
-        $(this).closest('.mes').find('.mes_edit').trigger('click');
+        const messageBlock = $(this).closest('.mes');
+        if (messageBlock.hasClass('last_mes') && (document.body.dataset.generating === 'true' || document.body.dataset.swiping === 'true')) return;
+        messageBlock.find('.mes_edit').trigger('click');
         if ($(event.target).closest('.mes_reasoning').length) {
             $('.reasoning_edit_textarea').trigger('focus');
         }

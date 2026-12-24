@@ -430,7 +430,7 @@ async function loadGroupSelection(groupId, { reload = false, select = false, swi
             await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, (chat.length - 1), 'first_message');
             if (!current()) return false;
         }
-        await saveGroupChat(groupId, false);
+        await saveGroupChat(groupId, false, false, undefined, true);
     } else if (Array.isArray(data) && data.length) {
         chat.length = 0;
         for (const message of data) {
@@ -763,7 +763,7 @@ function resetSelectedGroup() {
  * @param {boolean} force Force the saving on integrity error
  * @returns {Promise<void>} A promise that resolves when the group chat has been saved.
  */
-async function saveGroupChat(groupId, shouldSaveGroup, force = false) {
+async function saveGroupChat(groupId, shouldSaveGroup, force = false, signal, isNewChat = false) {
     const group = groups.find(x => x.id == groupId);
     if (!group) {
         console.warn('Group not found', groupId);
@@ -780,9 +780,9 @@ async function saveGroupChat(groupId, shouldSaveGroup, force = false) {
     const saveGroupChatRequest = await compressRequest({
         method: 'POST',
         headers: getRequestHeaders(),
-        body: JSON.stringify({ id: chatId, chat: [chatHeader, ...chat], force: force }),
+        body: JSON.stringify({ id: chatId, chat: [chatHeader, ...chat], force: force, is_new_chat: isNewChat }),
     });
-    const response = await fetch('/api/chats/group/save', saveGroupChatRequest);
+    const response = await fetch('/api/chats/group/save', { ...saveGroupChatRequest, signal });
 
     if (!response.ok) {
         const errorData = await response.json();
@@ -809,7 +809,8 @@ async function saveGroupChat(groupId, shouldSaveGroup, force = false) {
             return;
         }
 
-        await saveGroupChat(groupId, shouldSaveGroup, true);
+        if (signal?.aborted || groupId !== selected_group || group.chat_id !== chatId || chatHeader.chat_metadata.integrity !== chat_metadata.integrity) return;
+        return saveGroupChat(groupId, shouldSaveGroup, true, signal);
     }
 
     if (shouldSaveGroup) {

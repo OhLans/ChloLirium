@@ -1,18 +1,24 @@
 import { readFile } from 'node:fs/promises';
 import { setImmediate } from 'node:timers/promises';
-import { tryParse, tryReadFileSync } from '../util.js';
+import { readFileSync } from 'node:fs';
 
 function appendRows(text, rows) {
     for (const line of text.split('\n')) {
-        const row = tryParse(rows.length ? line : line.replace(/^\uFEFF/, ''));
-        if (row) rows.push(row);
+        if (!line.trim()) continue;
+        const row = JSON.parse(rows.length ? line : line.replace(/^\uFEFF/, ''));
+        if (!row || typeof row !== 'object' || Array.isArray(row)) throw new Error('Invalid chat record');
+        rows.push(row);
     }
 }
 
 /** Synchronous compatibility API for server plugins. */
 export function getChatData(file) {
     const rows = [];
-    appendRows(tryReadFileSync(file) ?? '', rows);
+    try {
+        appendRows(readFileSync(file, 'utf8'), rows);
+    } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+    }
     return rows;
 }
 
