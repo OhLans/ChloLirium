@@ -39,26 +39,15 @@ export function paintArtwork(node, art, role) {
 export function updateArtwork(mes, settings, role) {
     const style = settings.chat_display;
     const active = artStyles.includes(style) && !mes.matches('.smallSysMes, [is_system="true"]');
-    let mount = mes.querySelector(':scope > .chlo-artwork, :scope > .mes_block > .chlo-artwork');
-    if (!active) {
-        mount?.remove();
-        return;
+    // Only Ripple needs a separate column for its sticky portrait.
+    const portrait = mes.querySelector(':scope > .chlo-artwork');
+    if (!active || style !== 6) {
+        portrait?.remove();
+    } else if (!portrait) {
+        const column = document.createElement('div');
+        column.className = 'chlo-artwork';
+        column.setAttribute('aria-hidden', 'true');
+        mes.append(column);
     }
-    if (!mount) {
-        mount = document.createElement('div');
-        mount.className = 'chlo-artwork';
-        const move = document.createElement('button');
-        move.className = 'chlo-art-adjust';
-        move.type = 'button';
-        move.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5M9 12h6m-3-3v6"/></svg>';
-        mount.append(move);
-    }
-    const text = style === 3 && mes.querySelector(':scope > .mes_block > .mes_text');
-    if (text) {
-        if (mount.nextElementSibling !== text) text.before(mount);
-    } else if (mount.parentElement !== mes) mes.append(mount);
-    const label = role === 'persona' ? 'Adjust persona artwork' : 'Adjust character artwork';
-    mount.firstElementChild.setAttribute('aria-label', label);
-    mount.firstElementChild.title = label;
-    paintArtwork(mes, settings.chat_appearance.illustrations[style][role], role);
+    if (active) paintArtwork(mes, settings.chat_appearance.illustrations[style][role], role);
 }

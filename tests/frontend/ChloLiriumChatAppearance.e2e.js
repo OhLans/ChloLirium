@@ -3323,6 +3323,22 @@ test('Echo paints both portraits independently of the card text at desktop and p
     await session.detach();
 });
 
+test('Chat artwork has no inline edit buttons on desktop or phone', async ({ page }) => {
+    await seedConversation(page);
+    const drawer = await openAppearance(page);
+    await expandAppearance(drawer, 'Artwork');
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+        await page.setViewportSize({ width, height });
+        for (const style of ['Echo', 'Whisper', 'Ripple', 'Veil']) {
+            await drawer.locator('#chat_display').selectOption(style);
+            const name = ['Echo', 'Ripple'].includes(style) ? 'Portraits' : 'Banners';
+            await expect(drawer.getByRole('button', { name, exact: true })).toBeVisible();
+            await expect(page.locator('#chat .chlo-art-adjust')).toHaveCount(0);
+            await expect(page.locator('#chat > .mes').last().locator('.chlo-artwork')).toHaveCount(style === 'Ripple' ? 1 : 0);
+        }
+    }
+});
+
 test('Echo and Ripple keep the preview fade on both portrait edges after flipping and saving', async ({ page }) => {
     await seedConversation(page);
     const mask = art => art.evaluate(node => getComputedStyle(node, '::before').maskImage);
@@ -3336,12 +3352,13 @@ test('Echo and Ripple keep the preview fade on both portrait edges after flippin
         if (style === 'Ripple') await page.setViewportSize({ width: 390, height: 844 });
         const drawer = await openAppearance(page);
         await drawer.getByRole('combobox', { name: 'Chat style', exact: true }).selectOption(style);
-        await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
+        await expandAppearance(drawer, 'Artwork');
         const turn = page.locator(`#chat > .mes[is_user="${speaker === 'persona'}"]`).last();
         const portrait = turn.locator(selector);
         // A square portrait ends before the bottom of the editor grid.
         await turn.evaluate(node => node.style.setProperty('--mes-art-ratio', '1'));
-        await turn.getByRole('button', { name: `Adjust ${speaker} artwork` }).click();
+        await drawer.getByRole('button', { name: 'Portraits', exact: true }).click();
+        if (speaker === 'persona') await editor.getByRole('button', { name: 'Persona', exact: true }).click();
         const outer = style === 'Echo' ? ['0px', '10px', '10px', '0px'] : ['16px', '0px', '0px', '16px'];
         expect(await corners(portrait)).toEqual(outer);
         expect(await corners(preview, null)).toEqual(outer);
@@ -3363,10 +3380,11 @@ test('Echo and Ripple keep the preview fade on both portrait edges after flippin
         await expect.poll(() => mask(portrait)).toBe(flipped);
         // The image flips in chat, so its physical radii swap before the transform.
         expect(await corners(portrait)).toEqual([outer[1], outer[0], outer[3], outer[2]]);
+        await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
     }
 });
 
-test('In-chat artwork editor keeps banners independent and portraits confined to the active turn', async ({ page }) => {
+test('The settings artwork editor keeps banners independent and portraits confined to the active turn', async ({ page }) => {
     test.slow();
     await seedConversation(page);
     const drawer = await openAppearance(page);
@@ -3374,10 +3392,11 @@ test('In-chat artwork editor keeps banners independent and portraits confined to
     const turn = page.locator('#chat > .mes').last();
     const persona = page.locator('#chat > .mes[is_user="true"]').last();
     await style.selectOption('Veil');
-    await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
+    await expandAppearance(drawer, 'Artwork');
+    const banners = drawer.getByRole('button', { name: 'Banners', exact: true });
     const banner = el => el.evaluate(node => getComputedStyle(node, '::before').backgroundImage);
     const before = await banner(persona);
-    await turn.getByRole('button', { name: 'Adjust character artwork' }).click();
+    await banners.click();
     const editor = page.getByRole('dialog', { name: 'Banners' });
     await editor.getByRole('button', { name: 'Roses' }).click();
     await editor.getByRole('slider', { name: 'Zoom' }).press('End');
@@ -3386,12 +3405,11 @@ test('In-chat artwork editor keeps banners independent and portraits confined to
     expect(await banner(persona)).toBe(before);
     await expect(turn.locator('.avatar img')).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
-    await turn.getByRole('button', { name: 'Adjust character artwork' }).click();
+    await banners.click();
     await expect(editor.getByRole('slider', { name: 'Zoom' })).toHaveValue('300');
     await editor.getByRole('button', { name: 'Reset' }).click();
     await editor.getByRole('button', { name: 'Cancel' }).click();
     expect(await banner(turn)).toContain('roses.webp');
-    await openAppearance(page);
     await style.selectOption('Ripple');
     await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
     await expect(turn.locator('.avatar')).toBeHidden();

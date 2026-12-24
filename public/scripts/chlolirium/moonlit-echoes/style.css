@@ -1108,8 +1108,6 @@ body.echostyle #chat .mes:not(.smallSysMes) {
     .ch_name { padding-inline: 5px; text-shadow: 0 1px 5px #000b; }
     .chlo-message-identity { flex-direction: column-reverse; flex-wrap: nowrap; align-items: start; }
     .ch_name > :is(.mes_buttons, .mes_edit_buttons) { align-self: flex-end; }
-    .chlo-artwork { position: relative; margin-inline-start: auto; width: var(--chlo-portrait-width); height: 0; }
-    .chlo-art-adjust { top: 8px; right: 8px; }
     &[is_user="true"] {
         --chlo-art-side: var(--chlo-art-left, left);
         .ch_name, .chlo-message-meta, .chlo-message-identity > .alignItemsBaseline { flex-direction: row-reverse; }
@@ -1118,13 +1116,10 @@ body.echostyle #chat .mes:not(.smallSysMes) {
             padding-inline: calc(var(--chlo-padding) + var(--chlo-portrait-width)) var(--chlo-padding) !important;
         }
         .mes_text::before { left: 0; right: auto; }
-        .chlo-artwork { margin-inline-start: 0; }
-        .chlo-art-adjust { left: 8px; right: auto; }
     }
     &:is([is_system="true"], :has(.edit_textarea)) {
         --chlo-portrait-width: 0px;
         --chlo-portrait-min: 0px;
-        .chlo-artwork { display: none; }
     }
 }
 
@@ -1156,7 +1151,6 @@ body.ripplestyle #chat .mes:not(.smallSysMes) {
             --chlo-portrait-height: min(100cqw / var(--chlo-art-ratio, .667), 56dvh, var(--atelier-limit, 100dvh));
             height: min(100%, var(--chlo-portrait-height));
         }
-        .chlo-art-adjust { top: 8px; left: 8px; }
     }
     &[is_system="true"] { --chlo-portrait-width: 0px; }
 }
@@ -1175,8 +1169,6 @@ body:is(.whisperstyle, .veilstyle) #chat .mes:not(.smallSysMes) {
         border-radius: inherit;
         pointer-events: none;
     }
-    .chlo-artwork { position: absolute; inset: 0 0 auto auto; width: var(--chlo-banner); }
-    .chlo-art-adjust { top: 4px; right: 6px; }
     .mesAvatarWrapper { position: relative; display: flex; flex-direction: column; min-height: var(--chlo-header); justify-content: center; }
     .mesAvatarWrapper .avatar { flex: none; }
     .mes_block { position: relative; }
@@ -1191,7 +1183,7 @@ body.veilstyle #chat .mes:not(.smallSysMes) {
         &, .ch_name, .chlo-message-meta, .chlo-message-identity > .alignItemsBaseline { flex-direction: row-reverse; }
         .chlo-message-identity { flex-direction: row-reverse; }
         .ch_name { padding-inline: 24px 0; }
-        &::before, .chlo-artwork, .chlo-art-adjust { left: 0; right: auto; }
+        &::before { left: 0; right: auto; }
     }
 }
 
@@ -1255,25 +1247,6 @@ dialog.chlo-art-editor .chlo-art-crop::before {
 body.hushstyle #chat .mes:not(.smallSysMes) {
     .ch_name { min-height: 23px; margin-bottom: 6px; }
 }
-
-#chat .mes .chlo-art-adjust {
-    position: absolute;
-    z-index: 1;
-    width: 30px;
-    height: 30px;
-    background: var(--chlo-chat-panel-tint);
-    color: var(--SmartThemeBodyColor);
-    padding: 6px;
-    border-radius: 50%;
-    cursor: pointer;
-    opacity: 0;
-    transition: opacity .16s;
-    border: 1px solid var(--chlo-chat-line);
-    svg { display: block; width: 100%; height: 100%; }
-}
-
-#chat .mes:is(:hover, :focus-within) .chlo-art-adjust { opacity: 1; }
-@media (hover: none) { #chat .mes .chlo-art-adjust { opacity: .8; } }
 
 /* --- Chat Message Text Styles 聊天訊息文字樣式 --- */
 .mes_text {

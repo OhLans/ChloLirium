@@ -168,13 +168,15 @@ function frameControls(body, fx, src) {
     paint();
 }
 
-function openEditor(frames, initialRole = 'character', initialTurn, icon = false) {
+function openEditor(kind) {
+    const frames = kind === 'frame';
+    const icon = kind === 'icon';
     const style = activeStyle(power_user);
     const appearance = effectiveAppearance(power_user);
     const original = icon ? Object.fromEntries(speakers.map(who => [who, appearance[who + 'Icon'] || artwork(3, { y: 50 }, who)]))
         : frames ? appearance.decorations : appearance.illustrations[style];
     const draft = structuredClone(original);
-    let role = initialRole;
+    let role = 'character';
     const dialog = element('dialog', 'chlo-art-editor');
     const title = icon ? 'Avatar framing' : frames ? 'Avatar decorations' : illustrated(style) ? 'Portraits' : 'Banners';
     dialog.setAttribute('aria-label', title);
@@ -187,7 +189,7 @@ function openEditor(frames, initialRole = 'character', initialTurn, icon = false
     function draw() {
         const entry = draft[role];
         content.replaceChildren();
-        const turn = role === initialRole && initialTurn?.dataset.avatarOriginal ? initialTurn : latestTurn(role);
+        const turn = latestTurn(role);
         const src = turn?.dataset.avatarOriginal || '/img/ai4.png';
         if (frames) frameControls(content, entry, src);
         else {
@@ -261,11 +263,11 @@ function openEditor(frames, initialRole = 'character', initialTurn, icon = false
 }
 
 export function mountArtControls(root) {
-    const frames = button('Avatar decorations', () => openEditor(true));
+    const frames = button('Avatar decorations', () => openEditor('frame'));
     const art = button('Portraits', () => {
-        if (artStyles.includes(activeStyle(power_user))) openEditor(false);
+        if (artStyles.includes(activeStyle(power_user))) openEditor('art');
     });
-    const framing = button('Avatar framing', () => openEditor(false, 'character', null, true));
+    const framing = button('Avatar framing', () => openEditor('icon'));
     for (const [control, key] of [[art, 'Art'], [framing, 'Icon'], [frames, 'Frame']]) {
         const row = element('div', 'atelier-row atelier-art-link');
         row.append(control, icon('chevron-right'));
@@ -280,12 +282,5 @@ export function mountArtControls(root) {
         art.parentElement.toggleAttribute('hidden', !artStyles.includes(style));
         const title = illustrated(style) ? 'Portraits' : 'Banners';
         if (art.textContent !== title) art.textContent = title;
-    });
-    document.getElementById('chat').addEventListener('click', event => {
-        const target = event.target.closest('.chlo-art-adjust');
-        if (!target || !artStyles.includes(activeStyle(power_user))) return;
-        event.stopPropagation();
-        const turn = target.closest('.mes');
-        openEditor(false, turn.getAttribute('is_user') === 'true' ? 'persona' : 'character', turn);
     });
 }
