@@ -1,5 +1,5 @@
 import { getRequestHeaders, name1, name2 } from '../../../script.js';
-import { world_names } from '../../world-info.js';
+import { lorebookEligibility, world_names } from '../../world-info.js';
 import { chooseFlashbacks } from '../story-tracker/agent.js';
 import { flashbackEntries, readFlashbackIds } from '../story-tracker/model.js';
 import { getStringHash } from '../../../shared/string-hash.js';
@@ -19,7 +19,8 @@ export async function flashbackCandidates(book, turns, signal, { eligible = () =
         if (!response.ok) throw new Error('Couldn’t open the flashback Lorebook.');
         data = await response.json();
     }
-    return shortlistFlashbacks(flashbackEntries(data).filter(eligible), turns);
+    const applies = lorebookEligibility();
+    return shortlistFlashbacks(flashbackEntries(data).filter(row => applies(data.entries[row.id]) && eligible(row)), turns);
 }
 
 // Old timelines and the isolated preview only select authored flashbacks.

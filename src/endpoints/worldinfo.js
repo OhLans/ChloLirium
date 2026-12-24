@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { bookRevision } from '../storage/memory-lorebooks.js';
+import { backupLegacyBook, bookRevision, validBookFilters } from '../storage/memory-lorebooks.js';
 
 import express from 'express';
 import sanitize from 'sanitize-filename';
@@ -98,6 +98,7 @@ router.post('/import', (request, response) => {
     const filename = `${path.parse(sanitize(request.file.originalname)).name}.json`;
 
     let fileContents = null;
+    let worldContent;
 
     if (request.body.convertedData) {
         fileContents = request.body.convertedData;
@@ -108,8 +109,8 @@ router.post('/import', (request, response) => {
     }
 
     try {
-        const worldContent = JSON.parse(fileContents);
-        if (!('entries' in worldContent)) {
+        worldContent = JSON.parse(fileContents);
+        if (!validBookFilters(worldContent)) {
             throw new Error('File must contain a world info entries list');
         }
     } catch (err) {
@@ -123,6 +124,10 @@ router.post('/import', (request, response) => {
         return response.status(400).send('World file must have a name');
     }
 
+    if (fs.existsSync(pathToNewFile)) {
+        const original = fs.readFileSync(pathToNewFile);
+        backupLegacyBook(request.user.directories.backups, filename, JSON.parse(original), worldContent, original);
+    }
     writeFileAtomicSync(pathToNewFile, fileContents);
     return response.send({ name: worldName });
 });
@@ -136,12 +141,8 @@ router.post('/edit', (request, response) => {
         return response.status(400).send('World file must have a name');
     }
 
-    try {
-        if (!('entries' in request.body.data)) {
-            throw new Error('World info must contain an entries list');
-        }
-    } catch (err) {
-        return response.status(400).send('Is not a valid world info file');
+    if (!validBookFilters(request.body.data)) {
+        return response.status(400).send('Invalid lorebook entries or character filters. The saved book is unchanged.');
     }
 
     const filename = sanitize(`${request.body.name}.json`);
@@ -152,8 +153,9 @@ router.post('/edit', (request, response) => {
     // (including [] when deleting the last divider) is authoritative.
     const missingLayout = !Object.hasOwn(data, 'chloEntryDividers');
     const result = { ok: true };
-    if (expectedRevision !== undefined || (missingLayout && fs.existsSync(pathToFile))) {
-        const current = readWorldInfoFile(request.user.directories, request.body.name, false);
+    if (fs.existsSync(pathToFile)) {
+        const original = fs.readFileSync(pathToFile);
+        const current = JSON.parse(original);
         if (expectedRevision !== undefined && (!current || expectedRevision !== bookRevision(current))) {
             return response.sendStatus(409);
         }
@@ -161,6 +163,9 @@ router.post('/edit', (request, response) => {
             data.chloEntryDividers = current.chloEntryDividers;
             result.chloEntryDividers = current.chloEntryDividers;
         }
+        backupLegacyBook(request.user.directories.backups, filename, current, data, original);
+    } else if (expectedRevision !== undefined) {
+        return response.sendStatus(409);
     }
 
     writeFileAtomicSync(pathToFile, JSON.stringify(data, null, 4));

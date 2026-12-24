@@ -1,3 +1,4 @@
+import { validCharacterFilter } from '../../../shared/world-info-character-filter.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
 import { world_names } from '../../world-info.js';
 import { getEntryDividers } from '../lorebooks/entry-dividers.js';
@@ -9,6 +10,7 @@ const words = value => Array.isArray(value) && value.length <= 100 && value.ever
 const number = (min, max) => value => Number.isSafeInteger(value) && value >= min && value <= max;
 const flag = value => typeof value === 'boolean';
 const fields = {
+    characterFilter: validCharacterFilter,
     key: words, keysecondary: words, constant: flag, selective: flag, vectorized: flag, disable: flag,
     selectiveLogic: number(0, 3), position: number(0, 6), depth: number(0, 1000), order: number(0, 100000),
     probability: number(0, 100), useProbability: flag, cooldown: number(0, 10000), sticky: number(0, 10000),

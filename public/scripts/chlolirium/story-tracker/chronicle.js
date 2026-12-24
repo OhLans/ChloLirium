@@ -3,7 +3,7 @@ import { chat, chat_metadata, eventSource, event_types, getCurrentChatId, isGene
 import { extension_settings, getContext } from '../../extensions.js';
 import { oai_settings, promptManager } from '../../openai.js';
 import { getCharaFilename, getStringHash, splitRecursive } from '../../utils.js';
-import { METADATA_KEY, readWorldInfoRevision, world_info, world_names } from '../../world-info.js';
+import { lorebookEligibility, METADATA_KEY, readWorldInfoRevision, world_info, world_names } from '../../world-info.js';
 import { missingThoughtNote, observeBondHistory, observeStory, retryStoryThought } from './agent.js';
 import { applyBondUpdates, bondRoster, bondsInRoster, buildTrackerBlocks, defaultTrackerFeatures, focusUntrackedBonds, foldTrackerUpdate,
     normalizeBonds, parseTimeline, privateThoughts, readBondHistory, retainBackgroundBonds, trackerBlockLabels, trackerFormat } from './model.js';
@@ -356,16 +356,7 @@ function needsBondHistory(story, options) {
 }
 
 async function readBondLore(story, books, signal) {
-    const context = getContext();
-    const character = context.characters[context.characterId];
-    const filename = getCharaFilename(context.characterId);
-    const characterTags = context.tagMap?.[character?.avatar] ?? [];
-    const applies = row => {
-        const { names = [], tags = [], isExclude } = row.characterFilter ?? {};
-        const nameMatches = names.includes(filename);
-        const tagMatches = tags.some(tag => characterTags.includes(tag));
-        return isExclude ? !nameMatches && !tagMatches : (!names.length || nameMatches) && (!tags.length || tagMatches);
-    };
+    const applies = lorebookEligibility();
     const sources = await Promise.all(books.map(async book => {
         const { data } = await readWorldInfoRevision(book, signal);
         const source = book === story.book ? 'memory' : 'lorebook';

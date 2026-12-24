@@ -719,7 +719,6 @@ function layoutAdvancedRules(legacyForm, recursion) {
     recursion.remove();
     const prioritize = get('groupOverride').closest('label');
     prioritize.classList.add('chlo-lore-span');
-    const exclude = get('character_exclusion').closest('label');
     get('__invisible').closest('label').remove();
     const groupName = get('group');
     groupName.placeholder = t`Group name`;
@@ -732,7 +731,6 @@ function layoutAdvancedRules(legacyForm, recursion) {
         section(t`Filters`, 'single', take('characterFilter'), take('triggers')),
         section(t`Integrations`, 'pair', take('outletName'), take('automationId')),
     ];
-    sections[4].querySelector('select[name="characterFilter"]').closest('.chlo-lore-rule-field').append(exclude);
     legacyForm.replaceChildren(...sections, flags, matchingSources);
 }
 

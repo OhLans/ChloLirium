@@ -1,5 +1,5 @@
 import { sourceDigest } from '../../../shared/story-memory.js';
-import { createWorldInfoEntry, readWorldInfoRevision, commitWorldInfoRevision, nextWorldInfoDisplayIndex } from '../../world-info.js';
+import { lorebookEligibility, createWorldInfoEntry, readWorldInfoRevision, commitWorldInfoRevision, nextWorldInfoDisplayIndex } from '../../world-info.js';
 import { applyMode, consolidationIndex, entryTier, manualOnly, memoryTitleForSave, orderMemoryEntries, selectPreviousSceneSummaries, sourceIds, storyMessages } from './model.js';
 
 export function isMemoryEntry(entry) {
@@ -19,7 +19,7 @@ export function belongsToSession(entry, session) {
 }
 
 export function contextForScene(book, change, options) {
-    return selectPreviousSceneSummaries(memoryEntries(book), {
+    return selectPreviousSceneSummaries(memoryEntries(book).filter(lorebookEligibility()), {
         options,
         sceneStart: change.range.start,
         isCurrentChat: entry => belongsToSession(entry, change.session),

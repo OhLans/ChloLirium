@@ -12,7 +12,7 @@ import { screenContext, frontendContext, inspectFrontend, destinationFor } from 
 import { appearance, presetContext } from './frontend.js';
 import { ConnectionManagerRequestService } from '../../extensions/shared.js';
 import { getChatCompletionModel, model_list, oai_settings } from '../../openai.js';
-import { readWorldInfoRevision, commitWorldInfoRevision, world_names } from '../../world-info.js';
+import { lorebookEligibility, readWorldInfoRevision, commitWorldInfoRevision, world_names } from '../../world-info.js';
 import { requestMemoryCompletion } from '../memory-books/agents.js';
 import { recallRequest, recallScope, sourcePointer } from '../recall/generation.js';
 import { summaries } from './retrieval.js';
@@ -105,7 +105,8 @@ async function relevantEntries(session, book, question, signal, chapter) {
         && /\b(?:review|trim|shorten|optimi[sz]e|compress|tokens?|condense|duplicates?)\b/i.test(question);
     const verified = await summaries(session, book, question, signal, { chapter, data, review });
     const words = keywords(question);
-    const notes = Object.values(data.entries).filter(row => row?.content && !isMemoryEntry(row)).map(row => {
+    const eligible = lorebookEligibility();
+    const notes = Object.values(data.entries).filter(row => row?.content && !isMemoryEntry(row) && eligible(row)).map(row => {
         const terms = keywords([row.comment, row.content, row.key].join(' '));
         const hits = [...terms].filter(word => words.has(word)).length;
         if (!hits) return null;

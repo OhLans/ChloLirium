@@ -10,7 +10,6 @@ import { isMobile } from './RossAscends-mods.js';
 import { FILTER_TYPES, FilterHelper } from './filters.js';
 import { getTokenCountAsync } from './tokenizers.js';
 import { power_user } from './power-user.js';
-import { getTagKeyForEntity } from './tags.js';
 import { debounce_timeout, GENERATION_TYPE_TRIGGERS } from './constants.js';
 import { getRegexedString, regex_placement } from './extensions/regex/engine.js';
 import { SlashCommandParser } from './slash-commands/SlashCommandParser.js';
@@ -29,6 +28,7 @@ import { releaseEntryDividerAnchor } from './chlolirium/lorebooks/entry-dividers
 import { retargetLorebookLayout } from './chlolirium/lorebooks/library-dividers.js';
 import { getOrCreatePersonaDescriptor, setPersonaDescription, user_avatar } from './personas.js';
 import { getActiveSceneReply } from './group-chats.js';
+import { CHARACTER_FILTER_STATES, CHARACTER_FILTER_TYPES, evaluateCharacterFilter, migrateCharacterFilter, updateLegacyFilter, validCharacterFilter } from '../shared/world-info-character-filter.js';
 
 export const world_info_insertion_strategy = {
     evenly: 0,
@@ -42,6 +42,15 @@ export const world_info_logic = {
     NOT_ANY: 2,
     AND_ALL: 3,
 };
+
+export { CHARACTER_FILTER_STATES, CHARACTER_FILTER_TYPES };
+
+/** Ordered cycle for clicking through filter states */
+const CHARACTER_FILTER_STATE_CYCLE = [
+    CHARACTER_FILTER_STATES.ONE_OF,
+    CHARACTER_FILTER_STATES.REQUIRED,
+    CHARACTER_FILTER_STATES.EXCLUDED,
+];
 
 /**
  * @enum {number} Possible states of the WI evaluation
@@ -1290,26 +1299,28 @@ function registerWorldInfoSlashCommands() {
         }
 
         // handle special cases, otherwise execute default logic
+        const filterItems = Array.isArray(entry.characterFilter) ? entry.characterFilter : [];
         let fieldValue;
         switch (field) {
+            case 'characterFilter':
+                // Return raw JSON — don't go through substituteParams array path
+                return JSON.stringify(filterItems);
             case 'characterFilterNames':
-                if (entry.characterFilter) {
-                    fieldValue = entry.characterFilter.names;
-                }
+                toastr.warning('[WI] characterFilterNames is deprecated. Use characterFilter instead.');
+                fieldValue = filterItems
+                    .filter(f => f.type === CHARACTER_FILTER_TYPES.CHARACTER)
+                    .map(f => f.name);
                 break;
             case 'characterFilterTags':
-                if (entry.characterFilter) {
-                    if (!entry.characterFilter.tags) {
-                        return '';
-                    }
-                    //Find the tag objects corresponding to each ID in the array, then return the names
-                    fieldValue = tags.filter((tag) => entry.characterFilter.tags.includes(tag.id)).map((tag) => tag.name);
-                }
+                toastr.warning('[WI] characterFilterTags is deprecated. Use characterFilter instead.');
+                fieldValue = tags
+                    .filter(tag => filterItems.some(f => f.type === CHARACTER_FILTER_TYPES.TAG && f.name === tag.id))
+                    .map(tag => tag.name);
                 break;
             case 'characterFilterExclude':
-                if (entry.characterFilter) {
-                    fieldValue = entry.characterFilter.isExclude;
-                }
+                toastr.warning('[WI] characterFilterExclude is deprecated. Use characterFilter instead.');
+                // Return true if all items are excluded (backwards compat approximation)
+                fieldValue = filterItems.length ? filterItems.every(f => f.state === CHARACTER_FILTER_STATES.EXCLUDED) : Boolean(entry.characterFilterExclude);
                 break;
             default:
                 fieldValue = entry[field] ?? newWorldInfoEntryDefinition[field]?.default;
@@ -1362,22 +1373,6 @@ function registerWorldInfoSlashCommands() {
         const field = args.field || 'content';
         const tags = getContext().tags;
 
-        // characterFilter is an object with internal fields we need to access, which may also may be null and need to be populated
-        const createCharacterFilterFieldObjectIfNeeded = (currentEntry) => {
-            if (!currentEntry.characterFilter) {
-                Object.assign(
-                    currentEntry,
-                    {
-                        characterFilter: {
-                            isExclude: false,
-                            names: [],
-                            tags: [],
-                        },
-                    },
-                );
-            }
-        };
-
         if (value === undefined) {
             toastr.warning('Value is required');
             logSlashCommandWarn('setEntryFieldCallback: Value is required', args, { value });
@@ -1409,7 +1404,7 @@ function registerWorldInfoSlashCommands() {
         }
 
         // Init a default value for the field if it does not exist
-        if (!Object.hasOwn(entry, field)) {
+        if (!Object.hasOwn(entry, field) && !newWorldInfoEntryDefinition[field].deprecated) {
             entry[field] = newWorldInfoEntryDefinition[field].default;
         }
 
@@ -1417,30 +1412,46 @@ function registerWorldInfoSlashCommands() {
         const arrayFilter = newWorldInfoEntryDefinition[field]?.arrayFilter || (() => true);
 
         // handle special cases, otherwise execute default logic
-        let tagNames;
-        let charNames;
         switch (field) {
+            case 'characterFilter': {
+                try {
+                    const parsed = JSON.parse(value);
+                    if (!validCharacterFilter(parsed)) {
+                        toastr.warning('Invalid characterFilter. All rules must have a valid type, name and state.');
+                        return '';
+                    }
+                    entry.characterFilter = parsed;
+                    delete entry.characterFilterExclude;
+                } catch {
+                    toastr.warning('characterFilter must be valid JSON');
+                    return '';
+                }
+                warnCharacterFilterSingletonConflicts(entry.characterFilter);
+                setWIOriginalDataValue(data, uid, 'character_filter', entry.characterFilter);
+                break;
+            }
             case 'characterFilterNames':
-                createCharacterFilterFieldObjectIfNeeded(entry);
-                charNames = parseStringArray(value);
-                entry.characterFilter.names = charNames
-                    .map((name) => getCharaFilename(null, { manualAvatarKey: findChar({ name, allowAvatar: true, preferCurrentChar: false, quiet: true })?.avatar }))
-                    .filter(Boolean)
-                    .filter(onlyUnique);
-                setWIOriginalDataValue(data, uid, 'character_filter', entry.characterFilter);
-                break;
             case 'characterFilterTags':
-                createCharacterFilterFieldObjectIfNeeded(entry);
-                tagNames = parseStringArray(value);
-                //Find the tag objects corresponding to each name in the user array, then return an array of the corresponding IDs
-                entry.characterFilter.tags = tags.filter((tag) => tagNames.includes(tag.name)).map((tag) => tag.id);
+            case 'characterFilterExclude': {
+                const patch = {};
+                if (field === 'characterFilterNames') {
+                    const names = parseStringArray(value);
+                    patch.names = names.map(name => {
+                        const avatar = findChar({ name, allowAvatar: true, preferCurrentChar: false, quiet: true })?.avatar;
+                        return avatar ? getCharaFilename(null, { manualAvatarKey: avatar }) : null;
+                    });
+                    if (patch.names.some(name => !name)) throw new Error('Unknown character. Filter left unchanged.');
+                } else if (field === 'characterFilterTags') {
+                    const names = parseStringArray(value);
+                    if (names.some(name => !tags.some(tag => tag.name === name))) throw new Error('Unknown tag. Filter left unchanged.');
+                    patch.tags = tags.filter(tag => names.includes(tag.name)).map(tag => tag.id);
+                } else {
+                    patch.isExclude = isTrueBoolean(value);
+                }
+                updateLegacyFilter(entry, patch);
                 setWIOriginalDataValue(data, uid, 'character_filter', entry.characterFilter);
                 break;
-            case 'characterFilterExclude':
-                createCharacterFilterFieldObjectIfNeeded(entry);
-                entry.characterFilter.isExclude = isTrueBoolean(value);
-                setWIOriginalDataValue(data, uid, 'character_filter', entry.characterFilter);
-                break;
+            }
             default:
                 if (Array.isArray(entry[field])) {
                     entry[field] = parseStringArray(value).filter(arrayFilter);
@@ -1581,9 +1592,11 @@ function registerWorldInfoSlashCommands() {
     /** A collection of local enum providers for this context of world info */
     const localEnumProviders = {
         /** All possible fields that can be set in a WI entry */
-        wiEntryFields: () => Object.entries(newWorldInfoEntryDefinition).map(([key, value]) =>
-            new SlashCommandEnumValue(key, `[${value.type}] default: ${(typeof value.default === 'string' ? `'${value.default}'` : JSON.stringify(value.default))}`,
-                enumTypes.enum, enumIcons.getDataTypeIcon(value.type))),
+        wiEntryFields: () => Object.entries(newWorldInfoEntryDefinition)
+            .filter(([_, value]) => !value.deprecated)
+            .map(([key, value]) =>
+                new SlashCommandEnumValue(key, `[${value.type}] default: ${(typeof value.default === 'string' ? `'${value.default}'` : JSON.stringify(value.default))}`,
+                    enumTypes.enum, enumIcons.getDataTypeIcon(value.type))),
 
         /** All existing UIDs based on the file argument as world name */
         wiUids: (/** @type {import('./slash-commands/SlashCommandExecutor.js').SlashCommandExecutor} */ executor) => {
@@ -2071,7 +2084,7 @@ export async function loadWorldInfo(name) {
         pendingWorldReads.set(name, pending);
     }
     try {
-        const data = await pending;
+        const data = normalizeBookFilters(await pending);
         if (data && pendingWorldReads.get(name) === pending && !worldInfoCache.has(name)) {
             worldInfoCache.set(name, data);
         }
@@ -2128,6 +2141,7 @@ export async function readWorldInfoRevision(name, signal) {
     if (!result?.data?.entries || typeof result.data.entries !== 'object' || !result.revision) {
         throw new Error('Invalid lorebook or missing revision.');
     }
+    normalizeBookFilters(result.data);
     return result;
 }
 
@@ -2220,17 +2234,32 @@ function addMissingWorldInfoFields(data) {
             entry.keysecondary = [];
         }
 
-        // Ensure that the characterFilter is an object with the expected structure
-        if (!entry.characterFilter || typeof entry.characterFilter !== 'object' || Array.isArray(entry.characterFilter)) {
-            entry.characterFilter = {
-                isExclude: false,
-                names: [],
-                tags: [],
-            };
-        }
+        // Ensure that the characterFilter is a valid array (migrate old format if needed)
+        migrateCharacterFilter(entry);
     });
 
     return data;
+}
+
+// Keep the revision from the raw disk read. Converting a working copy must never enqueue a save.
+function normalizeBookFilters(data) {
+    for (const entry of Object.values(data?.entries ?? {})) {
+        if (entry?.characterFilter != null && migrateCharacterFilter(entry)) {
+            setWIOriginalDataValue(data, entry.uid, 'character_filter', entry.characterFilter);
+        }
+    }
+    return data;
+}
+
+/** One source of eligibility for prompt assembly, story memory, flashbacks and the tracker. */
+export function lorebookEligibility(ids = getActiveSceneReply()?.characterIds ?? [this_chid]) {
+    const { tagMap } = getContext();
+    const cast = ids.map(id => ({
+        character: getCharaFilename(id),
+        tags: tagMap?.[characters[id]?.avatar] ?? [],
+    }));
+    const current = { cast, persona: user_avatar };
+    return entry => evaluateCharacterFilter(entry?.characterFilter, current).pass;
 }
 
 function getEditorEntries(entries) {
@@ -2780,6 +2809,7 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
 }
 
 export const originalWIDataKeyMap = {
+    'characterFilter': 'character_filter',
     'displayIndex': 'extensions.display_index',
     'excludeRecursion': 'extensions.exclude_recursion',
     'preventRecursion': 'extensions.prevent_recursion',
@@ -3189,50 +3219,156 @@ function updatePosOrdDisplayHelper({ template, data, uid }) {
     template.find('.world_entry_form_position_value').text(`(${posText} ${entry.order})`);
 }
 
+/** FA icon classes for each character filter type */
+const CHARACTER_FILTER_TYPE_ICONS = {
+    [CHARACTER_FILTER_TYPES.CHARACTER]: 'fa-solid fa-address-card',
+    [CHARACTER_FILTER_TYPES.TAG]: 'fa-solid fa-tags',
+    [CHARACTER_FILTER_TYPES.PERSONA]: 'fa-solid fa-face-smile',
+};
+
+/** State indicator symbols for rendering in dropdown and chips */
+const CHARACTER_FILTER_STATE_INDICATORS = {
+    [CHARACTER_FILTER_STATES.ONE_OF]: { icon: '○', cls: 'cf_state_oneOf' },
+    [CHARACTER_FILTER_STATES.REQUIRED]: { icon: '✓', cls: 'cf_state_required' },
+    [CHARACTER_FILTER_STATES.EXCLUDED]: { icon: '✗', cls: 'cf_state_excluded' },
+};
+
 /**
- * Helper to initialize character filter select2.
+ * Helper to initialize character filter select2 with custom templates.
  * @param {JQuery<HTMLElement>} characterFilter - The select element for character filter.
+ * @param {object} wiData - The world info data object (for reading current filter states).
  */
-function initCharacterFilterSelect2Helper(characterFilter) {
+function initCharacterFilterSelect2Helper(characterFilter, wiData) {
+    /** Gets the current filter state for an option element, or null if not selected */
+    const getItemState = (optionElement) => {
+        const uid = characterFilter.data('uid');
+        const filter = Array.isArray(wiData.entries[uid]?.characterFilter) ? wiData.entries[uid].characterFilter : [];
+        const type = optionElement?.getAttribute('data-type');
+        const value = optionElement?.value;
+        const item = filter.find(f => f.type === type && f.name === value);
+        return item?.state ?? null;
+    };
+
+    /** Renders an option in the dropdown list */
+    const templateResult = (selectData) => {
+        if (!selectData.element) return selectData.text;
+        const type = selectData.element.getAttribute('data-type');
+        if (!type) return selectData.text;
+        const iconClass = CHARACTER_FILTER_TYPE_ICONS[type] || '';
+        const state = getItemState(selectData.element);
+        const $span = $('<span class="cf_option"></span>');
+        $span.append($(`<i class="${iconClass}"></i>`));
+        $span.append(document.createTextNode(` ${selectData.text} `));
+        if (state) {
+            const indicator = CHARACTER_FILTER_STATE_INDICATORS[state];
+            $span.append($(`<span class="cf_state_indicator ${indicator.cls}"></span>`).text(indicator.icon));
+        }
+        return $span;
+    };
+
+    /** Renders a selected item (chip) */
+    const templateSelection = (selectData) => {
+        if (!selectData.element) return selectData.text;
+        const type = selectData.element.getAttribute('data-type');
+        const iconClass = CHARACTER_FILTER_TYPE_ICONS[type] || '';
+        const $el = $('<span></span>').attr('data-filter-type', type).attr('data-filter-value', selectData.id);
+        $el.append($(`<i class="${iconClass}"></i>`));
+        $el.append(document.createTextNode(` ${selectData.text}`));
+        return $el;
+    };
+
     if (!isMobile()) {
         $(characterFilter).select2({
             width: '100%',
-            placeholder: t`Tie this entry to specific characters or characters with specific tags`,
+            placeholder: t`Filter to characters, tags, or personas`,
             allowClear: true,
             closeOnSelect: false,
+            templateResult,
+            templateSelection,
         });
     }
 }
 
 /**
- * Helper to fill character and tag options for character filter.
+ * Helper to fill character, tag, and persona options for character filter.
  * @param {object} params - Parameters for filling options.
  * @param {JQuery<HTMLElement>} params.characterFilter - The select element to fill with options.
  * @param {object} params.entry - The entry object containing character filter data.
  */
-function fillCharacterAndTagOptionsHelper({ characterFilter, entry }) {
+function fillCharacterFilterOptionsHelper({ characterFilter, entry }) {
+    const filterItems = Array.isArray(entry.characterFilter) ? entry.characterFilter : [];
+
+    /**
+     * Adds selected options for filter items whose character, tag or persona no longer exists.
+     * Without them the item would be invisible, and the next change to the filter would drop it silently.
+     * @param {HTMLOptGroupElement} group Option group of the type
+     * @param {string} type One of CHARACTER_FILTER_TYPES
+     */
+    const appendMissingItems = (group, type) => {
+        const known = new Set([...group.children].map(option => /** @type {HTMLOptionElement} */(option).value));
+        for (const item of filterItems) {
+            if (item.type !== type || known.has(item.name)) continue;
+            const option = document.createElement('option');
+            option.innerText = t`${item.name} (missing)`;
+            option.value = item.name;
+            option.selected = true;
+            option.setAttribute('data-type', type);
+            option.setAttribute('data-missing', 'true');
+            group.append(option);
+            known.add(item.name);
+        }
+    };
+
+    // Characters optgroup
+    const charGroup = document.createElement('optgroup');
+    charGroup.label = t`Characters`;
     const characters = getContext().characters;
     characters.forEach((character) => {
         const option = document.createElement('option');
         const name = character.avatar.replace(/\.[^/.]+$/, '') ?? character.name;
         option.innerText = name;
-        option.selected = entry.characterFilter?.names?.includes(name);
-        option.setAttribute('data-type', 'character');
-        characterFilter.append(option);
+        option.value = name;
+        option.selected = filterItems.some(f => f.type === CHARACTER_FILTER_TYPES.CHARACTER && f.name === name);
+        option.setAttribute('data-type', CHARACTER_FILTER_TYPES.CHARACTER);
+        charGroup.append(option);
     });
+    appendMissingItems(charGroup, CHARACTER_FILTER_TYPES.CHARACTER);
+    characterFilter.append(charGroup);
+
+    // Tags optgroup
+    const tagGroup = document.createElement('optgroup');
+    tagGroup.label = t`Tags`;
     const tags = getContext().tags;
     tags.forEach((tag) => {
         const option = document.createElement('option');
-        option.innerText = `[Tag] ${tag.name}`;
-        option.selected = entry.characterFilter?.tags?.includes(tag.id);
+        option.innerText = tag.name;
         option.value = tag.id;
-        option.setAttribute('data-type', 'tag');
-        characterFilter.append(option);
+        option.selected = filterItems.some(f => f.type === CHARACTER_FILTER_TYPES.TAG && f.name === tag.id);
+        option.setAttribute('data-type', CHARACTER_FILTER_TYPES.TAG);
+        tagGroup.append(option);
     });
+    appendMissingItems(tagGroup, CHARACTER_FILTER_TYPES.TAG);
+    characterFilter.append(tagGroup);
+
+    // Personas optgroup
+    const personaGroup = document.createElement('optgroup');
+    personaGroup.label = t`Personas`;
+    const personas = power_user.personas;
+    Object.entries(personas).forEach(([avatarId, personaName]) => {
+        const option = document.createElement('option');
+        option.innerText = personaName;
+        option.value = avatarId;
+        option.selected = filterItems.some(f => f.type === CHARACTER_FILTER_TYPES.PERSONA && f.name === avatarId);
+        option.setAttribute('data-type', CHARACTER_FILTER_TYPES.PERSONA);
+        personaGroup.append(option);
+    });
+    appendMissingItems(personaGroup, CHARACTER_FILTER_TYPES.PERSONA);
+    characterFilter.append(personaGroup);
 }
 
 /**
  * Helper to handle character filter changes.
+ * Rebuilds the characterFilter array from the selected options, preserving existing filter states.
  * @param {object} params - Parameters for handling character filter changes.
  * @param {JQuery<HTMLElement>} params.characterFilter - The select element for character filter.
  * @param {object} params.data - The data object containing entries.
@@ -3240,31 +3376,135 @@ function fillCharacterAndTagOptionsHelper({ characterFilter, entry }) {
  * @param {string} params.name - The name of the world info to save changes to.
  */
 function handleCharacterFilterChangeHelper({ characterFilter, data, entry, name }) {
-    characterFilter.on('mousedown change', async function (e) {
+    characterFilter.on('change', async function (e) {
         if (world_names.length === 0) {
             e.preventDefault();
             return;
         }
         const uid = $(this).data('uid');
         const selected = $(this).find(':selected');
-        if ((!selected || selected?.length === 0) && !data.entries[uid].characterFilter?.isExclude) {
-            delete data.entries[uid].characterFilter;
+        if (!selected || selected.length === 0) {
+            data.entries[uid].characterFilter = [];
         } else {
-            const names = selected.filter('[data-type="character"]').map((_, e) => e instanceof HTMLOptionElement && e.innerText).toArray();
-            const tags = selected.filter('[data-type="tag"]').map((_, e) => e instanceof HTMLOptionElement && e.value).toArray();
-            Object.assign(
-                data.entries[uid],
-                {
-                    characterFilter: {
-                        isExclude: data.entries[uid].characterFilter?.isExclude ?? false,
-                        names: names,
-                        tags: tags,
-                    },
-                },
-            );
+            const existingFilter = Array.isArray(data.entries[uid].characterFilter) ? data.entries[uid].characterFilter : [];
+            /** @type {Array<{type: string, name: string, state: string}>} */
+            const newFilter = [];
+
+            selected.each((_, el) => {
+                if (!(el instanceof HTMLOptionElement)) return;
+                const type = el.getAttribute('data-type');
+                const itemName = el.value;
+                // Preserve filter state from existing filter
+                const existing = existingFilter.find(f => f.type === type && f.name === itemName);
+                newFilter.push({
+                    ...(type === CHARACTER_FILTER_TYPES.TAG && existingFilter.some(item => item.oneOfGroup === 'tags') ? { oneOfGroup: 'tags' } : {}),
+                    ...existing,
+                    type,
+                    name: itemName,
+                    state: existing?.state ?? CHARACTER_FILTER_STATES.ONE_OF,
+                });
+            });
+
+            data.entries[uid].characterFilter = newFilter;
         }
         setWIOriginalDataValue(data, uid, 'character_filter', data.entries[uid].characterFilter);
         await saveWorldInfo(name, data);
+        // Update visual state indicators after select2 re-renders
+        setTimeout(() => updateCharacterFilterStateStyles(characterFilter, data.entries[uid].characterFilter), 0);
+    });
+}
+
+/**
+ * Warns about singleton type conflicts in a character filter array.
+ * Character and persona can only be one active at a time, so multiple required items of those types are impossible.
+ * @param {Array<{type: string, name: string, state: string}>} filterItems - The character filter array.
+ */
+function warnCharacterFilterSingletonConflicts(filterItems) {
+    const SINGLETON_TYPES = [CHARACTER_FILTER_TYPES.CHARACTER, CHARACTER_FILTER_TYPES.PERSONA];
+    for (const type of SINGLETON_TYPES) {
+        const requiredCount = filterItems.filter(f => f.type === type && f.state === CHARACTER_FILTER_STATES.REQUIRED).length;
+        if (requiredCount > 1) {
+            toastr.warning(t`Only one ${type} can be active at a time. Multiple required ${type}s will make this filter impossible to match.`);
+        }
+    }
+}
+
+/**
+ * Finds the filter item that corresponds to a rendered select2 choice element.
+ * Uses data attributes embedded by templateSelection for robust matching.
+ * @param {Array<{type: string, name: string, state: string}>} filterItems - The character filter array.
+ * @param {JQuery<HTMLElement>} element - The .select2-selection__choice__display element.
+ * @returns {object|undefined} The matching filter item, or undefined.
+ */
+function getFilterItemForChoice(filterItems, element) {
+    const $el = $(element);
+    // Navigate up to .select2-selection__choice__display if target is a child element
+    const display = $el.hasClass('select2-selection__choice__display')
+        ? $el
+        : $el.closest('.select2-selection__choice__display');
+    const searchRoot = display.length ? display : $el;
+    const templateSpan = searchRoot.find('span[data-filter-type]');
+    if (!templateSpan.length) return undefined;
+    const type = templateSpan.attr('data-filter-type');
+    const value = templateSpan.attr('data-filter-value');
+    return filterItems.find(f => f.type === type && f.name === value);
+}
+
+/**
+ * Updates the visual filter state styling on rendered select2 choice elements.
+ * @param {JQuery<HTMLElement>} characterFilterSelect - The select element.
+ * @param {Array<{type: string, name: string, state: string}>} entryFilter - The character filter array.
+ */
+function updateCharacterFilterStateStyles(characterFilterSelect, entryFilter) {
+    const filterItems = Array.isArray(entryFilter) ? entryFilter : [];
+    const modes = characterFilterSelect.next('.chlo-filter-modes').empty();
+    if (modes.length) {
+        const labels = { oneOf: t`One of`, required: t`Required`, excluded: t`Excluded` };
+        for (const item of filterItems) {
+            const option = [...characterFilterSelect[0].selectedOptions].find(el => el.dataset.type === item.type && el.value === item.name);
+            const mode = item.oneOfGroup === 'tags' && item.state === CHARACTER_FILTER_STATES.ONE_OF ? t`One of these tags` : labels[item.state];
+            const label = (option?.text ?? item.name) + ' · ' + mode;
+            const text = $('<span>').attr('data-filter-type', item.type).attr('data-filter-value', item.name).text(label);
+            $('<button type="button" class="menu_button"></button>').append(text).appendTo(modes);
+        }
+    }
+    const container = characterFilterSelect.next('span.select2-container');
+    const tooltips = {
+        [CHARACTER_FILTER_STATES.ONE_OF]: t`One of (OR): At least one of these must match`,
+        [CHARACTER_FILTER_STATES.REQUIRED]: t`Required (AND): This must match`,
+        [CHARACTER_FILTER_STATES.EXCLUDED]: t`Excluded (NOT): Must not match`,
+    };
+
+    // Singleton types: only one can be active at a time, so having a required item makes others redundant
+    const SINGLETON_TYPES = [CHARACTER_FILTER_TYPES.CHARACTER, CHARACTER_FILTER_TYPES.PERSONA];
+    const hasRequiredSingleton = new Set(
+        SINGLETON_TYPES.filter(type => filterItems.some(f => f.type === type && f.state === CHARACTER_FILTER_STATES.REQUIRED)),
+    );
+
+    container.find('.select2-selection__choice').each(function () {
+        const display = $(this).find('.select2-selection__choice__display');
+        const filterItem = getFilterItemForChoice(filterItems, display);
+        const state = filterItem?.state ?? CHARACTER_FILTER_STATES.ONE_OF;
+        const type = filterItem?.type;
+
+        // Remove all state classes, then add the current one
+        $(this).removeClass('character_filter_oneOf character_filter_required character_filter_excluded character_filter_redundant character_filter_missing');
+        $(this).addClass(`character_filter_${state}`);
+
+        // An item whose character, tag or persona no longer exists stays in the filter, shown as missing
+        const isMissing = filterItem && characterFilterSelect.find('option[data-missing]').toArray()
+            .some(option => option.getAttribute('data-type') === filterItem.type && /** @type {HTMLOptionElement} */(option).value === filterItem.name);
+        $(this).toggleClass('character_filter_missing', Boolean(isMissing));
+
+        // Mark non-required items of singleton types as redundant when a required item of the same type exists
+        const isRedundant = type && hasRequiredSingleton.has(type) && state !== CHARACTER_FILTER_STATES.REQUIRED;
+        if (isRedundant) {
+            $(this).addClass('character_filter_redundant');
+            $(this).attr('title', t`Redundant: another ${type} is already required (only one can be active)`);
+        } else {
+            const separateTags = filterItem?.oneOfGroup === 'tags' && state === CHARACTER_FILTER_STATES.ONE_OF;
+            $(this).attr('title', separateTags ? t`At least one of these tags must also match` : (tooltips[state] ?? ''));
+        }
     });
 }
 
@@ -3713,40 +3953,49 @@ export async function getWorldEntry(name, data, entry, { split = false, actionsD
         selectiveInput.parent().hide();
 
         // Character filter
-        const characterFilterLabel = editTemplate.find('label[for="characterFilter"] > small');
-        characterFilterLabel.text(entry.characterFilter?.isExclude ? 'Exclude Character(s)' : 'Filter to Character(s)');
-        const characterExclusionInput = editTemplate.find('input[name="character_exclusion"]');
-        characterExclusionInput.data('uid', entry.uid);
-        characterExclusionInput.on('input', async function (_, { noSave = false } = {}) {
-            const uid = $(this).data('uid');
-            const value = $(this).prop('checked');
-            characterFilterLabel.text(value ? 'Exclude Character(s)' : 'Filter to Character(s)');
-            if (data.entries[uid].characterFilter) {
-                if (!value && data.entries[uid].characterFilter.names.length === 0 && data.entries[uid].characterFilter.tags.length === 0) {
-                    delete data.entries[uid].characterFilter;
-                } else {
-                    data.entries[uid].characterFilter.isExclude = value;
-                }
-            } else if (value) {
-                Object.assign(data.entries[uid], { characterFilter: { isExclude: true, names: [], tags: [] } });
-            }
-            if (data.entries[uid]?.characterFilter?.names?.length > 0) {
-                for (const name of [...data.entries[uid].characterFilter.names]) {
-                    if (!getContext().characters.find(x => x.avatar.replace(/\.[^/.]+$/, '') === name)) {
-                        data.entries[uid].characterFilter.names = data.entries[uid].characterFilter.names.filter(x => x !== name);
-                    }
-                }
-            }
-            setWIOriginalDataValue(data, uid, 'character_filter', data.entries[uid].characterFilter);
-            !noSave && await saveWorldInfo(name, data);
-        });
-        characterExclusionInput.prop('checked', entry.characterFilter?.isExclude ?? false).trigger('input', { noSave: true });
-
         const characterFilter = editTemplate.find('select[name="characterFilter"]');
         characterFilter.data('uid', entry.uid);
-        initCharacterFilterSelect2Helper(characterFilter);
-        fillCharacterAndTagOptionsHelper({ characterFilter, entry });
+        fillCharacterFilterOptionsHelper({ characterFilter, entry });
+        initCharacterFilterSelect2Helper(characterFilter, data);
         handleCharacterFilterChangeHelper({ characterFilter, data, entry, name });
+
+        // Click-to-toggle filter state on individual character filter choices (oneOf → required → excluded → oneOf)
+        const SINGLETON_TYPES = [CHARACTER_FILTER_TYPES.CHARACTER, CHARACTER_FILTER_TYPES.PERSONA];
+        const cycle = async (target) => {
+            const uid = characterFilter.data('uid');
+            const filter = Array.isArray(data.entries[uid].characterFilter) ? data.entries[uid].characterFilter : [];
+            const item = getFilterItemForChoice(filter, $(target));
+            if (item) {
+                const currentIndex = CHARACTER_FILTER_STATE_CYCLE.indexOf(item.state);
+                const nextIndex = (currentIndex + 1) % CHARACTER_FILTER_STATE_CYCLE.length;
+                const newState = CHARACTER_FILTER_STATE_CYCLE[nextIndex];
+
+                // Warn about singleton type conflicts when setting to REQUIRED
+                if (newState === CHARACTER_FILTER_STATES.REQUIRED && SINGLETON_TYPES.includes(item.type)) {
+                    const othersOfType = filter.filter(f => f.type === item.type && f !== item);
+                    const otherRequired = othersOfType.find(f => f.state === CHARACTER_FILTER_STATES.REQUIRED);
+                    if (otherRequired) {
+                        toastr.warning(t`Only one ${item.type} can be active at a time. Multiple required ${item.type}s will make this filter impossible to match.`);
+                    } else if (othersOfType.length > 0) {
+                        toastr.info(t`Only one ${item.type} can be active at a time. Other ${item.type} items become redundant when one is required.`);
+                    }
+                }
+
+                item.state = newState;
+                updateCharacterFilterStateStyles(characterFilter, data.entries[uid].characterFilter);
+                setWIOriginalDataValue(data, uid, 'character_filter', data.entries[uid].characterFilter);
+                await saveWorldInfo(name, data);
+            }
+        };
+        if (isMobile()) {
+            const chips = $('<div class="chlo-filter-modes"></div>').insertAfter(characterFilter);
+            chips.on('click', 'button', event => cycle(event.currentTarget));
+        } else {
+            select2ChoiceClickSubscribe(characterFilter, cycle, { closeDrawer: true });
+        }
+
+        // Apply initial filter state styles after select2 renders
+        updateCharacterFilterStateStyles(characterFilter, entry.characterFilter);
 
         // Content
         const counter = editTemplate.find('.world_entry_form_token_counter');
@@ -4297,7 +4546,7 @@ function confirmWorldInfoEntryRemoval(entry, uid) {
  *
  * Use `newEntryTemplate` if you just need the template that contains default values
  *
- * @type {{[key: string]: WIEntryFieldDefinition}}
+ * @type {{[key: string]: WIEntryFieldDefinition & { deprecated?: boolean } }}
  */
 export const newWorldInfoEntryDefinition = {
     key: { default: [], type: 'array' },
@@ -4338,9 +4587,11 @@ export const newWorldInfoEntryDefinition = {
     sticky: { default: null, type: 'number?' },
     cooldown: { default: null, type: 'number?' },
     delay: { default: null, type: 'number?' },
-    characterFilterNames: { default: [], type: 'array', excludeFromTemplate: true },
-    characterFilterTags: { default: [], type: 'array', excludeFromTemplate: true },
-    characterFilterExclude: { default: false, type: 'boolean', excludeFromTemplate: true },
+    characterFilter: { default: [], type: 'array', excludeFromTemplate: true },
+    // Deprecated: kept for slash command backwards compatibility, hidden from enum
+    characterFilterNames: { default: [], type: 'array', excludeFromTemplate: true, deprecated: true },
+    characterFilterTags: { default: [], type: 'array', excludeFromTemplate: true, deprecated: true },
+    characterFilterExclude: { default: false, type: 'boolean', excludeFromTemplate: true, deprecated: true },
     triggers: { default: [], type: 'array', arrayFilter: (value) => GENERATION_TYPE_TRIGGERS.includes(value) },
 };
 
@@ -4414,7 +4665,7 @@ async function flushDelayedWorldSave(name) {
  */
 export async function saveWorldInfo(name, data, immediately = false, options = {}) {
     if (!name || !data || lorebookDrafts.has(data)) return;
-    const snapshot = structuredClone(data);
+    const snapshot = normalizeBookFilters(structuredClone(data));
     if (immediately && options.expectedRevision !== undefined) {
         return queueWorldOperation(name, async () => {
             await flushDelayedWorldSave(name);
@@ -4896,6 +5147,7 @@ export async function getSortedEntries(characterIds = getActiveSceneReply()?.cha
         console.debug(`[WI] Found ${entries.length} world lore entries. Sorted by strategy`, Object.entries(world_info_insertion_strategy).find((x) => x[1] === world_info_character_strategy));
 
         // Need to deep clone the entries to avoid modifying the cached data
+        addMissingWorldInfoFields(entries);
         return structuredClone(entries);
     } catch (e) {
         console.error(e);
@@ -5001,10 +5253,7 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
     }
 
     console.debug(`[WI] Context size: ${maxContext}; WI budget: ${budget} (max% = ${world_info_budget}%, cap = ${world_info_budget_cap})`);
-    const sceneCast = globalScanData.sceneCharacterIds?.map(id => ({
-        filename: getCharaFilename(id),
-        tags: context.tagMap[characters[id]?.avatar] ?? [],
-    }));
+    const eligible = lorebookEligibility(globalScanData.sceneCharacterIds ?? [this_chid]);
     const sortedEntries = await getSortedEntries(globalScanData.sceneCharacterIds ?? [this_chid]);
     const timedEffects = new WorldInfoTimedEffects(chat, sortedEntries, isDryRun);
 
@@ -5076,51 +5325,9 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
                 }
             }
 
-            // Check if this entry applies to the character or if it's excluded
-            if (sceneCast && entry.characterFilter) {
-                const { isExclude } = entry.characterFilter;
-                const names = Array.isArray(entry.characterFilter.names) ? entry.characterFilter.names : [];
-                const tags = Array.isArray(entry.characterFilter.tags) ? entry.characterFilter.tags : [];
-                if (names.length || tags.length) {
-                    // A shared scene can use lore intended for any active cast member.
-                    // An explicit exclusion stays in force if that member is present.
-                    const filtered = isExclude
-                        ? sceneCast.some(member => names.includes(member.filename) || tags.some(tag => member.tags.includes(tag)))
-                        : !sceneCast.some(member => (!names.length || names.includes(member.filename)) && (!tags.length || tags.some(tag => member.tags.includes(tag))));
-                    if (filtered) {
-                        log('filtered out by scene cast');
-                        continue;
-                    }
-                }
-            }
-
-            if (!sceneCast && entry.characterFilter?.names?.length > 0) {
-                const nameIncluded = entry.characterFilter.names.includes(getCharaFilename());
-                const filtered = entry.characterFilter.isExclude ? nameIncluded : !nameIncluded;
-
-                if (filtered) {
-                    log('filtered out by character');
-                    continue;
-                }
-            }
-
-            if (!sceneCast && entry.characterFilter?.tags?.length > 0) {
-                const tagKey = getTagKeyForEntity(this_chid);
-
-                if (tagKey) {
-                    const tagMapEntry = context.tagMap[tagKey];
-
-                    if (Array.isArray(tagMapEntry)) {
-                        // If tag map intersects with the tag exclusion list, skip
-                        const includesTag = tagMapEntry.some((tag) => entry.characterFilter.tags.includes(tag));
-                        const filtered = entry.characterFilter.isExclude ? includesTag : !includesTag;
-
-                        if (filtered) {
-                            log('filtered out by tag');
-                            continue;
-                        }
-                    }
-                }
+            if (!eligible(entry)) {
+                log('filtered out by character, tag or persona');
+                continue;
             }
 
             const isSticky = timedEffects.isEffectActive('sticky', entry);
@@ -5276,20 +5483,12 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
 
         console.debug(`[WI] Search done. Found ${activatedNow.size} possible entries.`);
 
-        // Sort the entries for the probability and the budget limit checks
-        let newEntries;
-        if (activatedNow.size > 1) {
-            const sortedEntriesIndex = new Map(sortedEntries.map((entry, index) => [entry, index]));
-            newEntries = [...activatedNow]
-                .sort((a, b) => {
-                    const isASticky = timedEffects.isEffectActive('sticky', a) ? 1 : 0;
-                    const isBSticky = timedEffects.isEffectActive('sticky', b) ? 1 : 0;
-                    return isBSticky - isASticky
-                        || (sortedEntriesIndex.get(a) ?? -1) - (sortedEntriesIndex.get(b) ?? -1);
-                });
-        } else {
-            newEntries = [...activatedNow];
-        }
+        // Entries were activated in scan order. A stable sort keeps that order within each sticky group.
+        const newEntries = [...activatedNow].sort((a, b) => {
+            const isASticky = timedEffects.isEffectActive('sticky', a) ? 1 : 0;
+            const isBSticky = timedEffects.isEffectActive('sticky', b) ? 1 : 0;
+            return isBSticky - isASticky;
+        });
 
 
         let newContent = '';
@@ -5537,7 +5736,7 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
                     break;
                 }
                 if (Array.isArray(WIOutletEntries[entry.outletName])) {
-                    WIOutletEntries[entry.outletName].push(content);
+                    WIOutletEntries[entry.outletName].unshift(content);
                 } else {
                     WIOutletEntries[entry.outletName] = [content];
                 }

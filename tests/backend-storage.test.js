@@ -27,6 +27,7 @@ beforeAll(async () => {
     });
     app.use('/settings', (await import('../src/endpoints/settings.js')).router);
     app.use('/chats', (await import('../src/endpoints/chats.js')).router);
+    app.use('/worldinfo', (await import('../src/endpoints/worldinfo.js')).router);
     server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
 });
@@ -316,4 +317,50 @@ test.each(['load-snapshot', 'restore-snapshot'])('%s rejects an unrelated or mis
     expect((await post('settings/' + route, { name })).status).toBe(400);
     expect((await post('settings/' + route, { name: 'settings_' + handle + '_old.json' })).status).toBe(404);
     expect(fs.readFileSync(settingsFile, 'utf8')).toBe(original);
+});
+
+test('legacy filters round-trip without changing memory ownership, dividers or the original backup', async () => {
+    const { migrateCharacterFilter } = await import('../public/shared/world-info-character-filter.js');
+    const file = path.join(dirs.worlds, 'legacy.json');
+    const entry = {
+        uid: 3, content: 'Scene', STMB_start: 2, STMB_end: 9, chloMemory: { chatId: 'chapter', owner: 'character:Test.png', sourceDigest: 'checksum' },
+        characterFilter: { names: ['Test'], tags: ['a', 'b'], isExclude: false }, customExtension: { retained: true },
+    };
+    const dividers = [{ title: 'Chapter One', beforeUid: 3 }];
+    const originalBook = { entries: { 3: entry }, chloEntryDividers: dividers, extra: [1, 2] };
+    const originalBytes = JSON.stringify(originalBook, null, 2) + '\r\n';
+    fs.writeFileSync(file, originalBytes);
+    const read = async () => (await post('worldinfo/get', { name: 'legacy', withRevision: true })).json();
+    const { data, revision } = await read();
+    migrateCharacterFilter(data.entries[3]);
+    delete data.chloEntryDividers;
+    const save = expectedRevision => post('worldinfo/edit', { name: 'legacy', data, expectedRevision });
+    expect((await save('stale')).status).toBe(409);
+    expect(fs.readdirSync(dirs.backups)).toEqual([]);
+    expect(fs.readFileSync(file, 'utf8')).toBe(originalBytes);
+    expect((await save(revision)).status).toBe(200);
+    const saved = await read();
+    expect(saved.data).toEqual({ ...originalBook, entries: { 3: { ...entry, characterFilter: data.entries[3].characterFilter } } });
+    expect((await save(saved.revision)).status).toBe(200);
+    const backups = fs.readdirSync(dirs.backups);
+    expect(backups).toHaveLength(1);
+    expect(fs.readFileSync(path.join(dirs.backups, backups[0]), 'utf8')).toBe(originalBytes);
+    data.entries[3].characterFilter = [{ type: 'character', name: 'Test', state: 'bad' }];
+    expect((await save(saved.revision)).status).toBe(400);
+    expect(await read()).toEqual(saved);
+});
+
+test('a failed migration snapshot stops the entire multi-book plan before the first replacement', async () => {
+    const { bookRevision, saveLorebookPlan } = await import('../src/storage/memory-lorebooks.js');
+    const before = { entries: { 0: { uid: 0, characterFilter: { names: ['A'], tags: ['b'] } } } };
+    const raw = JSON.stringify(before);
+    const books = ['A', 'B'].map(name => {
+        fs.writeFileSync(path.join(dirs.worlds, name + '.json'), raw);
+        return { name, revision: bookRevision(before), data: { entries: { 0: { uid: 0, characterFilter: [] } } } };
+    });
+    const plan = { scope: 'frontend', books };
+    await expect(saveLorebookPlan(null, dirs.worlds, plan, undefined, settingsFile)).rejects.toThrow();
+    for (const { name } of books) expect(fs.readFileSync(path.join(dirs.worlds, name + '.json'), 'utf8')).toBe(raw);
+    expect(await saveLorebookPlan(null, dirs.worlds, plan, undefined, dirs.backups)).toEqual({ ok: true });
+    expect(fs.readdirSync(dirs.backups)).toHaveLength(2);
 });

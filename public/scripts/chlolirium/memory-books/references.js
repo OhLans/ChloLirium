@@ -1,7 +1,7 @@
 // Lorebook reference format and resolution adapted from SillyTavern-MemoryBooks
 // (Aiko Hanasaki, AGPL-3.0-only, contextSettingsManager.js and utils.js).
 import { getRequestHeaders } from '../../../script.js';
-import { readWorldInfoRevision, world_names } from '../../world-info.js';
+import { lorebookEligibility, readWorldInfoRevision, world_names } from '../../world-info.js';
 
 function referenceKey({ lorebookName, uid }) {
     return JSON.stringify([lorebookName, uid]);
@@ -65,6 +65,7 @@ export function setReferenceChecks(refs, lorebookName, uids, checked) {
 export async function resolveAdditionalContext(refs, name, data, signal) {
     const books = new Map(data ? [[name, data]] : []);
     const additionalContext = [];
+    const eligible = lorebookEligibility();
     let skipped = 0;
     for (const ref of refs) {
         const { lorebookName, uid } = ref;
@@ -80,7 +81,7 @@ export async function resolveAdditionalContext(refs, name, data, signal) {
         const entries = books.get(lorebookName)?.entries ?? {};
         const entry = Object.hasOwn(entries, uid) ? entries[uid] : Object.values(entries).find(entry => String(entry?.uid) === uid);
         const memory = typeof entry?.content === 'string' ? entry.content.trim() : '';
-        if (!memory) {
+        if (!memory || !eligible(entry)) {
             skipped++;
             continue;
         }

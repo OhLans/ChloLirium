@@ -38,6 +38,7 @@ const establishedAffection = 'The Archivist had been hoping to ask the Reader ou
 const canonRivalry = 'The Courier resented the Guide after years of disputes.';
 const canonFlirtation = 'The Courier flirted with the Archivist, who only saw the Courier as a friend.';
 const canonAlliance = 'The Ticket Clerk and Porter formed a partnership over the winter.';
+const privateCanon = 'A private note from an unrelated persona.';
 const disabledCanon = 'An unused story about a rival out of town.';
 const memoryFeud = 'The Clockmaker’s feud with the Guide went back years.';
 const memoryInterest = 'The Clockmaker wrote love letters to the Archivist, who only wanted a friendship.';
@@ -70,6 +71,8 @@ test.beforeEach(async ({ page }) => {
         1: { uid: 1, comment: 'Flirting', key: [], constant: true, content: canonFlirtation },
         2: { uid: 2, comment: 'Alliance', key: [], constant: true, content: canonAlliance },
         3: { uid: 3, comment: 'Unused', key: [], constant: true, disable: true, content: disabledCanon },
+        4: { uid: 4, comment: 'Private', key: [], constant: true, content: privateCanon,
+            characterFilter: [{ type: 'persona', name: 'another-avatar.png', state: 'required' }] },
     } }));
     for (const file of ['Current story', 'Next chapter', 'Alternative']) {
         await writeFile(path.join(userRoot, 'chats/archivist', file + '.jsonl'), [
@@ -299,8 +302,10 @@ test('recovers offscreen bonds from saved story sources and adds only new days t
     expect(retained?.spark).toBe(15);
     await panel.getByText('Thoughts', { exact: true }).click();
     await expect(panel.getByText('No thoughts for this scene.')).toBeVisible();
-    expect(requests.slice(requestCount).filter(request => request.model === 'qa/tracker').map(request => request.all).join('\n'))
-        .not.toContain(disabledCanon);
+    const trackerRequests = requests.slice(requestCount).filter(request => request.model === 'qa/tracker').map(request => request.all).join('\n');
+    expect(trackerRequests).toContain(canonRivalry);
+    expect(trackerRequests).not.toContain(disabledCanon);
+    expect(trackerRequests).not.toContain(privateCanon);
 
     await reply(page, 'Let’s skip to next morning');
     expect(latestWriter()).toContain('"pair":["Courier","Guide"],"spark":0,"grudge":9');

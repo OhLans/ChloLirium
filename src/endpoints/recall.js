@@ -69,7 +69,7 @@ function handle(action, allowFrontend = false) {
     };
 }
 
-router.post('/lorebooks', handle((body, { directories, directory }) => saveLorebookPlan(directory, directories.worlds, body), true));
+router.post('/lorebooks', handle((body, { directories, directory }) => saveLorebookPlan(directory, directories.worlds, body, undefined, directories.backups), true));
 
 router.post('/assistant', handle((body, { directories }) => assistantState(directories.root, body), true));
 

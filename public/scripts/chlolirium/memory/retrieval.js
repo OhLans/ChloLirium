@@ -1,6 +1,6 @@
 import { chat } from '../../../script.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
-import { readWorldInfoRevision } from '../../world-info.js';
+import { lorebookEligibility, readWorldInfoRevision } from '../../world-info.js';
 import { sourceDigest, storyMessages } from '../../../shared/story-memory.js';
 import { memoryEntries } from '../memory-books/book.js';
 import { entryTier } from '../memory-books/model.js';
@@ -33,7 +33,9 @@ export async function summaries(session, name, query, signal, { chapter, data, r
     const cues = terms(query);
     const normalized = normalize(query);
     const entries = [];
+    const eligible = lorebookEligibility();
     for (const entry of memoryEntries(data)) {
+        if (!review && !eligible(entry)) continue;
         const meta = entry.chloMemory;
         if (!meta?.sourceDigest || meta.owner !== owner || !entry.content || (!scene && !review && entry.constant) || entry.disabledBySummaryId !== undefined) continue;
         const file = meta.chatId + '.jsonl';

@@ -271,10 +271,16 @@ test('Extensions turns off Vector Storage once and honors a later opt-in across 
     await expect(toggle).not.toBeChecked();
     await expect(configure).toHaveCount(0);
     expect(await page.evaluate(() => typeof window.vectors_rearrangeChat)).toBe('undefined');
+    const filePrompt = () => page.evaluate(async () => {
+        const { SlashCommandParser } = await import('/scripts/slash-commands/SlashCommandParser.js');
+        return Boolean(SlashCommandParser.commands['vector-files-prompt']);
+    });
+    expect(await filePrompt()).toBe(false);
     await toggle.check();
     await Promise.all([page.waitForEvent('load'), drawer.getByRole('button', { name: 'Apply and reload' }).click()]);
     await openBuiltins();
     await expect(toggle).toBeChecked();
+    expect(await filePrompt()).toBe(true);
     await configure.click();
     await expect(drawer.locator('#vectors_source')).toBeVisible();
     await expect(drawer.locator('#vectors_enabled_files')).toBeChecked();
@@ -4416,4 +4422,112 @@ test('group autosave keeps edits from another tab and asks before replacing a ch
     expect((await savedGroupFile(id)).name).toBe('Renamed in another tab');
     await drawer.getByRole('button', { name: 'Use saved settings' }).click();
     await expect(drawer.getByLabel('Group name')).toHaveValue('Renamed in another tab');
+});
+
+test('a persona restriction protects both summary references and automatic flashbacks', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+        const { resolveAdditionalContext } = await import('/scripts/chlolirium/memory-books/references.js');
+        const { flashbackCandidates } = await import('/scripts/chlolirium/memory/flashbacks.js');
+        const { user_avatar } = await import('/scripts/personas.js');
+        const name = 'City notes';
+        const rules = state => [{ type: 'persona', name: user_avatar, state }];
+        const data = { entries: {
+            0: { uid: 0, content: 'Shared', characterFilter: [] },
+            1: { uid: 1, content: 'Omitted', characterFilter: rules('excluded') },
+            2: { uid: 2, content: 'Mine', characterFilter: rules('required') },
+        } };
+        const refs = Object.keys(data.entries).map(uid => ({ lorebookName: name, uid }));
+        const summary = await resolveAdditionalContext(refs, name, data);
+        const flashbacks = await flashbackCandidates(name, [], undefined, { data });
+        return [summary.additionalContext.map(row => row.memory), summary.skipped, flashbacks.map(row => row.id), refs.length];
+    });
+    expect(result).toEqual([['Shared', 'Mine'], 1, ['0', '2'], 3]);
+});
+
+test.describe('iPhone lorebook filter editor', () => {
+    test.use({
+        viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+        userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+    });
+
+    test('native filter chips cycle without persisting an abandoned draft', async ({ page }) => {
+        const file = path.join(dataRoot, 'default-user/worlds/City notes.json');
+        const before = await readFile(file, 'utf8');
+        await page.evaluate(async () => (await import('/scripts/world-info.js')).openWorldInfoEditor('City notes'));
+        const drawer = page.locator('#WorldInfo');
+        await drawer.getByRole('button', { name: /Harbor district/ }).first().click();
+        const editor = drawer.getByRole('region', { name: 'Edit entry' });
+        await editor.getByRole('tab', { name: 'Activation' }).click();
+        await editor.getByText('Advanced activation rules', { exact: true }).click();
+        const select = editor.locator('select[name="characterFilter"]');
+        const first = select.locator('option[data-type="character"]').first();
+        const value = await first.getAttribute('value');
+        await select.selectOption(value);
+        const chip = editor.locator('.chlo-filter-modes button').first();
+        await expect(chip).toContainText('One of');
+        await chip.tap();
+        await expect(chip).toContainText('Required');
+        await chip.tap();
+        await expect(chip).toContainText('Excluded');
+        await chip.tap();
+        await expect(chip).toContainText('One of');
+        expect(await readFile(file, 'utf8')).toBe(before);
+    });
+});
+
+test('old filter drafts wait for Save entry and keep alternative tags and persona rules', async ({ page }) => {
+    const file = path.join(dataRoot, 'default-user/worlds/City notes.json');
+    const before = await readFile(file, 'utf8');
+    const book = JSON.parse(before);
+    const entry = Object.values(book.entries).find(item => item.comment === 'Harbor district');
+    entry.characterFilter = { names: ['Missing A', 'Missing B'], tags: ['east', 'west'], isExclude: false };
+    const original = JSON.stringify(book);
+    await writeFile(file, original);
+    try {
+        await page.locator('#rn-left-rail [data-rn-key="worldinfo"]').click();
+        const drawer = page.locator('#WorldInfo');
+        await drawer.getByRole('button', { name: 'City notes' }).click();
+        await drawer.getByRole('button', { name: /Harbor district/ }).first().click();
+        const editor = drawer.getByRole('region', { name: 'Edit entry' });
+        await editor.getByRole('tab', { name: 'Activation' }).click();
+        await editor.getByText('Advanced activation rules', { exact: true }).click();
+        const select = editor.locator('select[name="characterFilter"]');
+        await expect(select.locator('option:checked')).toHaveCount(4);
+        await select.evaluate(el => {
+            el.append(new Option('Test persona', 'test.png', true, true));
+            el.lastElementChild.dataset.type = 'persona';
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        const choice = editor.locator('.select2-selection__choice__display').filter({ hasText: 'Test persona' });
+        await choice.click();
+        await expect(editor.locator('.character_filter_required')).toHaveCount(1);
+        expect(await readFile(file, 'utf8')).toBe(original);
+        await editor.getByRole('button', { name: 'Save entry' }).click();
+        await expect(editor).toBeHidden();
+        const after = JSON.parse(await readFile(file, 'utf8'));
+        const rules = after.entries[entry.uid].characterFilter;
+        expect(rules.filter(row => row.oneOfGroup === 'tags')).toHaveLength(2);
+        expect(rules).toContainEqual({ type: 'persona', name: 'test.png', state: 'required' });
+        expect(after.entries[entry.uid].content).toEqual(entry.content);
+    } finally {
+        await writeFile(file, before);
+    }
+});
+
+test('async prompt filters, provider routing and script commands work through existing extension APIs', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+        const { getExtensionPrompt } = await import('/script.js');
+        const { SlashCommandParser } = await import('/scripts/slash-commands/SlashCommandParser.js');
+        const commands = SlashCommandParser.commands;
+        const prompt = await getExtensionPrompt(1, 0, '\n', undefined, false, {
+            show: { value: 'public', position: 1, filter: async () => true },
+            hide: { value: 'private', position: 1, filter: async () => false },
+        });
+        const providers = commands['openrouter-providers'].callback;
+        const old = providers({}, '');
+        const updated = providers({}, '["A","B"]');
+        providers({}, old);
+        return { prompt, updated, registered: ['ask', 'inject', 'regex-preset', 'addswipe', 'trimstart', 'additional-parameters'].filter(name => !commands[name]) };
+    });
+    expect(result).toEqual({ prompt: 'public', updated: '["A","B"]', registered: [] });
 });
