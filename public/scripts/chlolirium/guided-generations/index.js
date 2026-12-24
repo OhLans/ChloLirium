@@ -131,8 +131,9 @@ export function initGuidedGenerations() {
     shortcuts.className = 'chlo-gg-shortcuts';
     shortcuts.setAttribute('aria-label', 'Guided Generations shortcuts');
     shortcuts.setAttribute('role', 'group');
-    document.getElementById('chlo-composer-shortcuts').append(shortcuts);
-    refreshMenus = initComposerMenus(shortcuts, actionButton);
+    const row = document.getElementById('chlo-composer-shortcuts');
+    refreshMenus = initComposerMenus(row, actionButton);
+    row.append(shortcuts);
     shortcuts.append(...[...primaryShortcuts, ...otherShortcuts].map(action => actionButton(action, true)));
     refreshComposer();
 

@@ -578,24 +578,16 @@ body.square-avatars .gg-group-picker-avatar {
     }
 }
 
-.chlo-gg-tabs, .chlo-gg-shortcuts {
+.chlo-gg-tabs {
     display: flex;
     flex-wrap: wrap;
     gap: 5px;
 }
 
-.chlo-gg-shortcuts {
-    flex: none;
-    justify-content: flex-end;
+.chlo-gg-menu-buttons, .chlo-gg-shortcuts {
+    display: flex;
     gap: 2px;
-    margin-inline-start: auto;
-    max-inline-size: 100%;
     color: var(--SmartThemeBodyColor);
-
-    @media screen and (max-width: 1000px) {
-        max-block-size: calc(38px * var(--mobileQRsBarHeight, 2));
-        overflow-y: auto;
-    }
 
     .chlo-settings-button {
         display: grid;
@@ -613,7 +605,28 @@ body.square-avatars .gg-group-picker-avatar {
     }
 }
 
-#qr--bar:has(.qr--button) + .chlo-gg-shortcuts {
+.chlo-gg-menu-buttons {
+    flex: none;
+}
+
+.chlo-gg-shortcuts {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-inline-start: auto;
+    max-inline-size: 100%;
+
+    @media screen and (max-width: 1000px) {
+        max-block-size: calc(38px * var(--mobileQRsBarHeight, 2));
+        overflow-y: auto;
+    }
+}
+
+.chlo-gg-menu-buttons:has(+ #qr--bar:not([hidden]) .qr--button) {
+    border-inline-end: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+    padding-inline-end: 7px;
+}
+
+#qr--bar:not([hidden]):has(.qr--button) + .chlo-gg-shortcuts {
     max-inline-size: 48%;
     border-inline-start: 1px solid color-mix(in srgb, currentColor 20%, transparent);
     padding-inline-start: 7px;
@@ -650,8 +663,8 @@ body.square-avatars .gg-group-picker-avatar {
 }
 
 #chlo-guided-generations [hidden],
-.chlo-gg-shortcuts[hidden],
-.chlo-gg-shortcuts [hidden] {
+:is(.chlo-gg-menu-buttons, .chlo-gg-shortcuts)[hidden],
+:is(.chlo-gg-menu-buttons, .chlo-gg-shortcuts) [hidden] {
     display: none;
 }
 
@@ -736,7 +749,7 @@ body.square-avatars .gg-group-picker-avatar {
     opacity: .8;
 }
 
-.chlo-gg-shortcuts .chlo-gg-trigger[aria-expanded="true"] {
+.chlo-gg-menu-buttons .chlo-gg-trigger[aria-expanded="true"] {
     color: var(--customThemeColor, var(--SmartThemeBodyColor));
     background: color-mix(in srgb, currentColor 12%, transparent);
 }

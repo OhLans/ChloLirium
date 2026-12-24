@@ -66,7 +66,9 @@ export class ButtonUi {
             $(this.render()).fadeIn(animation_duration);
             dragElement($(this.render()));
         } else {
-            this.shortcuts.prepend(this.render());
+            // Keep tab order in sync with the row when rebuilding the reply bar.
+            const next = this.shortcuts.querySelector(':scope > :not([data-before-replies])');
+            this.shortcuts.insertBefore(this.render(), next);
         }
         this.syncBarToggle();
     }

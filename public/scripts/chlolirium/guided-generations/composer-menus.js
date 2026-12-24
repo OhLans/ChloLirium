@@ -55,8 +55,14 @@ function mountMenu({ id, title, groups, setting }, shortcuts, actionButton) {
     return { id, title, button, setting, close };
 }
 
-export function initComposerMenus(shortcuts, actionButton) {
-    const menus = composerMenus.map(config => mountMenu(config, shortcuts, actionButton));
+export function initComposerMenus(row, actionButton) {
+    const group = document.createElement('div');
+    group.className = 'chlo-gg-menu-buttons';
+    group.setAttribute('data-before-replies', '');
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', 'Guided Generations menus');
+    row.prepend(group);
+    const menus = composerMenus.map(config => mountMenu(config, group, actionButton));
     const { button, title } = menus.find(menu => menu.id === 'guides');
     const count = document.createElement('span');
     count.className = 'chlo-gg-count';
@@ -87,6 +93,7 @@ export function initComposerMenus(shortcuts, actionButton) {
             menu.button.hidden = !settings[menu.setting];
             if (menu.button.hidden) menu.close();
         }
+        group.hidden = menus.every(menu => menu.button.hidden);
         count.hidden = !settings.showGuideCount;
         refreshCount();
     };

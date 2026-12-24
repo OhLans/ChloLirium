@@ -388,7 +388,7 @@ test('one chevron folds the guided shortcuts and multiple reply sets without los
         const response = await route.fetch();
         const data = await response.json();
         const settings = JSON.parse(data.settings);
-        settings.extension_settings[guidedKey] = { integrateQrBar: true, showImpersonate1stPerson: true, showSimpleSendButton: false };
+        settings.extension_settings[guidedKey] = { integrateQrBar: true, showGuidedToolsMenu: true, showImpersonate1stPerson: true, showSimpleSendButton: false };
         const names = ['Menus', 'More menus'];
         settings.extension_settings.quickReplyV2 = {
             isEnabled: true, isBarCollapsed: true, showPopoutButton: false,
@@ -406,6 +406,9 @@ test('one chevron folds the guided shortcuts and multiple reply sets without los
     const toggle = page.locator('#qr_toggle_button');
     const replies = page.locator('#qr--bar');
     const guided = page.locator('.chlo-gg-shortcuts');
+    const group = page.getByRole('group', { name: 'Guided Generations menus' });
+    const guides = group.getByRole('button', { name: 'Persistent Guides' });
+    const tools = group.getByRole('button', { name: 'Guided Generations Tools' });
     const draft = page.locator('#send_textarea');
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(replies).toBeHidden();
@@ -425,13 +428,21 @@ test('one chevron folds the guided shortcuts and multiple reply sets without los
     await dialog.getByRole('button', { name: 'Use only these three' }).click();
     await page.locator('#chlo-extensions-close-inspector').click();
     const actions = guided.locator('[data-shortcut]:visible');
-    await expect(guided.getByRole('button', { name: 'Persistent Guides' })).toBeVisible();
+    await expect(guides).toBeVisible();
     expect(await actions.evaluateAll(buttons => buttons.map(b => b.title))).toEqual(['Simple Send', 'Guided Swipe', 'Guided Response']);
     await expect(replies.locator('.qr--button-label')).toHaveText(labels);
     const menus = replies.locator('.qr--button');
     const tops = await menus.evaluateAll(buttons => buttons.map(b => b.getBoundingClientRect().top));
     expect(new Set(tops).size).toBe(1);
-    expect((await guided.boundingBox()).x).toBeGreaterThan((await menus.last().boundingBox()).x);
+    async function checkOrder() {
+        const [book, bookmark, bar, buttons] = await Promise.all([guides, tools, replies, guided].map(item => item.boundingBox()));
+        expect(book.x + book.width).toBeLessThanOrEqual(bookmark.x);
+        expect(bookmark.x + bookmark.width).toBeLessThan(bar.x);
+        expect(bar.x + bar.width).toBeLessThan(buttons.x);
+        await expect(group).toHaveCSS('border-inline-end-width', '1px');
+        await expect(guided).toHaveCSS('border-inline-start-width', '1px');
+    }
+    await checkOrder();
     expect((await page.locator('#chlo-composer-shortcuts').boundingBox()).height).toBeLessThan(42);
     await menus.last().locator('.qr--button-expander').click();
     await expect(page.locator('.ctx-menu')).toBeVisible();
@@ -441,6 +452,7 @@ test('one chevron folds the guided shortcuts and multiple reply sets without los
 
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(actions.last()).toBeInViewport();
+    await checkOrder();
     await menus.last().scrollIntoViewIfNeeded();
     await expect(menus.last()).toBeInViewport();
     await expect(actions.first()).toBeInViewport();
@@ -448,6 +460,7 @@ test('one chevron folds the guided shortcuts and multiple reply sets without los
         && request.postDataJSON().extension_settings.quickReplyV2.isBarCollapsed);
     await toggle.click();
     await expect(guided).toBeHidden();
+    await expect(group).toBeHidden();
     await expect(replies).toBeHidden();
     expect((await saved).postDataJSON().extension_settings[guidedKey]).toMatchObject({
         showSimpleSendButton: true, showImpersonate1stPerson: false, integrateQrBar: true,
@@ -459,6 +472,8 @@ test('one chevron folds the guided shortcuts and multiple reply sets without los
     });
     await toggle.click();
     await expect(replies).toHaveCount(0);
+    await expect(group).toHaveCSS('border-inline-end-width', '0px');
+    await expect(guided).toHaveCSS('border-inline-start-width', '0px');
     await expect(actions).toHaveCount(3);
     await expect(draft).toHaveValue('Keep my draft');
 
@@ -466,9 +481,12 @@ test('one chevron folds the guided shortcuts and multiple reply sets without los
     await page.locator('#chlo-guided-generations-settings').click();
     await dialog.locator('[data-setting="integrateQrBar"]').uncheck();
     await expect(actions).toHaveCount(0);
-    await expect(guided.getByRole('button', { name: 'Persistent Guides' })).toBeVisible();
+    await expect(guides).toBeVisible();
     await expect(toggle).toBeVisible();
     await dialog.getByLabel('Show Persistent Guides').uncheck();
+    await expect(tools).toBeVisible();
+    await dialog.getByLabel('Show Guided Generations Tools').uncheck();
+    await expect(group).toBeHidden();
     await expect(guided).toBeHidden();
     await expect(toggle).toBeHidden();
     await expect(page.locator('#chlo-composer-shortcuts')).toBeHidden();
