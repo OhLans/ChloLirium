@@ -23,16 +23,35 @@ export function initPresetPanel() {
         const saved = JSON.parse(localStorage.getItem('chlo-preset-library-order') ?? '[]');
         if (Array.isArray(saved)) catalogOrder = saved.filter(name => typeof name === 'string');
     } catch { /* Keep the native order if storage is unavailable. */ }
-    const saveCatalogOrder = () => {
-        catalogOrder = [...cards.children].map(card => card.dataset.name);
+    const storeOrder = names => {
+        catalogOrder = names;
         try { localStorage.setItem('chlo-preset-library-order', JSON.stringify(catalogOrder)); } catch { /* Session ordering remains usable. */ }
     };
+    const saveCatalogOrder = () => storeOrder(Array.from(cards.children, card => card.dataset.name));
     const filter = () => {
         const query = search.value.toLocaleLowerCase().trim();
-        for (const card of cards.children) card.hidden = !card.dataset.name.toLocaleLowerCase().includes(query);
-        if ($(cards).data('ui-sortable')) $(cards).sortable('option', 'disabled', Boolean(query));
+        for (const card of cards.children) card.toggleAttribute('hidden', !card.dataset.name.toLocaleLowerCase().includes(query));
+        if ($(cards).sortable('option', 'disabled') !== Boolean(query)) $(cards).sortable('option', 'disabled', Boolean(query));
     };
     search.addEventListener('input', filter);
+
+    // A selection only moves the active marker. Keep the covers, keyboard
+    // focus, and sortable handles intact while the new preset is applied.
+    const active = document.createElement('small');
+    active.className = 'chlo-preset-active';
+    active.textContent = 'Active';
+    const syncSelection = () => {
+        const name = oai_settings.preset_settings_openai;
+        for (const card of cards.children) {
+            const selected = card.dataset.name === name;
+            if (card.classList.contains('selected') === selected) continue;
+            card.classList.toggle('selected', selected);
+            card.querySelector('.chlo-preset-open').setAttribute('aria-pressed', String(selected));
+            if (selected) card.querySelector('.chlo-preset-card-footer').prepend(active);
+            else if (card.contains(active)) active.remove();
+        }
+        updatePresetActions();
+    };
 
     const render = () => {
         const focusName = document.activeElement?.matches('.chlo-preset-open')
@@ -40,23 +59,23 @@ export function initPresetPanel() {
         const options = [...select.options].filter(option => option.value !== 'gui');
         const positions = new Map(catalogOrder.map((name, index) => [name, index]));
         options.sort((a, b) => (positions.get(a.text) ?? Infinity) - (positions.get(b.text) ?? Infinity));
+        active.remove();
         cards.innerHTML = options.map(option => {
-            const selected = option.text === oai_settings.preset_settings_openai;
             const preset = openai_settings[option.value] ?? {};
             const cover = presetCover(preset);
             const format = preset.chlo_preset?.format === 'Loom' ? ' · Loom blocks' : preset.chlo_preset?.format === 'Legacy' ? ' · Legacy' : '';
-            return `<article class="chlo-preset-card${selected ? ' selected' : ''}" data-value="${escapeHtml(option.value)}" data-name="${escapeHtml(option.text)}" aria-label="${escapeHtml(option.text)}">
+            return `<article class="chlo-preset-card" data-value="${escapeHtml(option.value)}" data-name="${escapeHtml(option.text)}" aria-label="${escapeHtml(option.text)}">
                 <span class="chlo-preset-drag" role="button" tabindex="0" aria-label="Reorder ${escapeHtml(option.text)}; use Up or Down arrow keys" title="Drag to reorder presets">⠿</span>
                 <button type="button" class="chlo-preset-cover" aria-label="Change image for ${escapeHtml(option.text)}" title="Change preset image">
                     <i class="fa-solid fa-book-open" aria-hidden="true"></i>
                     ${cover ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
                     <span class="chlo-preset-cover-edit fa-solid fa-camera" aria-hidden="true"></span>
                 </button>
-                <button type="button" class="chlo-preset-open" aria-pressed="${selected}">
+                <button type="button" class="chlo-preset-open" aria-pressed="false">
                     <span class="chlo-preset-name">${escapeHtml(option.text)}</span>
                     <small>${presetBlockCount(preset)} blocks${format}</small>
                 </button>
-                <div class="chlo-preset-card-footer">${selected ? '<small class="chlo-preset-active">Active</small>' : ''}
+                <div class="chlo-preset-card-footer">
                     <div class="chlo-preset-card-buttons">
                         <button type="button" class="menu_button chlo-preset-edit">Edit</button>
                         <button type="button" class="menu_button chlo-preset-delete" aria-label="Delete ${escapeHtml(option.text)}">Delete</button>
@@ -64,27 +83,33 @@ export function initPresetPanel() {
                 </div>
             </article>`;
         }).join('');
-        for (const image of cards.querySelectorAll('img')) image.addEventListener('error', () => image.hidden = true);
         filter();
-        $(cards).sortable({ items: '.chlo-preset-card', handle: '.chlo-preset-drag', axis: 'y', disabled: Boolean(search.value.trim()), update: saveCatalogOrder });
-        for (const handle of cards.querySelectorAll('.chlo-preset-drag')) handle.addEventListener('keydown', event => {
-            if (search.value.trim() || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
-            event.preventDefault();
-            event.stopPropagation();
-            const card = handle.closest('.chlo-preset-card');
-            const sibling = event.key === 'ArrowUp' ? card.previousElementSibling : card.nextElementSibling;
-            if (!sibling) return;
-            if (event.key === 'ArrowUp') sibling.before(card);
-            else sibling.after(card);
-            saveCatalogOrder();
-            handle.focus();
-        });
+        $(cards).sortable('refresh');
+        syncSelection();
         if (focusName) {
             const focusedCard = [...cards.children].find(card => card.dataset.name === focusName && !card.hidden);
             focusedCard?.querySelector('.chlo-preset-open')?.focus({ preventScroll: true });
         }
-        updatePresetActions();
     };
+
+    $(cards).sortable({ items: '.chlo-preset-card', handle: '.chlo-preset-drag', axis: 'y', update: saveCatalogOrder });
+    cards.addEventListener('error', event => {
+        if (event.target instanceof HTMLImageElement) event.target.hidden = true;
+    }, true);
+    cards.addEventListener('keydown', event => {
+        const handle = event.target.closest('.chlo-preset-drag');
+        if (!handle) return;
+        if (search.value.trim() || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const card = handle.closest('.chlo-preset-card');
+        const sibling = event.key === 'ArrowUp' ? card.previousElementSibling : card.nextElementSibling;
+        if (!sibling) return;
+        if (event.key === 'ArrowUp') sibling.before(card);
+        else sibling.after(card);
+        saveCatalogOrder();
+        handle.focus();
+    });
 
     let selection = 0;
     collection.addEventListener('keydown', event => {
@@ -113,7 +138,15 @@ export function initPresetPanel() {
         }
     });
 
-    for (const type of [event_types.OAI_PRESET_CHANGED_AFTER, event_types.PROMPT_PRESET_SAVED, event_types.PRESET_DELETED, event_types.PRESET_RENAMED]) eventSource.on(type, render);
+    eventSource.on(event_types.OAI_PRESET_CHANGED_AFTER, syncSelection);
+    eventSource.on(event_types.PROMPT_PRESET_SAVED, render);
+    eventSource.on(event_types.PRESET_DELETED, syncSelection);
+    eventSource.on(event_types.PRESET_RENAMED, ({ apiId, oldName, newName }) => {
+        if (apiId !== 'openai' || !catalogOrder.includes(oldName)) return;
+        // The native rename saves a new option then deletes the old one.
+        storeOrder(catalogOrder.filter(name => name !== newName).map(name => name === oldName ? newName : name));
+        render();
+    });
     // Native imports and renames also change the select's option list.
     new MutationObserver(render).observe(select, { childList: true, subtree: true, characterData: true });
     render();

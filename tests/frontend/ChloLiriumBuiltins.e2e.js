@@ -1713,6 +1713,74 @@ test.describe('narrow viewport', () => {
     });
 });
 
+for (const width of [1440, 390]) {
+    test(`settings search follows new labels, translations and aliases at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await openTool(page, 'usersettings');
+        const drawer = page.locator('#user-settings-block');
+        const search = drawer.getByRole('searchbox', { name: 'Search settings' });
+        const results = drawer.locator('.chlo-settings-results');
+        await search.fill('QA control');
+        await expect(results).toHaveText('No matching settings.');
+        await drawer.locator('[data-settings-page="general"]').evaluate(root => {
+            root.insertAdjacentHTML('beforeend', `
+                <label for="qa-field">QA control</label><input id="qa-field">
+                <label>QA wrapped<input data-setting-aliases="QA alias"></label>
+            `);
+        });
+        await search.fill('QA');
+        await expect(results.getByRole('button', { name: /^QA control/ })).toBeVisible();
+        await drawer.locator('[for="qa-field"]').evaluate(label => { label.textContent = 'QA translated'; });
+        await search.fill('translated');
+        await expect(results.getByRole('button', { name: /^QA translated/ })).toBeVisible();
+        await search.fill('QA alias');
+        await results.getByRole('button', { name: /^QA wrapped/ }).click();
+        await expect(drawer.getByLabel('QA wrapped')).toBeFocused();
+        await drawer.getByRole('button', { name: 'Back', exact: true }).click();
+        await search.clear();
+        await expect(results).toBeEmpty();
+    });
+
+    test(`Lorebook filters reuse rows and update global badges while filtered at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await openTool(page, 'worldinfo');
+        const search = page.locator('#chlo-lore-book-search');
+        const list = page.locator('#chlo-lore-books');
+        const city = list.locator('[data-lorebook="City notes"]');
+        const row = await city.elementHandle();
+        const option = await page.locator('#chlo-lore-chat-book option[value="City notes"]').elementHandle();
+        await search.fill('NOTES');
+        await expect(list.locator('.chlo-lore-book')).toHaveCount(2);
+        expect(await row.evaluate(node => node.isConnected)).toBe(true);
+        await page.locator('#world_info_depth').evaluate(input => {
+            const original = input.value;
+            for (const value of ['5', original]) {
+                input.value = value;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        });
+        await expect(search).toHaveValue('NOTES');
+        expect(await option.evaluate(node => node.isConnected)).toBe(true);
+        await search.fill('Travel');
+        await expect(city).toHaveCount(0);
+        const global = page.locator('#world_info');
+        const original = await global.evaluate(select => {
+            const selected = $(select).val();
+            const value = Array.from(select.options).find(option => option.text === 'City notes').value;
+            $(select).val([value]).trigger('change');
+            return selected;
+        });
+        await expect(page.locator('#chlo-lore-global-count')).toHaveText('· 1');
+        await search.fill('no-such-book');
+        await expect(list).toHaveText('No lorebooks match your search.');
+        await search.clear();
+        await expect(city.locator('.chlo-lore-badge')).toHaveText('Global');
+        await global.evaluate((select, selected) => { $(select).val(selected).trigger('change'); }, original);
+        await expect(city.locator('.chlo-lore-badge')).toHaveCount(0);
+        expect(await row.evaluate(node => node.isConnected)).toBe(true);
+    });
+}
+
 test('settings overviews route to working controls and search returns to its results', async ({ page }) => {
     const drawer = page.locator('#user-settings-block');
     const back = drawer.getByRole('button', { name: 'Back', exact: true });

@@ -169,9 +169,13 @@ export function initLorebookDrawer({ getChatBook, setChatBook }) {
         writeLorebookDividers(dividers.reverse());
     }
 
+    const bookRows = new Map();
+    let global = new Set();
     let attached = '';
     const globalBooks = () => new Set(Array.from(globalSelect.selectedOptions, option => option.text));
-    function updateBadge(title, name, global) {
+    function updateBadge(name) {
+        const title = bookRows.get(name)?.title;
+        if (!title) return;
         const badges = [name === attached ? t`This chat` : '', global.has(name) ? t`Global` : ''].filter(Boolean);
         title.querySelector('.chlo-lore-badge')?.remove();
         if (badges.length) title.append(node('small', 'chlo-lore-badge', badges.join(' · ')));
@@ -180,16 +184,13 @@ export function initLorebookDrawer({ getChatBook, setChatBook }) {
     function renderBooks() {
         if (draggingLibraryRow) return;
         const options = libraryOptions(bookSelect);
-        const global = globalBooks();
         const query = search.value.trim().toLocaleLowerCase();
         const matches = options.filter(option => option.text.toLocaleLowerCase().includes(query));
-        byId('chlo-lore-global-count').textContent = global.size ? `· ${global.size}` : '';
-        const books = document.createDocumentFragment();
+        const books = [];
         const headings = new Map();
         if (!query) {
-            const names = new Set(options.map(option => option.text));
             for (const divider of readLorebookDividers()) {
-                const anchor = names.has(divider.before) ? divider.before : null;
+                const anchor = bookRows.has(divider.before) ? divider.before : null;
                 if (!headings.has(anchor)) headings.set(anchor, []);
                 headings.get(anchor).push(createDividerRow(divider, {
                     itemSelector: '.chlo-lore-book',
@@ -203,25 +204,23 @@ export function initLorebookDrawer({ getChatBook, setChatBook }) {
             }
         }
         for (const option of matches) {
-            const button = node('button', 'chlo-lore-book');
-            button.type = 'button';
-            button.dataset.lorebook = option.text;
-            const title = node('span', 'chlo-lore-book-title', option.text);
-            updateBadge(title, option.text, global);
-            const handle = icon('book-open', 'chlo-lore-row-icon');
-            handle.title = t`Drag to move or use Alt + Up or Down`;
-            button.append(handle, title, icon('chevron-right'));
-            bindRowMovement(button, button, '.chlo-lore-book', saveLibraryOrder, true);
-            button.addEventListener('click', () => {
-                if (!draggingLibraryRow) openBook(option);
-            });
-            books.append(...(headings.get(option.text) ?? []), button);
+            books.push(...(headings.get(option.text) ?? []), bookRows.get(option.text).button);
         }
-        books.append(...(headings.get(null) ?? []));
+        books.push(...(headings.get(null) ?? []));
         if (!matches.length) {
-            books.append(node('p', 'chlo-lore-muted', options.length ? t`No lorebooks match your search.` : t`Create or import a lorebook to begin.`));
+            books.push(node('p', 'chlo-lore-muted', options.length ? t`No lorebooks match your search.` : t`Create or import a lorebook to begin.`));
         }
-        list.replaceChildren(books);
+
+        // Keep matching buttons mounted. Only visible rows participate in sorting.
+        const visible = new Set(books);
+        for (const row of Array.from(list.children)) {
+            if (!visible.has(row)) row.remove();
+        }
+        let next = list.firstElementChild;
+        for (const row of books) {
+            if (row === next) next = next.nextElementSibling;
+            else list.insertBefore(row, next);
+        }
     }
 
     $(list).sortable({
@@ -265,23 +264,50 @@ export function initLorebookDrawer({ getChatBook, setChatBook }) {
         if (note.textContent !== hint) note.textContent = hint;
     }
 
-    // Chat navigation changes the attachment, not the book list, order or filter.
+    function syncGlobalBooks() {
+        const previous = global;
+        global = globalBooks();
+        if (previous.size !== global.size) byId('chlo-lore-global-count').textContent = global.size ? `· ${global.size}` : '';
+        return previous;
+    }
+
+    // The settings event also fires for every slider input. Only changes to
+    // attachments or global activation affect the Library, even while filtered.
     refreshChatLorebook = () => {
         const previous = attached;
         syncAttachment();
-        if (attached === previous) return;
-        const global = globalBooks();
-        for (const book of [previous, attached]) {
-            if (!book) continue;
-            const title = list.querySelector(`[data-lorebook="${CSS.escape(book)}"] .chlo-lore-book-title`);
-            if (title) updateBadge(title, book, global);
+        const oldGlobal = syncGlobalBooks();
+        const changed = new Set();
+        if (attached !== previous) {
+            changed.add(previous);
+            changed.add(attached);
         }
+        for (const name of oldGlobal) if (!global.has(name)) changed.add(name);
+        for (const name of global) if (!oldGlobal.has(name)) changed.add(name);
+        for (const name of changed) updateBadge(name);
     };
 
     renderLibrary = () => {
         const options = Array.from(bookSelect.options).filter(option => option.value !== '');
         chatSelect.replaceChildren(new Option(t`No lorebook attached`, ''), ...options.map(option => new Option(option.text, option.text)));
         syncAttachment();
+        syncGlobalBooks();
+        bookRows.clear();
+        for (const option of options) {
+            const button = node('button', 'chlo-lore-book');
+            button.type = 'button';
+            button.dataset.lorebook = option.text;
+            const title = node('span', 'chlo-lore-book-title', option.text);
+            const handle = icon('book-open', 'chlo-lore-row-icon');
+            handle.title = t`Drag to move or use Alt + Up or Down`;
+            button.append(handle, title, icon('chevron-right'));
+            bindRowMovement(button, button, '.chlo-lore-book', saveLibraryOrder, true);
+            button.addEventListener('click', () => {
+                if (!draggingLibraryRow) openBook(option);
+            });
+            bookRows.set(option.text, { button, title });
+            updateBadge(option.text);
+        }
         renderBooks();
     };
 
@@ -328,7 +354,7 @@ export function initLorebookDrawer({ getChatBook, setChatBook }) {
     });
 
     search.addEventListener('input', renderBooks);
-    new MutationObserver(renderLibrary).observe(bookSelect, { childList: true });
+    new MutationObserver(renderLibrary).observe(bookSelect, { childList: true, subtree: true, characterData: true });
     renderLibrary();
 }
 

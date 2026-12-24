@@ -235,12 +235,6 @@ body:not(.chlo-memory-markers) #chat .chlo-memory-marker {
     overflow-wrap: anywhere;
 }
 
-.chlo-memory-notice {
-    padding: 8px;
-    border-radius: 8px;
-    border: 1px solid var(--SmartThemeBorderColor);
-}
-
 #chlo-workspace .chlo-memory-scroll nav.sm-tabs {
     padding: 4px;
     gap: 4px;

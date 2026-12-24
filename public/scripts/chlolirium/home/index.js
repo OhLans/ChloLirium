@@ -95,6 +95,7 @@ export function mountHome(panel, chats, openChat) {
     let origin;
     function close(focus = false) {
         sheet.hidden = menu.hidden = true;
+        if (content.childElementCount) content.replaceChildren();
         brand.setAttribute('aria-expanded', 'false');
         if (focus && origin?.isConnected) origin.focus();
     }
@@ -104,7 +105,6 @@ export function mountHome(panel, chats, openChat) {
         sheet.hidden = false;
         sheet.classList.toggle('homeWide', quick);
         assistant.hidden = !quick;
-        content.replaceChildren();
         find('.homeHeading').textContent = title;
         find('.homeClose').focus();
     }
@@ -201,28 +201,37 @@ export function mountHome(panel, chats, openChat) {
         search.placeholder = 'Search characters';
         search.setAttribute('aria-label', search.placeholder);
         const list = node('div', 'homeResults');
-        function filter() {
-            list.replaceChildren();
-            const match = search.value.toLowerCase().trim();
-            const available = characters.filter(c => c.avatar && c.avatar !== 'none' && c.name.toLowerCase().includes(match));
-            for (const character of available) {
-                const item = state.cards.find(c => c.avatar === character.avatar);
-                const button = control('homeOption', character.name, () => {
-                    if (item) return edit(item);
-                    state.cards.push({ avatar: character.avatar });
-                    save();
-                    close(true);
-                    page = Math.floor((visible().length - 1) / 2);
-                    render();
-                });
-                button.append(portrait(character), node('span', '', character.name), node('span', '', item ? '•••' : '+'));
-                list.append(button);
-            }
-            if (!list.childElementCount) list.append(node('p', '', characters.length ? 'No matches' : 'Add a character in Character Management first.'));
+        const placed = new Map(state.cards.map(item => [item.avatar, item]));
+        const rows = [];
+        for (const character of characters) {
+            if (!character.avatar || character.avatar === 'none') continue;
+            const item = placed.get(character.avatar);
+            const button = control('homeOption', character.name, () => {
+                if (item) return edit(item);
+                state.cards.push({ avatar: character.avatar });
+                save();
+                close(true);
+                page = Math.floor((visible().length - 1) / 2);
+                render();
+            });
+            button.append(portrait(character), node('span', '', character.name), node('span', '', item ? '•••' : '+'));
+            rows.push({ button, name: character.name.toLowerCase() });
+            list.append(button);
         }
-        search.oninput = filter;
+        const empty = node('p', '', rows.length ? 'No matches' : 'Add a character in Character Management first.');
+        empty.hidden = rows.length > 0;
+        list.append(empty);
+        search.oninput = () => {
+            const query = search.value.toLowerCase().trim();
+            let found = false;
+            for (const { button, name } of rows) {
+                const match = name.includes(query);
+                button.toggleAttribute('hidden', !match);
+                if (match) found = true;
+            }
+            empty.toggleAttribute('hidden', found);
+        };
         content.append(search, list);
-        filter();
         search.focus();
     }
     find('.homeChoose').onclick = find('.homeAdd').onclick = choose;
@@ -248,8 +257,11 @@ export function mountHome(panel, chats, openChat) {
         if (item.file) choices.add(new Option(item.file, item.file, true, true));
         chat.append(choices);
         void history(item).then(files => {
+            if (!choices.isConnected) return;
             for (const file of files) if (file !== item.file) choices.add(new Option(file, file));
-        }).catch(() => toastr.warning('Could not load conversation names.'));
+        }).catch(() => {
+            if (choices.isConnected) toastr.warning('Could not load conversation names.');
+        });
         const actions = node('div', 'homeRow');
         actions.append(control('homeOption', 'Remove widget', () => {
             state.cards.splice(state.cards.indexOf(item), 1);

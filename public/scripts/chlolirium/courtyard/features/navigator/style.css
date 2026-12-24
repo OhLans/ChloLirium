@@ -131,8 +131,7 @@
         right: 0 !important;
     }
 
-    .rn-nav-button,
-    .rn-top-icon {
+    .rn-nav-button {
         pointer-events: auto !important;
         border: 0;
         color: inherit;
@@ -221,9 +220,7 @@
      * not add a gray selection box or a delayed accent line.
      */
     .rn-nav-button:not(.rn-edge-switch):hover,
-    .rn-top-icon:hover,
-    .rn-nav-button.active,
-    .rn-top-icon.active {
+    .rn-nav-button.active {
         opacity: 1;
         background: transparent !important;
     }

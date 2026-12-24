@@ -179,13 +179,6 @@ body.reduced-motion #chlo-extensions-inspector { transition: none; }
     text-align: start;
 }
 
-.chlo-extensions-group-title {
-    margin: 0;
-    padding: 0 0 6px;
-    border-bottom: 1px solid var(--settings-line);
-    font-weight: 600;
-}
-
 .chlo-extensions-muted {
     margin: 0;
     color: color-mix(in srgb, var(--SmartThemeBodyColor) 75%, transparent);

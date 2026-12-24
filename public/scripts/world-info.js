@@ -6487,7 +6487,7 @@ export function initWorldInfo() {
         setChatBook: setChatLorebook,
     });
     eventSource.on(event_types.CHAT_CHANGED, refreshChatLorebook);
-    eventSource.on(event_types.WORLDINFO_SETTINGS_UPDATED, refreshLorebookLibrary);
+    eventSource.on(event_types.WORLDINFO_SETTINGS_UPDATED, refreshChatLorebook);
     $('#world_info').on('mousedown change', async function (e) {
         // If there's no world names, don't do anything
         if (world_names.length === 0) {

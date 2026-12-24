@@ -385,6 +385,7 @@ test('configuration keeps the native drawer width and a single vertical library'
     const before = await shared(page);
     const sola = page.locator('.chlo-preset-card').filter({ hasText: 'Sola QA' });
     const title = sola.locator('.chlo-preset-open');
+    const cover = await sola.locator('.chlo-preset-cover').elementHandle();
     await title.click();
     await expect(title).toHaveAttribute('aria-pressed', 'true');
     await expect(sola.locator('.chlo-preset-active')).toHaveText('Active');
@@ -396,6 +397,8 @@ test('configuration keeps the native drawer width and a single vertical library'
     await expect(banana.locator('.chlo-preset-open')).toHaveAttribute('aria-pressed', 'true');
     await expect(title).toHaveAttribute('aria-pressed', 'false');
     await expect(banana.locator('.chlo-preset-open')).toBeFocused();
+    expect(await cover.evaluate(node => node.isConnected)).toBe(true);
+    await expect(drawer.locator('.chlo-preset-active')).toHaveCount(1);
     await page.getByRole('searchbox', { name: 'Search presets' }).fill('Sola');
     await expect(page.locator('.chlo-preset-card:visible')).toHaveCount(1);
     await page.getByRole('searchbox', { name: 'Search presets' }).clear();
@@ -1548,6 +1551,27 @@ test('preset rows can be reordered and retain their library order after a reload
     await page.evaluate(() => document.querySelectorAll('dialog[open] .popup-button-ok').forEach(button => button.click()));
     await page.locator('[data-rn-key="aiconfig"]').click();
     expect(await cards.evaluateAll(nodes => nodes.map(node => node.dataset.name))).toEqual(expected);
+});
+
+test('renaming a reordered preset keeps its place in the library after reload', async ({ page }) => {
+    const cards = page.locator('#chlo-preset-cards .chlo-preset-card');
+    const order = () => cards.evaluateAll(rows => rows.map(row => row.dataset.name));
+    const first = await cards.first().getAttribute('data-name');
+    await cards.first().locator('.chlo-preset-drag').press('ArrowDown');
+    const expected = await order();
+    expect(expected[1]).toBe(first);
+    await cards.nth(1).locator('.chlo-preset-edit').click();
+    await openPromptTools(page);
+    await page.locator('[data-preset-manager-rename="openai"]').click();
+    await page.locator('dialog[open] textarea').fill('Reordered QA');
+    await page.locator('dialog[open] .popup-button-ok').click();
+    await expect(page.locator('#chlo-preset-editor-title')).toHaveText('Reordered QA');
+    await page.locator('#openai-tab-btn-presets').click();
+    expected[1] = 'Reordered QA';
+    await expect.poll(order).toEqual(expected);
+    await page.reload();
+    await page.waitForFunction(async () => (await import('/scripts/events.js')).eventSource.autoFireLastArgs.has('app_ready'));
+    await expect.poll(order).toEqual(expected);
 });
 
 test('refreshing the configuration preserves keyboard focus on the active preset tool', async ({ page }) => {

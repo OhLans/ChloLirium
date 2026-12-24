@@ -12,8 +12,7 @@ body.chlo-phone #top-settings-holder #left-nav-panel.chlo-preset-panel {
 #left-nav-panel:not(.chlo-preset-panel) .chlo-config-tabs,
 #left-nav-panel:not(.chlo-preset-panel) .chlo-config-actions > button,
 .chlo-block-action-label, .chlo-block-heading, .chlo-block-organization { display: none; }
-#left-nav-panel.chlo-preset-panel #clickSlidersTips,
-#left-nav-panel.chlo-preset-panel > .topRightInset { display: none !important; }
+#left-nav-panel.chlo-preset-panel #clickSlidersTips { display: none !important; }
 
 #left-nav-panel.chlo-preset-panel #chlo-config-header {
     display: grid;

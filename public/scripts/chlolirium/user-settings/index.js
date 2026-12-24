@@ -16,13 +16,22 @@ const categories = [
     ['advanced', 'Advanced', 'Macros, scripts, diagnostics', 'code'],
 ];
 
-function controlName(node) {
-    if (node.dataset.settingLabel) return node.dataset.settingLabel;
-    const labels = [...(node.labels ?? [])].map(item => item.textContent.trim()).filter(Boolean);
-    const separate = node.id ? document.querySelector(`label[for="${CSS.escape(node.id)}"]`) : null;
-    const row = node.closest('[title]')?.getAttribute('title');
-    return (node.getAttribute('aria-label') || labels[0] || separate?.textContent || node.getAttribute('title')
-        || (node.matches('button, .menu_button') ? node.textContent : '') || row || '').trim();
+// Native labels include both wrapping and external labels. Resolve them in
+// document order once per query so translated and newly mounted fields work.
+function settingLabels(drawer) {
+    const labels = new Map();
+    for (const label of document.getElementsByTagName('label')) {
+        const node = label.htmlFor ? document.getElementById(label.htmlFor) : label.control;
+        if (!node || labels.has(node) || !drawer.contains(node)) continue;
+        const text = label.textContent.trim();
+        if (text) labels.set(node, text);
+    }
+    return labels;
+}
+
+function controlName(node, labels) {
+    return (node.dataset.settingLabel || node.getAttribute('aria-label') || labels.get(node) || node.getAttribute('title')
+        || (node.matches('button, .menu_button') ? node.textContent : '') || node.closest('[title]')?.getAttribute('title') || '').trim();
 }
 
 function expandParents(node, page) {
@@ -132,6 +141,7 @@ export function initUserSettings() {
         heading.textContent = shortcut ? t`Chat appearance` : names[id] ?? 'User Settings';
         home.hidden = id !== 'home';
         results.hidden = id !== 'search';
+        if (id === 'home' && results.childElementCount) results.replaceChildren();
         searchRow.hidden = id !== 'home' && id !== 'search';
         back.hidden = shortcut || id === 'home' || id === 'search';
         appearanceTabs.hidden = !shortcut;
@@ -186,29 +196,32 @@ export function initUserSettings() {
         const term = query.value.trim().toLowerCase();
         trail.length = 0;
         if (!term) { openPage('home', { focus: false }); return; }
-        openPage('search', { focus: false });
-        results.replaceChildren();
+        if (current !== 'search') openPage('search', { focus: false });
+        else scroll.scrollTop = 0;
+        const labels = settingLabels(drawer);
+        const matches = document.createDocumentFragment();
         const seen = new Set();
         for (const [page, root] of Object.entries(pages)) {
             if (page === 'snippets') continue;
             if (names[page].toLowerCase().includes(term)) {
-                results.append(navRow(names[page], () => navigate(page)));
+                matches.append(navRow(names[page], () => navigate(page)));
             }
             for (const node of root.querySelectorAll('input:not([type=hidden]):not([type=file]), select, textarea, button, summary, [id].menu_button')) {
                 if (!isSearchable(node, root)) continue;
-                const name = controlName(node) || (node.tagName === 'SUMMARY' ? node.textContent.trim() : '');
+                const name = controlName(node, labels) || (node.tagName === 'SUMMARY' ? node.textContent.trim() : '');
                 const keywords = [name, node.dataset.settingAliases].filter(Boolean).join(' ').toLowerCase();
                 // Both the interface and a speaker can have Custom CSS and font settings.
                 const key = page === 'speaker-styles' ? page + ':' + name : name;
                 if (!name || seen.has(key) || !keywords.includes(term)) continue;
                 seen.add(key);
-                results.append(navRow(name, () => {
+                matches.append(navRow(name, () => {
                     if (node.id === 'chlo-css-snippets-link') navigate('snippets');
                     else reveal(node, page);
                 }, names[page]));
             }
         }
-        if (!results.childElementCount) results.append(element('p', 'chlo-settings-empty', 'No matching settings.'));
+        if (!matches.childElementCount) matches.append(element('p', 'chlo-settings-empty', 'No matching settings.'));
+        results.replaceChildren(matches);
     }
 
     scroll.append(home, results, ...Object.values(pages));

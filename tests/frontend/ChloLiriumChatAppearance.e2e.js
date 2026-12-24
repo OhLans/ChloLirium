@@ -1852,6 +1852,58 @@ for (const width of [1920, 390]) {
     });
 }
 
+test('Home filters portraits in place and releases them on close at desktop and phone width', async ({ page }) => {
+    const home = page.locator('#chat > .welcomePanel');
+    const search = home.getByRole('searchbox', { name: 'Search characters' });
+    const options = home.locator('.homeResults .homeOption');
+    async function checkPicker() {
+        await expect(options.first()).toBeVisible();
+        const first = await options.first().elementHandle();
+        const name = await first.getAttribute('aria-label');
+        await search.fill('no-such-character');
+        await expect(home.locator('.homeResults .homeOption:visible')).toHaveCount(0);
+        await expect(home.getByText('No matches', { exact: true })).toBeVisible();
+        await search.fill(name.toUpperCase());
+        await expect(options.first()).toBeVisible();
+        expect(await first.evaluate(button => button.isConnected && !button.hidden)).toBe(true);
+        await home.locator('.homeClose').click();
+        await expect(home.locator('.homeContent')).toBeEmpty();
+    }
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await home.locator('.homeAdd').click();
+    await checkPicker();
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.locator('.cm-menu').click();
+    await page.locator('#cm-sidebar').getByRole('button', { name: 'Add character' }).click();
+    await checkPicker();
+});
+
+test('Journal panels fit below the header and its collapsed handle on short phones', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 375, height: 568 });
+    const home = page.locator('#chat > .welcomePanel');
+    const sheet = home.locator('.homeSheet');
+    const edge = page.locator('.cm-edge');
+    async function checkPanel() {
+        await expect(sheet).toBeInViewport({ ratio: 1 });
+        const bounds = await sheet.boundingBox();
+        expect(bounds.y).toBeGreaterThanOrEqual((await edge.boundingBox()).y + 20);
+        await home.locator('.homeClose').click();
+        await expect(sheet).toBeHidden();
+    }
+
+    for (const action of ['.homeIndex', '.homeQuick']) {
+        await openJournalOptions(page);
+        await home.locator(action).click();
+        await checkPanel();
+    }
+    await edge.click();
+    await expect(edge).toHaveAccessibleName('Show header');
+    await home.locator('.homeEdit').first().click();
+    await checkPanel();
+});
+
 test('Journal keeps the selected scene, widgets and shortcuts across reload and phone width', async ({ page }) => {
     test.setTimeout(60_000);
     const home = page.locator('#chat > .welcomePanel');

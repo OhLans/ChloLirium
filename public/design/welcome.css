@@ -298,7 +298,7 @@ body #sheld:has(> #chat > .welcomePanel) {
         cursor: pointer;
     }
     .recentChat:hover { background: var(--home-hover); }
-    .recentChat :is(.avatar, .group_select_avatar) {
+    .recentChat .avatar {
         width: 40px;
         height: 40px;
         border-radius: 50%;
@@ -664,7 +664,15 @@ body.chlo-phone #chat > .welcomePanel {
     &.mobileRecent .homeJournal { display: flex; }
     .homeStage { inset-block: calc(var(--topBarBlockSize) + 10px) calc(111px + var(--cm-bottom)); }
     .homeFooter { bottom: calc(12px + var(--cm-bottom)); }
-    .homePopover { top: calc(var(--topBarBlockSize) + 4px); max-height: calc(100% - var(--topBarBlockSize) - 24px - var(--cm-bottom)); }
+    #homeMenu { top: calc(var(--topBarBlockSize) + 4px); max-height: calc(100% - var(--topBarBlockSize) - 24px - var(--cm-bottom)); }
+    /* The menu drops down. Sheets translate by half their height, so center
+       them in the space between the header grip and the bottom safe area. */
+    .homeSheet {
+        --sheet-start: calc(var(--topBarBlockSize) + 24px);
+        --sheet-end: calc(var(--cm-bottom) + 12px);
+        top: calc((100% + var(--sheet-start) - var(--sheet-end)) / 2);
+        max-height: calc(100% - var(--sheet-start) - var(--sheet-end));
+    }
     .homeCaption { width: calc(100% - 88px); }
     .homeScene { font-size: clamp(20px, 5.9vw, 28px); }
     .homeScene button { min-width: 32px; min-height: 40px; }
