@@ -347,7 +347,7 @@ test('phone edits one page at a time and keeps the existing Quick Reply buttons'
     const barToggle = page.locator('#qr_toggle_button');
     await barToggle.click();
     await expect(quickReplies).toBeHidden();
-    await expect(barToggle).toHaveAccessibleName('Show Quick Reply buttons');
+    await expect(barToggle).toHaveAccessibleName('Show composer shortcuts');
     await barToggle.click();
     await quickReplies.getByRole('button', { name: 'Keep it brief' }).click();
     await expect(composer).toHaveValue('Keep the next reply brief. ');
@@ -424,7 +424,8 @@ test('one chevron folds the guided shortcuts and multiple reply sets without los
     await dialog.getByText('Composer shortcuts', { exact: true }).click();
     await dialog.getByRole('button', { name: 'Use only these three' }).click();
     await page.locator('#chlo-extensions-close-inspector').click();
-    const actions = guided.getByRole('button');
+    const actions = guided.locator('[data-shortcut]:visible');
+    await expect(guided.getByRole('button', { name: 'Persistent Guides' })).toBeVisible();
     expect(await actions.evaluateAll(buttons => buttons.map(b => b.title))).toEqual(['Simple Send', 'Guided Swipe', 'Guided Response']);
     await expect(replies.locator('.qr--button-label')).toHaveText(labels);
     const menus = replies.locator('.qr--button');
@@ -464,6 +465,10 @@ test('one chevron folds the guided shortcuts and multiple reply sets without los
     await openTool(page, 'extensions');
     await page.locator('#chlo-guided-generations-settings').click();
     await dialog.locator('[data-setting="integrateQrBar"]').uncheck();
+    await expect(actions).toHaveCount(0);
+    await expect(guided.getByRole('button', { name: 'Persistent Guides' })).toBeVisible();
+    await expect(toggle).toBeVisible();
+    await dialog.getByLabel('Show Persistent Guides').uncheck();
     await expect(guided).toBeHidden();
     await expect(toggle).toBeHidden();
     await expect(page.locator('#chlo-composer-shortcuts')).toBeHidden();
@@ -710,7 +715,7 @@ async function closeGuidedSettings(page) {
 }
 
 for (const width of [1440, 390]) {
-    test('Guided menus keep the draft, count only guides and persist independently at ' + width, async ({ page }) => {
+    test('Guided menus follow the shortcut arrow and preserve guides and drafts at ' + width, async ({ page }) => {
         test.setTimeout(90000);
         const key = 'GuidedGenerations-Extension';
         // Start with a pre-menu profile and a collapsed Quick Replies row.
@@ -718,7 +723,8 @@ for (const width of [1440, 390]) {
             const response = await route.fetch();
             const data = await response.json();
             const settings = JSON.parse(data.settings);
-            settings.extension_settings[key] = { integrateQrBar: true, depthPromptState: 7 };
+            settings.extension_settings[key] = { integrateQrBar: false, depthPromptState: 7 };
+            settings.extension_settings.quickReplyV2.isEnabled = width === 1440;
             settings.extension_settings.quickReplyV2.isBarCollapsed = true;
             await route.fulfill({ response, json: { ...data, settings: JSON.stringify(settings) } });
         }, { times: 1 });
@@ -730,14 +736,22 @@ for (const width of [1440, 390]) {
         const menu = page.locator('#chlo-gg-guides-menu');
         const draft = page.locator('#send_textarea');
         const run = script => page.evaluate(script => SillyTavern.getContext().executeSlashCommandsWithOptions(script), script);
-        await expect(page.locator('#chlo-composer-shortcuts')).toBeHidden();
-        await expect(button).toBeVisible();
+        const row = page.locator('#chlo-composer-shortcuts');
+        const toggle = page.locator('#qr_toggle_button');
+        await expect(row).toBeHidden();
+        await expect(button).toBeHidden();
+        await expect(toggle).toHaveAccessibleName('Show composer shortcuts');
+        await toggle.click();
+        await expect(row.locator('#chlo-gg-guides-button')).toBeVisible();
+        await expect(badge).toBeVisible();
         await expect(tools).toBeHidden();
         await expect(badge).toHaveText('0');
         await draft.fill('Still writing');
         await button.click();
         await expect(menu).toBeVisible();
         await expect(menu.getByText('Edit guides')).toBeInViewport();
+        const menuBox = await menu.boundingBox();
+        expect(menuBox.y + menuBox.height).toBeLessThanOrEqual((await page.locator('#send_form').boundingBox()).y);
         await menu.getByRole('button', { name: 'Custom guide', exact: true }).click();
         await expect(page.locator('#editGuidesPopup')).toBeVisible();
         await page.locator('#newGuideName').fill('scene');
@@ -746,6 +760,18 @@ for (const width of [1440, 390]) {
         await page.locator('#editGuideSaveButton').click();
         await expect(badge).toHaveText('1');
         await run('/inject id=unrelated position=chat Keep me | /inject id=rules position=chat Rule | /inject id=thinking position=none Disabled');
+        await expect(badge).toHaveText('2');
+        await button.click();
+        await expect(menu).toBeVisible();
+        await toggle.click();
+        await expect(menu).toBeHidden();
+        await expect(button).toBeHidden();
+        await expect(badge).toBeHidden();
+        await expect(draft).toHaveValue('Still writing');
+        await run('/flushinject rules');
+        await toggle.click();
+        await expect(badge).toHaveText('1');
+        await run('/inject id=rules position=chat Rule');
         await expect(badge).toHaveText('2');
         await button.press('Enter');
         await expect(menu.getByRole('button').first()).toBeFocused();
@@ -786,6 +812,14 @@ for (const width of [1440, 390]) {
         await tools.click();
         await expect(menu).toBeHidden();
         const toolsMenu = page.locator('#chlo-gg-tools-menu');
+        await expect(toolsMenu).toBeVisible();
+        await toggle.click();
+        await expect(toolsMenu).toBeHidden();
+        await expect(button).toBeHidden();
+        await expect(tools).toBeHidden();
+        await toggle.click();
+        await expect(row.locator('#chlo-gg-tools-button')).toBeVisible();
+        await tools.click();
         await toolsMenu.getByText('Clear Input').click();
         await expect(draft).toHaveValue('');
         await tools.click();
@@ -820,10 +854,16 @@ for (const width of [1440, 390]) {
         await run('/flushinject unrelated');
         const saved = await guidedMenuSettings(page);
         await saved.getByLabel('Show Persistent Guides').uncheck();
-        await expect.poll(async () => JSON.parse(await readFile(path.join(dataRoot, 'default-user/settings.json'), 'utf8')).extension_settings[key]).toMatchObject({
-            depthPromptState: 7, showGuidedToolsMenu: true, showPersistentGuidesMenu: false, showGuideCount: true, integrateQrBar: true,
+        await closeGuidedSettings(page);
+        await toggle.click();
+        await expect.poll(async () => JSON.parse(await readFile(path.join(dataRoot, 'default-user/settings.json'), 'utf8')).extension_settings).toMatchObject({
+            [key]: { depthPromptState: 7, showGuidedToolsMenu: true, showPersistentGuidesMenu: false, showGuideCount: true, integrateQrBar: false },
+            quickReplyV2: { isBarCollapsed: true },
         });
         await openApp(page, width, 844);
+        await expect(tools).toBeHidden();
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await toggle.click();
         await expect(button).toBeHidden();
         await expect(tools).toBeVisible();
     });

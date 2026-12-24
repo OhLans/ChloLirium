@@ -54,10 +54,11 @@ function actionButton(action, shortcut = false) {
 function refreshComposer() {
     const settings = getGuidedSettings();
     refreshMenus(settings);
-    for (const button of shortcuts.children) {
-        button.hidden = !settings[button.dataset.shortcut];
+    // The individual action switch leaves the two menu choices independent.
+    for (const button of shortcuts.querySelectorAll('[data-shortcut]')) {
+        button.hidden = !settings.integrateQrBar || !settings[button.dataset.shortcut];
     }
-    shortcuts.hidden = !settings.integrateQrBar || !shortcuts.querySelector('button:not([hidden])');
+    shortcuts.hidden = !shortcuts.querySelector('button:not([hidden])');
 }
 
 async function mountView() {
@@ -130,9 +131,9 @@ export function initGuidedGenerations() {
     shortcuts.className = 'chlo-gg-shortcuts';
     shortcuts.setAttribute('aria-label', 'Guided Generations shortcuts');
     shortcuts.setAttribute('role', 'group');
-    shortcuts.append(...[...primaryShortcuts, ...otherShortcuts].map(action => actionButton(action, true)));
     document.getElementById('chlo-composer-shortcuts').append(shortcuts);
-    refreshMenus = initComposerMenus(actionButton);
+    refreshMenus = initComposerMenus(shortcuts, actionButton);
+    shortcuts.append(...[...primaryShortcuts, ...otherShortcuts].map(action => actionButton(action, true)));
     refreshComposer();
 
     document.getElementById('chlo-guided-generations-settings')?.addEventListener('click', event => {

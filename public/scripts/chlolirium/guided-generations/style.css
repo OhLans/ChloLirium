@@ -724,24 +724,6 @@ body.square-avatars .gg-group-picker-avatar {
 .chlo-gg-field textarea { inline-size: 100%; min-inline-size: 0; resize: vertical; }
 .gg-popup-content :is(textarea, select, input) { max-inline-size: 100%; }
 
-/* The two menus belong to the typing bar, independent of the Quick Replies row. */
-#leftSendForm .chlo-gg-trigger {
-    order: 5;
-    position: relative;
-    inline-size: var(--bottomFormBlockSize);
-    block-size: var(--bottomFormBlockSize);
-    border: 0;
-    border-radius: 7px;
-    background: transparent;
-    color: var(--SmartThemeIconColor, inherit);
-    cursor: pointer;
-    padding: 0;
-}
-
-#leftSendForm .chlo-gg-trigger[hidden] {
-    display: none;
-}
-
 #chlo-gg-guides-button { --gg-icon: url('../courtyard/assets/icons/persistent-guides.svg'); }
 #chlo-gg-tools-button { --gg-icon: url('../courtyard/assets/icons/guided-tools.svg'); }
 
@@ -754,15 +736,19 @@ body.square-avatars .gg-group-picker-avatar {
     opacity: .8;
 }
 
-#leftSendForm .chlo-gg-trigger:is(:hover, :focus-visible, [aria-expanded="true"]) {
+.chlo-gg-shortcuts .chlo-gg-trigger[aria-expanded="true"] {
     color: var(--customThemeColor, var(--SmartThemeBodyColor));
     background: color-mix(in srgb, currentColor 12%, transparent);
 }
 
+#chlo-gg-guides-button:has(.chlo-gg-count:not([hidden])) {
+    grid-auto-flow: column;
+    gap: 2px;
+    inline-size: auto;
+    padding-inline: 4px;
+}
+
 .chlo-gg-count {
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline-end: -2px;
     padding-inline: 3px;
     min-inline-size: 14px;
     border-radius: 10px;
@@ -772,8 +758,6 @@ body.square-avatars .gg-group-picker-avatar {
     color: var(--SmartThemeBodyColor);
     pointer-events: none;
 }
-
-.chlo-gg-count[hidden] { display: none; }
 
 .chlo-gg-count.has-guides {
     color: var(--customThemeColor, var(--SmartThemeQuoteColor));
@@ -863,36 +847,5 @@ body.square-avatars .gg-group-picker-avatar {
 @media (max-width: 1000px) {
     .chlo-gg-menu button.chlo-settings-button {
         min-block-size: 42px;
-    }
-
-    /* Leave room for Send and the emoji picker, even with both menus pinned. */
-    #send_form.compact #nonQRFormItems:has(.chlo-gg-trigger:not([hidden])) {
-        grid-template-columns: minmax(0, 1fr) max-content;
-    }
-
-    #send_form.compact #leftSendForm:has(.chlo-gg-trigger:not([hidden])) {
-        column-gap: clamp(0px, 10vw - 38px, 6px);
-        margin-inline-start: -8px;
-        padding-inline-start: 0;
-    }
-
-    #send_form.compact #leftSendForm:has(.chlo-gg-trigger:not([hidden])) > * {
-        flex: 0 1 var(--bottomFormBlockSize);
-        min-inline-size: 0;
-    }
-
-    #send_form.compact #leftSendForm:has(.chlo-gg-trigger:not([hidden])) #quickPersona {
-        margin: 0 !important;
-        aspect-ratio: 1;
-        height: auto;
-    }
-
-    #send_form.compact #nonQRFormItems:has(.chlo-gg-trigger:not([hidden])) #rightSendForm {
-        padding-inline-end: 0;
-        margin-inline-end: -8px;
-    }
-
-    #send_form.compact #nonQRFormItems:has(.chlo-gg-trigger:not([hidden])) #rightSendForm > div {
-        max-inline-size: clamp(26px, 10vw - 5px, var(--bottomFormBlockSize));
     }
 }

@@ -3,7 +3,7 @@ import { eventSource, event_types } from '../../events.js';
 import { composerMenus } from './actions.js';
 import { guideEntries, isActiveGuide } from './scripts/persistentGuides/entries.js';
 
-function mountMenu({ id, title, groups, setting }, actionButton) {
+function mountMenu({ id, title, groups, setting }, shortcuts, actionButton) {
     const button = document.createElement('button');
     const menu = document.createElement('div');
     menu.id = 'chlo-gg-' + id + '-menu';
@@ -19,19 +19,25 @@ function mountMenu({ id, title, groups, setting }, actionButton) {
 
     button.type = 'button';
     button.id = 'chlo-gg-' + id + '-button';
-    button.className = 'chlo-gg-trigger';
+    button.className = 'chlo-settings-button chlo-gg-trigger';
     button.hidden = true;
     button.title = title;
     button.setAttribute('aria-label', title);
     button.setAttribute('aria-expanded', 'false');
     button.setAttribute('aria-controls', menu.id);
-    document.getElementById('leftSendForm').append(button);
+    shortcuts.append(button);
     document.body.append(menu);
 
+    // On phones the shortcut row can sit below the input and its collapse arrow.
+    const composer = shortcuts.closest('#send_form');
+    function offset({ placement }) {
+        if (!placement.startsWith('top')) return [0, 6];
+        return [0, button.getBoundingClientRect().top - composer.getBoundingClientRect().top + 6];
+    }
     const close = bindComposerMenu($(button), $(menu), {
         modifiers: [
-            { name: 'offset', options: { offset: [0, 6] } },
-            { name: 'preventOverflow', options: { padding: 8 } },
+            { name: 'offset', options: { offset } },
+            { name: 'preventOverflow', options: { padding: 8, altAxis: true } },
         ],
     });
     button.addEventListener('click', () => {
@@ -49,8 +55,8 @@ function mountMenu({ id, title, groups, setting }, actionButton) {
     return { id, title, button, setting, close };
 }
 
-export function initComposerMenus(actionButton) {
-    const menus = composerMenus.map(config => mountMenu(config, actionButton));
+export function initComposerMenus(shortcuts, actionButton) {
+    const menus = composerMenus.map(config => mountMenu(config, shortcuts, actionButton));
     const { button, title } = menus.find(menu => menu.id === 'guides');
     const count = document.createElement('span');
     count.className = 'chlo-gg-count';
