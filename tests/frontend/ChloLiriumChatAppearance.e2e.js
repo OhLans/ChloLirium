@@ -959,6 +959,17 @@ test.describe('Phone Recent chats', () => {
         await swipe(list, 0, -90);
         await expect.poll(() => list.evaluate(node => node.scrollTop)).toBeGreaterThan(10);
         await expectAt(moved);
+        await panel.locator('.hideRecentChats').tap();
+        const book = home.locator('.showRecentChats');
+        const origin = await book.boundingBox();
+        await swipe(book, 28, 65);
+        await expect(panel).toBeHidden();
+        const drop = { ...origin, x: origin.x + 28, y: origin.y + 65 };
+        await expectBox(book, drop);
+        await book.tap();
+        await expectAt(moved);
+        await panel.locator('.hideRecentChats').tap();
+        await expectBox(book, drop);
         await touch.detach();
     });
 });
@@ -2829,6 +2840,63 @@ test('Home migrates the second bedroom and retains the saved Journal card', asyn
     await expect(home.getByText('Home by Moonlight')).toHaveCount(0);
 });
 
+async function drag(target, dx, dy) {
+    const { mouse } = target.page();
+    const box = await target.boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await mouse.move(x, y);
+    await mouse.down();
+    await mouse.move(x + dx, y + dy, { steps: 6 });
+    await mouse.up();
+}
+
+async function expectBox(widget, expected) {
+    const actual = await widget.boundingBox();
+    for (const [key, value] of Object.entries(expected)) expect(actual[key], key).toBeCloseTo(value, 0);
+}
+
+test('The Recent chats button and its panel keep independent positions across reload and reset', async ({ page }) => {
+    test.setTimeout(60_000);
+    const home = page.locator('#chat > .welcomePanel');
+    const panel = home.locator('.homeJournal');
+    const book = home.locator('.showRecentChats');
+    const hide = panel.locator('.hideRecentChats');
+    await page.evaluate(() => document.fonts.ready);
+    const original = await panel.boundingBox();
+    await hide.click();
+    const start = await book.boundingBox();
+    await drag(book, 360, -80);
+    await expect(panel).toBeHidden();
+    await expectBox(book, { x: start.x + 360, y: start.y - 80 });
+    await book.press('ArrowUp');
+    const drop = { ...start, x: start.x + 360, y: start.y - 90 };
+    await expectBox(book, drop);
+    await book.click();
+    await expectBox(panel, original);
+    await drag(panel.locator('.recentChatsTitle'), 120, -40);
+    await drag(panel.locator('.homeResize'), 40, 65);
+    const moved = { x: original.x + 120, y: original.y - 40, width: original.width + 40, height: original.height + 65 };
+    await expectBox(panel, moved);
+    await hide.click();
+    await expectBox(book, drop);
+
+    await page.evaluate(async () => (await import('/script.js')).saveSettings());
+    await page.reload();
+    await waitReady(page);
+    await expectBox(book, drop);
+    const stage = await home.locator('.homeStage').boundingBox();
+    await drag(book, stage.width, stage.height);
+    await expectBox(book, { x: stage.x + stage.width - drop.width, y: stage.y + stage.height - drop.height });
+    await book.press('Enter');
+    await expectBox(panel, moved);
+    await hide.click();
+    await home.locator('.homeBrand').click();
+    await home.locator('.homeReset').click();
+    await expectBox(book, start);
+    await book.click();
+    await expectBox(panel, original);
+});
+
 test('Recent chats and portraits move, resize and reset their own sizes independently', async ({ page }) => {
     test.setTimeout(60_000);
     const home = page.locator('#chat > .welcomePanel');
@@ -2836,18 +2904,6 @@ test('Recent chats and portraits move, resize and reset their own sizes independ
     const recent = home.locator('.homeJournal');
     await home.locator('.homePause').click();
     await page.evaluate(() => document.fonts.ready);
-    const drag = async (target, dx, dy) => {
-        const box = await target.boundingBox();
-        const x = box.x + box.width / 2, y = box.y + box.height / 2;
-        await page.mouse.move(x, y);
-        await page.mouse.down();
-        await page.mouse.move(x + dx, y + dy, { steps: 6 });
-        await page.mouse.up();
-    };
-    const expectBox = async (widget, expected) => {
-        const actual = await widget.boundingBox();
-        for (const [key, value] of Object.entries(expected)) expect(actual[key]).toBeCloseTo(value, 0);
-    };
     const originalList = await recent.boundingBox();
     const originalCard = await card.boundingBox();
     await drag(recent.locator('.recentChatsTitle'), 84, -36);

@@ -170,9 +170,12 @@ export function mountHome(panel, chats, openChat) {
     };
 
     const recent = find('.homeJournal');
+    const recentButton = find('.showRecentChats');
     state.recentChats ??= {};
+    state.recentButton ??= {};
     const placeRecent = bindWidget(recent, state.recentChats, find('.recentChatsTitle'), save, phone);
-    const journal = () => find('.showRecentChats').click();
+    const placeRecentButton = bindWidget(recentButton, state.recentButton, recentButton, save, phone);
+    const journal = () => recentButton.click();
     const route = mountJourney(panel, state, save, signal, journal, defaultScene());
     find('.homeIndex').onclick = () => {
         show('Travel to a scene');
@@ -189,7 +192,9 @@ export function mountHome(panel, chats, openChat) {
     find('.homeReset').onclick = () => {
         state.cards.forEach(resetWidget);
         resetWidget(state.recentChats);
+        resetWidget(state.recentButton);
         placeRecent();
+        placeRecentButton();
         save();
         close(true);
         render();
@@ -334,10 +339,12 @@ export function mountHome(panel, chats, openChat) {
         // without resizing the stage. Desktop widgets only need stage changes.
         if (!phone.matches && !entries.some(entry => entry.target === stage)) return;
         placeRecent();
+        placeRecentButton();
         placeCards.forEach(place => place());
     });
     resize.observe(stage);
     resize.observe(recent);
+    resize.observe(recentButton);
     resize.observe(cards);
     const cleanup = new MutationObserver(() => {
         if (panel.isConnected) return;

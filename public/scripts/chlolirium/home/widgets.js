@@ -11,7 +11,7 @@ export function resetWidget(owner) {
 export function bindWidget(widget, owner, handle, save, phone) {
     const stage = widget.closest('.homeStage');
     const grip = widget.querySelector('.homeResize');
-    const recent = widget.classList.contains('homeJournal');
+    const recent = widget.matches('.homeJournal, .showRecentChats');
     const compact = area => Math.round(area.width) < 610 || Math.round(area.height) < 320;
     const key = area => phone?.matches || compact(area) ? 'compactPosition' : 'position';
     const box = () => {
@@ -44,9 +44,8 @@ export function bindWidget(widget, owner, handle, save, phone) {
         }
         const x = position.x * 100, y = position.y * 100;
         if (phone?.matches && !point.height) {
-            // The unsized phone panel is a flex item below the portraits. Keep
-            // its responsive size, but measure movement from the stage origin
-            // just like the absolutely positioned, manually resized panel.
+            // Both the button and the unsized panel are flex items on phones.
+            // Measure movement from the stage origin, independent of the portraits.
             style.inset = '';
             style.transform = `translate(calc(${x}cqw - ${x}% - ${widget.offsetLeft}px), calc(${y}cqh - ${y}% - ${widget.offsetTop}px))`;
             return;
@@ -99,9 +98,11 @@ export function bindWidget(widget, owner, handle, save, phone) {
         save();
     }
 
-    grip.title = 'Drag or use arrow keys to resize. Double-click or press Enter to reset size.';
-    grip.ondblclick = resetSize;
-    for (const target of [handle, grip]) {
+    if (grip) {
+        grip.title = 'Drag or use arrow keys to resize. Double-click or press Enter to reset size.';
+        grip.ondblclick = resetSize;
+    }
+    for (const target of grip ? [handle, grip] : [handle]) {
         const resize = target === grip;
         let start, moved, dx, dy;
         const schedule = createFrameTask(() => {
@@ -138,8 +139,8 @@ export function bindWidget(widget, owner, handle, save, phone) {
             target.addEventListener('touchmove', event => {
                 const touch = contact(event);
                 if (!touch) return;
-                if (event.cancelable) event.preventDefault();
                 move(touch);
+                if (moved && event.cancelable) event.preventDefault();
             }, { passive: false });
             target.ontouchend = target.ontouchcancel = event => {
                 const touch = contact(event);

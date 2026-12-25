@@ -270,13 +270,15 @@ body #sheld:has(> #chat > .welcomePanel) {
     }
     .welcomeHeader { padding: 0 3px 9px 10px; border-bottom: 1px solid var(--SmartThemeBorderColor); margin-bottom: 5px; }
     .recentChatsTitle, .homeHeading { flex: 1; font: 29px/1.1 var(--serif); letter-spacing: -.025em; overflow-wrap: anywhere; }
-    button.recentChatsTitle {
-        justify-content: flex-start;
+    button.recentChatsTitle, button.showRecentChats {
         cursor: grab;
-        border-radius: 6px;
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
         user-select: none;
         touch-action: none;
+        &:active { cursor: grabbing; }
     }
+    button.recentChatsTitle { justify-content: flex-start; border-radius: 6px; }
     .welcomeHeader button:not(.recentChatsTitle), .recentChat button:not(.recentChatInfo), .homeClose, .homeScene button {
         width: 32px;
         height: 32px;
@@ -727,11 +729,7 @@ body.chlo-phone #chat > .welcomePanel {
             span { display: inline; }
         }
         button.homeCharacters { order: -1; }
-        button.recentChatsTitle {
-            min-height: 40px;
-            -webkit-touch-callout: none;
-            -webkit-user-select: none;
-        }
+        button.recentChatsTitle { min-height: 40px; }
         .welcomeRecent { flex: 1; touch-action: pan-y pinch-zoom; }
         .homeJournal:not(.homeSized) {
             position: relative;
