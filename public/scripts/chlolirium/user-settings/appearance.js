@@ -307,7 +307,10 @@ export function populateAppearance(pages, navRow, navigate) {
     const background = fold(colors, 'Interface effects').body;
     nativeRange(background, 'font_scale', 'Interface text scale');
     nativeRange(background, 'blur_strength', 'Menu blur');
-    move(background, check('fast_ui_mode'), check('background_thumbnails_animation'));
+    const blurHelp = element('small', 'chlo-appearance-note', t`This also turns off chat blur. To keep it, leave this unchecked and set Menu blur to 0.`);
+    blurHelp.id = 'chlo-blur-help';
+    byId('fast_ui_mode').setAttribute('aria-describedby', blurHelp.id);
+    move(background, check('fast_ui_mode'), blurHelp, check('background_thumbnails_animation'));
     const navigation = fold(colors, 'Navigation & portraits').body;
     move(navigation, check('auto_hide_navigator_buttons'), check('show_collapsed_portraits'), check('hotswapEnabled'));
     addByCategory(navigation, 'navigation');

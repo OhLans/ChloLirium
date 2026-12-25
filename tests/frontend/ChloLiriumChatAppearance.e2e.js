@@ -3771,23 +3771,57 @@ test('Echo Canvas frames the portrait and prose below each speaker on desktop an
     await expect(turns.last()).toHaveCSS('margin-top', '0px');
 });
 
-test('Bottom fade tracks the glass surface while scrolling on desktop and phone', async ({ page }) => {
+test('Menu blur can clear both bars while No Blur Effect also clears the chat', async ({ page }) => {
+    await seedConversation(page);
+    const drawer = await openAppearance(page);
+    await drawer.getByRole('button', { name: 'Cards', exact: true }).click();
+    await drawer.getByRole('button', { name: 'Theme & Colors', exact: true }).click();
+    await drawer.getByText('Interface effects', { exact: true }).click();
+    const global = drawer.locator('#fast_ui_mode');
+    const menu = drawer.locator('#blur_strength');
+    const value = drawer.locator('#blur_strength_counter');
+    const card = page.locator('#chat > .mes:last-child .mes_text');
+    const bars = ['#rn-top-bar', '#rn-left-rail'];
+    await value.fill('8');
+    await value.press('Tab');
+    for (const id of bars) await expect(page.locator(id)).toHaveCSS('backdrop-filter', 'blur(8px)');
+    await expect(card).toHaveCSS('backdrop-filter', 'blur(12px)');
+    await expect(global).toHaveAccessibleDescription(/Menu blur to 0/);
+    await global.check();
+    await expect(menu).toBeDisabled();
+    await expect(value).toBeDisabled();
+    for (const id of bars) await expect(page.locator(id)).toHaveCSS('backdrop-filter', 'none');
+    await expect(card).toHaveCSS('backdrop-filter', 'none');
+    const tab = name => drawer.getByRole('button', { name, exact: true }).click();
+    await tab('Chat Interface');
+    await expandAppearance(drawer, 'Glass');
+    await expect(drawer.getByText(/To restore chat blur/)).toBeVisible();
+    await tab('Theme & Colors');
+    await global.uncheck();
+    await expect(value).toHaveValue('8');
+    await value.fill('0');
+    await value.press('Tab');
+    await expect(menu).toHaveValue('0');
+    for (const id of bars) await expect(page.locator(id)).toHaveCSS('backdrop-filter', /^(?:none|blur\(0px\))$/);
+    await expect(card).toHaveCSS('backdrop-filter', 'blur(12px)');
+});
+
+test('Bottom fade follows the card background without masking the text on desktop and phone', async ({ page }) => {
     test.setTimeout(90_000);
     await seedConversation(page, true, false, 44);
     const drawer = await openAppearance(page);
     const chat = page.locator('#chat');
     const style = drawer.locator('#chat_display');
+    const fade = drawer.locator('#atelier-fade');
     await drawer.getByRole('button', { name: 'Cards', exact: true }).click();
     for (const [name, selector, width] of [
-        ['Echo', '.mes_text', 1440], ['Hush', '', 1440],
+        ['Echo', '.mes_text', 1440], ['Hush', '', 1440], ['Bubbles', '.mes_text', 1440],
         ['Tide', '.mes_text > p', 390], ['Muse', '.mes_text', 390],
     ]) {
         await page.setViewportSize({ width, height: 844 });
         await style.selectOption(name);
         await expandAppearance(drawer, 'Details');
-        const fade = drawer.locator('#atelier-fade');
         await fade.check();
-        await expect(chat).toHaveCSS('mask-image', 'none');
         const surface = chat.locator(':scope > .mes:last-child ' + selector).first();
         await expect(surface).toHaveCSS('backdrop-filter', /blur/);
         for (const offset of [86, 167]) {
@@ -3795,30 +3829,48 @@ test('Bottom fade tracks the glass surface while scrolling on desktop and phone'
                 const chat = document.getElementById('chat');
                 chat.scrollTop += el.getBoundingClientRect().top - chat.getBoundingClientRect().bottom + offset;
             }, offset);
-            await expect(surface, name).toHaveCSS('mask-image', /linear-gradient/);
-            // The moving midpoint of the two-height mask should always be
-            // 12px above the scrollport bottom, even for very long messages.
+            await expect(surface, name).toHaveCSS('background-image', /linear-gradient/);
+            // The first gradient stop tracks the bottom of the viewport
+            // even when a single paragraph is taller than the entire chat.
             await expect.poll(() => surface.evaluate(el => {
                 const box = el.getBoundingClientRect();
-                const css = getComputedStyle(el);
-                const shift = (box.height + 24) * parseFloat(css.maskPosition.split(' ')[1]) / 100;
-                const middle = box.bottom + 12 - shift;
-                return Math.abs(document.getElementById('chat').getBoundingClientRect().bottom - middle - 12);
+                const stop = CSSNumericValue.parse(getComputedStyle(el).getPropertyValue('--chlo-fade-start'));
+                const y = [...stop.toSum('percent', 'px').values].reduce((top, term) =>
+                    top + term.value * (term.unit === 'percent' ? box.height / 100 : 1), box.top);
+                return Math.abs(document.getElementById('chat').getBoundingClientRect().bottom - y - 12);
             }), { message: name }).toBeLessThan(1.5);
+            const text = chat.locator(':scope > .mes:last-child .mes_text > p').first();
+            expect(await text.evaluate(el => {
+                for (let node = el; node.id !== 'sheld'; node = node.parentElement) {
+                    const css = getComputedStyle(node);
+                    if (css.maskImage !== 'none' || css.filter !== 'none' || css.opacity !== '1') return node.className;
+                }
+                return null;
+            }), name).toBeNull();
         }
+        // A card which has scrolled past the band keeps its ordinary fill.
+        await chat.evaluate(el => { el.scrollTop = el.scrollHeight; });
+        await expect(surface).toHaveCSS('background-image', 'none');
+        await surface.evaluate(el => el.scrollIntoView({ block: 'center' }));
+        await expect(surface).toHaveCSS('background-image', /linear-gradient/);
         await fade.uncheck();
-        await expect(surface).toHaveCSS('mask-image', 'none');
+        await expect(surface).toHaveCSS('background-image', 'none');
     }
+    await fade.check();
+    const reduce = await reducedTransparency(page);
+    await reduce(true);
+    await expect(fade).toBeHidden();
+    await expect(chat.locator('.mes:last-child .mes_text')).toHaveCSS('background-image', 'none');
+    await reduce(false);
+    await expect(fade).toBeChecked();
     await drawer.getByRole('button', { name: 'Air', exact: true }).click();
     await expandAppearance(drawer, 'Details');
-    await drawer.getByLabel('Fade bottom edge', { exact: true }).check();
-    await expect(chat).toHaveCSS('mask-image', 'none');
-    const airText = chat.locator('.mes:last-child .mes_text');
-    await airText.evaluate(el => el.scrollIntoView({ block: 'center' }));
-    await expect(airText).toHaveCSS('mask-image', /linear-gradient/);
+    await expect(fade).toBeHidden();
+    await expect(page.locator('#sheld')).not.toHaveClass(/atelier-fade/);
+    await expect(chat.locator('.mes:last-child .mes_text')).toHaveCSS('mask-image', 'none');
 });
 
-test('Canvas keeps blur inside messages and saves area blur and fading for detached surfaces', async ({ page }) => {
+test('Canvas keeps blur inside messages and saves area blur and fading for Cards', async ({ page }) => {
     await seedConversation(page, true);
     const drawer = await openAppearance(page);
     const shell = page.locator('#sheld');

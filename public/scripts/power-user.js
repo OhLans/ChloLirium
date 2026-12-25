@@ -1051,13 +1051,7 @@ async function CreateZenSliders(elmnt) {
 function switchUiMode() {
     $('body').toggleClass('no-blur', power_user.fast_ui_mode);
     $('#fast_ui_mode').prop('checked', power_user.fast_ui_mode);
-    if (power_user.fast_ui_mode) {
-        $('#blur-strength-block').css('opacity', '0.2');
-        $('#blur_strength').prop('disabled', true);
-    } else {
-        $('#blur-strength-block').css('opacity', '1');
-        $('#blur_strength').prop('disabled', false);
-    }
+    $('#blur_strength, #blur_strength_counter').prop('disabled', power_user.fast_ui_mode);
 }
 
 function toggleWaifu() {

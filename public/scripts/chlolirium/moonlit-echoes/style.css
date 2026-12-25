@@ -1053,7 +1053,7 @@ body:is(.echostyle, .whisperstyle, .veilstyle, .hushstyle, .ripplestyle) #chat .
    artwork and text sharp, even when the panel blur is turned up. */
 body:is([data-chat-surface="cards"], [data-chat-surface="canvas"]).echostyle #chat .mes:not(.smallSysMes) .mes_text,
 body:is([data-chat-surface="cards"], [data-chat-surface="canvas"]):is(.whisperstyle, .veilstyle, .ripplestyle, .hushstyle) #chat .mes:not(.smallSysMes) {
-    background: var(--chlo-message-fill) !important;
+    background: var(--chlo-edge-fill, var(--chlo-message-fill)) !important;
     backdrop-filter: var(--chlo-chat-panel-blur);
     -webkit-backdrop-filter: var(--chlo-chat-panel-blur);
 }
@@ -1450,7 +1450,7 @@ body.tidestyle #chat .mes:not(.smallSysMes) .mes_text > :is(p, pre, blockquote, 
     }
     --chlo-thread-radius: var(--chlo-chat-corners, 18px);
     box-sizing: border-box;
-    background: var(--chlo-message-fill);
+    background: var(--chlo-edge-fill, var(--chlo-message-fill));
     border: 1px solid var(--chlo-chat-line);
     border-radius: var(--chlo-thread-radius);
     border-start-start-radius: min(6px, var(--chlo-thread-radius));
@@ -3016,32 +3016,39 @@ body[data-chat-surface="air"].tidestyle #chat .mes[is_user="true"]:not(.smallSys
 
 body.ripplestyle #sheld.atelier-still #chat .mes .chlo-artwork::before { position: relative; }
 
-/* Masking the scrollport isolates its descendants from the wallpaper and
-   breaks glass. Fade each painted surface only while it crosses the bottom
-   24px. Echo and Bubbles paint the text box, Tide paints each paragraph. */
-@keyframes chlo-bottom-edge {
-    0%, 100% {
-        mask-image: linear-gradient(black calc(50% - 12px), transparent calc(50% + 12px));
-        mask-size: 100% calc(200% + 24px);
-    }
-    /* The mask has two message heights plus the fade band. Shifting it by
-       one message height + 24px cancels the scroll over exactly that range. */
-    from { mask-position: 0 100%; }
-    to { mask-position: 0 0; }
+/* Fade only the card tint. A mask on the card also fades its text, and
+   masking #chat prevents the glass from sampling the wallpaper. */
+@property --chlo-fade-start {
+    syntax: "<length-percentage>";
+    inherits: false;
+    initial-value: 100%;
 }
-@supports (animation-timeline: view(block 0px)) and (animation-range: entry-crossing 0% entry-crossing calc(100% + 24px)) {
-    /* The native overflow-x: hidden would make the inner block the
-       nearest scroll container, even though only #chat scrolls. */
-    body:is(.bubblechat, .tidestyle) #sheld.atelier-fade > #chat > .mes > .mes_block { overflow: clip; }
-    body:not(.echostyle, .bubblechat, .tidestyle) #sheld.atelier-fade > #chat > .mes,
-    body:is(.echostyle, .bubblechat, .tidestyle) #sheld.atelier-fade > #chat > .mes > .mesAvatarWrapper,
-    body:is(.echostyle, .bubblechat, .tidestyle) #sheld.atelier-fade > #chat > .mes > .mes_block > :not(.mes_text, :empty),
-    body:is(.echostyle, .bubblechat) #sheld.atelier-fade > #chat > .mes > .mes_block > .mes_text,
-    body.tidestyle #sheld.atelier-fade > #chat > .mes > .mes_block > .mes_text:not(:has(> *)),
-    body.tidestyle #sheld.atelier-fade > #chat > .mes > .mes_block > .mes_text > * {
-        animation: chlo-bottom-edge auto linear;
-        animation-timeline: view(block 0px);
-        animation-range: entry-crossing 0% entry-crossing calc(100% + 24px);
+@keyframes chlo-bottom-edge {
+    /* Hold the gradient at the bottom of the visible chat.
+       Its first stop travels one card height plus the 12px band. */
+    /* Outside this range the missing span makes --chlo-edge-fill fall
+       back to the original solid fill, avoiding gradients on other cards. */
+    0%, 100% { --chlo-fade-span: 18px; }
+    from { --chlo-fade-start: -12px; }
+    to { --chlo-fade-start: 100%; }
+}
+@media not (prefers-reduced-transparency: reduce) {
+    @supports (animation-timeline: view(block 0px)) and (animation-range: entry-crossing 0% entry-crossing calc(100% + 12px)) {
+        /* overflow-x: hidden would make the inner block the nearest
+           scroll container, even though only #chat scrolls. */
+        body:is(.bubblechat, .tidestyle) #sheld.atelier-fade > #chat > .mes > .mes_block { overflow: clip; }
+        body:is(.whisperstyle, .veilstyle, .ripplestyle, .hushstyle) #sheld.atelier-fade > #chat > .mes:not(.smallSysMes),
+        body:is(.echostyle, .bubblechat) #sheld.atelier-fade > #chat > .mes:not(.smallSysMes) > .mes_block > .mes_text,
+        body.tidestyle #sheld.atelier-fade > #chat > .mes:not(.smallSysMes) > .mes_block > .mes_text:not(:has(> *)),
+        body.tidestyle #sheld.atelier-fade > #chat > .mes:not(.smallSysMes) > .mes_block > .mes_text > * {
+            /* The last stop sits 6px below the viewport, retaining a third
+               of the tint behind even the lowest visible line. */
+            --chlo-edge-fill: linear-gradient(var(--chlo-message-fill) var(--chlo-fade-start),
+                transparent calc(var(--chlo-fade-start) + var(--chlo-fade-span))) border-box;
+            animation: chlo-bottom-edge auto linear;
+            animation-timeline: view(block 0px);
+            animation-range: entry-crossing 0% entry-crossing calc(100% + 12px);
+        }
     }
 }
 #chat .mes:not(.smallSysMes) {

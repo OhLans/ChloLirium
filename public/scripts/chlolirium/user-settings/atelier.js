@@ -136,6 +136,9 @@ export function mountAtelier(root, fold) {
         updates.push((v, own) => clear.toggleAttribute('hidden', !keys.some(key => Object.hasOwn(own, key))));
     }
 
+    const reducedTransparency = matchMedia('(prefers-reduced-transparency: reduce)');
+    const warning = element('small', 'chlo-appearance-note');
+    sections.Glass.append(warning);
     const area = group(sections.Glass, 'Reading area');
     toggle(area, 'areaOn', 'Chat area blur');
     const effect = element('div', 'atelier-stack');
@@ -145,8 +148,6 @@ export function mountAtelier(root, fold) {
     slide(effect, 'areaSpread', 'Extra width per side', ' px');
     slide(effect, 'areaDim', 'Dim chat area');
     toggle(effect, 'areaComposer', 'Include composer');
-    const warning = element('small', 'chlo-appearance-note', 'Blur is disabled by the interface or system transparency setting.');
-    area.append(warning);
     const panels = group(sections.Glass, 'Message panels');
     toggle(panels, 'glass', 'Panel glass');
     const glass = element('div', 'atelier-stack');
@@ -223,7 +224,7 @@ export function mountAtelier(root, fold) {
     toggle(page, 'ribbon', 'Reading ribbon');
     const conversation = group(sections.Details, 'Conversation');
     toggle(conversation, 'showTitle', 'Chapter title');
-    const supportsFade = CSS.supports('animation-timeline: view(block 0px)') && CSS.supports('animation-range: entry-crossing 0% entry-crossing calc(100% + 24px)');
+    const supportsFade = CSS.supports('animation-timeline: view(block 0px)') && CSS.supports('animation-range: entry-crossing 0% entry-crossing calc(100% + 12px)');
     const fade = toggle(conversation, 'fade', 'Fade bottom edge');
     fade.querySelector('input').dataset.settingAliases = 'Fade chat edges, Chat Field Gradient Blur';
     toggle(conversation, 'marks', 'Checkpoint buttons');
@@ -302,11 +303,14 @@ export function mountAtelier(root, fold) {
         undo.toggleAttribute('disabled', !historyAvailable(false));
         redo.toggleAttribute('disabled', !historyAvailable(true));
         area.toggleAttribute('hidden', v.surface === 'canvas');
-        fade.toggleAttribute('hidden', !supportsFade || v.surface === 'canvas');
+        fade.toggleAttribute('hidden', !supportsFade || v.surface !== 'cards' || reducedTransparency.matches);
         panelBlur.toggleAttribute('hidden', style === 2);
         blurNote.toggleAttribute('hidden', panelBlur.hidden || v.surface !== 'canvas');
         effect.toggleAttribute('hidden', !v.areaOn);
-        warning.toggleAttribute('hidden', !document.body.classList.contains('no-blur') && !matchMedia('(prefers-reduced-transparency: reduce)').matches);
+        warning.toggleAttribute('hidden', !document.body.classList.contains('no-blur') && !reducedTransparency.matches);
+        if (!warning.hidden) setText(warning, reducedTransparency.matches
+            ? 'Your system’s reduced transparency setting disables chat blur.'
+            : 'To restore chat blur, uncheck No Blur Effect in Theme & Colors → Interface effects.');
         panels.toggleAttribute('hidden', v.surface === 'air');
         setText(panels.firstChild, v.surface === 'canvas' ? 'Canvas' : 'Message panels');
         glass.toggleAttribute('hidden', !v.glass);
@@ -336,6 +340,6 @@ export function mountAtelier(root, fold) {
     document.getElementById('fast_ui_mode')?.addEventListener('change', syncAppearanceControls);
     eventSource.on(event_types.UI_THEME_CHANGED, syncAppearanceControls);
     matchMedia('(max-width: 1000px)').addEventListener('change', syncAppearanceControls);
-    matchMedia('(prefers-reduced-transparency: reduce)').addEventListener('change', syncAppearanceControls);
+    reducedTransparency.addEventListener('change', syncAppearanceControls);
     return sections;
 }

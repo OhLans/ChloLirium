@@ -355,8 +355,9 @@ the chat and review it again.
   picker tint and opacity. The left rail follows the top bar by default, and
   both navigation bars use Menu blur under Interface effects. The emoji
   picker keeps its own blur control and can follow the top bar's tint or use
-  its own. UI themes preserve these choices. No Blur Effect turns off all
-  backdrop blur.
+  its own. UI themes preserve these choices. **No Blur Effect** turns off
+  backdrop blur throughout the interface, including chat. To clear menus
+  and bars while keeping chat blur, leave it off and set **Menu blur** to 0.
 
 ## Chat appearance
 
@@ -377,9 +378,11 @@ the same layout regardless of the chat style or surface.
 and let long messages grow with the chat width.
 **Document** uses the theme's Chat panel color, opacity and blur.
 
-On Cards and Air, **Message Details → Fade bottom edge** softens the last
-24 pixels of the visible chat. The upper edge, message opacity and panel
-blur stay unchanged. Browsers without scroll-driven CSS animations omit this option.
+On Cards, **Message Details → Fade bottom edge** fades the card tint
+in the bottom 12 pixels of the chat as you scroll. Text, portraits, controls
+and panel blur stay unchanged. Air has no card tint. The option is hidden
+when your system reduces transparency or your browser lacks scroll-driven
+CSS animations.
 
 **Hide avatars in this style** only affects the selected style. Echo's large
 message illustrations remain when its small avatars are hidden. **Message

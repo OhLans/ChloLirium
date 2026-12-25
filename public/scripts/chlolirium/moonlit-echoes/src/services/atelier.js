@@ -221,7 +221,7 @@ export function paintLook(shell, v, prefs = {}) {
     }
     for (const [key, flag] of Object.entries({
         focus: detached && v.areaOn, include: detached && v.areaComposer, still: v.follow === false, anonymous: v.showNames === false,
-        bold: v.bold, italic: v.italic, fade: detached && v.fade, line: v.line, para: v.para !== undefined,
+        bold: v.bold, italic: v.italic, fade: v.surface === 'cards' && v.fade, line: v.line, para: v.para !== undefined,
         font: v.font, size: v.fontSize, align: v.align, ink: overrides.ink, accent: overrides.quoteInk,
         'shadow-ink': overrides.shadowInk, 'name-ink': overrides.nameInk, 'italic-ink': overrides.italicInk, 'underline-ink': overrides.underlineInk,
         names: v.nameFont || v.nameSize,
