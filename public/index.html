@@ -3003,7 +3003,7 @@
                         </div>
                         <div id="chlo-theme-settings"></div>
                         <details id="chlo-identity-settings">
-                            <summary data-i18n="Navigation portraits">Navigation portraits</summary>
+                            <summary data-i18n="Top bar portraits and switcher">Top bar portraits and switcher</summary>
                             <label class="checkbox_label"><input id="chlo-character-portrait" type="checkbox"><span data-i18n="Show character portrait">Show character portrait</span></label>
                             <label class="checkbox_label"><input id="chlo-persona-portrait" type="checkbox"><span data-i18n="Show persona portrait">Show persona portrait</span></label>
                             <label class="checkbox_label"><input id="chlo-favorites-first" type="checkbox"><span data-i18n="Show favorites first in character switcher">Show favorites first in character switcher</span></label>
@@ -3212,7 +3212,15 @@
                                     <input id="show_swipe_num_all_messages" type="checkbox" />
                                     <small data-i18n="Swipe # for All Messages">Swipe # for All Messages</small>
                                 </label>
-                                <label for="hotswapEnabled" class="checkbox_label" title="In the Character Management panel, show quick selection buttons for favorited characters." data-i18n="[title]In the Character Management panel, show quick selection buttons for favorited characters">
+                                <label for="auto_hide_navigator_buttons" class="checkbox_label" title="Hover anywhere along the collapsed top or left strip to reveal its button.">
+                                    <input id="auto_hide_navigator_buttons" type="checkbox" />
+                                    <small data-i18n="Auto-hide navigator buttons">Auto-hide navigator buttons</small>
+                                </label>
+                                <label for="show_collapsed_portraits" class="checkbox_label">
+                                    <input id="show_collapsed_portraits" type="checkbox" />
+                                    <small data-i18n="Show bottom portraits when collapsed">Show bottom portraits when collapsed</small>
+                                </label>
+                                <label for="hotswapEnabled" class="checkbox_label" title="Show favorite characters in the navigator.">
                                     <input id="hotswapEnabled" type="checkbox" />
                                     <small data-i18n="Characters Hotswap">Characters Hotswap</small>
                                 </label>
@@ -3220,11 +3228,6 @@
                                     <input id="zoomed_avatar_magnification" type="checkbox" />
                                     <small data-i18n="Avatar Hover Magnification">Avatar Hover Magnification</small>
                                     <i title="Enables a magnification effect on hover when you display the zoomed avatar after clicking an avatar's image in chat." data-i18n="[title]Enables a magnification effect on hover when you display the zoomed avatar after clicking an avatar's image in chat." class="right_menu_button fa-solid fa-circle-exclamation"></i>
-                                </label>
-                                <label for="bogus_folders" class="checkbox_label" title="Show tagged character folders in the character list." data-i18n="[title]Show tagged character folders in the character list">
-                                    <input id="bogus_folders" type="checkbox" />
-                                    <small data-i18n="Tags as Folders">Tags as Folders</small>
-                                    <i title="Recent change: Tags must be marked as folders in the Tag Management menu to appear as such. Click here to bring it up." data-i18n="[title]Tags_as_Folders_desc" class="tags_view right_menu_button fa-solid fa-circle-exclamation"></i>
                                 </label>
                                 <label for="click_to_edit" class="checkbox_label" title="Click the message text in the chat log to edit it." data-i18n="[title]Click the message text in the chat log to edit it.">
                                     <input id="click_to_edit" type="checkbox" />
@@ -3273,10 +3276,6 @@
                             <label data-i18n="[title]Allow animations for WEBP backgrounds. This is only a change for the selection menu." for="background_thumbnails_animation" class="checkbox_label" title="Allow animations for WEBP backgrounds. This is only a change for the selection menu.">
                                 <input id="background_thumbnails_animation" type="checkbox" />
                                 <small data-i18n="Animated background thumbnails">Animated background thumbnails</small>
-                            </label>
-                            <label class="checkbox_label" for="show_card_avatar_urls" title="Show actual file names on the disk, in the characters list display only." data-i18n="[title]Show actual file names on the disk, in the characters list display only">
-                                <input id="show_card_avatar_urls" type="checkbox" />
-                                <small data-i18n="Show avatar filenames">Show avatar filenames</small>
                             </label>
                             <label class="checkbox_label" for="spoiler_free_mode" title="Hide character definitions from the editor panel behind a spoiler button." data-i18n="[title]Hide character definitions from the editor panel behind a spoiler button">
                                 <input id="spoiler_free_mode" type="checkbox" />

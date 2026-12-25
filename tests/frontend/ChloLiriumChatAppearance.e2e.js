@@ -206,6 +206,66 @@ async function expandAppearance(drawer, key) {
     await expect(section).toHaveJSProperty('open', true);
 }
 
+test('Theme & Colors saves independent collapsed navigator preferences without changing the top portraits', async ({ page }) => {
+    test.setTimeout(90_000);
+    await seedConversation(page);
+    const drawer = await openAppearance(page);
+    const colors = drawer.locator('[data-settings-page="appearance-colors"]');
+    for (const id of ['hotswapEnabled', 'cts-favoriteSymbol', 'cts-checkbox-favoriteSymbolAnimation', 'toastr_position', 'reduced_motion', 'play_message_sound', 'font_scale', 'blur_strength']) {
+        await expect(colors.locator('#' + id)).toHaveCount(1);
+    }
+    await expect(drawer.locator('#show_card_avatar_urls, #bogus_folders, [data-appearance-setting="customCSS-ChatGradientBlur"], [data-appearance-setting="enableMobile-horizontal_hotswap"]')).toHaveCount(0);
+    await drawer.getByRole('button', { name: 'Theme & Colors', exact: true }).click();
+    await colors.getByText('Navigation & portraits', { exact: true }).click();
+    const auto = colors.getByLabel('Auto-hide navigator buttons');
+    const portraits = colors.getByLabel('Show bottom portraits when collapsed');
+    await expect(auto).toBeChecked();
+    await expect(portraits).toBeChecked();
+    const hotswap = colors.locator('#hotswapEnabled');
+    await hotswap.uncheck();
+    await expect(page.locator('body')).toHaveClass(/no-hotswap/);
+    await hotswap.check();
+    await expect(page.locator('body')).not.toHaveClass(/no-hotswap/);
+    await auto.uncheck();
+    await expect(portraits).toBeChecked();
+    await portraits.uncheck();
+    const saved = await saveAppearance(page);
+    expect(saved).toMatchObject({ auto_hide_navigator_buttons: false, show_collapsed_portraits: false });
+    await drawer.getByRole('button', { name: 'Close chat appearance' }).click();
+    const left = page.locator('#rn-collapse');
+    const top = page.locator('#rn-toggle-top');
+    const pair = page.locator('#rn-manager-duplicates');
+    await expect(pair).toBeVisible();
+    await left.click();
+    await expect(pair).toBeHidden();
+    await expect(page.locator('#persona-management-button > .drawer-toggle')).toBeVisible();
+    await top.click();
+    await page.mouse.move(640, 340);
+    await expect(left).toHaveCSS('opacity', '1');
+    await expect(top).toHaveCSS('opacity', '1');
+    const arrow = await left.boundingBox();
+    expect(page.viewportSize().height - arrow.y - arrow.height).toBeCloseTo(6, 0);
+    await left.click();
+    await top.click();
+    await expect(pair).toBeVisible();
+    await page.reload();
+    await waitReady(page);
+    await openInterfaceSettings(page, /^Theme & Colors/);
+    await colors.getByText('Navigation & portraits', { exact: true }).click();
+    await expect(auto).not.toBeChecked();
+    await expect(portraits).not.toBeChecked();
+    await auto.check();
+    await expect(portraits).not.toBeChecked();
+    await expect(page.locator('body')).not.toHaveClass(/rn-keep-switches/);
+    await expect(page.locator('body')).toHaveClass(/rn-hide-portraits/);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await colors.getByText('Notifications & accessibility', { exact: true }).click();
+    const position = colors.getByLabel('Notification position');
+    await position.selectOption({ index: 1 });
+    expect(await page.evaluate(() => toastr.options.positionClass)).toBe(await position.inputValue());
+    expect(await colors.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});
+
 test('Appearance switches use the theme text and chat positions share the whole row', async ({ page }) => {
     await seedConversation(page);
     const drawer = await openAppearance(page);
@@ -413,6 +473,7 @@ test('Document uses the chat panel controls and text palette at desktop and phon
     await expect.poll(() => canvas(page)).toEqual({ ...start, background: 'rgba(32, 53, 68, 0.94)' });
     await checkCanvasEdges(page, 'Document', 390);
     await drawer.getByRole('button', { name: 'Back to Document · Canvas' }).click();
+    await drawer.getByRole('button', { name: 'Theme & Colors', exact: true }).click();
     await drawer.getByText('Interface effects', { exact: true }).click();
     await drawer.getByText('No Blur Effect', { exact: true }).click();
     await expect.poll(async () => (await canvas(page)).filter).toBe('none');
@@ -3710,6 +3771,53 @@ test('Echo Canvas frames the portrait and prose below each speaker on desktop an
     await expect(turns.last()).toHaveCSS('margin-top', '0px');
 });
 
+test('Bottom fade tracks the glass surface while scrolling on desktop and phone', async ({ page }) => {
+    test.setTimeout(90_000);
+    await seedConversation(page, true, false, 44);
+    const drawer = await openAppearance(page);
+    const chat = page.locator('#chat');
+    const style = drawer.locator('#chat_display');
+    await drawer.getByRole('button', { name: 'Cards', exact: true }).click();
+    for (const [name, selector, width] of [
+        ['Echo', '.mes_text', 1440], ['Hush', '', 1440],
+        ['Tide', '.mes_text > p', 390], ['Muse', '.mes_text', 390],
+    ]) {
+        await page.setViewportSize({ width, height: 844 });
+        await style.selectOption(name);
+        await expandAppearance(drawer, 'Details');
+        const fade = drawer.locator('#atelier-fade');
+        await fade.check();
+        await expect(chat).toHaveCSS('mask-image', 'none');
+        const surface = chat.locator(':scope > .mes:last-child ' + selector).first();
+        await expect(surface).toHaveCSS('backdrop-filter', /blur/);
+        for (const offset of [86, 167]) {
+            await surface.evaluate((el, offset) => {
+                const chat = document.getElementById('chat');
+                chat.scrollTop += el.getBoundingClientRect().top - chat.getBoundingClientRect().bottom + offset;
+            }, offset);
+            await expect(surface, name).toHaveCSS('mask-image', /linear-gradient/);
+            // The moving midpoint of the two-height mask should always be
+            // 12px above the scrollport bottom, even for very long messages.
+            await expect.poll(() => surface.evaluate(el => {
+                const box = el.getBoundingClientRect();
+                const css = getComputedStyle(el);
+                const shift = (box.height + 24) * parseFloat(css.maskPosition.split(' ')[1]) / 100;
+                const middle = box.bottom + 12 - shift;
+                return Math.abs(document.getElementById('chat').getBoundingClientRect().bottom - middle - 12);
+            }), { message: name }).toBeLessThan(1.5);
+        }
+        await fade.uncheck();
+        await expect(surface).toHaveCSS('mask-image', 'none');
+    }
+    await drawer.getByRole('button', { name: 'Air', exact: true }).click();
+    await expandAppearance(drawer, 'Details');
+    await drawer.getByLabel('Fade bottom edge', { exact: true }).check();
+    await expect(chat).toHaveCSS('mask-image', 'none');
+    const airText = chat.locator('.mes:last-child .mes_text');
+    await airText.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await expect(airText).toHaveCSS('mask-image', /linear-gradient/);
+});
+
 test('Canvas keeps blur inside messages and saves area blur and fading for detached surfaces', async ({ page }) => {
     await seedConversation(page, true);
     const drawer = await openAppearance(page);
@@ -3744,7 +3852,8 @@ test('Canvas keeps blur inside messages and saves area blur and fading for detac
     await choose('Cards');
     await expect(area).toBeChecked();
     await expect(blur).toHaveValue('8');
-    await expect(page.locator('#chat')).toHaveCSS('mask-image', /linear-gradient/);
+    await expect(page.locator('#chat')).toHaveCSS('mask-image', 'none');
+    await expect(shell).toHaveClass(/atelier-fade/);
     await expect(shell).toHaveClass(/atelier-focus/);
     await expandAppearance(drawer, 'Details');
     await expect(fade).toBeChecked();

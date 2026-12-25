@@ -44,7 +44,10 @@ describe('Native interface migration', () => {
 
 describe('Moonlit Echoes settings preservation', () => {
     test('upstream and native controls retain their default, preset entry, and stable setting key', () => {
-        expect(themeCustomSettings.filter(control => !control.varId.startsWith('chlo'))).toHaveLength(59);
+        const keys = themeCustomSettings.map(control => control.varId);
+        expect(keys.filter(key => !key.startsWith('chlo'))).toHaveLength(57);
+        expect(keys).not.toContain('customCSS-ChatGradientBlur');
+        expect(keys).not.toContain('enableMobile-horizontal_hotswap');
         for (const control of themeCustomSettings) {
             expect(defaultSettings[control.varId]).toEqual(control.default);
             expect(defaultSettings.presets[defaultSettings.activePreset][control.varId]).toEqual(control.default);

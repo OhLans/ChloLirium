@@ -223,7 +223,9 @@ export function mountAtelier(root, fold) {
     toggle(page, 'ribbon', 'Reading ribbon');
     const conversation = group(sections.Details, 'Conversation');
     toggle(conversation, 'showTitle', 'Chapter title');
-    const fade = toggle(conversation, 'fade', 'Fade chat edges');
+    const supportsFade = CSS.supports('animation-timeline: view(block 0px)') && CSS.supports('animation-range: entry-crossing 0% entry-crossing calc(100% + 24px)');
+    const fade = toggle(conversation, 'fade', 'Fade bottom edge');
+    fade.querySelector('input').dataset.settingAliases = 'Fade chat edges, Chat Field Gradient Blur';
     toggle(conversation, 'marks', 'Checkpoint buttons');
     toggle(conversation, 'quick', 'Copy button');
     const diagram = element('div', 'atelier-diagram');
@@ -300,7 +302,7 @@ export function mountAtelier(root, fold) {
         undo.toggleAttribute('disabled', !historyAvailable(false));
         redo.toggleAttribute('disabled', !historyAvailable(true));
         area.toggleAttribute('hidden', v.surface === 'canvas');
-        fade.toggleAttribute('hidden', v.surface === 'canvas');
+        fade.toggleAttribute('hidden', !supportsFade || v.surface === 'canvas');
         panelBlur.toggleAttribute('hidden', style === 2);
         blurNote.toggleAttribute('hidden', panelBlur.hidden || v.surface !== 'canvas');
         effect.toggleAttribute('hidden', !v.areaOn);

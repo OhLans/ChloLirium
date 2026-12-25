@@ -472,24 +472,6 @@ export const themeCustomSettings = [
 
     // General Chat Settings (chat-general) 一般聊天設定
     {
-        'type': 'select',
-        'varId': 'customCSS-ChatGradientBlur',
-        'displayText': t`Chat Field Gradient Blur`,
-        'default': 'linear-gradient(to bottom, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 1) 2%, rgba(0, 0, 0, 1) 98%, rgba(0, 0, 0, 0) 100%)',
-        'options': [
-            {
-                'label': t`Enable`,
-                'value': 'linear-gradient(to bottom, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 1) 2%, rgba(0, 0, 0, 1) 98%, rgba(0, 0, 0, 0) 100%)',
-            },
-            {
-                'label': t`Disabled`,
-                'value': 'none',
-            },
-        ],
-        'category': 'chat-general',
-        'description': t`Applies a transparent gradient effect to the top and bottom of the chat field (#chat)`,
-    },
-    {
         'type': 'checkbox',
         'varId': 'showLLMReasoningIcon',
         'displayText': t`Display LLM Icon in Reasoning Block`,
@@ -614,7 +596,7 @@ export const themeCustomSettings = [
         'varId': 'favoriteSymbol',
         'displayText': t`Favorite Symbol`,
         'default': '"♥︎"',
-        'category': 'chat-general',
+        'category': 'navigation',
         'description': t`Sets the symbol displayed before a favorite character in the character management menu`,
     },
     {
@@ -622,7 +604,7 @@ export const themeCustomSettings = [
         'varId': 'favoriteSymbolAnimation',
         'displayText': t`Favorite Symbol Animation`,
         'default': true,
-        'category': 'chat-general',
+        'category': 'navigation',
         'description': t`Enables the pulsing animation effect for the favorite symbol before character names`,
         'cssBlock': `
         .character_select.is_fav .ch_name::before,
@@ -997,39 +979,6 @@ export const themeCustomSettings = [
                 }
                 #rightSendForm {
                     padding-right: 6px;
-                }
-            }
-        `,
-    },
-    {
-        'type': 'checkbox',
-        'varId': 'enableMobile-horizontal_hotswap',
-        'displayText': t`Enable Horizontal HotSwap Scroll on Mobile`,
-        'default': false,
-        'category': 'mobile-detailed-settings',
-        'description': t`Allows horizontal scrolling for the quick character selection menu (#HotSwapWrapper) on mobile`,
-        'cssBlock': `
-            @media screen and (max-width: 1000px) {
-                body.big-avatars #HotSwapWrapper .hotswap.avatars_inline {
-                    max-height: unset;
-                }
-                #HotSwapWrapper:hover .hotswap.avatars_inline {
-                    max-height: unset;
-                    overflow: unset;
-                    transition: unset;
-                }
-                #HotSwapWrapper:not(:hover) .hotswap.avatars_inline {
-                    transition: unset;
-                }
-                .hotswap.avatars_inline {
-                    flex-wrap: nowrap !important;
-                    overflow-x: auto !important;
-                    overflow-y: hidden !important;
-                    padding-right: 30px !important;
-
-                    *:focus {
-                        outline: none;
-                    }
                 }
             }
         `,

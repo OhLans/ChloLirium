@@ -602,7 +602,9 @@ function filterByGroups(filterHelper) {
  */
 function filterByFolder(filterHelper) {
     if (!power_user.bogus_folders) {
-        $('#bogus_folders').prop('checked', true).trigger('input');
+        power_user.bogus_folders = true;
+        printCharactersDebounced();
+        saveSettingsDebounced();
         onViewTagsListClick();
         flashHighlight($('#tag_view_list .tag_as_folder, #tag_view_list .tag_folder_indicator'));
         return;

@@ -799,11 +799,12 @@
     }
 
     #rn-collapse { bottom: 6px; left: 6px; }
-    body.rn-collapsed #rn-collapse {
+    body.rn-collapsed.rn-hide-portraits #rn-manager-duplicates { display: none; }
+    body.rn-collapsed:not(.rn-hide-portraits) #rn-collapse {
         bottom: calc(6px + 2 * (var(--rn-manager-size) + var(--rn-manager-gap)));
     }
     @media (hover: hover) {
-        #rn-shell .rn-edge-switch[aria-expanded="false"]:not(.rn-edge-near, :focus-visible) {
+        body:not(.rn-keep-switches) #rn-shell .rn-edge-switch[aria-expanded="false"]:not(.rn-edge-near, :focus-visible) {
             opacity: 0;
             pointer-events: none;
         }

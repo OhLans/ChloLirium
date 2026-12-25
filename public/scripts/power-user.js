@@ -204,6 +204,8 @@ export const power_user = {
     allow_name1_display: false,
     allow_name2_display: false,
     hotswap_enabled: true,
+    auto_hide_navigator_buttons: true,
+    show_collapsed_portraits: true,
     timer_enabled: true,
     timestamps_enabled: true,
     timestamp_model_icon: false,
@@ -554,6 +556,13 @@ export function fixMarkdown(text, forDisplay) {
 function switchHotswap() {
     $('body').toggleClass('no-hotswap', !power_user.hotswap_enabled);
     $('#hotswapEnabled').prop('checked', power_user.hotswap_enabled);
+}
+
+function switchNavigatorVisibility() {
+    $('body').toggleClass('rn-keep-switches', !power_user.auto_hide_navigator_buttons)
+        .toggleClass('rn-hide-portraits', !power_user.show_collapsed_portraits);
+    $('#auto_hide_navigator_buttons').prop('checked', power_user.auto_hide_navigator_buttons);
+    $('#show_collapsed_portraits').prop('checked', power_user.show_collapsed_portraits);
 }
 
 function switchTimer() {
@@ -1444,19 +1453,10 @@ const themeProperties = [
             switchMessageActions();
         },
     },
-    {
-        key: 'hotswap_enabled',
-        action: () => {
-            switchHotswap();
-        },
-    },
-    {
-        key: 'bogus_folders',
-        action: () => {
-            $('#bogus_folders').prop('checked', power_user.bogus_folders);
-            printCharactersDebounced();
-        },
-    },
+    { key: 'hotswap_enabled', action: switchHotswap },
+    { key: 'auto_hide_navigator_buttons', action: switchNavigatorVisibility },
+    { key: 'show_collapsed_portraits', action: switchNavigatorVisibility },
+    { key: 'bogus_folders', action: () => printCharactersDebounced() },
     {
         key: 'zoomed_avatar_magnification',
         action: () => {
@@ -1494,13 +1494,7 @@ const themeProperties = [
     { key: 'quick_continue', action: switchQuickComposerActions },
     { key: 'quick_impersonate', action: switchQuickComposerActions },
     { key: 'show_group_chat_queue', action: () => $('#show_group_chat_queue').prop('checked', power_user.show_group_chat_queue) },
-    {
-        key: 'show_card_avatar_urls',
-        action: () => {
-            $('#show_card_avatar_urls').prop('checked', power_user.show_card_avatar_urls);
-            printCharactersDebounced();
-        },
-    },
+    { key: 'show_card_avatar_urls', action: () => printCharactersDebounced() },
     {
         key: 'aux_field',
         action: () => {
@@ -1551,7 +1545,9 @@ function mergeThemeState(base, preset) {
     next.story_tracker_appearance = trackerAppearanceSnapshot(preset.story_tracker_appearance, base.story_tracker_appearance);
     next.identity_appearance = identityAppearanceSnapshot(preset.identity_appearance ?? {}, base.identity_appearance);
     if (!['chat', 'top', 'floating'].includes(next.top_info_bar_placement)) next.top_info_bar_placement = base.top_info_bar_placement;
-    if (typeof next.background_thumbnails_animation !== 'boolean') next.background_thumbnails_animation = base.background_thumbnails_animation;
+    for (const key of ['background_thumbnails_animation', 'auto_hide_navigator_buttons', 'show_collapsed_portraits']) {
+        if (typeof next[key] !== 'boolean') next[key] = base[key];
+    }
     return next;
 }
 
@@ -1633,6 +1629,7 @@ export function applyPowerUserSettings() {
     switchMovingUI();
     applyNoShadows();
     switchHotswap();
+    switchNavigatorVisibility();
     switchTimer();
     switchTimestamps();
     switchIcons();
@@ -1841,7 +1838,6 @@ export async function loadPowerUserSettings(settings, data) {
     $('#show_group_chat_queue').prop('checked', power_user.show_group_chat_queue);
     $('#auto_fix_generated_markdown').prop('checked', power_user.auto_fix_generated_markdown);
     $('#auto_scroll_chat_to_bottom').prop('checked', power_user.auto_scroll_chat_to_bottom);
-    $('#bogus_folders').prop('checked', power_user.bogus_folders);
     $('#zoomed_avatar_magnification').prop('checked', power_user.zoomed_avatar_magnification);
     $(`#tokenizer option[value="${power_user.tokenizer}"]`).prop('selected', true);
     $(`#send_on_enter option[value=${power_user.send_on_enter}]`).prop('selected', true);
@@ -1864,7 +1860,6 @@ export async function loadPowerUserSettings(settings, data) {
     $('#play_message_sound').prop('checked', power_user.play_message_sound);
     $('#play_sound_unfocused').prop('checked', power_user.play_sound_unfocused);
     $('#never_resize_avatars').prop('checked', power_user.never_resize_avatars);
-    $('#show_card_avatar_urls').prop('checked', power_user.show_card_avatar_urls);
     $('#auto_save_msg_edits').prop('checked', power_user.auto_save_msg_edits);
     $('#allow_name1_display').prop('checked', power_user.allow_name1_display);
     $('#allow_name2_display').prop('checked', power_user.allow_name2_display);
@@ -3687,12 +3682,6 @@ jQuery(() => {
         saveSettingsDebounced();
     });
 
-    $('#show_card_avatar_urls').on('input', function () {
-        power_user.show_card_avatar_urls = !!$(this).prop('checked');
-        printCharactersDebounced();
-        saveSettingsDebounced();
-    });
-
     $('#play_message_sound').on('input', function () {
         power_user.play_message_sound = !!$(this).prop('checked');
         saveSettingsDebounced();
@@ -3899,6 +3888,12 @@ jQuery(() => {
         saveSettingsDebounced();
     });
 
+    $('#auto_hide_navigator_buttons, #show_collapsed_portraits').on('input', function () {
+        power_user[this.id] = this.checked;
+        switchNavigatorVisibility();
+        saveSettingsDebounced();
+    });
+
     $('#hotswapEnabled').on('input', function () {
         const value = !!$(this).prop('checked');
         power_user.hotswap_enabled = value;
@@ -4044,12 +4039,6 @@ jQuery(() => {
 
     $('#debug_menu').on('click', function () {
         showDebugMenu();
-    });
-
-    $('#bogus_folders').on('input', function () {
-        power_user.bogus_folders = !!$(this).prop('checked');
-        printCharactersDebounced();
-        saveSettingsDebounced();
     });
 
     $('#zoomed_avatar_magnification').on('input', function () {

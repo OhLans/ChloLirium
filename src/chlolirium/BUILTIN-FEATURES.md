@@ -335,9 +335,16 @@ the chat and review it again.
   use **Theme & Colors** to choose, save or export a UI theme. A saved UI theme
   includes both standard and extended appearance values. Older Moonlit themes
   keep their appearance values; the retired `enabled` switch is dropped.
-- **Layout & Background → Navigation & portraits** holds the portrait visibility
-  and character-switcher preferences. **Advanced Appearance → CSS & Snippets**
-  holds custom CSS, override CSS and the snippets manager.
+- **Theme & Colors → Navigation & portraits** includes Hotswap, favorites and the
+  character switcher. On desktop, clear **Auto-hide navigator buttons** to keep
+  both reveal buttons visible. Clear **Show bottom portraits when collapsed**
+  to tuck the two portraits away with the left rail. The top portraits have
+  their own controls.
+- **Theme & Colors → Notifications & accessibility** controls notification
+  position, sounds and reduced motion. **Interface effects** includes text
+  scale, menu blur and animated thumbnails.
+- **Advanced Appearance → CSS & Snippets** holds custom CSS, override CSS and
+  the snippets manager.
 - **Parameters → Advanced → Panel layout** holds the switch for separating
   Presets, Parameters and Prompts into tabs. Both layouts use the same fields.
 - The persona selector and emoji button belong to the chat composer. The emoji
@@ -346,7 +353,7 @@ the chat and review it again.
   multiple emojis. Close and Escape dismiss it.
 - Theme & Colors → Backgrounds controls the top bar, left rail, and emoji
   picker tint and opacity. The left rail follows the top bar by default, and
-  both navigation bars use Menu blur under Layout & Background. The emoji
+  both navigation bars use Menu blur under Interface effects. The emoji
   picker keeps its own blur control and can follow the top bar's tint or use
   its own. UI themes preserve these choices. No Blur Effect turns off all
   backdrop blur.
@@ -369,6 +376,10 @@ the same layout regardless of the chat style or surface.
 **Bubbles** puts the entire turn in one rounded bubble. Both leave the canvas off
 and let long messages grow with the chat width.
 **Document** uses the theme's Chat panel color, opacity and blur.
+
+On Cards and Air, **Message Details → Fade bottom edge** softens the last
+24 pixels of the visible chat. The upper edge, message opacity and panel
+blur stay unchanged. Browsers without scroll-driven CSS animations omit this option.
 
 **Hide avatars in this style** only affects the selected style. Echo's large
 message illustrations remain when its small avatars are hidden. **Message

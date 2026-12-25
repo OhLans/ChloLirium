@@ -11,7 +11,7 @@ import { byId, button, check, element, group, icon, labelInput, move, nativeRang
 import { themeDisplayName } from './theme-data.js';
 
 export const appearancePages = [
-    ['appearance-colors', 'Theme & Colors', 'Themes, accents, and interface colors', 'palette'],
+    ['appearance-colors', 'Theme & Colors', 'Themes, navigation, notifications, and interface colors', 'palette'],
     ['appearance-interface', 'Chat Interface', 'Chat style, colors, and layout', 'comment'],
     ['speaker-styles', 'Speaker Styles', 'Character and persona names, fonts, effects, colors and CSS', 'wand-magic-sparkles'],
     ['appearance-tracker', 'Story Tracker', 'Colors, opacity, and blur', 'clock-rotate-left'],
@@ -304,12 +304,25 @@ export function populateAppearance(pages, navRow, navigate) {
         ['underline', 'Underlines'],
         ['shadow', 'Text shadow'],
     ]) nativeColor(text, `${id}-color-picker`, name);
+    const background = fold(colors, 'Interface effects').body;
+    nativeRange(background, 'font_scale', 'Interface text scale');
+    nativeRange(background, 'blur_strength', 'Menu blur');
+    move(background, check('fast_ui_mode'), check('background_thumbnails_animation'));
+    const navigation = fold(colors, 'Navigation & portraits').body;
+    move(navigation, check('auto_hide_navigator_buttons'), check('show_collapsed_portraits'), check('hotswapEnabled'));
+    addByCategory(navigation, 'navigation');
+    move(navigation, byId('chlo-identity-settings'));
+    selectRow(navigation, 'aux_field', 'Group member subtitle');
+    const notifications = fold(colors, 'Notifications & accessibility').body;
+    selectRow(notifications, 'toastr_position', 'Notification position');
+    move(notifications, ...['reduced_motion', 'play_message_sound', 'play_sound_unfocused'].map(check));
+
     const tracker = group(pages['appearance-tracker'], 'Appearance');
     const trackerControls = element('div', 'chlo-tracker-settings-group');
     tracker.append(trackerControls);
     mountTrackerAppearanceControls(trackerControls);
 
-    const { Glass, SpeakerLinks, ColorDefaults, Artwork, Reading, Background, Layout: layout, Details } = mountAtelier(chat, fold);
+    const { SpeakerLinks, ColorDefaults, Artwork, Reading, Background, Layout: layout, Details } = mountAtelier(chat, fold);
     editableColor(ColorDefaults, take('sheldBackgroundColor'), 'Chat panel');
     nativeColor(ColorDefaults, 'user-mes-blur-tint-color-picker', 'Your message tint');
     nativeColor(ColorDefaults, 'bot-mes-blur-tint-color-picker', 'Character message tint');
@@ -374,23 +387,12 @@ export function populateAppearance(pages, navRow, navigate) {
     const composer = group(layout, 'Composer');
     addChatWindowControls(size, composer, () => nativeRange(size, 'chat_width_slider', 'Chat width'));
     move(composer, check('compact_input_area'));
-    nativeRange(group(layout, 'Interface scale · all styles'), 'font_scale', 'Interface text scale');
     group(layout, 'Top Info Bar · all styles').append(toolbarPlacementSetting());
     const wallpaper = themeDefaults(Background, 'Theme wallpaper defaults');
     add(wallpaper, 'customCSS-bg-opacity', 'Default wallpaper opacity');
     add(wallpaper, 'customCSS-bg-blur', 'Default wallpaper blur');
     add(ColorDefaults, 'sheldBlurStrength', 'Default chat panel blur');
     add(ColorDefaults, 'mobileSheldBlurStrength', 'Mobile chat panel blur');
-    const background = fold(Glass, 'Interface effects').body;
-    nativeRange(background, 'blur_strength', 'Menu blur');
-    move(background, check('fast_ui_mode'));
-    const navigation = fold(Details, 'Navigation & portraits').body;
-    move(navigation, byId('chlo-identity-settings'));
-    selectRow(navigation, 'aux_field', 'Character list subtitle');
-    move(navigation, ...['hotswapEnabled', 'show_card_avatar_urls', 'bogus_folders', 'background_thumbnails_animation'].map(check));
-    const notifications = fold(Details, 'Notifications & accessibility').body;
-    selectRow(notifications, 'toastr_position', 'Notification position');
-    move(notifications, ...['reduced_motion', 'play_message_sound', 'play_sound_unfocused'].map(check));
 
     const cssLink = navRow('CSS & Snippets', () => navigate('appearance-css'), 'Custom styles and reusable rules', 'code');
     cssLink.dataset.settingsSearch = 'ignore';

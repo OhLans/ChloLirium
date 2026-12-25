@@ -876,12 +876,6 @@ body:is([data-chat-surface="cards"], [data-chat-surface="air"]) #sheld:where(:no
     flex-wrap: nowrap;
     position: relative;
     border-radius: 0px;
-    mask-image: var(--customCSS-ChatGradientBlur);
-    -webkit-mask-image: var(--customCSS-ChatGradientBlur);
-    mask-size: 100% 100%;
-    -webkit-mask-size: 100% 100%;
-    mask-repeat: no-repeat;
-    -webkit-mask-repeat: no-repeat;
     border: 0 !important;
     position: unset !important;
 
@@ -3021,8 +3015,34 @@ body[data-chat-surface="air"].tidestyle #chat .mes[is_user="true"]:not(.smallSys
 }
 
 body.ripplestyle #sheld.atelier-still #chat .mes .chlo-artwork::before { position: relative; }
-#sheld.atelier-fade > #chat:not(:has(> .welcomePanel)) {
-    mask-image: linear-gradient(transparent, black 19px, black calc(100% - 19px), transparent) !important;
+
+/* Masking the scrollport isolates its descendants from the wallpaper and
+   breaks glass. Fade each painted surface only while it crosses the bottom
+   24px. Echo and Bubbles paint the text box, Tide paints each paragraph. */
+@keyframes chlo-bottom-edge {
+    0%, 100% {
+        mask-image: linear-gradient(black calc(50% - 12px), transparent calc(50% + 12px));
+        mask-size: 100% calc(200% + 24px);
+    }
+    /* The mask has two message heights plus the fade band. Shifting it by
+       one message height + 24px cancels the scroll over exactly that range. */
+    from { mask-position: 0 100%; }
+    to { mask-position: 0 0; }
+}
+@supports (animation-timeline: view(block 0px)) and (animation-range: entry-crossing 0% entry-crossing calc(100% + 24px)) {
+    /* The native overflow-x: hidden would make the inner block the
+       nearest scroll container, even though only #chat scrolls. */
+    body:is(.bubblechat, .tidestyle) #sheld.atelier-fade > #chat > .mes > .mes_block { overflow: clip; }
+    body:not(.echostyle, .bubblechat, .tidestyle) #sheld.atelier-fade > #chat > .mes,
+    body:is(.echostyle, .bubblechat, .tidestyle) #sheld.atelier-fade > #chat > .mes > .mesAvatarWrapper,
+    body:is(.echostyle, .bubblechat, .tidestyle) #sheld.atelier-fade > #chat > .mes > .mes_block > :not(.mes_text, :empty),
+    body:is(.echostyle, .bubblechat) #sheld.atelier-fade > #chat > .mes > .mes_block > .mes_text,
+    body.tidestyle #sheld.atelier-fade > #chat > .mes > .mes_block > .mes_text:not(:has(> *)),
+    body.tidestyle #sheld.atelier-fade > #chat > .mes > .mes_block > .mes_text > * {
+        animation: chlo-bottom-edge auto linear;
+        animation-timeline: view(block 0px);
+        animation-range: entry-crossing 0% entry-crossing calc(100% + 24px);
+    }
 }
 #chat .mes:not(.smallSysMes) {
     #sheld.atelier-font & .mes_text { font-family: var(--atelier-font) !important; }
