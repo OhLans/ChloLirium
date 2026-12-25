@@ -609,7 +609,7 @@ async function deleteRecentCharacterChat(avatarId, fileName) {
         return;
     }
     try {
-        const confirm = await callGenericPopup(t`Delete the Chat File?`, POPUP_TYPE.CONFIRM);
+        const confirm = await callGenericPopup(t`Delete the Chat File?`, POPUP_TYPE.CONFIRM, null, { destructive: true, okButton: t`Delete chat` });
         if (!confirm) {
             console.log('Deletion cancelled by user');
             return;
@@ -635,7 +635,7 @@ async function deleteRecentGroupChat(groupId, fileName) {
         return;
     }
     try {
-        const confirm = await callGenericPopup(t`Delete the Chat File?`, POPUP_TYPE.CONFIRM);
+        const confirm = await callGenericPopup(t`Delete the Chat File?`, POPUP_TYPE.CONFIRM, null, { destructive: true, okButton: t`Delete chat` });
         if (!confirm) {
             console.log('Deletion cancelled by user');
             return;
@@ -722,7 +722,11 @@ async function openRecentChatsSettingsPopup() {
         step: 1,
     };
 
-    await callGenericPopup(t`Recent Chats Settings`, POPUP_TYPE.CONFIRM, null, {
+    const heading = document.createElement('h3');
+    heading.innerHTML = '<i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>';
+    heading.append(t`Recent Chats`);
+    await callGenericPopup(heading, POPUP_TYPE.CONFIRM, null, {
+        compact: true,
         okButton: t`Save`,
         cancelButton: t`Cancel`,
         customInputs: [maxRecentChatsInput, collapsedRecentChatsInput],

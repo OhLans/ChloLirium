@@ -5,7 +5,7 @@ import { power_user } from '../../power-user.js';
 import { artStyles, artwork, decoration, designs, illustrated, speakers } from '../moonlit-echoes/src/services/chat-art.js';
 import { paintFrame } from '../moonlit-echoes/src/ui/avatar-frames.js';
 import { paintArtwork } from '../moonlit-echoes/src/ui/chat-artwork.js';
-import { button, element, icon } from './components.js';
+import { button, element, icon as glyph } from './components.js';
 
 function latestTurn(role) {
     const speaker = role === 'persona' ? 'true' : 'false';
@@ -49,6 +49,7 @@ function choices(parent, title, list, selected, pick) {
         group.append(item);
     }
     parent.append(group);
+    return group;
 }
 
 function slider(parent, obj, key, title, min, max, paint, units = '%') {
@@ -145,7 +146,7 @@ function frameControls(body, fx, src) {
         fx.design = value;
         controls.hidden = value === 'None';
         paint();
-    });
+    }).classList.add('chlo-art-motifs');
     controls.hidden = fx.design === 'None';
     body.append(controls);
     choices(controls, 'Motion', [['always', 'Always'], ['hover', 'On hover'], ['still', 'Still']], fx.play, value => {
@@ -181,7 +182,9 @@ function openEditor(kind) {
     const title = icon ? 'Avatar framing' : frames ? 'Avatar decorations' : illustrated(style) ? 'Portraits' : 'Banners';
     dialog.setAttribute('aria-label', title);
     const header = element('header', 'chlo-art-content');
-    header.append(element('h2', '', title));
+    const heading = element('h2', '', title);
+    heading.append(button('Close', () => dialog.close(), 'xmark'));
+    header.append(heading);
     const content = element('section', 'chlo-art-content');
     const status = element('div');
     status.setAttribute('role', 'status');
@@ -223,11 +226,19 @@ function openEditor(kind) {
                 status.textContent = error.message;
             }
         };
-        content.append(file, button(frames ? 'Upload custom frame' : 'Choose image', () => file.click()));
-        if (frames) content.append(button('Apply to both', () => {
-            draft[role === 'persona' ? 'character' : 'persona'] = structuredClone(entry);
-            status.textContent = 'Both speakers will use this decoration when you save.';
-        }));
+        const actions = element('div', 'chlo-art-actions');
+        const upload = button(frames ? 'Upload custom frame' : 'Choose image', () => file.click());
+        upload.prepend(glyph('upload'));
+        actions.append(upload);
+        content.append(file, actions);
+        if (frames) {
+            const apply = button('Apply to both', () => {
+                draft[role === 'persona' ? 'character' : 'persona'] = structuredClone(entry);
+                status.textContent = 'Both speakers will use this decoration when you save.';
+            });
+            apply.prepend(glyph('copy'));
+            actions.append(apply);
+        }
         if (frames && (illustrated(style) || style === 2 || power_user.hideChatAvatars_enabled)) {
             content.append(element('small', '', 'Frames appear in styles with visible avatar icons.'));
         }
@@ -270,7 +281,7 @@ export function mountArtControls(root) {
     const framing = button('Avatar framing', () => openEditor('icon'));
     for (const [control, key] of [[art, 'Art'], [framing, 'Icon'], [frames, 'Frame']]) {
         const row = element('div', 'atelier-row atelier-art-link');
-        row.append(control, icon('chevron-right'));
+        row.append(control, glyph('chevron-right'));
         addInheritance(row, speakers.map(role => role + key), control.textContent);
         root.append(row);
     }

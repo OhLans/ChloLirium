@@ -131,6 +131,7 @@
 }
 
 #rm_api_block .chlo-connection-actions > .menu_button {
+    padding-inline: 4px;
     margin: 0;
     font-size: .9em;
 }
@@ -190,6 +191,8 @@
     font-size: .85em;
     overflow-wrap: anywhere;
 }
+
+#rm_api_block .additional_parameters_count:empty { display: none; }
 
 #rm_api_block .additional_parameters_count:not(:empty) {
     padding-inline: .4em;

@@ -322,7 +322,7 @@ function mountManager(container) {
                 up.disabled = index === 0;
                 down.disabled = index === settings.snippetList.length - 1;
                 tools.append(up, down, button('Export snippet', () => exportSnippets([snippet]), 'file-export'), button('Delete snippet', async () => {
-                    if (await callGenericPopup('Delete this CSS snippet?', POPUP_TYPE.CONFIRM) === POPUP_RESULT.AFFIRMATIVE) {
+                    if (await callGenericPopup('Delete this CSS snippet?', POPUP_TYPE.CONFIRM, null, { destructive: true }) === POPUP_RESULT.AFFIRMATIVE) {
                         editId = null;
                         removeSnippet(snippet);
                     }

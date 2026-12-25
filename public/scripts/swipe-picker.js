@@ -209,6 +209,7 @@ async function openSwipePicker(messageId) {
 
                     if (power_user.confirm_message_delete) {
                         const result = await callGenericPopup(t`Are you sure you want to delete swipe #${index + 1}?`, POPUP_TYPE.CONFIRM, null, {
+                            destructive: true,
                             okButton: t`Delete Swipe`,
                             cancelButton: t`Cancel`,
                         });

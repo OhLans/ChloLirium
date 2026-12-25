@@ -51,7 +51,7 @@ export async function confirmDeletion(selection) {
         list.append(line);
     }
     const result = await Popup.show.confirm(t`Delete from Quick Replies?`, list.outerHTML + t`This cannot be undone.`, {
-        okButton: t`Delete`, cancelButton: t`Cancel`, defaultResult: POPUP_RESULT.NEGATIVE,
+        destructive: true,
     });
     return result === POPUP_RESULT.AFFIRMATIVE ? targets : null;
 }

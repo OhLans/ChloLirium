@@ -35,34 +35,26 @@
     position: absolute;
     padding: 3px;
     z-index: 9998;
-    background-color: var(--black90a);
-    border: 1px solid var(--black90a);
-    border-radius: 10px;
 }
 
 #character_context_menu ul li button {
     border: 0;
-    border-bottom-color: currentcolor;
-    color: var(--SmartThemeQuoteColor);
+    color: inherit;
     background-color: transparent;
-    font-weight: bold;
+    border-radius: 8px;
+    text-align: start;
     font-size: 1em;
-    padding: 0.5em;
-    border-bottom: 1px dotted var(--SmartThemeQuoteColor);
+    padding: .5em .7em;
     width: 100%;
     cursor: pointer;
 }
 
-#character_context_menu ul li button:hover {
-    background-color: var(--chlo-panel-tint);
-}
-
-#character_context_menu ul li:last-child button {
-    border-bottom: 0;
+#character_context_menu ul li button:is(:hover, :focus-visible) {
+    background-color: var(--chlo-menu-hover);
 }
 
 #character_context_menu ul li #character_context_menu_delete {
-    color: var(--fullred);
+    color: var(--chlo-danger-text);
 }
 
 #character_context_menu ul {

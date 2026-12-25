@@ -41,6 +41,8 @@ export const POPUP_RESULT = {
  * @typedef {object} PopupOptions
  * @property {string|boolean?} [okButton=null] - Custom text for the OK button. A set text will always show the button. `true` or `false` to explicitly show or hide the button. `null` will leave the behavior and display of the button unchanged, based on the popup type.
  * @property {string|boolean?} [cancelButton=null] - Custom text for the Cancel button. A set text will always show the button. `true` or `false` to explicitly show or hide the button. `null` will leave the behavior and display of the button unchanged, based on the popup type.
+ * @property {boolean} [compact=false] - Use the smaller utility window style.
+ * @property {boolean} [destructive=false] - Mark the affirmative action as destructive. Defaults to Delete and Cancel.
  * @property {number?} [rows=1] - The number of rows for the input field
  * @property {string?} [placeholder=null] - Placeholder text for the main interactive element (input field for INPUT type). For other popup types, use tooltip for additional hints or to describe content elements.
  * @property {string?} [tooltip=null] - Tooltip text shown on hover for the main interactive element or content area
@@ -197,6 +199,8 @@ export class Popup {
     constructor(content, type, inputValue = '', {
         okButton = null,
         cancelButton = null,
+        compact = false,
+        destructive = false,
         rows = 1,
         placeholder = null,
         tooltip = null,
@@ -208,7 +212,7 @@ export class Popup {
         allowVerticalScrolling = false,
         leftAlign = false,
         animation = 'fast',
-        defaultResult = POPUP_RESULT.AFFIRMATIVE,
+        defaultResult = destructive ? POPUP_RESULT.NEGATIVE : POPUP_RESULT.AFFIRMATIVE,
         customButtons = null,
         customInputs = null,
         allowEscapeClose = true,
@@ -260,6 +264,15 @@ export class Popup {
         this.cropImage = this.dlg.querySelector('.popup-crop-image');
 
         this.dlg.setAttribute('data-id', this.id);
+        if (compact) this.dlg.classList.add('popup-compact');
+        if (destructive) {
+            this.dlg.classList.add('popup-destructive');
+            okButton ??= t`Delete`;
+            cancelButton ??= t`Cancel`;
+        }
+        // Keep tab and reading order consistent with the new footer. Callers
+        // with custom actions retain their original insertion positions.
+        if (!customButtons?.length) this.buttonControls.append(this.okButton);
         if (wide) this.dlg.classList.add('wide_dialogue_popup');
         if (wider) this.dlg.classList.add('wider_dialogue_popup');
         if (large) this.dlg.classList.add('large_dialogue_popup');
@@ -436,9 +449,32 @@ export class Popup {
                 labelText.dataset.i18n = input.label;
 
                 label.appendChild(labelText);
-                label.appendChild(inputElement);
-
-                this.inputControls.appendChild(label);
+                if (compact && inputElement.step !== 'any') {
+                    label.classList.remove('justifyCenter');
+                    const row = document.createElement('div');
+                    row.className = 'popup-number-row';
+                    const stepper = document.createElement('div');
+                    stepper.className = 'popup-stepper';
+                    const stepButton = (direction) => {
+                        const control = document.createElement('button');
+                        control.type = 'button';
+                        control.disabled = inputElement.disabled;
+                        control.textContent = direction > 0 ? '+' : '−';
+                        control.setAttribute('aria-label', direction > 0 ? t`Increase ${input.label}` : t`Decrease ${input.label}`);
+                        control.addEventListener('click', () => {
+                            inputElement.stepUp(direction);
+                            inputElement.dispatchEvent(new Event('input', { bubbles: true }));
+                            inputElement.dispatchEvent(new Event('change', { bubbles: true }));
+                        });
+                        return control;
+                    };
+                    stepper.append(stepButton(-1), inputElement, stepButton(1));
+                    row.append(label, stepper);
+                    this.inputControls.append(row);
+                } else {
+                    label.appendChild(inputElement);
+                    this.inputControls.appendChild(label);
+                }
             } else {
                 console.warn('Unknown custom input type. Only checkbox, text, number and textarea are supported.', input);
                 return;
@@ -535,6 +571,31 @@ export class Popup {
             this.content.innerHTML = content;
         } else {
             console.warn('Unknown popup text type. Should be jQuery, HTMLElement or string.', content);
+        }
+
+        if (destructive && !this.content.childElementCount && this.content.textContent.trim()) {
+            const heading = document.createElement('h3');
+            heading.textContent = this.content.textContent;
+            this.content.replaceChildren(heading);
+        }
+        const title = this.content.querySelector(':scope > :is(h2,h3):first-child');
+        if (title instanceof HTMLElement) {
+            title.id ||= 'popup-title-' + this.id;
+            this.dlg.setAttribute('aria-labelledby', title.id);
+            if (destructive) {
+                const icon = document.createElement('i');
+                icon.className = 'fa-solid fa-trash-can';
+                icon.setAttribute('aria-hidden', 'true');
+                title.prepend(icon);
+            }
+            if (allowEscapeClose && !customButtons?.length && this.cancelButton.style.display !== 'none'
+                && (type === POPUP_TYPE.INPUT || type === POPUP_TYPE.CONFIRM)) {
+                this.dlg.classList.add('popup-with-close');
+                this.closeButton.classList.replace('fa-circle-xmark', 'fa-xmark');
+                this.closeButton.style.display = '';
+                this.closeButton.dataset.result = String(POPUP_RESULT.CANCELLED);
+                this.closeButton.setAttribute('aria-label', this.closeButton.title);
+            }
         }
 
         // Already prepare the auto-focus control by adding the "autofocus" attribute, this should be respected by showModal()
@@ -659,7 +720,8 @@ export class Popup {
 
                     evt.preventDefault();
                     evt.stopPropagation();
-                    const result = Number(document.activeElement.getAttribute('data-result') ?? this.defaultResult);
+                    const value = resultControl.getAttribute('data-result') ?? this.defaultResult;
+                    const result = String(value) === 'null' ? POPUP_RESULT.CANCELLED : Number(value);
 
                     // Call complete on the popup. Make sure that we handle `onClosing` cancels correctly and don't remove the listener then.
                     await this.complete(result);

@@ -85,10 +85,6 @@
     box-sizing: border-box;
     width: 410px;
     padding: 8px 12px;
-    border-color: var(--chlo-menu-line);
-    background: var(--chlo-panel-tint);
-    -webkit-backdrop-filter: var(--chlo-panel-filter);
-    backdrop-filter: var(--chlo-panel-filter);
     text-align: start;
 }
 
@@ -112,10 +108,6 @@
 .chlo-preset-cover-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .chlo-preset-cover-actions > .menu_button { margin: 0; }
 .chlo-preset-cover-dialog > [role="status"]:empty { display: none; }
-.chlo-preset-image-popup .popup-controls { justify-content: flex-end; gap: 8px; }
-.chlo-preset-image-popup .popup-controls .popup-button-ok { background-color: var(--chlo-menu-selected); }
-.chlo-preset-image-popup .popup-controls .popup-button-ok:hover { background-color: var(--chlo-menu-hover); }
-
 /* The Parameters overview filters native rows without changing provider visibility. */
 #left-nav-panel .chlo-parameter-workspace .chlo-parameter-hidden,
 #left-nav-panel .chlo-parameter-workspace [hidden] { display: none !important; }

@@ -1739,7 +1739,7 @@ async function onDeleteGroupClick() {
         return;
     }
 
-    const confirm = await Popup.show.confirm(t`Delete the group?`, '<p>' + t`This will also delete all your chats with that group. If you want to delete a single conversation, select a "View past chats" option in the lower left menu.` + '</p>');
+    const confirm = await Popup.show.confirm(t`Delete the group?`, '<p>' + t`This will also delete all your chats with that group. If you want to delete a single conversation, select a "View past chats" option in the lower left menu.` + '</p>', { destructive: true, okButton: t`Delete group` });
     if (confirm) {
         deleteGroup(openGroupId);
     }

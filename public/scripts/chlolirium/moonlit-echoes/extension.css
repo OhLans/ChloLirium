@@ -14,9 +14,6 @@
     position: absolute;
     padding: 5px 8px;
     opacity: 1 !important;
-    background-color: var(--chlo-panel-tint) !important;
-    backdrop-filter: var(--chlo-panel-filter) !important;
-    -webkit-backdrop-filter: var(--chlo-panel-filter) !important;
 
     @media screen and (max-width: 1000px) {
         margin-left: -50px;
@@ -24,9 +21,6 @@
 }
 .ctx-sub-menu {
     opacity: 1 !important;
-    background-color: var(--chlo-panel-tint) !important;
-    backdrop-filter: var(--chlo-panel-filter) !important;
-    -webkit-backdrop-filter: var(--chlo-panel-filter) !important;
 }
 .ctx-blocker {
     li {
@@ -216,8 +210,6 @@ body.bubblechat .promeChatHistoryList {
 }
 
 #quickPersonaMenu {
-    backdrop-filter: none !important;
-    border-radius: 10px !important;
 
     .list-group {
         backdrop-filter: none;

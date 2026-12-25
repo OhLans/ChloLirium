@@ -329,9 +329,11 @@ body #sheld:has(> #chat > .welcomePanel) {
         right: 38px;
         display: flex;
         border-radius: 30px;
-        background: var(--home-base);
-        border: 1px solid var(--home-line);
-        box-shadow: 0 3px 8px #0005;
+        background: var(--chlo-menu-glass);
+        border: 1px solid var(--chlo-float-edge);
+        box-shadow: var(--chlo-float-shadow);
+        -webkit-backdrop-filter: var(--chlo-panel-filter);
+        backdrop-filter: var(--chlo-panel-filter);
         [aria-pressed=true] { background: var(--home-highlight); }
     }
     .showMoreChats { height: 26px; }
@@ -519,6 +521,9 @@ body #sheld:has(> #chat > .welcomePanel) {
         .homeSpots { display: none; }
     }
     .homePopover {
+        background: var(--chlo-menu-glass);
+        border-color: var(--chlo-float-edge);
+        box-shadow: var(--chlo-float-shadow);
         position: absolute;
         top: calc(var(--top) + 60px);
         left: var(--edge);
@@ -530,6 +535,10 @@ body #sheld:has(> #chat > .welcomePanel) {
         small { margin: 11px 12px 4px; display: block; opacity: .76; }
     }
     .homeSheet {
+        background: var(--chlo-float-sheen), var(--chlo-float-tint);
+        -webkit-backdrop-filter: var(--chlo-float-filter);
+        backdrop-filter: var(--chlo-float-filter);
+        .homeHeading { font: var(--chlo-title-font); }
         top: 50%;
         left: 50%;
         transform: translate(-50%, -50%);
@@ -542,7 +551,12 @@ body #sheld:has(> #chat > .welcomePanel) {
         .text_pole { width: 100%; margin-top: 6px; color: var(--home-ink); background-color: var(--home-highlight); border: 1px solid var(--home-line); border-radius: 10px; padding: 10px; }
         textarea { min-height: 80px; resize: vertical; }
     }
-    button.homeSave { padding: 9px 22px; }
+    button.homeSave {
+        padding: 9px 22px;
+        border-radius: 9px;
+        background: var(--chlo-action);
+        color: var(--chlo-action-ink);
+    }
     #homeMenu > button, button.homeOption {
         width: 100%;
         justify-content: flex-start;

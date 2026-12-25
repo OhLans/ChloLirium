@@ -119,12 +119,6 @@ function createColorPicker(container, setting, settings) {
     alphaSlider.step = '1';
     alphaSlider.value = Math.round(getAlphaFromRgba(currentValue) * 100);
     alphaSlider.style.flex = '1';
-    alphaSlider.style.height = '5px';
-    alphaSlider.style.backgroundColor = 'rgba(0, 0, 0, 0.3)';
-    alphaSlider.style.borderRadius = '2px';
-    alphaSlider.style.appearance = 'none';
-    alphaSlider.style.outline = 'none';
-
     const alphaValue = document.createElement('span');
     alphaValue.id = `cts-${varId}-alpha-value`;
     alphaValue.textContent = Math.round(getAlphaFromRgba(currentValue) * 100);

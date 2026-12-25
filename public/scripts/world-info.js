@@ -2470,7 +2470,9 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
     // Regardless of whether success is displayed or not. Make sure the delete button is available.
     // Do not put this code behind.
     $('#world_popup_delete').off('click').on('click', async () => {
-        const confirmation = await Popup.show.confirm(`Delete the World/Lorebook: "${escapeHtml(name)}"?`, 'This action is irreversible!');
+        const confirmation = await Popup.show.confirm(t`Delete lorebook?`, t`${escapeHtml(name)} will be permanently deleted.` + '<br>' + t`This cannot be undone.`, {
+            destructive: true, okButton: t`Delete lorebook`,
+        });
         if (!confirmation) {
             return;
         }
@@ -4538,7 +4540,7 @@ function confirmWorldInfoEntryRemoval(entry, uid) {
         ? `<strong>${t`Entry`}:</strong><br>${escapeHtml(previewText).replace(/\n/g, '<br>')}<br><br>${t`This action is irreversible!`}`
         : t`This action is irreversible!`;
 
-    return Popup.show.confirm(popupHeader, popupText);
+    return Popup.show.confirm(popupHeader, popupText, { destructive: true, okButton: t`Delete entry` });
 }
 
 /**

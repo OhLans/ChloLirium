@@ -1573,6 +1573,7 @@ export async function deleteMessage(id, swipeDeletionIndex = undefined, askConfi
         if (canDeleteSwipe) customButtons.push({ text: t`Delete Message`, result: POPUP_RESULT.CUSTOM1 });
         if (canKeepOnlyCurrentSwipe(message)) customButtons.push({ text: t`Keep only this swipe`, result: keepOnlyResult });
         const result = await callGenericPopup(t`Are you sure you want to delete this message?`, POPUP_TYPE.CONFIRM, null, {
+            destructive: true,
             okButton: canDeleteSwipe ? t`Delete Swipe` : t`Delete Message`,
             cancelButton: 'Cancel',
             customButtons,
@@ -11350,7 +11351,7 @@ jQuery(async function () {
             return;
         }
 
-        const result = await callGenericPopup('<h3>' + t`Delete the Chat File?` + '</h3>', POPUP_TYPE.CONFIRM);
+        const result = await Popup.show.confirm(t`Delete the Chat File?`, null, { destructive: true, okButton: t`Delete chat` });
         if (result === POPUP_RESULT.AFFIRMATIVE) {
             await handleDeleteChat(deleteFileName, selected_group, false);
         }
@@ -11422,6 +11423,7 @@ jQuery(async function () {
         let deleteChats = false;
 
         const confirm = await Popup.show.confirm(t`Delete the character?`, await renderTemplateAsync('deleteConfirm'), {
+            destructive: true, okButton: t`Delete character`,
             onClose: () => { deleteChats = !!$('#del_char_checkbox').prop('checked'); },
         });
         if (!confirm) {

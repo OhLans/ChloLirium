@@ -534,12 +534,12 @@ body.chlo-phone #chat .mes {
         padding: 12px 14px max(16px, env(safe-area-inset-bottom));
         box-sizing: border-box;
         border-radius: 24px 24px 0 0;
-        border: 1px solid var(--cm-line);
-        background: var(--cm-surface);
+        border: 1px solid var(--chlo-float-edge);
+        background: var(--chlo-menu-glass);
         color: var(--SmartThemeBodyColor);
         backdrop-filter: var(--chlo-panel-filter);
         -webkit-backdrop-filter: var(--chlo-panel-filter);
-        box-shadow: 0 -8px 36px #0003;
+        box-shadow: var(--chlo-float-shadow);
         display: grid !important;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 6px;

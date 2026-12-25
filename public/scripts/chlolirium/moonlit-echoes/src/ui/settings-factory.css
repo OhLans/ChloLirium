@@ -60,11 +60,6 @@ select.widthNatural.flex1.margin0 {
     margin: 8px 0;
 }
 
-/* Improved slider style */
-input[type="range"].moonlit-neo-range-input {
-    height: 6px;
-    border-radius: 3px;
-}
 input[type="number"].moonlit-neo-range-input {
     width: 60px;
     height: 32.5px;
@@ -145,26 +140,4 @@ overflow: hidden;
     color: var(--SmartThemeBodyColor);
     margin-bottom: 5px !important;
     box-sizing: border-box;
-}
-
-.chlo-appearance-opacity::-webkit-slider-thumb {
-    appearance: none;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: var(--appearance-thumb-color, #fff);
-    border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-    cursor: pointer;
-}
-
-.chlo-appearance-opacity::-moz-range-thumb {
-    appearance: none;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: var(--appearance-thumb-color, #fff);
-    border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-    cursor: pointer;
 }

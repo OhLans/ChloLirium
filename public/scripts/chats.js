@@ -1078,6 +1078,8 @@ async function deleteMessageMedia(messageId, mediaIndex, messageBlock) {
     let deleteFromServer = true;
 
     const value = await Popup.show.confirm(t`Delete media from message?`, t`This action can't be undone.`, {
+        destructive: true,
+        defaultResult: POPUP_RESULT.CANCELLED,
         okButton: t`Delete one`,
         cancelButton: false,
         customButtons: [

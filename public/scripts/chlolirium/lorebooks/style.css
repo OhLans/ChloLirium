@@ -293,13 +293,48 @@ body.chlo-phone #top-settings-holder #WorldInfo.chlo-lorebooks {
     inset: calc(100% + 3px) 0 auto auto;
     box-sizing: border-box;
     width: min(100%, 340px);
-    padding: 12px;
-    border: 1px solid var(--settings-line);
-    border-radius: 9px;
-    background: var(--chlo-panel-tint);
-    -webkit-backdrop-filter: var(--chlo-panel-filter);
-    backdrop-filter: var(--chlo-panel-filter);
-    box-shadow: 0 8px 24px rgb(0 0 0 / .22);
+    max-height: clamp(110px, 100dvh - var(--topBarBlockSize) - 208px, 540px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 12px 9px 8px;
+}
+
+.chlo-lore-tools-title,
+.chlo-lore-tools .chlo-lore-action-row .chlo-settings-button {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 11px;
+    padding: 7px 9px;
+}
+
+.chlo-lore-tools-title { font-size: 1.1em; }
+.chlo-lore-tools-body :is(.chlo-lore-field, .chlo-lore-muted) { margin: 8px 9px; }
+.chlo-lore-tools .chlo-lore-action-row {
+    display: grid;
+    gap: 1px;
+    margin-top: 5px;
+    padding-top: 5px;
+    border-top: 1px solid var(--chlo-menu-line);
+}
+.chlo-lore-tools .chlo-lore-action-row .chlo-settings-button {
+    text-align: start;
+    white-space: normal;
+    border: 0;
+    background: transparent;
+    border-radius: 8px;
+    min-height: 34px;
+}
+.chlo-lore-tools .chlo-lore-action-row .chlo-settings-button:is(:hover, :focus-visible) {
+    background: var(--chlo-menu-hover);
+}
+.chlo-lore-tools-body i { width: 1.1em; text-align: center; }
+.chlo-lore-tools-body #world_popup_delete {
+    color: var(--chlo-danger-text);
+}
+
+@media (max-width: 1000px) {
+    .chlo-lore-tools .chlo-lore-action-row .chlo-settings-button { min-height: 44px; }
 }
 
 .chlo-lore-entry-search {

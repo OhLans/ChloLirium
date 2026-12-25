@@ -756,6 +756,40 @@ for (const width of [1920, 390]) {
     });
 }
 
+test('Glass dialogs keep compact inputs, focus and blur in sync with the theme', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.evaluate(() => {
+        document.documentElement.style.setProperty('--blurStrength', '8');
+        document.body.classList.remove('no-blur');
+    });
+    const settings = page.locator('.recentChatsSettings');
+    await settings.click();
+    const dialog = page.locator('dialog.popup-compact[open]');
+    await expect(dialog).toHaveCSS('backdrop-filter', 'blur(14px)');
+    const save = dialog.getByRole('button', { name: 'Save', exact: true });
+    await expect(save).toBeFocused();
+    const fill = () => save.evaluate(el => getComputedStyle(el).backgroundColor);
+    const focused = await fill();
+    const number = dialog.getByLabel('Max recent chats', { exact: true });
+    await number.fill('999');
+    await dialog.getByRole('button', { name: 'Increase Max recent chats' }).click({ clickCount: 2 });
+    await expect(number).toHaveValue('1000');
+    await expect.poll(fill).toBe(focused);
+    await dialog.getByRole('button', { name: 'Decrease Max recent chats' }).click();
+    await expect(number).toHaveValue('999');
+    await page.setViewportSize({ width: 375, height: 667 });
+    await expect(save).toBeInViewport({ ratio: 1 });
+    await page.evaluate(() => document.body.classList.add('no-blur'));
+    await expect(dialog).toHaveCSS('backdrop-filter', 'none');
+    await expect.poll(() => dialog.evaluate(el => getComputedStyle(el, '::backdrop').backdropFilter)).toBe('none');
+    await dialog.locator('.popup-button-close').click();
+    await expect(dialog).toHaveCount(0);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await settings.click();
+    await expect(number).not.toHaveValue('999');
+    await page.keyboard.press('Escape');
+});
+
 test('model menus share the current theme and the connection status sits beside Test Message', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.route('**/api/settings/save', route => route.fulfill({ status: 200 }));
@@ -4613,6 +4647,28 @@ test.describe('iPhone lorebook filter editor', () => {
     test.use({
         viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
         userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+    });
+
+    test('Glass lorebook menu scrolls on short phones and confirms deletion safely', async ({ page }) => {
+        await page.setViewportSize({ width: 375, height: 667 });
+        const file = path.join(dataRoot, 'default-user/worlds/City notes.json');
+        const before = await readFile(file, 'utf8');
+        await page.evaluate(async () => (await import('/scripts/world-info.js')).openWorldInfoEditor('City notes'));
+        await page.getByLabel('Sort and manage').tap();
+        const menu = page.locator('.chlo-lore-tools-body');
+        await expect(menu).toBeInViewport({ ratio: .99 });
+        const remove = menu.getByRole('button', { name: 'Delete book' });
+        await remove.scrollIntoViewIfNeeded();
+        await expect(remove).toBeInViewport({ ratio: .99 });
+        await remove.tap();
+        const dialog = page.getByRole('dialog', { name: 'Delete lorebook?' });
+        await expect(dialog).toContainText('City notes');
+        await expect(dialog.getByRole('button', { name: 'Delete lorebook' })).toBeVisible();
+        await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(dialog).toHaveCount(0);
+        await expect(page.locator('#WorldInfo')).toBeVisible();
+        expect(await readFile(file, 'utf8')).toBe(before);
     });
 
     test('native filter chips cycle without persisting an abandoned draft', async ({ page }) => {

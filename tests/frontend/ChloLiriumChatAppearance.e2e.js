@@ -3619,6 +3619,13 @@ test('Shared glass and avatar decorations follow both speakers across style chan
         await expect(dialog.locator('.chlo-frame-preview .chlo-frame')).toHaveAttribute('data-design', motif);
     }
     await btn('On hover').click();
+    const scale = dialog.getByRole('slider', { name: 'Frame size' });
+    const originalScale = Number(await scale.inputValue());
+    await scale.press('ArrowRight');
+    await expect(scale).toHaveValue(String(originalScale + 1));
+    await scale.press('ArrowLeft');
+    await expect(scale).toHaveValue(String(originalScale));
+    await expect(btn('Save')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await btn('Apply to both').click();
     await btn('Persona').click();
     await btn('Still').click();

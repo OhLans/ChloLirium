@@ -4110,7 +4110,6 @@ jQuery(() => {
     $('#stscript_autocomplete_width_left').on('input', function () {
         const value = $(this).val();
         power_user.stscript.autocomplete.width.left = Number(value);
-        /**@type {HTMLElement}*/(this.closest('.doubleRangeInputContainer')).style.setProperty('--value', value.toString());
         window.dispatchEvent(new Event('resize', { bubbles: true }));
         saveSettingsDebounced();
     });
@@ -4118,7 +4117,6 @@ jQuery(() => {
     $('#stscript_autocomplete_width_right').on('input', function () {
         const value = $(this).val();
         power_user.stscript.autocomplete.width.right = Number(value);
-        /**@type {HTMLElement}*/(this.closest('.doubleRangeInputContainer')).style.setProperty('--value', value.toString());
         window.dispatchEvent(new Event('resize', { bubbles: true }));
         saveSettingsDebounced();
     });

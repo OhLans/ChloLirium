@@ -9,17 +9,14 @@ dialog {
 .popup {
     width: 500px;
     text-align: center;
-    box-shadow: 0px 0px 14px var(--black70a);
-    border: 1px solid var(--SmartThemeBorderColor);
-    padding: 4px 14px;
-    background-color: var(--chlo-panel-tint);
-    border-radius: 10px;
+    padding: clamp(14px, 2.4vw, 22px);
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
 
     max-height: calc(100dvh - 2em);
     max-width: calc(100dvw - 2em);
-    min-height: fit-content;
+    min-height: 0;
 
     /* Overflow visible so elements (like toasts) can appear outside of the dialog. '.popup-body' is hiding overflow for the real content. */
     overflow: visible;
@@ -51,7 +48,8 @@ dialog {
     flex-direction: column;
     overflow: hidden;
     width: min(100%, 100vw);
-    height: 100%;
+    min-height: 0;
+    flex: 1 1 auto;
     padding: 1px;
 }
 
@@ -60,14 +58,13 @@ dialog {
 }
 
 .popup .popup-content {
-    margin-top: 10px;
-    padding: 0 8px;
-    overflow: hidden;
+    min-height: 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
     flex-grow: 1;
 }
 
 .popup .popup-content h3:first-child {
-    /* No double spacing for the first heading needed, the .popup-content already has margin */
     margin-top: 0px;
 }
 
@@ -100,17 +97,6 @@ dialog {
 /* Open state of the dialog */
 .popup[open] {
     color: var(--SmartThemeBodyColor);
-}
-
-.popup[open]::backdrop {
-    backdrop-filter: var(--chlo-panel-filter);
-    -webkit-backdrop-filter: var(--chlo-panel-filter);
-    background-color: var(--black30a);
-}
-
-body.no-blur .popup[open]::backdrop {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
 }
 
 /* Closing animation */
@@ -172,41 +158,6 @@ body.no-blur .popup[open]::backdrop {
     margin-top: 10px;
 }
 
-.popup-controls {
-    margin-top: 10px;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-self: center;
-    gap: 10px 20px;
-}
-
-.menu_button.menu_button_default {
-    box-shadow: 0 0 5px var(--white20a);
-}
-
-.menu_button.popup-button-ok {
-    background-color: var(--crimson70a);
-}
-
-.menu_button.popup-button-ok:hover {
-    background-color: var(--crimson-hover);
-}
-
-.popup-controls .menu_button {
-    /* Popup buttons should not scale to smallest size, otherwise they will always break to multiline if multiple words */
-    width: unset;
-
-    /* Fix weird animation issue with fonts on brightness filter */
-    backface-visibility: hidden;
-    transform: translateZ(0);
-    -webkit-font-smoothing: subpixel-antialiased;
-}
-
-.popup-controls .menu_button:hover:focus-visible {
-    filter: brightness(1.3) saturate(1.3);
-}
-
 .popup .popup-button-close {
     position: absolute;
     top: -6px;
@@ -221,3 +172,218 @@ body.no-blur .popup[open]::backdrop {
     /* Fix weird animation issue with font-scaling during popup open */
     backface-visibility: hidden;
 }
+
+/* Only the visible surface gets the heavy frost. Guided Generations uses
+   a full-screen transparent dialog with a smaller inner window. Embedded
+   extension pages, the splash screen and image overlays remain unpainted. */
+dialog.popup:not(.transparent_dialogue_popup),
+dialog.chlo-art-editor,
+dialog:is(.chlo-memory-drawer, .chlo-chat-editor, .chlo-recall-drawer):modal,
+dialog.gg-popup .gg-popup-content,
+#dialogue_popup,
+#bulk_tag_popup {
+    background: var(--chlo-float-sheen), var(--chlo-float-tint);
+    -webkit-backdrop-filter: var(--chlo-float-filter);
+    backdrop-filter: var(--chlo-float-filter);
+    border: 1px solid var(--chlo-float-edge);
+    border-radius: 20px;
+    box-shadow: var(--chlo-float-shadow);
+    color: var(--SmartThemeBodyColor);
+}
+
+dialog.popup[open]::backdrop,
+dialog.chlo-art-editor::backdrop,
+dialog:is(.chlo-memory-drawer, .chlo-chat-editor, .chlo-recall-drawer, .gg-popup):modal::backdrop,
+#shadow_popup {
+    background: rgb(0 0 0 / 25%);
+    -webkit-backdrop-filter: var(--chlo-filter-override, blur(min(2px, var(--SmartThemeBlurStrength) * .2)));
+    backdrop-filter: var(--chlo-filter-override, blur(min(2px, var(--SmartThemeBlurStrength) * .2)));
+}
+
+.popup .popup-content > :is(h2,h3):first-child,
+dialog.gg-popup .gg-popup-header h2,
+dialog.chlo-art-editor > header h2 {
+    font: var(--chlo-title-font);
+    letter-spacing: 0;
+    text-align: start;
+    overflow-wrap: anywhere;
+}
+
+.popup .popup-content > :is(h2,h3):first-child {
+    margin: 0 0 16px !important;
+    padding-inline-start: 12px;
+    border-inline-start: 2px solid var(--chlo-menu-accent);
+}
+
+.popup .popup-content:has(> :is(h2,h3):first-child) {
+    text-align: start;
+    overflow-wrap: anywhere;
+    line-height: 1.45;
+}
+
+.popup .popup-input,
+.popup .popup-inputs .text_pole,
+.popup .popup-content > label > select {
+    border-radius: 9px;
+    border: 1px solid var(--chlo-menu-line);
+    background-color: rgb(0 0 0 / 10%);
+    color: inherit;
+    min-height: 38px;
+    padding-block: 7px;
+    max-width: 100%;
+}
+
+.popup .popup-input:focus,
+.popup .popup-inputs .text_pole:focus {
+    border-color: var(--chlo-menu-accent);
+}
+
+.popup .popup-inputs {
+    text-align: start;
+    font-size: inherit;
+    overflow: auto;
+    min-height: 0;
+}
+
+.popup .popup-inputs:empty { margin: 0; }
+
+.popup .popup-controls {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    max-height: 45dvh;
+    overflow: auto;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+    margin-top: 18px;
+}
+
+.popup .popup-controls .menu_button {
+    --chlo-menu-button-fill: transparent;
+    background: var(--chlo-menu-button-fill);
+    color: var(--SmartThemeBodyColor);
+    opacity: 1;
+    width: auto;
+    min-width: 0;
+    min-height: 36px;
+    max-width: 100%;
+    margin: 0;
+    padding: 7px 15px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    letter-spacing: normal;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    box-shadow: none;
+    text-shadow: none;
+    transition: background-color var(--animation-duration);
+}
+
+.popup .popup-controls .popup-button-custom {
+    border-color: var(--chlo-menu-line);
+}
+
+.popup .popup-controls .menu_button:not(.popup-button-ok):is(:hover, :focus-visible) {
+    --chlo-menu-button-fill: var(--chlo-menu-hover);
+}
+
+.popup .popup-controls .menu_button.popup-button-ok,
+dialog.chlo-art-editor footer button:last-child {
+    --chlo-menu-button-fill: var(--chlo-action);
+    background: var(--chlo-menu-button-fill);
+    font-weight: 600;
+    color: var(--chlo-action-ink);
+}
+
+.popup.popup-destructive .popup-controls .menu_button.popup-button-ok {
+    --chlo-menu-button-fill: var(--chlo-danger);
+    color: white;
+}
+
+.popup .popup-controls .menu_button.popup-button-ok:hover,
+dialog.chlo-art-editor footer button:last-child:hover {
+    box-shadow: inset 0 0 0 40px rgb(0 0 0 / 10%);
+}
+
+.popup .popup-controls .menu_button:focus-visible,
+dialog.chlo-art-editor button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
+}
+
+@media (max-width: 1000px) {
+    .popup .popup-controls .menu_button { min-height: 44px; padding-inline: 12px; }
+    .popup .popup-input, .popup .popup-inputs .text_pole { font-size: max(16px, 1em); }
+}
+
+.popup.popup-with-close .popup-button-close {
+    top: 12px;
+    inset-inline-end: 12px;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    font-size: 16px;
+    color: inherit;
+    border-radius: 9px;
+    filter: none;
+    cursor: pointer;
+}
+
+.popup-with-close .popup-content > :is(h2,h3):first-child { padding-inline-end: 36px; }
+.popup-with-close .popup-button-close:hover { background: var(--chlo-menu-hover); }
+
+dialog.popup.popup-compact { width: 430px; border-radius: 16px; }
+.popup.popup-compact .popup-content > h3:first-child {
+    font: 600 1.16em/1.35 var(--mainFontFamily);
+}
+
+.popup:is(.popup-compact, .popup-destructive) .popup-content > h3:first-child {
+    border: 0;
+    padding-inline-start: 0;
+}
+.popup-content > h3 > i:first-child { margin-inline-end: 10px; font-size: .88em; }
+.popup-compact .popup-content > label { display: grid; gap: 7px; }
+.popup-compact .popup-content > label > select { width: 100%; }
+.popup-compact .popup-controls, .popup-destructive .popup-controls {
+    border-top: 1px solid var(--chlo-menu-line);
+    padding-top: 14px;
+}
+.popup-compact .popup-controls .popup-button-cancel { border-color: var(--chlo-menu-line); }
+.popup-compact .popup-number-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+.popup-number-row + .popup-number-row { margin-top: 10px; }
+.popup-number-row > label { min-width: 0; overflow-wrap: anywhere; justify-content: flex-start; text-align: start; }
+.popup-number-row .popup-stepper {
+    display: flex;
+    background: rgb(0 0 0 / 10%);
+    border: 1px solid var(--chlo-menu-line);
+    border-radius: 9px;
+}
+.popup .popup-stepper input.text_pole {
+    width: 4em;
+    text-align: center;
+    margin: 0;
+    padding: 0;
+    appearance: textfield;
+    background: none;
+    border: 0;
+}
+.popup-stepper input::-webkit-inner-spin-button { appearance: none; }
+.popup-stepper button {
+    background: transparent;
+    color: inherit;
+    font-size: 1.25em;
+    width: 36px;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+}
+.popup-stepper button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+.popup-stepper button:hover { background: var(--chlo-menu-hover); }
+.popup-stepper:focus-within { border-color: var(--chlo-menu-accent); }

@@ -1,10 +1,3 @@
-:root {
-    --chlo-menu-line: color-mix(in srgb, var(--SmartThemeBodyColor) 21%, transparent);
-    --chlo-menu-accent: var(--customThemeColor, var(--SmartThemeQuoteColor, #bba2a2));
-    --chlo-menu-selected: color-mix(in srgb, var(--chlo-menu-accent) 24%, transparent);
-    --chlo-menu-hover: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
-}
-
 /* Preserve the native controls and give browser-owned menus a theme-aware
    color scheme, including on browsers without customizable select pickers. */
 select,
@@ -46,13 +39,13 @@ select :is(option, optgroup):disabled {
         overflow: auto;
         overscroll-behavior: contain;
         padding: 4px;
-        border: 1px solid var(--chlo-menu-line);
-        border-radius: 8px;
-        background: var(--chlo-panel-tint);
+        border: 1px solid var(--chlo-float-edge);
+        border-radius: 13px;
+        background: var(--chlo-menu-glass);
         -webkit-backdrop-filter: var(--chlo-panel-filter);
         backdrop-filter: var(--chlo-panel-filter);
         color: var(--SmartThemeBodyColor);
-        box-shadow: 0 8px 22px var(--black50a);
+        box-shadow: var(--chlo-float-shadow);
         font: inherit;
         text-shadow: none;
     }
@@ -86,16 +79,34 @@ select :is(option, optgroup):disabled {
     }
 }
 
-.select2-container .select2-dropdown,
-body .ui-autocomplete.ui-menu {
-    background: var(--chlo-panel-tint);
+/* Only paint the outer menu. Keep the positioning, nested lists and
+   scrolling behavior of each owning feature intact. */
+body :is(
+    #options, #extensionsMenu, #chlo-chat-media-menu, .options-content,
+    .popup .popper-modal, .list-group:not(#quickPersonaMenu *, .options-content *),
+    #quickPersonaMenu, #character_context_menu, .autoComplete, .autoComplete-details,
+    .bg-tool-menu, .chlo-lore-tools-body, .rpp-actions-menu > .rpp-disclosure-content,
+    #rcp-create-actions, #rcp-actions-panel, .chlo-qr-menu-items, .chlo-qr-dropdown,
+    .ctx-menu, .ctx-sub-menu, .select2-container .select2-dropdown, .ui-autocomplete.ui-menu
+) {
+    background: var(--chlo-menu-glass);
     -webkit-backdrop-filter: var(--chlo-panel-filter);
     backdrop-filter: var(--chlo-panel-filter);
     color: var(--SmartThemeBodyColor);
-    border-color: var(--chlo-menu-line) !important;
-    border-radius: 8px;
-    box-shadow: 0 8px 22px var(--black50a);
+    border: 1px solid var(--chlo-float-edge);
+    border-radius: 13px;
+    box-shadow: var(--chlo-float-shadow);
     text-shadow: none;
+}
+
+:is(#options, #extensionsMenu, #chlo-chat-media-menu) :is(a, .chlo-wand-action, .list-group-item) {
+    border-radius: 8px;
+    opacity: 1;
+    padding: 7px 9px;
+}
+
+:is(#options, #extensionsMenu, #chlo-chat-media-menu) :is(a, .chlo-wand-action, .list-group-item):is(:hover, :focus-visible) {
+    background: var(--chlo-menu-hover);
 }
 
 .select2-dropdown .select2-search__field {

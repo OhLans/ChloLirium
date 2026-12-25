@@ -3745,11 +3745,7 @@ grammarly-extension {
     top: 50%;
     transform: translateY(-50%);
     text-align: center;
-    box-shadow: 0px 0px 14px var(--black70a);
-    border: 1px solid var(--SmartThemeBorderColor);
-    padding: 4px;
-    background-color: var(--chlo-panel-tint);
-    border-radius: 10px;
+    padding: 14px;
     max-height: 90vh;
     max-height: 90dvh;
     display: flex;
@@ -4237,79 +4233,96 @@ input[type='checkbox'].del_checkbox {
     width: 100%;
 }
 
-.neo-range-slider {
-    -webkit-appearance: none !important;
-    appearance: none !important;
-    margin: 0 !important;
-    margin-top: 7px !important;
-    padding: 0 !important;
-    width: 100% !important;
-    height: 5px !important;
-    background: var(--SmartThemeBodyColor) !important;
-    border-radius: 7px 7px 0 0 !important;
-    background-size: 70% 100% !important;
-    background-repeat: no-repeat !important;
-    box-shadow: inset 0 0 2px var(--black50a) !important;
-    cursor: ew-resize !important;
-    filter: brightness(0.75)
+/* Keep the input native. Its hit area is independent of the two-pixel rail.
+   The fill is painted by the moving thumb, so programmatic value changes and
+   dynamically mounted sliders need no JS listeners or layout reads. */
+input[type="range"] {
+    --rail-accent: var(--customThemeColor, var(--SmartThemeQuoteColor));
+    --rail-rest: color-mix(in srgb, var(--SmartThemeBodyColor) 32%, transparent);
+    --rail-handle: var(--appearance-thumb-color, var(--rail-accent));
+    --rail-height: 22px;
+    -webkit-appearance: none;
+    appearance: none;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-width: 0;
+    height: var(--rail-height);
+    border: 0;
+    border-radius: 0;
+    background: linear-gradient(var(--rail-rest) 0 0) center / 100% 2px no-repeat;
+    overflow: hidden;
+    cursor: pointer;
+    box-shadow: none;
+    touch-action: pan-y;
 }
 
-/*
- * Setting a z-index will allow scrollbar to display properly in Firefox,
- * while constraining to open drawers fixes a single frame linger in Chrome.
- */
-.drawer-content.openDrawer .neo-range-slider {
-    z-index: 1;
-}
-
-.neo-range-slider:hover,
-input[type="range"]:hover {
-    filter: brightness(1.25);
-}
-
-.neo-range-slider:focus-visible,
 input[type="range"]:focus-visible {
-    outline: 1px solid var(--interactable-outline-color);
+    outline: 2px solid var(--rail-accent);
+    outline-offset: 1px;
 }
+
+input[type="range"]:disabled { cursor: default; opacity: .5; }
+
+input[type="range"]:is(:hover, :active, :focus-visible):enabled {
+    --rail-handle: color-mix(in srgb, var(--appearance-thumb-color, var(--rail-accent)) 75%, var(--SmartThemeBodyColor));
+}
+
+@media (pointer: coarse), (max-width: 1000px) {
+    input[type="range"] { --rail-height: 44px; }
+}
+
+/* WebKit has no separate progress part. Clip the thumb's solid shadow
+   to a thin stripe, leaving only the diamond above and below it. */
+input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border: 0;
+    background: linear-gradient(160deg, rgb(255 255 255 / 27%), transparent 75%), var(--rail-handle);
+    box-shadow: -100vmax 0 0 100vmax var(--rail-accent);
+    clip-path: polygon(50% 0, 100% 50%, 50% 100%, 1px 8px, -100vmax 8px, -100vmax 6px, 1px 6px);
+}
+
+input[type="range"]:dir(rtl)::-webkit-slider-thumb,
+.doubleRangeInputContainer:first-child > input::-webkit-slider-thumb {
+    transform: scaleX(-1);
+}
+
+input[type="range"]::-moz-range-track { background: transparent; }
+input[type="range"]::-moz-range-progress {
+    height: 2px;
+    background: var(--rail-accent);
+}
+
+input[type="range"]::-moz-range-thumb {
+    width: 10px;
+    height: 10px;
+    border: 0;
+    background: linear-gradient(160deg, rgb(255 255 255 / 27%), transparent 75%), var(--rail-handle);
+    border-radius: 1px;
+    transform: rotate(45deg);
+}
+
+@media (forced-colors: active) {
+    input[type="range"] {
+        --rail-accent: Highlight;
+        --rail-rest: CanvasText;
+        --rail-handle: Highlight;
+        forced-color-adjust: none;
+    }
+}
+
+.drawer-content.openDrawer .neo-range-slider { z-index: 1; }
 
 .range-block-range {
     margin: 0;
     flex: 5;
 }
 
-input[type="range"] {
-    -webkit-appearance: none;
-    appearance: none;
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    height: 5px;
-    background: var(--SmartThemeBodyColor);
-    border-radius: 15px;
-    background-size: 70% 100%;
-    background-repeat: no-repeat;
-    box-shadow: inset 0 0 2px black;
-    cursor: ew-resize;
-    transition: all var(--animation-duration-2x) ease-in-out;
-    filter: brightness(0.75);
-}
-
-input[type="range"]::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    position: relative;
-    /*box-shadow: 0 0 5px 0 black;
-    box-shadow: inset 0 0 5px var(--black70a);*/
-    -webkit-appearance: none;
-    height: 15px;
-    width: 15px;
-    border-radius: 50%;
-    background: var(--SmartThemeCheckboxTickColor);
-    border: 2px solid var(--SmartThemeBodyColor);
-}
-
 .doubleRangeContainer {
     display: flex;
-    --markerWidth: 15px;
+    --markerWidth: 14px;
     container-type: inline-size;
     container-name: doubleRangeContainer;
 
@@ -4348,32 +4361,9 @@ input[type="range"]::-webkit-slider-thumb {
             }
         }
 
-        >input::-webkit-slider-thumb {
-            z-index: 2;
-        }
-
-        &:after {
-            /* shifted to center to hide corners of the inset shadow */
-            --shift: 2px;
-            /* 100% of the input width (1em padding) */
-            --inputWidth: calc(100% - 1em);
-            /* input padding max(20px, 20%) */
-            --inputPadding: calc(max(20px, var(--inputWidth) * 0.2));
-            /* 100% of the variable range width: 100% of input - input padding - marker width) */
-            --rangeWidth: calc(var(--inputWidth) - var(--inputPadding) - var(--markerWidth));
-            /* always visible part of the input range (value = 0) */
-            --zeroOffset: calc(var(--inputPadding) + var(--markerWidth) / 2);
-            content: '';
-            position: absolute;
-            top: 11px;
-            width: calc(var(--value) / 2 * var(--rangeWidth) + var(--zeroOffset) + var(--shift));
-            height: 5px;
-            background-color: var(--SmartThemeQuoteColor);
-            box-shadow: inset 0 0 2px black;
-        }
+        > input[type="range"] { --rail-accent: var(--SmartThemeQuoteColor); }
 
         &:nth-child(1) {
-            --value: 0;
             padding-left: 1em;
 
             >input {
@@ -4387,14 +4377,9 @@ input[type="range"]::-webkit-slider-thumb {
                 padding-right: calc(var(--markerWidth)/2 + max(20px, 20%));
                 padding-left: calc(var(--markerWidth)/2 - 2px);
             }
-
-            &:after {
-                right: -2px;
-            }
         }
 
         &:nth-child(2) {
-            --value: 0;
             padding-right: 1em;
 
             >input {
@@ -4405,10 +4390,6 @@ input[type="range"]::-webkit-slider-thumb {
             >datalist {
                 padding-left: calc(var(--markerWidth)/2 + max(20px, 20%));
                 padding-right: calc(var(--markerWidth)/2 - 2px);
-            }
-
-            &:after {
-                left: -2px;
             }
         }
     }

@@ -89,9 +89,6 @@ input[type='checkbox'] {
 .mes_button, .extraMesButtons > div {
     filter: drop-shadow(0px 0px 2px var(--SmartThemeBlurTintColor));
 }
-#options, #extensionsMenu, #chlo-chat-media-menu, .popup .popper-modal, .list-group {
-    box-shadow: 0 0 15px color-mix(in srgb, var(--SmartThemeBlurTintColor) 50%, transparent);
-}
 .menu_button {
     filter: none !important;
     border-width: 1px !important;
@@ -321,80 +318,6 @@ input[type='checkbox'] {
     }
 }
 
-/* --- Sliders 滑桿 --- */
-
-input[type="range"] {
-    -webkit-appearance: none;
-    appearance: none;
-    margin: 0;
-    margin-top: 4px;
-    padding: 0;
-    width: 100%;
-    background: var(--customThemeColor) !important;
-    cursor: pointer;
-    outline: none;
-    filter: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    box-shadow: inset 0 0 2px var(--customThemeColor);
-
-    &::-webkit-slider-thumb {
-        border: 2px solid var(--customThemeColor);
-        box-shadow: 0 0 0 3px var(--customThemeColor-25), 0 2px 2px var(--customThemeColor-25) !important;
-        transition: all 0.3s ease;
-    }
-
-    &:hover::-webkit-slider-thumb,
-    &:focus::-webkit-slider-thumb,
-    &:active::-webkit-slider-thumb {
-        box-shadow: 0 0 0 4px var(--customThemeColor-25), 0 2px 6px var(--customThemeColor-25) !important;
-    }
-}
-
-/* --- Popup 彈出視窗 --- */
-
-.popup {
-    max-height: calc(100dvh - 20%);
-    overflow: visible;
-    backface-visibility: hidden;
-    transform: translateZ(0);
-    -webkit-font-smoothing: subpixel-antialiased;
-    --popup-animation-speed: var(--animation-duration-slow);
-    box-shadow: 0px 0px 25px color-mix(in srgb, var(--SmartThemeShadowColor) 90%, transparent);;
-
-    &.vertical_scrolling_dialogue_popup {
-        .popup-content {
-            overflow-y: visible !important;
-            height: fit-content !important;
-            max-height: none !important;
-        }
-    }
-}
-.popup-controls {
-    margin-top: 10px;
-    display: flex;
-    align-self: center;
-    gap: 5px;
-    flex-wrap: wrap;
-}
-.popup-content {
-    overflow-y: auto !important;
-    overflow-x: hidden !important;
-    -webkit-overflow-scrolling: touch;
-    margin: 10px 0;
-
-    &:not(:has(.img_enlarged_container)) {
-        .popup-body {
-            max-height: 95dvh;
-        }
-    }
-}
-#shadow_popup,
-.popup[open]::backdrop {
-    backdrop-filter: var(--chlo-panel-filter) !important;
-    -webkit-backdrop-filter: var(--chlo-panel-filter) !important;
-    background-color: var(--black70a);
-}
 @media screen and (max-width: 1000px) {
     .large_dialogue_popup {
         top: 0px;
@@ -486,11 +409,6 @@ input[type="range"] {
     min-width: 30px;
     min-height: 30px;
 }
-.popup-controls {
-    .menu_button {
-        box-shadow: 0 0 5px color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
-    }
-}
 .paginationjs-nav {
     letter-spacing: 1px;
 }
@@ -522,25 +440,6 @@ input[type="range"] {
 .menu_button:not(.disabled).active {
     background: var(--chlo-menu-button-fill, color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent)) !important;
 }
-.popup-controls {
-    .menu_button {
-        width: auto;
-        padding: 8px 16px;
-        margin: 5px;
-        background-color: var(--SmartThemeBlurTintColor);
-        border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
-        border-radius: 8px;
-        color: var(--SmartThemeBodyColor);
-        cursor: pointer;
-        font-size: 14px;
-        letter-spacing: 0.8px;
-        transition: all 0.5s ease;
-
-        &:hover {
-            border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
-        }
-    }
-}
 .text_pole {
     background-color: var(--black30a);
     min-height: 30px;
@@ -549,7 +448,6 @@ input[type="range"] {
 }
 
 /* Confirm Button 確認按鈕 */
-.menu_button.popup-button-ok,
 #dialogue_popup_ok {
     min-width: fit-content;
     color: #fff;
@@ -568,7 +466,6 @@ input[type="range"] {
 }
 
 /* Default Button 預設按鈕 */
-.menu_button.menu_button_default,
 #dialogue_popup_cancel {
     min-width: fit-content;
     color: var(--SmartThemeBodyColor);
@@ -1686,7 +1583,6 @@ body.ripplestyle {
 #chlo-chat-media-menu,
 .options-content {
     padding: 5px 8px;
-    box-shadow: 0 0 25px color-mix(in srgb, var(--SmartThemeBlurTintColor) 80%, transparent);
 }
 .options-content {
     font-size: calc(var(--mainFontSize) * 1);

@@ -535,6 +535,7 @@ async function onDeleteBackgroundClick(e) {
     }];
     let deleteFromServer = false;
     const confirm = await Popup.show.confirm(t`Delete the background?`, null, {
+        destructive: true,
         customInputs: isCustom ? customInputs : [],
         onClose: (popup) => {
             if (isCustom) {
@@ -1214,7 +1215,7 @@ async function onDeleteFolder(folderId) {
     const folder = folderList.find(f => f.id === folderId);
     if (!folder) return;
 
-    const confirm = await Popup.show.confirm(t`Delete folder "${escapeHtml(folder.name)}"?`, t`Images will not be deleted, only the folder grouping.`);
+    const confirm = await Popup.show.confirm(t`Delete folder "${escapeHtml(folder.name)}"?`, t`Images will not be deleted, only the folder grouping.`, { destructive: true });
     if (!confirm) return;
 
     try {

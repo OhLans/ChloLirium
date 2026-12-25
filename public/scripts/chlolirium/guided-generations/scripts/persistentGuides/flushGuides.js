@@ -11,6 +11,8 @@ export default async function flushGuides() {
         return;
     }
 
+    const heading = document.createElement('h3');
+    heading.innerHTML = '<i class="fa-solid fa-bookmark" aria-hidden="true"></i>Remove guide';
     const label = document.createElement('label');
     label.textContent = 'Remove a persistent guide from this chat';
     const select = document.createElement('select');
@@ -18,8 +20,8 @@ export default async function flushGuides() {
     for (const [id] of entries) select.add(new Option(id, id));
     if (entries.length > 1) select.add(new Option('All persistent guides', ''));
     label.append(select);
-    const result = await callGenericPopup(label, POPUP_TYPE.CONFIRM, '', {
-        okButton: 'Remove', cancelButton: 'Cancel', defaultResult: POPUP_RESULT.CANCELLED,
+    const result = await callGenericPopup($([heading, label]), POPUP_TYPE.CONFIRM, '', {
+        compact: true, okButton: 'Remove', cancelButton: 'Cancel', defaultResult: POPUP_RESULT.CANCELLED,
     });
     if (result !== POPUP_RESULT.AFFIRMATIVE) return;
 

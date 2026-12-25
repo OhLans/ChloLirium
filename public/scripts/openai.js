@@ -5036,7 +5036,7 @@ export async function deleteChatCompletionPreset(name) {
     const description = name === oai_settings.preset_settings_openai
         ? t`This cannot be undone. Another preset will be selected if available.`
         : t`This cannot be undone.`;
-    const result = await Popup.show.confirm(t`Delete “${escapeHtml(name)}”?`, description, { okButton: t`Delete` });
+    const result = await Popup.show.confirm(t`Delete “${escapeHtml(name)}”?`, description, { destructive: true });
     if (result !== POPUP_RESULT.AFFIRMATIVE || openai_setting_names[name] !== value || option.parentElement !== select) return;
 
     try {
