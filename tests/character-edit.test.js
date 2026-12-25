@@ -70,12 +70,31 @@ afterEach(() => {
     fs.rmSync(testDir, { recursive: true, force: true });
 });
 
-async function editCharacter(withUpload) {
+test('embedding a Lorebook in a character preserves its filter without changing the saved book', async () => {
+    directories.worlds = path.join(testDir, 'worlds');
+    fs.mkdirSync(directories.worlds);
+    const file = path.join(directories.worlds, 'Harbor.json');
+    const filter = [{ type: 'persona', name: 'reader.png', state: 'excluded' }];
+    const original = JSON.stringify({ entries: {
+        1: { uid: 1, content: 'Harbor', characterFilter: filter, extensions: { extra: 'retained' } },
+        2: { uid: 2, content: 'Ferry', characterFilter: [], extensions: { character_filter: filter } },
+    } });
+    fs.writeFileSync(file, original);
+    const response = await editCharacter(false, 'Harbor');
+    expect(response.status).toBe(200);
+    const { entries } = JSON.parse(read(fs.readFileSync(avatarPath))).data.character_book;
+    expect(entries[0].extensions).toMatchObject({ character_filter: filter, extra: 'retained' });
+    expect(entries[1].extensions.character_filter).toEqual([]);
+    expect(fs.readFileSync(file, 'utf8')).toBe(original);
+});
+
+async function editCharacter(withUpload, world = '') {
     if (withUpload) fs.writeFileSync(uploadPath, avatar);
     return fetch(`${baseUrl}/api/characters/edit?upload=${withUpload}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+            world,
             ch_name: 'Test',
             avatar_url: 'Test.png',
             chat: 'chat-B',

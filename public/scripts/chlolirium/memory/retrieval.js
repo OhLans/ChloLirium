@@ -25,6 +25,13 @@ export function sourceKey(row) {
     return JSON.stringify([row.file, row.index, row.hash, row.book, row.uid, null]);
 }
 
+function usableSceneSummary(entry, name, file, scene) {
+    return !entry.chloExcludeFromSummaryContext && !entry.stmbSummary && !entryTier(entry)
+        && Number.isInteger(entry.STMB_start) && Number.isInteger(entry.STMB_end)
+        && entry.STMB_start >= 0 && entry.STMB_end >= entry.STMB_start
+        && !scene.excluded.has(sourceKey({ file, book: name, uid: entry.uid }));
+}
+
 export async function summaries(session, name, query, signal, { chapter, data, review = false, scene } = {}) {
     if (!name) return [];
     data ??= (await readWorldInfoRevision(name, signal)).data;
@@ -41,9 +48,7 @@ export async function summaries(session, name, query, signal, { chapter, data, r
         const file = meta.chatId + '.jsonl';
         if ((chapter && file !== chapter) || (file !== session.file && !linked.has(file))) continue;
         const range = { file, start: entry.STMB_start, end: entry.STMB_end, digest: meta.sourceDigest };
-        if (scene && (entry.chloExcludeFromSummaryContext || entry.stmbSummary || entryTier(entry) || !Number.isInteger(range.start) || !Number.isInteger(range.end)
-            || range.start < 0 || range.end < range.start || (file === session.file && range.end >= scene.start)
-            || scene.excluded.has(sourceKey({ file, book: name, uid: entry.uid })))) continue;
+        if (scene && (!usableSceneSummary(entry, name, file, scene) || (file === session.file && range.end >= scene.start))) continue;
         const hit = scene?.hits.some(row => row.file === file && row.index >= range.start && row.index <= range.end);
         const matches = [...terms(entry.content)].filter(word => cues.has(word)).length;
         const exact = meta.keywords?.some(key => key.length > 3 && normalized.includes(normalize(key)));
@@ -82,10 +87,12 @@ export async function relevantSceneMemories(change, name, data, signal) {
     const scene = { owner, start: change.range.start, hits: [], excluded };
     // Skip the embedding request when there is no linked summary it could find.
     const linked = new Set(scope.links.map(link => link.file));
+    const eligible = lorebookEligibility();
     if (avatar && linked.size && ['words', 'meaning'].includes(scope.automatic) && memoryEntries(data).some(entry => {
         const meta = entry.chloMemory;
-        return meta?.owner === owner && meta.sourceDigest && linked.has(meta.chatId + '.jsonl')
-            && !entry.chloExcludeFromSummaryContext && !entry.stmbSummary && !entryTier(entry) && entry.disabledBySummaryId === undefined;
+        const file = meta?.chatId + '.jsonl';
+        return meta?.owner === owner && meta.sourceDigest && entry.content && linked.has(file) && entry.disabledBySummaryId === undefined
+            && usableSceneSummary(entry, name, file, scene) && eligible(entry);
     })) {
         try {
             const archive = await recallRequest(session, 'search', { automatic: true, query: query.slice(-12000) }, signal);

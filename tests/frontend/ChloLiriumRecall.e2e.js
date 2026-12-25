@@ -392,7 +392,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await general.getByLabel('Reply length').selectOption('Brief');
             await general.getByText('Continuity', { exact: true }).click();
             await general.getByLabel('Main Lorebook for this chapter').selectOption('Orchard');
-            await page.getByLabel('Close assistant settings').click();
+            await closeDamonSettings(page, device);
             await panel.locator('[data-access=review]').click();
             await panel.getByLabel('Ask Damon').fill('Check this chapter for lorebook continuity.');
             const send = panel.getByLabel('Send to assistant');
@@ -472,11 +472,17 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await general.getByText('Continuity', { exact: true }).click();
             await general.getByLabel('Main Lorebook for this chapter').selectOption('Orchard');
             await general.getByLabel('Check new scenes with AI in this chapter').check();
-            await page.getByLabel('Close assistant settings').click();
+            await closeDamonSettings(page, device);
+            const file = path.join(dataRoot, 'default-user', 'worlds', 'Orchard.json');
+            const orchard = JSON.parse(await readFile(file, 'utf8'));
+            orchard.entries[2] = { uid: 2, comment: 'Orchard', content: 'Restricted orchard notes.',
+                characterFilter: [{ type: 'character', name: 'archivist', state: 'excluded' }] };
+            await writeFile(file, JSON.stringify(orchard));
             await turn('The orchard reopened!');
             await expect(slot).toContainText('The orchard reopened.');
             expect(calls.map(c => c.stage)).toEqual(['watch']);
             expect(calls[0].recent.length).toBeLessThanOrEqual(3);
+            expect(calls[0].excerpts.map(e => e.title).sort()).toEqual(['A piano', 'Gift']);
             const dialog = page.waitForEvent('dialog').then(d => d.dismiss());
             await slot.getByText('Review chapter').click();
             await dialog;
@@ -1817,6 +1823,12 @@ async function openDamonSettings(page, section = 'general') {
     await expect(tab).toBeVisible();
     if (await tab.getAttribute('aria-pressed') !== 'true') await tab.click();
     return drawer;
+}
+
+async function closeDamonSettings(page, device) {
+    await page.getByLabel('Close assistant settings').click();
+    // The phone returns to the sidebar when a section closes.
+    if (device === 'phone') await page.locator('#cm-sidebar').getByRole('button', { name: 'Close menu' }).tap();
 }
 
 async function openDamon(page, history = true) {

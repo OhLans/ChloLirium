@@ -26,7 +26,7 @@ import { SECRET_KEYS, secret_state } from '../../secrets.js';
 import { getDataBankAttachments, getDataBankAttachmentsForSource, getFileAttachment } from '../../chats.js';
 import { debounce, getStringHash as calculateHash, waitUntilCondition, onlyUnique, splitRecursive, trimToStartSentence, trimToEndSentence, escapeHtml, isTrueBoolean } from '../../utils.js';
 import { debounce_timeout } from '../../constants.js';
-import { getSortedEntries } from '../../world-info.js';
+import { getSortedEntries, lorebookEligibility } from '../../world-info.js';
 import { textgen_types, textgenerationwebui_settings } from '../../textgen-settings.js';
 import { SlashCommandParser } from '../../slash-commands/SlashCommandParser.js';
 import { SlashCommand } from '../../slash-commands/SlashCommand.js';
@@ -931,11 +931,11 @@ async function getQueryText(chat, initiator) {
         return String(x?.mes || '').substring(fileLength).trim();
     };
 
-    let hashedMessages = chat
-        .map(x => ({ text: substituteParams(getTextWithoutAttachments(x)), hash: getStringHash(substituteParams(getTextWithoutAttachments(x))), index: chat.indexOf(x) }))
-        .filter(x => x.text)
-        .reverse()
-        .slice(0, settings.query);
+    const hashedMessages = [];
+    for (let index = chat.length - 1; index >= 0 && hashedMessages.length < settings.query; index--) {
+        const text = substituteParams(getTextWithoutAttachments(chat[index]));
+        if (text) hashedMessages.push({ text, hash: getStringHash(text), index });
+    }
 
     if (initiator === 'chat' && settings.enabled_chats && settings.summarize && settings.summarize_sent) {
         const minLength = Math.max(0, Number(settings.summary_threshold) || 0);
@@ -1203,9 +1203,10 @@ async function queryCollection(collectionId, searchText, topK) {
  * @param {string} searchText - Text to query
  * @param {number} topK - Number of results to return
  * @param {number} threshold - Score threshold
+ * @param {Record<string, number[]>} [excludeHashes] Cached entries excluded for the current cast, by collection
  * @returns {Promise<Record<string, { hashes: number[], metadata: object[] }>>} - Results mapped to collection IDs
  */
-async function queryMultipleCollections(collectionIds, searchText, topK, threshold) {
+async function queryMultipleCollections(collectionIds, searchText, topK, threshold, excludeHashes) {
     const args = await getAdditionalArgs([searchText]);
     const response = await fetch('/api/vector/query-multi', {
         method: 'POST',
@@ -1213,6 +1214,7 @@ async function queryMultipleCollections(collectionIds, searchText, topK, thresho
         body: JSON.stringify({
             ...getVectorsRequestBody(args),
             collectionIds: collectionIds,
+            excludeHashes,
             searchText: searchText,
             topK: topK,
             source: settings.source,
@@ -1660,88 +1662,47 @@ async function activateWorldInfo(chat) {
         return;
     }
 
-    // Group entries by "world" field
-    const groupedEntries = {};
-
+    // Keep other personas' existing vectors, but never embed or activate a restricted row here.
+    const eligible = lorebookEligibility();
+    const collections = new Map();
+    const candidates = [];
     for (const entry of entries) {
-        // Skip orphaned entries. Is it even possible?
-        if (!entry.world) {
-            console.debug('Vectors: Skipped orphaned WI entry', entry);
-            continue;
-        }
-
-        // Skip disabled entries
-        if (entry.disable) {
-            console.debug('Vectors: Skipped disabled WI entry', entry);
-            continue;
-        }
-
-        // Skip entries without content
-        if (!entry.content) {
-            console.debug('Vectors: Skipped WI entry without content', entry);
-            continue;
-        }
-
-        // Skip non-vectorized entries
-        if (!entry.vectorized && !settings.enabled_for_all) {
-            console.debug('Vectors: Skipped non-vectorized WI entry', entry);
-            continue;
-        }
-
-        if (!Object.hasOwn(groupedEntries, entry.world)) {
-            groupedEntries[entry.world] = [];
-        }
-
-        groupedEntries[entry.world].push(entry);
+        if (!entry.world || entry.disable || !entry.content || (!entry.vectorized && !settings.enabled_for_all)) continue;
+        const id = `world_${getStringHash(entry.world)}`;
+        if (!collections.has(id)) collections.set(id, { hashes: new Set(), items: new Map() });
+        const { hashes, items } = collections.get(id);
+        const hash = getStringHash(entry.content);
+        hashes.add(hash);
+        if (!eligible(entry)) continue;
+        if (!items.has(hash)) items.set(hash, { hash, text: entry.content, index: entry.uid });
+        candidates.push({ id, hash, entry });
     }
+
+    if (!candidates.length) return;
+    const queryText = await getQueryText(chat, 'world-info');
+    if (!queryText) return;
 
     const collectionIds = [];
-
-    if (Object.keys(groupedEntries).length === 0) {
-        console.debug('Vectors: No WI entries to synchronize');
-        return;
-    }
-
-    // Synchronize collections
-    for (const world in groupedEntries) {
-        const collectionId = `world_${getStringHash(world)}`;
-        const hashesInCollection = await getSavedHashes(collectionId);
-        const newEntries = groupedEntries[world].filter(x => !hashesInCollection.includes(getStringHash(x.content)));
-        const deletedHashes = hashesInCollection.filter(x => !groupedEntries[world].some(y => getStringHash(y.content) === x));
-
-        if (newEntries.length > 0) {
-            console.log(`Vectors: Found ${newEntries.length} new WI entries for world ${world}`);
-            await insertVectorItems(collectionId, newEntries.map(x => ({ hash: getStringHash(x.content), text: x.content, index: x.uid })));
+    const excludeHashes = {};
+    for (const [id, { hashes, items }] of collections) {
+        if (!items.size) continue;
+        const saved = new Set(await getSavedHashes(id));
+        const additions = [...items.values()].filter(item => !saved.has(item.hash));
+        const removed = [];
+        const hidden = [];
+        for (const hash of saved) {
+            if (!hashes.has(hash)) removed.push(hash);
+            else if (!items.has(hash)) hidden.push(hash);
         }
-
-        if (deletedHashes.length > 0) {
-            console.log(`Vectors: Deleted ${deletedHashes.length} old hashes for world ${world}`);
-            await deleteVectorItems(collectionId, deletedHashes);
-        }
-
-        collectionIds.push(collectionId);
+        if (additions.length) await insertVectorItems(id, additions);
+        if (removed.length) await deleteVectorItems(id, removed);
+        if (hidden.length) excludeHashes[id] = hidden;
+        collectionIds.push(id);
     }
 
-    // Perform a multi-query
-    const queryText = await getQueryText(chat, 'world-info');
-
-    if (queryText.length === 0) {
-        console.debug('Vectors: No text to query for WI');
-        return;
-    }
-
-    const queryResults = await queryMultipleCollections(collectionIds, queryText, settings.max_entries, settings.score_threshold);
-    const activatedHashes = Object.values(queryResults).flatMap(x => x.hashes).filter(onlyUnique);
-    const activatedEntries = [];
-
-    // Activate entries found in the query results
-    for (const entry of entries) {
-        const hash = getStringHash(entry.content);
-
-        if (activatedHashes.includes(hash)) {
-            activatedEntries.push(entry);
-        }
-    }
+    const results = await queryMultipleCollections(collectionIds, queryText, settings.max_entries, settings.score_threshold, excludeHashes);
+    const matches = new Map(Object.entries(results).map(([id, result]) => [id, new Set(result.hashes)]));
+    const activatedEntries = candidates.filter(({ id, hash }) => matches.get(id)?.has(hash)).map(row => row.entry);
 
     if (activatedEntries.length === 0) {
         console.debug('Vectors: No activated WI entries found');

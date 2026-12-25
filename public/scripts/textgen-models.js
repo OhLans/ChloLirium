@@ -367,8 +367,21 @@ export function updateOpenRouterProvidersWarning(providersSelector) {
     $warning.toggleClass('displayNone', !showWarning);
 }
 
+// Chat and Text Completion use independent menus. A late response for the
+// previous model must never disable the providers for the current model.
+const providerLookups = new WeakMap();
+
+function startProviderLookup(select) {
+    providerLookups.get(select)?.abort();
+    const controller = new AbortController();
+    providerLookups.set(select, controller);
+    return controller.signal;
+}
+
 export async function syncOpenRouterProvidersForModel(modelId, providersSelector) {
     const $providers = $(providersSelector);
+    if (!$providers.length) return;
+    const signal = startProviderLookup($providers[0]);
 
     const refreshWarningState = () => {
         updateOpenRouterProvidersWarning(providersSelector);
@@ -383,17 +396,20 @@ export async function syncOpenRouterProvidersForModel(modelId, providersSelector
 
     try {
         const response = await fetch('/api/openrouter/models/providers', {
+            signal,
             method: 'POST',
             headers: getRequestHeaders(),
             body: JSON.stringify({ model: modelId }),
         });
 
+        if (signal.aborted) return;
         if (!response.ok) {
             refreshWarningState();
             return;
         }
 
         const providerNames = await response.json();
+        if (signal.aborted) return;
 
         if (!Array.isArray(providerNames) || providerNames.length === 0) {
             $providers.find('option').prop('disabled', false);
@@ -410,6 +426,7 @@ export async function syncOpenRouterProvidersForModel(modelId, providersSelector
         $providers.trigger('change.select2');
         refreshWarningState();
     } catch (error) {
+        if (signal.aborted) return;
         console.error('Failed to fetch OpenRouter providers for model', error);
         refreshWarningState();
     }
@@ -417,6 +434,8 @@ export async function syncOpenRouterProvidersForModel(modelId, providersSelector
 
 export async function syncNanoGptProvidersForModel(modelId, providersSelector) {
     const $providers = $(providersSelector);
+    if (!$providers.length) return;
+    const signal = startProviderLookup($providers[0]);
 
     const refreshWarningState = () => {
         updateNanoGptProvidersWarning(providersSelector);
@@ -431,17 +450,20 @@ export async function syncNanoGptProvidersForModel(modelId, providersSelector) {
 
     try {
         const response = await fetch('/api/nanogpt/models/providers', {
+            signal,
             method: 'POST',
             headers: getRequestHeaders(),
             body: JSON.stringify({ model: modelId }),
         });
 
+        if (signal.aborted) return;
         if (!response.ok) {
             refreshWarningState();
             return;
         }
 
         const data = await response.json();
+        if (signal.aborted) return;
         const providerIds = Array.isArray(data?.providers) ? data.providers : [];
 
         if (!data?.supportsProviderSelection || providerIds.length === 0) {
@@ -462,6 +484,7 @@ export async function syncNanoGptProvidersForModel(modelId, providersSelector) {
         $providers.trigger('change.select2');
         refreshWarningState();
     } catch (error) {
+        if (signal.aborted) return;
         console.error('Failed to fetch NanoGPT providers for model', error);
         refreshWarningState();
     }

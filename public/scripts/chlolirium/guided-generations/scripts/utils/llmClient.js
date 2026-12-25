@@ -302,7 +302,7 @@ function resolvePresetNameFromManager(presetManager, presetValue) {
     return '';
 }
 
-async function buildPresetOverridePayload(presetManager, presetName, apiId, mode = 'chat', options = {}) {
+async function buildPresetOverridePayload(presetManager, presetName, mode = 'chat', options = {}) {
     if (!presetName) return {};
     if (presetName === INTERNAL_HELPER_PRESET_VALUE) {
         if (mode !== 'chat') return {};
@@ -417,132 +417,84 @@ async function buildPresetOverridePayload(presetManager, presetName, apiId, mode
         return payload;
     }
 
-    // ---- Chat completion mode ----
-    // Delegate to SillyTavern's own createGenerationParameters so that EVERY
-    // preset setting is honored exactly as in a normal generation: sampler
-    // values, show_thoughts/include_reasoning (the "thinking" toggle),
-    // reasoning_effort, max_context, stream_openai, openai_max_tokens, and all
-    // per-backend parameter cleanup (e.g. Z.ai rejecting
-    // presence_penalty/frequency_penalty/top_k).
-    //
-    // We replicate what ChatCompletionService.presetToGeneratePayload does:
-    // map the preset onto a clone of oai_settings via settingsToUpdate, then
-    // run createGenerationParameters, then strip the fields that
-    // ConnectionManagerRequestService.sendRequest will inject itself
-    // (messages, model, chat_completion_source) so we only override what the
-    // preset actually contributes. We keep max_tokens (the preset's response
-    // budget) since shared.js doesn't read it from the preset. stream is left
-    // at false (createGenerationParameters does this for type='quiet') because
-    // the extension's direct-call path consumes the full response via
-    // extractCompletionText, not a streaming generator.
-    const { messages = [], model } = options;
-    const safeMessages = Array.isArray(messages) && messages.length > 0
-        ? messages
-        : [{ role: 'user', content: '' }];
-
-    const helpers = await getOpenAIPromptManagerHelpers();
-    if (!helpers?.createGenerationParameters || !helpers?.settingsToUpdate || !helpers?.oai_settings) {
-        debugWarn(`[${extensionName}] buildPresetOverridePayload: openai helpers unavailable, falling back to raw preset copy.`);
-        return structuredClone(preset);
-    }
-
-    // Map preset values onto a clone of the live oai_settings, exactly like
-    // ChatCompletionService.presetToGeneratePayload does.
-    const settings = structuredClone(helpers.oai_settings);
-    for (const [key, value] of Object.entries(preset)) {
-        const settingToUpdate = helpers.settingsToUpdate[key];
-        if (!settingToUpdate) continue;
-        settings[settingToUpdate[1]] = value;
-    }
-
+    // Apply sampler and token settings for the tool's provider, even if the preset
+    // was saved against another API. This is the same conversion used by Story Memory.
+    const { service, source, model, messages } = options;
+    let payload;
     try {
-        const data = await helpers.createGenerationParameters(settings, model, 'quiet', safeMessages);
-        const generateData = data?.generate_data;
-        if (!generateData || typeof generateData !== 'object') {
-            debugWarn(`[${extensionName}] buildPresetOverridePayload: createGenerationParameters returned no generate_data, falling back to raw preset copy.`);
-            return structuredClone(preset);
-        }
-
-        // Strip fields that ConnectionManagerRequestService.sendRequest /
-        // ChatCompletionService.processRequest set themselves from the profile
-        // and explicit args. These are spread BEFORE overridePayload in
-        // shared.js, so if we left them in they would override the profile's
-        // connection settings — we want the profile to own those.
-        const payload = { ...generateData };
-        const profileOwnedKeys = [
-            'type',
-            'messages',
-            'model',
-            'chat_completion_source',
-            'secret_id',
-            'custom_url',
-            'vertexai_region',
-            'vertexai_auth_mode',
-            'vertexai_express_project_id',
-            'zai_endpoint',
-            'siliconflow_endpoint',
-            'minimax_endpoint',
-            'reverse_proxy',
-            'proxy_password',
-            'custom_prompt_post_processing',
-            'azure_base_url',
-            'azure_deployment_name',
-            'azure_api_version',
-            // Model selectors are owned by the profile, not the preset.
-            'openai_model',
-            'claude_model',
-            'openrouter_model',
-            'google_model',
-            'vertexai_model',
-            'zai_model',
-            'xai_model',
-            'groq_model',
-            'deepseek_model',
-            'mistralai_model',
-            'cohere_model',
-            'perplexity_model',
-            'ai21_model',
-            'chutes_model',
-            'siliconflow_model',
-            'minimax_model',
-            'electronhub_model',
-            'nanogpt_model',
-            'aimlapi_model',
-            'pollinations_model',
-            'moonshot_model',
-            'fireworks_model',
-            'cometapi_model',
-            'custom_model',
-            'azure_openai_model',
-            'workers_ai_model',
-            'workers_ai_account_id',
-        ];
-        for (const key of profileOwnedKeys) {
-            delete payload[key];
-        }
-
-        // createGenerationParameters sets stream=false because we pass
-        // type='quiet'. We intentionally leave it false: the extension's
-        // direct-call path extracts the complete text after the request
-        // finishes (extractCompletionText), so it cannot consume a streaming
-        // AsyncGenerator. requestCompletion also pins stream=false as a
-        // safety net. (The preset's stream_openai still applies to native
-        // generations and swipes, which go through ST's own UI.)
-
-        // shared.js sets max_tokens from its `maxTokens` arg, but for tools
-        // that arg is undefined. The preset always carries the correct value
-        // (openai_max_tokens in the preset maps to max_tokens in generate_data),
-        // so keep it so a normal generation's max_tokens is honored instead of
-        // being dropped to undefined.
-        // createGenerationParameters may emit max_tokens OR max_completion_tokens
-        // (o1/reasoning models) — preserve whichever it produced. They are
-        // already on `payload` since we don't strip them above.
-        debugLog(`[${extensionName}] buildPresetOverridePayload: payload keys=${Object.keys(payload).join(',')} stream=${payload.stream} max_tokens=${payload.max_tokens ?? payload.max_completion_tokens ?? 'unset'}`);
-        return payload;
+        payload = await service.presetToGeneratePayload(preset, {}, {
+            chat_completion_source: source,
+            model,
+            messages: messages?.length ? messages : [{ role: 'user', content: '' }],
+        });
     } catch (error) {
-        debugWarn(`[${extensionName}] buildPresetOverridePayload: createGenerationParameters failed, falling back to raw preset copy:`, error);
-        return structuredClone(preset);
+        debugWarn(`[${extensionName}] Could not convert preset, using its original sampler settings.`, error);
+        payload = structuredClone(preset);
     }
+
+    // Overrides are merged last. Never replace the selected profile's routing or
+    // additional parameters with the live chat's values, even on the fallback path.
+    const profileOwnedKeys = [
+        'type',
+        'messages',
+        'model',
+        'chat_completion_source',
+        'secret_id',
+        'additional_parameters',
+        'custom_include_body',
+        'custom_exclude_body',
+        'custom_include_headers',
+        'provider',
+        'allow_fallbacks',
+        'openrouter_providers',
+        'openrouter_allow_fallbacks',
+        'pollinations_endpoint',
+        'custom_url',
+        'vertexai_region',
+        'vertexai_auth_mode',
+        'vertexai_express_project_id',
+        'zai_endpoint',
+        'siliconflow_endpoint',
+        'minimax_endpoint',
+        'reverse_proxy',
+        'proxy_password',
+        'custom_prompt_post_processing',
+        'azure_base_url',
+        'azure_deployment_name',
+        'azure_api_version',
+        // Model selectors are owned by the profile, not the preset.
+        'openai_model',
+        'claude_model',
+        'openrouter_model',
+        'google_model',
+        'vertexai_model',
+        'zai_model',
+        'xai_model',
+        'groq_model',
+        'deepseek_model',
+        'mistralai_model',
+        'cohere_model',
+        'perplexity_model',
+        'ai21_model',
+        'chutes_model',
+        'siliconflow_model',
+        'minimax_model',
+        'electronhub_model',
+        'nanogpt_model',
+        'aimlapi_model',
+        'pollinations_model',
+        'moonshot_model',
+        'fireworks_model',
+        'cometapi_model',
+        'custom_model',
+        'azure_openai_model',
+        'workers_ai_model',
+        'workers_ai_account_id',
+    ];
+    for (const key of profileOwnedKeys) {
+        delete payload[key];
+    }
+    return payload;
 }
 
 // Use a request-local prompt order so helper calls cannot overwrite the active preset
@@ -770,11 +722,12 @@ export async function requestCompletion({
                 prompt, includeChatHistory, includeIdentityContext,
             });
         }
-        const overridePayload = await buildPresetOverridePayload(
-            presetManager, resolvedPresetName, apiId, mode, { messages: requestData.messages, model: requestData.model },
-        );
         signal.throwIfAborted();
         if (canUseConnectionManager) {
+            const overridePayload = await buildPresetOverridePayload(presetManager, resolvedPresetName, mode, {
+                service, source: context.CONNECT_API_MAP?.[profile.api]?.source, messages: requestData.messages, model: requestData.model,
+            });
+            signal.throwIfAborted();
             const result = await connectionManagerService.sendRequest(
                 profile.id,
                 mode === 'chat' ? requestData.messages : requestData.prompt,

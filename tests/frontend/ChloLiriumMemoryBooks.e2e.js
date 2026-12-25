@@ -295,6 +295,7 @@ test('scene drafts send MemoryBooks references, previous scene summaries and the
         8: legacy(8, '[CHAPTER 001] - The first crossing', 'Earlier', 0, { stmbSummary: true, stmbSummaryTier: 2, vectorized: true }),
         9: legacy(9, '[ARC 004] - The flooded road', 'Earlier', 1, { stmbSummary: true, stmbSummaryTier: 1, vectorized: true }),
         10: legacy(10, 'A later unselected chapter', 'Later', 0, { stmbSummary: true, stmbSummaryTier: 2, constant: true }),
+        11: { uid: 11, comment: 'Hidden passage', content: 'Another reader only.', characterFilter: [{ type: 'persona', name: 'other.png', state: 'required' }] },
     });
     await writeFile(bookFile, JSON.stringify(book));
     const config = path.join(dataRoot, 'default-user/user/files/stmb-context-settings.json');
@@ -302,6 +303,7 @@ test('scene drafts send MemoryBooks references, previous scene summaries and the
         { lorebookName: 'Story QA', uid: '4' },
         { lorebookName: 'Story QA', uid: '8' },
         { lorebookName: 'Story QA', uid: '9' },
+        { lorebookName: 'Story QA', uid: '11' },
         { lorebookName: 'Story QA', uid: '200' },
     ] } } });
     await writeFile(config, original);
@@ -319,6 +321,9 @@ test('scene drafts send MemoryBooks references, previous scene summaries and the
     await expect(panel.getByRole('combobox', { name: 'Previous summaries' })).toHaveValue('3');
     await expect(panel.getByRole('checkbox', { name: 'Include relevant memories automatically' })).not.toBeChecked();
     await expect(panel.getByLabel('Starting on')).toHaveCount(0);
+    await panel.getByText('Additional references', { exact: true }).click();
+    await expect(panel.getByRole('checkbox', { name: 'Hidden passage · Filtered in this chat' })).toBeChecked();
+    await panel.getByText('Additional references', { exact: true }).click();
     await panel.getByRole('button', { name: 'Create summary', exact: true }).click();
     await expect(panel.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('Window light');
     expect(requests[0].source.map(turn => turn.index)).toEqual([2]);
@@ -338,6 +343,7 @@ test('scene drafts send MemoryBooks references, previous scene summaries and the
     const lore = panel.getByRole('list', { name: 'Additional references' });
     await expect(lore.getByRole('listitem')).toHaveText([book.entries[8].comment, book.entries[9].comment]);
     await expect(panel.getByText('Could not use 1 selected Lorebook entry.')).toBeVisible();
+    await expect(panel.getByText('Lorebook filters skipped 1 selected reference for this chat.')).toBeVisible();
     expect(await readFile(config, 'utf8')).toBe(original);
     expect(await entries()).toEqual(Object.values(book.entries));
 
@@ -650,12 +656,31 @@ test('group chats can choose their Memory model from Story Memory', async ({ pag
         const { openGroupById } = await import('/scripts/group-chats.js');
         const response = await fetch('/api/groups/create', {
             method: 'POST', headers: ctx.getRequestHeaders(),
-            body: JSON.stringify({ name: 'Group QA', members: ['qa-card.png'], disabled_members: [] }),
+            body: JSON.stringify({ name: 'Group QA', members: ['qa-card.png'], disabled_members: [], activation_strategy: 4 }),
         });
         const { id } = await response.json();
         await ctx.getCharacters();
         await openGroupById(id);
     });
+    expect(await page.evaluate(async () => {
+        const { lorebookEligibility } = await import('/scripts/world-info.js');
+        const { groups, selected_group } = await import('/scripts/group-chats.js');
+        const matches = () => {
+            const eligible = lorebookEligibility();
+            return ['required', 'excluded'].map(state => eligible({ characterFilter: [{ type: 'character', name: 'qa-card', state }] }));
+        };
+        const group = groups.find(g => g.id === selected_group);
+        const { characters } = SillyTavern.getContext();
+        const before = matches();
+        characters.push({ avatar: 'other-card.png' });
+        group.members.push('other-card.png');
+        group.disabled_members.push('qa-card.png');
+        const muted = matches();
+        group.disabled_members.pop();
+        group.members.pop();
+        characters.pop();
+        return { before, muted };
+    })).toEqual({ before: [true, false], muted: [false, true] });
     const panel = await openMemory(page);
     await panel.getByText('Summary settings', { exact: true }).click();
     await panel.getByLabel('Memory model', { exact: true }).selectOption('memory-reviewer');

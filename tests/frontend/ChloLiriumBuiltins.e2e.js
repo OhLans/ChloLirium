@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const pageErrors = new WeakMap();
-let dataRoot, server, url;
+let dataRoot, server, url, initialSettings;
 let serverLog = '';
 test.use({ video: 'off' });
 
@@ -36,7 +36,8 @@ test.beforeAll(async () => {
         chloLeftRailTint: 'rgba(26, 23, 22, 0.58)',
         presets: { 'Courtyard QA': { customThemeColor: 'rgba(174, 149, 149, 1)', customTopBarColor: 'rgba(30, 30, 30, 0.5)', rawCustomCss: ':root { --qa-preserved-css: 1; }' } },
     };
-    await writeFile(path.join(user, 'settings.json'), JSON.stringify(settings));
+    initialSettings = JSON.stringify(settings);
+    await writeFile(path.join(user, 'settings.json'), initialSettings);
     await mkdir(path.join(user, 'worlds'), { recursive: true });
     const harborEntry = { uid: 0, comment: 'Harbor district', key: ['harbor'], content: 'Ships dock beneath the lanterns.', position: 4, role: 1, depth: 2, order: 87, probability: 40, useProbability: true, extensions: { preserveMe: true } };
     await writeFile(path.join(user, 'worlds', 'City notes.json'), JSON.stringify({
@@ -625,9 +626,21 @@ test('API Connections docks beside chat and keeps profiles and provider controls
     await expect(launcher).toBeFocused();
 });
 
+// Both viewports use the same test server. Start each with the original profile
+// before the shared navigation hook runs, then exercise the actual save/reload.
+const profileTest = test.extend({
+    page: async ({ page }, use) => {
+        await page.route('**/api/settings/get', async route => {
+            const response = await route.fetch();
+            await route.fulfill({ response, json: { ...await response.json(), settings: initialSettings } });
+        }, { times: 1 });
+        await use(page);
+    },
+});
+
 for (const width of [1920, 390]) {
-    test(`OpenRouter connection profiles restore provider routing at ${width}px`, async ({ page }) => {
-        test.setTimeout(60000);
+    profileTest(`OpenRouter connection profiles restore provider routing at ${width}px`, async ({ page }) => {
+        test.setTimeout(90000);
         await page.setViewportSize({ width, height: 900 });
         let savedSettings;
         await page.route('**/api/settings/save', async route => {
@@ -4422,6 +4435,158 @@ test('group autosave keeps edits from another tab and asks before replacing a ch
     expect((await savedGroupFile(id)).name).toBe('Renamed in another tab');
     await drawer.getByRole('button', { name: 'Use saved settings' }).click();
     await expect(drawer.getByLabel('Group name')).toHaveValue('Renamed in another tab');
+});
+
+test('vectorized Lorebooks keep restricted entries out of embeddings and the results budget', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+        const ctx = SillyTavern.getContext();
+        const { user_avatar } = await import('/scripts/personas.js');
+        ctx.extensionSettings.vectors = { source: 'transformers', enabled_world_info: true, enabled_chats: false, enabled_files: false,
+            enabled_for_all: false, query: 2, max_entries: 1, score_threshold: 0 };
+        const { init } = await import('/scripts/extensions/vectors/index.js');
+        await init();
+        const filter = [{ type: 'persona', name: user_avatar, state: 'excluded' }];
+        const row = (uid, content, extra) => ({ uid, world: 'Harbor test', content, vectorized: true, ...extra });
+        const rows = [row(1, 'Cached'), row(2, 'Public'), row(3, 'Public', { vectorized: false }), row(4, 'Public', { disable: true }),
+            row(5, 'Hidden', { characterFilter: filter })];
+        const writes = [], activated = [], queries = [];
+        ctx.eventSource.on(ctx.eventTypes.WORLDINFO_ENTRIES_LOADED, ({ globalLore }) => globalLore.push(...rows));
+        ctx.eventSource.on(ctx.eventTypes.WORLDINFO_FORCE_ACTIVATE, entries => activated.push(entries.map(entry => entry.uid)));
+        // Exercise the real local index with deterministic embeddings. No provider or model download.
+        const original = window.fetch;
+        window.fetch = (url, opts) => {
+            if (!String(url).startsWith('/api/vector/')) return original(url, opts);
+            const body = JSON.parse(opts.body);
+            if (body.items) writes.push(...body.items.map(x => x.text));
+            if (body.searchText) queries.push(body.searchText);
+            Object.assign(body, { source: 'webllm', model: 'qa', embeddings: { Cached: [1, 0], Public: [0.8, 0.6], Hidden: [0, 1],
+                [body.searchText]: [1, 0] } });
+            return original(url, { ...opts, body: JSON.stringify(body) });
+        };
+        let reads = 0;
+        const chat = Array.from({ length: 300 }, (_, i) => ({ get mes() { reads++; return String(i); } }));
+        try {
+            await window.vectors_rearrangeChat(chat);
+            rows[0].characterFilter = filter;
+            await window.vectors_rearrangeChat(chat);
+            rows[0].characterFilter = [];
+            await window.vectors_rearrangeChat(chat);
+        } finally {
+            window.fetch = original;
+        }
+        return { writes, activated, queries, reads };
+    });
+    expect(result.queries).toEqual(Array(3).fill('299\n298'));
+    expect(result.writes.sort()).toEqual(['Cached', 'Public']);
+    expect(result.activated).toEqual([[1], [2], [1]]);
+    expect(result.reads).toBe(6);
+});
+
+test('late model provider lists cannot replace a newer selection or cancel another menu', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+        const { syncOpenRouterProvidersForModel: openRouter, syncNanoGptProvidersForModel: nano } = await import('/scripts/textgen-models.js');
+        const makeMenu = () => {
+            const select = document.createElement('select');
+            select.append(new Option('A', 'a'), new Option('B', 'b'));
+            return select;
+        };
+        const chat = makeMenu(), text = makeMenu(), other = makeMenu();
+        const available = select => [...select.options].filter(o => !o.disabled).map(o => o.value);
+        const original = window.fetch;
+        const release = [];
+        window.fetch = async (url, opts) => {
+            if (!/^\/api\/(openrouter|nanogpt)\/models\/providers$/.test(url)) return original(url, opts);
+            const id = JSON.parse(opts.body).model.split('/')[1];
+            const data = url.includes('nanogpt') ? { supportsProviderSelection: true, providers: [id] } : [id];
+            // Deliberately complete a buffered response even after cancellation.
+            if (id === 'a') await new Promise(resolve => release.push(resolve));
+            return Response.json(data);
+        };
+        try {
+            const pending = [openRouter('qa/a', chat), nano('qa/a', other), openRouter('qa/a', text)];
+            await Promise.all([openRouter('qa/b', chat), nano('qa/b', other)]);
+            release.forEach(resolve => resolve());
+            await Promise.all(pending);
+            return [available(chat), available(other), available(text)];
+        } finally {
+            window.fetch = original;
+        }
+    });
+    expect(result).toEqual([['b'], ['b'], ['a']]);
+});
+
+test('Guided tools and memory requests respect the selected connection profile', async ({ page }) => {
+    const calls = await page.evaluate(async () => {
+        const { requestCompletion } = await import('/scripts/chlolirium/guided-generations/scripts/utils/llmClient.js');
+        const { requestMemoryCompletion } = await import('/scripts/chlolirium/memory-books/agents.js');
+        const { ChatCompletionService } = await import('/scripts/custom-request.js');
+        const { oai_settings } = await import('/scripts/openai.js');
+        const ctx = SillyTavern.getContext();
+        const presetName = ctx.getPresetManager('openai').getSelectedPresetName();
+        const preset = ctx.getPresetManager('openai').getCompletionPresetByName(presetName);
+        Object.assign(preset, { chat_completion_source: 'openrouter', openai_max_tokens: 1731 });
+        const profile = { id: 'guide', name: 'QA tools', mode: 'cc', api: 'openrouter', model: 'anthropic/claude-sonnet-latest',
+            openrouter: { providers: ['Saved'], allowFallbacks: false }, 'additional-parameters': JSON.stringify({ include_headers: 'X-Test: saved' }) };
+        ctx.extensionSettings.connectionManager.profiles.push(profile);
+        Object.assign(oai_settings, { chat_completion_source: 'openrouter', openrouter_providers: ['Live'], openrouter_allow_fallbacks: true,
+            additional_parameters: { openrouter: { include_headers: 'X-Test: live' } } });
+        const calls = [];
+        const original = ChatCompletionService.sendRequest;
+        ChatCompletionService.sendRequest = async payload => {
+            calls.push([payload.chat_completion_source, payload.additional_parameters?.include_headers, payload.provider, payload.allow_fallbacks, payload.max_tokens, payload.max_completion_tokens]);
+            return { choices: [{ message: { content: 'ok' } }] };
+        };
+        try {
+            await requestCompletion({ profileName: profile.name, presetName, prompt: 'Check', includeChatHistory: false, includeIdentityContext: false });
+            await requestMemoryCompletion(profile.id, [{ role: 'user', content: 'Check' }], 150, new AbortController().signal, true);
+            Object.assign(profile, { api: 'openai', model: 'gpt-6-sol', 'additional-parameters': '' });
+            await requestCompletion({ profileName: profile.name, presetName, prompt: 'Check', includeChatHistory: false, includeIdentityContext: false });
+        } finally {
+            ChatCompletionService.sendRequest = original;
+        }
+        return calls;
+    });
+    const saved = ['openrouter', 'X-Test: saved', ['Saved'], false];
+    expect(calls).toEqual([[...saved, 1731, undefined], [...saved, 150, undefined], ['openai', undefined, undefined, undefined, undefined, 1731]]);
+});
+
+test('embedded Lorebooks keep filters and a restricted summary still marks the chapter boundary', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+        const { convertCharacterBook } = await import('/scripts/world-info.js');
+        const { contextForScene } = await import('/scripts/chlolirium/memory-books/book.js');
+        const { relevantSceneMemories } = await import('/scripts/chlolirium/memory/retrieval.js');
+        const { user_avatar } = await import('/scripts/personas.js');
+        const filter = [{ type: 'persona', name: user_avatar, state: 'excluded' }];
+        const card = { entries: [{ id: 8, content: 'Hidden', enabled: true, extensions: { character_filter: filter } },
+            { id: 9, content: 'Legacy', enabled: true, character_filter: { names: ['Other'] } }] };
+        const imported = convertCharacterBook(card).entries;
+        const owner = 'character:qa-card.png';
+        const entry = (uid, chatId, characterFilter) => ({ uid, comment: chatId, content: 'Scene ' + uid, characterFilter,
+            STMB_start: 0, STMB_end: 1, chloMemory: { owner, chatId, sourceDigest: 'sample' } });
+        const book = { entries: { 0: entry(0, 'Earlier'), 1: entry(1, 'Current', filter), 2: entry(2, 'Future') } };
+        const metadata = { chloRecall: { avatar: 'qa-card.png', file: 'Current.jsonl', automatic: 'meaning', links: [{ file: 'Earlier.jsonl' }] } };
+        const change = { session: { owner, id: 'Current', metadata }, range: { start: 5 }, source: [{ text: 'Today' }] };
+        const context = contextForScene(book, change, { limit: 5 });
+        book.entries[0].characterFilter = filter;
+        const searches = [];
+        const original = window.fetch;
+        window.fetch = (url, ...args) => {
+            if (url !== '/api/recall/search') return original(url, ...args);
+            searches.push(url);
+            return Promise.resolve(Response.json({ results: [] }));
+        };
+        try {
+            await relevantSceneMemories(change, 'City notes', book, new AbortController().signal);
+        } finally {
+            window.fetch = original;
+        }
+        return { titles: context.map(row => row.title), searches, restored: imported[8].characterFilter,
+            legacy: imported[9].characterFilter, filter };
+    });
+    expect(result.titles).toEqual(['Earlier']);
+    expect(result.searches).toEqual([]);
+    expect(result.restored).toEqual(result.filter);
+    expect(result.legacy).toEqual([{ type: 'character', name: 'Other', state: 'oneOf' }]);
 });
 
 test('a persona restriction protects both summary references and automatic flashbacks', async ({ page }) => {

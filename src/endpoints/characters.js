@@ -540,6 +540,7 @@ function convertWorldInfoToCharacterBook(name, entries) {
             use_regex: true, // ST keys are always regex
             extensions: {
                 ...entry.extensions,
+                character_filter: entry.characterFilter ?? entry.extensions?.character_filter ?? entry.character_filter,
                 position: entry.position,
                 exclude_recursion: entry.excludeRecursion,
                 display_index: entry.displayIndex,

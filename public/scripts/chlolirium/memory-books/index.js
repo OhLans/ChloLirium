@@ -406,9 +406,11 @@ async function prepareSceneContext(change, target, signal, data) {
     const accept = uniqueReferences(change.previousSummaries);
     const notices = [selection.notice];
     if (selection.refs.length) {
-        const { additionalContext, skipped } = await resolveAdditionalContext(selection.refs, target, data, signal);
+        const { additionalContext, skipped, filtered } = await resolveAdditionalContext(selection.refs, target, data, signal);
         change.additionalContext = additionalContext.filter(accept);
-        if (skipped) notices.push(`Could not use ${skipped} selected Lorebook ${skipped === 1 ? 'entry' : 'entries'}.`);
+        const missing = skipped - filtered;
+        if (missing) notices.push(`Could not use ${missing} selected Lorebook ${missing === 1 ? 'entry' : 'entries'}.`);
+        if (filtered && !change.milestone) notices.push(`Lorebook filters skipped ${filtered} selected ${filtered === 1 ? 'reference' : 'references'} for this chat.`);
     }
     if (options.relevant) {
         try {

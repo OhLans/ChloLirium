@@ -1,6 +1,6 @@
 import { chat } from '../../../script.js';
 import { sourceDigest, storyMessages } from '../../../shared/story-memory.js';
-import { createWorldInfoEntry, nextWorldInfoDisplayIndex, setLorebookEntryFields, readWorldInfoRevision, commitWorldInfoRevision } from '../../world-info.js';
+import { lorebookEligibility, createWorldInfoEntry, nextWorldInfoDisplayIndex, setLorebookEntryFields, readWorldInfoRevision, commitWorldInfoRevision } from '../../world-info.js';
 import { latestSummary } from '../memory-books/index.js';
 import { isMemoryEntry } from '../memory-books/book.js';
 import { destinations } from './companion.js';
@@ -16,16 +16,18 @@ export async function reviewBooks(session, intent, signal) {
         throw new Error('Choose separate books for the character, Story Memory and flashbacks before reviewing.');
     }
     const names = [intent !== 'flash' && main, intent !== 'merge' && intent !== 'watch' && flash].filter(Boolean);
+    // Explicit editor reviews can inspect the whole book. Background checks use the active cast.
+    const eligible = intent === 'watch' ? lorebookEligibility() : () => true;
     const books = [], stamps = [];
     for (const book of names) {
         const { data } = await readWorldInfoRevision(book, signal);
         checkAssistant(session);
         const entries = Object.entries(data.entries).filter(([, e]) => !isMemoryEntry(e)
-            && (book === flash || !e.disable) && e.content?.trim()).map(([uid, e]) => ({
+            && (book === flash || !e.disable) && e.content?.trim() && eligible(e)).map(([uid, e]) => ({
             uid, title: e.comment || '#' + uid, content: e.content, era: e.chloFlashback?.era,
         }));
         books.push({ book, entries });
-        stamps.push({ book, stamp: bookStamp(data) });
+        if (intent !== 'watch') stamps.push({ book, stamp: bookStamp(data) });
     }
     let summary;
     if (intent === 'merge') {

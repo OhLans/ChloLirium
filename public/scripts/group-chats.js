@@ -154,6 +154,15 @@ function isSceneStrategy(group) {
     return Number(group?.activation_strategy) === group_activation_strategy.SCENE;
 }
 
+/** Story Memory can run between replies, after the temporary generation context has closed. */
+export function getCurrentSceneCharacterIds() {
+    const active = getActiveSceneReply();
+    if (active) return active.characterIds;
+    if (!selected_group) return;
+    const group = groups.find(x => x.id === selected_group);
+    if (group && isSceneStrategy(group)) return getSceneCharacterIds(group);
+}
+
 function sceneReplyAvailable(group, characterIds) {
     if (main_api !== 'openai') {
         toastr.warning(t`Scene reply requires a Chat Completion connection.`);

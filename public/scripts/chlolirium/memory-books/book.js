@@ -19,7 +19,8 @@ export function belongsToSession(entry, session) {
 }
 
 export function contextForScene(book, change, options) {
-    return selectPreviousSceneSummaries(memoryEntries(book).filter(lorebookEligibility()), {
+    return selectPreviousSceneSummaries(memoryEntries(book), {
+        eligible: lorebookEligibility(),
         options,
         sceneStart: change.range.start,
         isCurrentChat: entry => belongsToSession(entry, change.session),

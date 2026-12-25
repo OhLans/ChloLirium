@@ -91,10 +91,13 @@ describe('through the generate endpoint', () => {
         directory = fs.mkdtempSync(path.join(os.tmpdir(), 'st-additional-parameters-'));
         const manager = new SecretManager({ root: directory });
         manager.writeSecret(SECRET_KEYS.OPENAI, 'synthetic-openai', 'OpenAI');
+        manager.writeSecret(SECRET_KEYS.OPENROUTER, 'synthetic-openrouter', 'OpenRouter');
         manager.writeSecret(SECRET_KEYS.CLAUDE, 'synthetic-claude', 'Claude');
         manager.writeSecret(SECRET_KEYS.CUSTOM, 'synthetic-custom', 'Custom');
         const { default: express } = await import('express');
-        const { router: chat } = await import('../src/endpoints/backends/chat-completions.js');
+        // The router reads cache policy once at module load.
+        const env = jest.replaceProperty(process, 'env', { ...process.env, SILLYTAVERN_CLAUDE_ENABLESYSTEMPROMPTCACHE: 'true' });
+        const { router: chat } = await import('../src/endpoints/backends/chat-completions.js').finally(() => env.restore());
         const app = express();
         app.use(express.json());
         app.use((req, res, next) => { req.user = { directories: { root: directory }, profile: { name: 'Synthetic' } }; next(); });
@@ -114,6 +117,16 @@ describe('through the generate endpoint', () => {
 
     const sent = () => ({ body: JSON.parse(upstream.mock.calls[0][1].body), headers: upstream.mock.calls[0][1].headers });
     const messages = [{ role: 'user', content: 'Hi' }];
+
+    test.each(['~anthropic/claude-sonnet-latest', 'anthropic/claude-sonnet-5.5'])('OpenRouter preserves caching and routing for %s', async model => {
+        const response = await post({ chat_completion_source: 'openrouter', model, provider: ['QA'], allow_fallbacks: false,
+            messages: [{ role: 'system', content: 'Book context' }, ...messages], additional_parameters: { include_headers: 'X-Test: saved' } });
+        expect(response.status).toBe(200);
+        const { body, headers } = sent();
+        expect(body.provider).toMatchObject({ order: ['QA'], allow_fallbacks: false });
+        expect(body.messages[0].content).toMatchObject([{ text: 'Book context', cache_control: { type: 'ephemeral' } }]);
+        expect(headers['X-Test']).toBe('saved');
+    });
 
     test('a source on the shared path gets its additional parameters and headers', async () => {
         const response = await post({ chat_completion_source: 'openai', model: 'gpt-6.1-terra', messages, temperature: 0.5, max_tokens: 10,

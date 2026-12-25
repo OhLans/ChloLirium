@@ -96,6 +96,10 @@ test('earlier context follows saved order across chats and message order in this
     expect(titles(7)).toEqual(['Archive 2', 'Archive 3', 'Local 11', 'Local 90', 'Local 7']);
     expect(titles(2)).toEqual(['Local 90', 'Local 7']);
     expect(titles(0)).toEqual([]);
+    const restricted = selectPreviousSceneSummaries(memories, {
+        ...selection, options: sceneContextOptions({ limit: 7 }), eligible: entry => !selection.isCurrentChat(entry),
+    });
+    expect(restricted.map(row => row.title)).toEqual(['Archive 2', 'Archive 3']);
     // An excluded entry still marks where the current chat begins in the shared book.
     for (const entry of memories.filter(selection.isCurrentChat)) entry.chloExcludeFromSummaryContext = true;
     expect(titles(7)).toEqual(['Archive 2', 'Archive 3']);

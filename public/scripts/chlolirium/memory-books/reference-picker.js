@@ -1,3 +1,4 @@
+import { lorebookEligibility } from '../../world-info.js';
 import { referenceOptions, setReferenceChecks } from './references.js';
 
 export function createReferencePicker(host, { readSelection, readBook, saveSelection }) {
@@ -30,14 +31,14 @@ export function createReferencePicker(host, { readSelection, readBook, saveSelec
             const [selected, data] = await Promise.all([readSelection(owner), name ? readBook(name) : null]);
             if (id !== request || !host.open) return;
             refs = selected.refs;
-            const rows = referenceOptions(data, name, refs).map(({ uid, title, checked }) => {
+            const rows = referenceOptions(data, name, refs, lorebookEligibility()).map(({ uid, title, checked, filtered }) => {
                 const label = document.createElement('label');
                 label.className = 'mw-check';
                 const input = document.createElement('input');
                 input.type = 'checkbox';
                 input.value = uid;
                 input.checked = checked;
-                label.append(input, title);
+                label.append(input, filtered ? title + ' · Filtered in this chat' : title);
                 return label;
             });
             list.replaceChildren(...rows);

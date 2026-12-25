@@ -42,14 +42,14 @@ export function referenceTitle(entry, uid) {
     return String(entry?.comment ?? '').trim() || String(entry?.name ?? '').trim() || 'Entry ' + uid;
 }
 
-export function referenceOptions(data, name, refs) {
+export function referenceOptions(data, name, refs, eligible) {
     const checked = new Set(refs.filter(ref => ref.lorebookName === name).map(ref => ref.uid));
     return Object.entries(data?.entries ?? {})
         .filter(([, entry]) => typeof entry?.content === 'string' && entry.content.trim())
         .sort(([, a], [, b]) => (a.displayIndex ?? a.uid) - (b.displayIndex ?? b.uid))
         .map(([key, entry]) => {
             const uid = String(entry.uid ?? key);
-            return { uid, title: referenceTitle(entry, uid), checked: checked.has(uid) };
+            return { uid, title: referenceTitle(entry, uid), checked: checked.has(uid), ...(eligible && !eligible(entry) && { filtered: true }) };
         });
 }
 
@@ -66,7 +66,7 @@ export async function resolveAdditionalContext(refs, name, data, signal) {
     const books = new Map(data ? [[name, data]] : []);
     const additionalContext = [];
     const eligible = lorebookEligibility();
-    let skipped = 0;
+    let skipped = 0, filtered = 0;
     for (const ref of refs) {
         const { lorebookName, uid } = ref;
         if (!books.has(lorebookName)) {
@@ -83,10 +83,11 @@ export async function resolveAdditionalContext(refs, name, data, signal) {
         const memory = typeof entry?.content === 'string' ? entry.content.trim() : '';
         if (!memory || !eligible(entry)) {
             skipped++;
+            if (memory) filtered++;
             continue;
         }
         // Explicit references work regardless of their normal activation mode.
         additionalContext.push({ ...ref, title: referenceTitle(entry, uid), memory });
     }
-    return { additionalContext, skipped };
+    return { additionalContext, skipped, filtered };
 }

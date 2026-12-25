@@ -1,4 +1,5 @@
 import { characters, chat, extractMessageFromData, name1, name2, this_chid } from '../../../script.js';
+import { user_avatar } from '../../personas.js';
 import { power_user } from '../../power-user.js';
 import { getTokenCountAsync } from '../../tokenizers.js';
 import { applyTask, extendedRead, messageTarget, runTask, taskFor } from './agent.js';
@@ -63,7 +64,7 @@ function connection(profile, plan) {
 export function watchRoute(session) {
     const plan = assistantPlan(session);
     const profile = assistantProfile(session);
-    return sourceDigest([plan?.id, plan?.model, profile, connection(profile, plan), destinations(session)]);
+    return sourceDigest([plan?.id, plan?.model, profile, connection(profile, plan), destinations(session), user_avatar]);
 }
 
 // An optional, single small classification. No history, private chat with Damon,

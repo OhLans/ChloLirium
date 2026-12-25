@@ -407,15 +407,17 @@ async function queryCollection(directories, collectionId, source, sourceSettings
  * @param {number} topK - The number of results to return
  * @param {number} threshold - The threshold for the search
  *
+ * @param {Record<string, number[]>} [excludeHashes] Cached entries to ignore before ranking
  * @returns {Promise<Record<string, { hashes: number[], metadata: object[] }>>} - The top K results from each collection
  */
-async function multiQueryCollection(directories, collectionIds, source, sourceSettings, searchText, topK, threshold) {
+async function multiQueryCollection(directories, collectionIds, source, sourceSettings, searchText, topK, threshold, excludeHashes = {}) {
     const vector = await getVector(source, sourceSettings, searchText, true, directories);
     const results = [];
 
     for (const collectionId of collectionIds) {
         const store = await getIndex(directories, collectionId, source, sourceSettings);
-        const result = await store.queryItems(vector, topK);
+        const excluded = Object.hasOwn(excludeHashes, collectionId) && excludeHashes[collectionId];
+        const result = await store.queryItems(vector, topK, excluded?.length ? { hash: { $nin: excluded } } : undefined);
         results.push(...result.map(result => ({ collectionId, result })));
     }
 
@@ -500,6 +502,12 @@ router.post('/query-multi', async (req, res) => {
             return res.sendStatus(400);
         }
 
+        const { excludeHashes } = req.body;
+        if (excludeHashes !== undefined && (!excludeHashes || typeof excludeHashes !== 'object' || Array.isArray(excludeHashes)
+            || Object.values(excludeHashes).some(list => !Array.isArray(list) || !list.every(Number.isSafeInteger)))) {
+            return res.sendStatus(400);
+        }
+
         const collectionIds = req.body.collectionIds.map(x => String(x));
         const searchText = String(req.body.searchText);
         const topK = Number(req.body.topK) || 10;
@@ -507,7 +515,7 @@ router.post('/query-multi', async (req, res) => {
         const source = String(req.body.source) || 'transformers';
         const sourceSettings = getSourceSettings(source, req);
 
-        const results = await multiQueryCollection(req.user.directories, collectionIds, source, sourceSettings, searchText, topK, threshold);
+        const results = await multiQueryCollection(req.user.directories, collectionIds, source, sourceSettings, searchText, topK, threshold, excludeHashes);
         return res.json(results);
     } catch (error) {
         return regenerateCorruptedIndexErrorHandler(req, res, error);

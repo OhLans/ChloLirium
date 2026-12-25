@@ -27,7 +27,7 @@ import { initLorebookDrawer, refreshLorebookLibrary, refreshChatLorebook, showLo
 import { releaseEntryDividerAnchor } from './chlolirium/lorebooks/entry-dividers.js';
 import { retargetLorebookLayout } from './chlolirium/lorebooks/library-dividers.js';
 import { getOrCreatePersonaDescriptor, setPersonaDescription, user_avatar } from './personas.js';
-import { getActiveSceneReply } from './group-chats.js';
+import { getActiveSceneReply, getCurrentSceneCharacterIds } from './group-chats.js';
 import { CHARACTER_FILTER_STATES, CHARACTER_FILTER_TYPES, evaluateCharacterFilter, migrateCharacterFilter, updateLegacyFilter, validCharacterFilter } from '../shared/world-info-character-filter.js';
 
 export const world_info_insertion_strategy = {
@@ -2252,7 +2252,7 @@ function normalizeBookFilters(data) {
 }
 
 /** One source of eligibility for prompt assembly, story memory, flashbacks and the tracker. */
-export function lorebookEligibility(ids = getActiveSceneReply()?.characterIds ?? [this_chid]) {
+export function lorebookEligibility(ids = getCurrentSceneCharacterIds() ?? [this_chid]) {
     const { tagMap } = getContext();
     const cast = ids.map(id => ({
         character: getCharaFilename(id),
@@ -6111,6 +6111,7 @@ export function convertCharacterBook(characterBook) {
         result.entries[entry.id] = {
             ...newWorldInfoEntryTemplate,
             uid: entry.id,
+            characterFilter: structuredClone(entry.extensions?.character_filter ?? entry.character_filter ?? entry.characterFilter ?? []),
             key: entry.keys,
             keysecondary: entry.secondary_keys || [],
             comment: entry.comment || '',
@@ -6153,6 +6154,7 @@ export function convertCharacterBook(characterBook) {
             triggers: entry.extensions?.triggers || [],
             ignoreBudget: entry.extensions?.ignore_budget ?? false,
         };
+        migrateCharacterFilter(result.entries[entry.id]);
     });
 
     return result;

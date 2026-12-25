@@ -202,7 +202,7 @@ export function uniqueReferences(previous = []) {
     };
 }
 
-export function selectPreviousSceneSummaries(entries, { options, sceneStart, isCurrentChat }) {
+export function selectPreviousSceneSummaries(entries, { options, sceneStart, isCurrentChat, eligible = () => true }) {
     if (!options.limit) return [];
     const fromThisChat = [];
     const fromEarlierChats = [];
@@ -210,8 +210,9 @@ export function selectPreviousSceneSummaries(entries, { options, sceneStart, isC
     for (const entry of orderMemoryEntries(entries)) {
         if (entry.stmbSummary || entryTier(entry) !== SCENE_TIER) continue;
         const current = isCurrentChat(entry);
+        // Even a filtered summary marks where earlier chapters end.
         foundThisChat ||= current;
-        if (entry.chloExcludeFromSummaryContext || typeof entry.content !== 'string' || !entry.content.trim()) continue;
+        if (!eligible(entry) || entry.chloExcludeFromSummaryContext || typeof entry.content !== 'string' || !entry.content.trim()) continue;
         if (current) {
             const end = entry.STMB_end;
             if (Number.isInteger(end) && end >= 0 && end < sceneStart) fromThisChat.push(entry);
