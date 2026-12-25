@@ -358,11 +358,6 @@
     backdrop-filter: var(--chlo-panel-filter);
 }
 #mw-from { margin: 0 auto; display: block; text-decoration: underline; font-size: .88em; }
-@media (min-width: 1001px) {
-    body:has(#chlo-workspace.open, #damon-settings.open) #chlo-damon {
-        --ww: min(var(--width, 380px), 100dvw - var(--chlo-settings-inset) - var(--chlo-open-drawer-width, var(--chlo-settings-width)) - 16px);
-    }
-}
 
 @media (max-width: 1000px) {
     :is(#chlo-workspace, #damon-settings) .chlo-settings-header { padding-block: 10px; }

@@ -491,6 +491,8 @@ function build() {
             event.stopPropagation();
             document.body.classList.toggle(collapsedClass);
             sync();
+            watchEdges();
+            if (event.detail) revealEdges(event);
         });
         sync();
         return button;
@@ -499,6 +501,35 @@ function build() {
     const leftSwitch = edgeSwitch('rn-collapse', 'navigator', rail, 'rn-collapsed',
         [$('#rn-primary-action', rail), leftActions, $('#rn-hotswap-section', rail)]);
     const topSwitch = edgeSwitch('rn-toggle-top', 'top bar', top, 'rn-top-collapsed', [top]);
+    // Observe the former strips without laying an invisible hit target over
+    // the chat, Journal, or portraits. Only the two fixed buttons take clicks.
+    function revealEdges(event) {
+        const { classList } = document.body;
+        const left = classList.contains('rn-collapsed') && event.clientX < rail.offsetWidth;
+        const above = classList.contains('rn-top-collapsed') && event.clientY < top.offsetHeight;
+        toggleClass(leftSwitch, 'rn-edge-near', left);
+        toggleClass(topSwitch, 'rn-edge-near', above);
+    }
+    function clearEdges() {
+        leftSwitch.classList.remove('rn-edge-near');
+        topSwitch.classList.remove('rn-edge-near');
+    }
+    function watchEdges() {
+        if (document.body.matches('.rn-collapsed, .rn-top-collapsed')) {
+            window.addEventListener('pointermove', revealEdges, { capture: true, passive: true });
+        } else {
+            window.removeEventListener('pointermove', revealEdges, true);
+            clearEdges();
+        }
+    }
+    watchEdges();
+    document.documentElement.addEventListener('pointerleave', clearEdges);
+    window.addEventListener('blur', clearEdges);
+    subscriptions.push(() => {
+        window.removeEventListener('pointermove', revealEdges, true);
+        document.documentElement.removeEventListener('pointerleave', clearEdges);
+        window.removeEventListener('blur', clearEdges);
+    });
     $('#rn-home', top).onclick = () => document.getElementById('option_close_chat')?.click();
     shell.append(rail, top, leftSwitch, topSwitch);
     document.body.appendChild(shell);

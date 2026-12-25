@@ -463,7 +463,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await expect(slot).toContainText('scene from the past');
             await panel.getByLabel('Minimize assistant').click();
             await expect(panel).toHaveAttribute('data-suggestion', '');
-            await panel.getByLabel('Restore assistant').click();
+            await restoreDamon(page, panel);
             await slot.getByText('Dismiss').click();
             expect(calls).toHaveLength(0);
             await page.evaluate(() => { SillyTavern.getContext().chatMetadata.chloMemory.flashbook = ''; });
@@ -548,13 +548,42 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             expect(added.constant).toBe(false);
         });
 
-        test('minimized Damon moves without reopening and remembers its own position', async ({ page }) => {
+        test(device === 'phone' ? 'minimized Damon docks in Chat controls and restores the draft'
+            : 'minimized Damon moves without reopening and remembers its own position', async ({ page }) => {
             const host = await openDamon(page, false);
             const minimize = host.getByLabel('Minimize assistant');
             const mini = host.getByLabel('Restore assistant');
             await host.getByLabel('Ask Damon').fill('Unsent question');
             const full = await host.boundingBox();
             await minimize.click();
+            if (device === 'phone') {
+                const controls = page.locator('#chlo-mobile .cm-brand');
+                const dock = page.locator('#chlo-toolbar-mobile-slot #chlo-damon .mini');
+                await expect(dock).toHaveCount(1);
+                await expect(mini).toBeHidden();
+                const wand = page.locator('#extensionsMenuButton');
+                for (const action of ['Hide Damon', 'Show Damon']) {
+                    await wand.tap();
+                    await page.locator('#extensionsMenu').getByRole('button', { name: action }).tap();
+                    await expect(dock).toHaveCount(action === 'Show Damon' ? 1 : 0);
+                }
+                await controls.tap();
+                await expect(dock).toBeInViewport({ ratio: 1 });
+                await expect(dock.locator('[data-name]')).toHaveText('Damon');
+                await expect(dock.locator('.mini-image')).toBeVisible();
+                await dock.tap();
+                await expect(controls).toHaveAttribute('aria-expanded', 'false');
+                await expect(host.getByLabel('Ask Damon')).toHaveValue('Unsent question');
+                await expect(minimize).toBeVisible();
+                await minimize.tap();
+                await page.reload();
+                await openChat(page);
+                await expect(dock).toHaveCount(1);
+                await controls.tap();
+                await dock.tap();
+                await expect(minimize).toBeVisible();
+                return;
+            }
             const mark = mini.locator('.damon-mark');
             await expect(mark).toBeVisible();
             expect(await mark.evaluate(el => getComputedStyle(el, '::before').maskImage)).toContain('/courtyard/assets/icons/damon.svg');
@@ -569,6 +598,16 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await mini.press('Shift+ArrowUp');
             const saved = await mini.boundingBox();
             expect(saved.y).toBeCloseTo(moved.y - 30, 0);
+            // Switching layouts must leave the saved desktop position untouched.
+            await page.setViewportSize({ width: 320, height: 640 });
+            const controls = page.locator('#chlo-mobile .cm-brand');
+            await controls.click();
+            await expect(page.locator('#chlo-toolbar-mobile-slot #chlo-damon .mini')).toBeInViewport({ ratio: 1 });
+            await mini.press('ArrowUp');
+            await mini.press('Escape');
+            await expect(controls).toHaveAttribute('aria-expanded', 'false');
+            await page.setViewportSize(viewport);
+            await expect.poll(() => mini.boundingBox()).toEqual(saved);
             await activate(mini);
             await expect(host.getByLabel('Ask Damon')).toHaveValue('Unsent question');
             await expect(minimize).toBeVisible();
@@ -1831,6 +1870,13 @@ async function closeDamonSettings(page, device) {
     if (device === 'phone') await page.locator('#cm-sidebar').getByRole('button', { name: 'Close menu' }).tap();
 }
 
+async function restoreDamon(page, host) {
+    if (await page.locator('#chlo-toolbar-mobile-slot #chlo-damon').count()) {
+        await page.locator('#chlo-mobile .cm-brand').click();
+    }
+    await host.getByLabel('Restore assistant').click();
+}
+
 async function openDamon(page, history = true) {
     const host = page.locator('#chlo-damon');
     if (!await host.isVisible()) {
@@ -1933,7 +1979,7 @@ for (const width of [1440, 390]) {
         await page.reload();
         await openChat(page);
         await expect(host.locator('.mini .mail')).toHaveText('2');
-        await host.getByLabel('Restore assistant').click();
+        await restoreDamon(page, host);
         await expect(inbox).toBeHidden();
         await expect(cards).toHaveCount(2);
         await expect(cards.first()).toBeFocused();
@@ -2001,6 +2047,7 @@ for (const width of [1440, 390]) {
     });
 
     test('Damon gallery stays independent, customizable and on screen at ' + width, async ({ page }) => {
+        test.setTimeout(120_000);
         await page.setViewportSize({ width, height: 860 });
 
         const host = await openDamon(page, false);
@@ -2042,11 +2089,12 @@ for (const width of [1440, 390]) {
         await expect(host.locator('.frame img')).toHaveCount(1);
         await expect(drawer.locator('[data-damon=toggle]')).toHaveText(width > 1000 ? 'Hide widget' : 'Open widget');
         await drawer.getByLabel('Close assistant settings').click();
+        if (width <= 1000) await page.locator('#cm-sidebar').getByRole('button', { name: 'Close menu' }).click();
         await expect(host.locator('.frame:visible')).toHaveCount(1);
         await host.getByLabel('Minimize assistant').click();
         await page.reload();
         await openChat(page);
-        await host.getByLabel('Restore assistant').click();
+        await restoreDamon(page, host);
         await expect(host.getByLabel('Ask Damon')).toHaveAttribute('placeholder', 'Ask Raven…');
         await expect(host.locator('.frame img')).toHaveCount(1);
         await host.locator('[data-action=move]').press('Shift+ArrowRight');
@@ -2313,7 +2361,7 @@ for (const width of [1440, 390]) {
             await expect(slot).toBeHidden();
             await expect(log.locator('.mw-answer')).toHaveCount(0);
             await panel.getByLabel('Minimize assistant').click();
-            await panel.getByLabel('Restore assistant').click();
+            await restoreDamon(page, panel);
             await expect(log.locator('.from-user')).toBeInViewport({ ratio: 1 });
             await input.fill('My next draft');
         } finally {

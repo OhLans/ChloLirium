@@ -36,6 +36,9 @@ export function mountDamon(host, drawer, onOpen, onSection) {
     const find = selector => host.querySelector(selector) ?? drawer.querySelector(selector);
     const widget = find('.widget');
     const mini = find('.mini');
+    const floatingParent = host.parentElement;
+    const floatingTitle = mini.title;
+    const wand = document.getElementById('chlo-damon-action');
     const tailor = find('.tailor');
     const input = find('#mw-ask textarea');
     const log = find('#damon-log');
@@ -66,17 +69,10 @@ export function mountDamon(host, drawer, onOpen, onSection) {
     }
 
     function place(x, y) {
-        // Follow a desktop drawer without rewriting the user's saved size or position.
-        const panel = document.querySelector('#chlo-workspace.open, #damon-settings.open, .drawer-content.fillLeft.openDrawer, #user-settings-block.openDrawer');
-        const edge = panel && panel.offsetLeft + panel.offsetWidth;
-        const room = window.innerWidth - edge - 16;
-        if (panel && window.innerWidth > 1000 && room >= 280) host.style.setProperty('--room', room + 'px');
-        else host.style.removeProperty('--room');
         const { width, height } = host.getBoundingClientRect();
         const top = document.getElementById('top-settings-holder')?.getBoundingClientRect().bottom || 0;
-        // The slide transform changes the visible bounds, but the docked edge is stable.
-        const inset = panel && edge + width + 16 <= window.innerWidth ? edge
-            : document.querySelector('#rn-left-rail')?.offsetWidth || 0;
+        // A drawer may cover the assistant, but never changes its bounds.
+        const inset = document.getElementById('rn-left-rail')?.offsetWidth || 0;
         const max = window.innerWidth - width - 8;
         const left = Math.min(max, inset + 8);
         const point = {
@@ -91,7 +87,9 @@ export function mountDamon(host, drawer, onOpen, onSection) {
         move: place,
         commit(point) { state.point = point; save(); },
     });
+    const floating = () => host.parentElement === floatingParent;
     const miniDrag = bindFloatingPanelDrag(mini, {
+        canDrag: floating,
         move: place,
         commit(point) { state.miniPoint = point; save(); },
         activate: () => {
@@ -104,13 +102,20 @@ export function mountDamon(host, drawer, onOpen, onSection) {
         const label = !host.hidden && !state.minimized && window.innerWidth > 1000 ? 'Hide widget' : 'Open widget';
         if (toggle.textContent !== label) toggle.textContent = label;
         find('[data-damon=hide]').hidden = host.hidden || window.innerWidth > 1000 && !state.minimized;
-        if (host.hidden) return;
+        // The Journal uses its own menu, so it still needs a floating restore button.
+        const dock = !host.hidden && state.minimized && window.innerWidth <= 1000 && !document.querySelector('#chat > .welcomePanel')
+            ? document.querySelector('#extensionTopBar .chlo-toolbar-trailing') : null;
+        const parent = dock ?? floatingParent;
+        if (host.parentElement !== parent) {
+            miniDrag.cancel();
+            parent.append(host);
+            mini.title = dock ? 'Restore assistant' : floatingTitle;
+        }
+        if (host.hidden || dock) return;
         const point = state.minimized ? miniDrag.point ?? state.miniPoint ?? state.point : drag.point ?? state.point;
         place(point?.x, point?.y);
     }
-    const observer = new ResizeObserver(fit);
-    for (const el of [host, drawer, document.getElementById('chlo-workspace'),
-        ...document.querySelectorAll('.drawer-content.fillLeft, #user-settings-block')]) observer.observe(el);
+    new ResizeObserver(fit).observe(host);
     // Keep the latest reply in view as the gallery slides back down, unless
     // the reader has scrolled up to an earlier passage.
     let previousHeight = 0;
@@ -122,7 +127,11 @@ export function mountDamon(host, drawer, onOpen, onSection) {
         previousHeight = height;
     }).observe(log);
     window.addEventListener('resize', fit);
+    function updateWand() {
+        if (wand) wand.querySelector('span').textContent = (host.hidden ? 'Show ' : 'Hide ') + name();
+    }
     function paint() {
+        updateWand();
         for (const prop of ['glass', 'ink', 'pearl']) host.style.setProperty('--' + prop, state[prop]);
         host.style.setProperty('--tonal', state.glass.slice(1).match(/../g).map(pair => parseInt(pair, 16)).join(' '));
         host.style.setProperty('--frost', state.opacity / 100);
@@ -167,7 +176,6 @@ export function mountDamon(host, drawer, onOpen, onSection) {
         drawer.classList.remove('open');
         onSection(null);
         for (const b of document.querySelectorAll('button[aria-controls="damon-settings"]')) b.setAttribute('aria-expanded', 'false');
-        fit();
     }
     function settings(next) {
         if (drawer.hidden) return switchDrawer(drawer, () => openSettings(next));
@@ -180,12 +188,7 @@ export function mountDamon(host, drawer, onOpen, onSection) {
         for (const b of document.querySelectorAll('button[aria-controls="damon-settings"]')) b.setAttribute('aria-expanded', 'true');
         for (const b of drawer.querySelectorAll('[data-section]')) b.setAttribute('aria-pressed', String(b.dataset.section === section));
         for (const el of drawer.querySelectorAll('[data-settings]')) el.hidden = el.dataset.settings !== section;
-        if (section === 'appearance' && window.innerWidth > 1000 && (host.hidden || state.minimized)) {
-            display(true);
-            onOpen();
-        }
         onSection(section);
-        fit();
     }
     function show(next) {
         if (next === 'style') return settings('appearance');
@@ -206,6 +209,7 @@ export function mountDamon(host, drawer, onOpen, onSection) {
         state.visible = visible;
         state.minimized = minimized;
         host.hidden = !visible;
+        updateWand();
         host.classList.toggle('open', visible);
         for (const control of document.querySelectorAll('button[aria-controls="chlo-damon"]')) control.setAttribute('aria-expanded', String(visible));
         mini.hidden = !minimized;
@@ -219,6 +223,10 @@ export function mountDamon(host, drawer, onOpen, onSection) {
         show(next);
         onOpen();
     }
+    wand?.addEventListener('click', () => {
+        if (host.hidden) open(undefined, state.minimized);
+        else display(false, state.minimized);
+    });
     const actions = {
         history: () => show(expanded ? 'gallery' : 'history'),
         gallery: () => {
@@ -351,6 +359,8 @@ export function mountDamon(host, drawer, onOpen, onSection) {
     };
     for (const el of [host, drawer]) el.addEventListener('keydown', event => {
         if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+        // A docked restore button leaves Escape to the Chat controls menu.
+        if (el === host && !floating()) return;
         event.preventDefault();
         event.stopPropagation();
         if (!drawer.hidden) closeSettings();
@@ -358,6 +368,6 @@ export function mountDamon(host, drawer, onOpen, onSection) {
         else display(false);
     });
     show('gallery');
-    return { open, show, name, settings, closeSettings, appearance, review, apply, minimize: actions.min, restore: () => { if (state.visible) open('gallery', state.minimized); },
+    return { open, show, name, fit, settings, closeSettings, appearance, review, apply, minimize: actions.min, restore: () => { if (state.visible) open('gallery', state.minimized); },
         openSettings };
 }

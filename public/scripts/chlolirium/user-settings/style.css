@@ -669,10 +669,11 @@ dialog.chlo-art-editor {
     opacity: .85;
     box-shadow: none;
 }
-#user-settings-block .atelier-row input[type="checkbox"]:checked { background-color: var(--settings-accent) !important; }
+#user-settings-block .atelier-row input[type="checkbox"]:checked {
+    background-color: color-mix(in srgb, var(--settings-accent) 52%, transparent) !important;
+}
 #user-settings-block .atelier-row input[type="checkbox"]:checked::before {
     transform: translateX(16px);
-    background-color: #221c20;
     opacity: 1;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -784,6 +785,11 @@ dialog.chlo-art-editor .chlo-art-color > input[type="color"] {
 }
 .atelier-section .chlo-appearance-choice { flex-wrap: wrap; }
 .atelier-section .chlo-appearance-choice > .chlo-appearance-segments { flex-basis: 100%; order: 2; }
+.atelier-section .chlo-appearance-choice > .chlo-appearance-segments > button {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
 .atelier-section .chlo-appearance-choice > .atelier-value { margin-inline-start: auto; }
 #user-settings-block .atelier-section .chlo-appearance-choice > select {
     box-sizing: border-box;

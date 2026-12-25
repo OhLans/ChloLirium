@@ -206,6 +206,70 @@ async function expandAppearance(drawer, key) {
     await expect(section).toHaveJSProperty('open', true);
 }
 
+test('Appearance switches use the theme text and chat positions share the whole row', async ({ page }) => {
+    await seedConversation(page);
+    const drawer = await openAppearance(page);
+    await expandAppearance(drawer, 'Layout');
+    const group = drawer.getByRole('group', { name: 'Chat position', exact: true });
+    const checkbox = drawer.getByRole('checkbox', { name: 'Panel glass', exact: true });
+    await expandAppearance(drawer, 'Glass');
+    await checkbox.check();
+    for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await expect(group).toBeVisible();
+        const layout = await group.evaluate(el => {
+            const buttons = [...el.children].map(c => c.getBoundingClientRect());
+            const right = el.getBoundingClientRect().right - buttons.at(-1).right;
+            return { widths: buttons.map(b => b.width), right };
+        });
+        expect.soft(layout.right).toBeLessThan(6);
+        expect.soft(Math.max(...layout.widths) - Math.min(...layout.widths)).toBeLessThan(1);
+        const colors = await checkbox.evaluate(el => [getComputedStyle(el, '::before').backgroundColor, getComputedStyle(el).color]);
+        expect.soft(colors[0]).toBe(colors[1]);
+    }
+});
+
+test('Damon stays put behind desktop drawers and the wand preserves the draft and placement', async ({ page }) => {
+    await seedConversation(page);
+    const host = page.locator('#chlo-damon');
+    await page.evaluate(async () => (await import('/scripts/chlolirium/memory/index.js')).openDamon());
+    const draft = host.getByLabel('Ask Damon');
+    await draft.fill('Still drafting');
+    const move = host.locator('[data-action=move]');
+    await move.press('Shift+ArrowRight');
+    const full = await host.boundingBox();
+    const settings = page.locator('#user-settings-block');
+    await openAppearance(page);
+    await expect.soft(host).toHaveCSS('left', full.x + 'px');
+    await settings.getByRole('button', { name: 'Close chat appearance' }).click();
+    await expect(settings).toBeHidden();
+    const toggle = async label => {
+        await page.locator('#extensionsMenuButton').click();
+        await page.locator('#extensionsMenu').getByRole('button', { name: label }).click();
+        await expect(page.locator('#extensionsMenu')).toBeHidden();
+    };
+    await toggle('Hide Damon');
+    await expect(host).toBeHidden();
+    await toggle('Show Damon');
+    await expect(draft).toHaveValue('Still drafting');
+    await expect.poll(() => host.boundingBox()).toEqual(full);
+    await host.getByLabel('Minimize assistant').click();
+    const mini = host.locator('.mini');
+    await mini.press('Shift+ArrowRight');
+    const point = await mini.boundingBox();
+    const quick = page.locator('#rn-left-actions [data-rn-key="quickreplies"]');
+    await quick.click();
+    await expect(page.locator('#chlo-quick-replies-drawer')).toHaveClass(/openDrawer/);
+    await expect.poll(() => mini.boundingBox()).toEqual(point);
+    await quick.click();
+    await toggle('Hide Damon');
+    await toggle('Show Damon');
+    await expect.poll(() => mini.boundingBox()).toEqual(point);
+    await mini.click();
+    await expect(draft).toHaveValue('Still drafting');
+    await toggle('Hide Damon');
+});
+
 test('composer separates chat actions, media and wand shortcuts at desktop and phone width', async ({ page }) => {
     test.setTimeout(60_000);
     await seedConversation(page);
@@ -231,7 +295,7 @@ test('composer separates chat actions, media and wand shortcuts at desktop and p
         expect(mediaBox.height).toBeCloseTo(wandBox.height, 0);
         if (!phone) expect(mediaBox.y + mediaBox.height / 2).toBeCloseTo(wandBox.y + wandBox.height / 2, 0);
         await wand.click();
-        await expect(wandMenu.getByRole('button')).toHaveText(['Chat Appearance', 'Preset Control', 'Story Tracker']);
+        await expect(wandMenu.getByRole('button')).toHaveText(['Chat Appearance', 'Preset Control', 'Story Tracker', 'Show Damon']);
         await expect(wandMenu).toBeInViewport({ ratio: 1 });
         await expect(page.locator('#manageAttachments')).toBeHidden();
         const hamburger = page.locator('#options_button');
@@ -2155,6 +2219,7 @@ test('Journal keeps the selected scene, widgets and shortcuts across reload and 
     await home.locator('.homeOpen').last().click();
     await expect(home).toHaveCount(0);
     await expect(page.locator('#chat .mes').first()).toBeVisible();
+    await expect(page.locator('#chlo-toolbar-mobile-slot #chlo-damon .mini')).toHaveCount(1);
 });
 
 async function reducedTransparency(page) {
@@ -2957,6 +3022,9 @@ test('Journal keeps both manager portraits operable and Hotswap scroll intact wh
         return list.scrollTop;
     });
     expect(scroll).toBeGreaterThan(0);
+    // Moving through the hover strips also drives the Journal's parallax.
+    await page.locator('.homePause').click();
+    await expect(page.locator('.homePause')).toHaveAccessibleName('Resume motion');
     const wallpaper = await page.locator('.homeArt').boundingBox();
     await left.click();
     await expect(left).toHaveAttribute('aria-expanded', 'false');
@@ -2967,6 +3035,23 @@ test('Journal keeps both manager portraits operable and Hotswap scroll intact wh
     await expect(page.locator('#persona-management-button > .drawer-toggle')).toBeHidden();
     await expect(managers).toHaveCount(2);
     await expect.poll(async () => (await managers.first().boundingBox()).y).toBeGreaterThan(550);
+    await page.mouse.move(620, 340);
+    await expect(left).toHaveCSS('opacity', '0');
+    await expect(top).toHaveCSS('opacity', '0');
+    const last = await managers.last().boundingBox();
+    expect(720 - last.y - last.height).toBeCloseTo(6, 0);
+    await page.mouse.move(300, 12);
+    await expect(top).toHaveCSS('opacity', '1');
+    const fixed = await top.boundingBox();
+    await page.mouse.move(1200, 6);
+    expect(await top.boundingBox()).toEqual(fixed);
+    await page.mouse.move(28, 125);
+    await expect(top).toHaveCSS('opacity', '0');
+    await expect(left).toHaveCSS('opacity', '1');
+    const arrow = await left.boundingBox();
+    expect(arrow.y + arrow.height).toBeLessThan((await managers.first().boundingBox()).y);
+    await page.mouse.move(12, 550);
+    expect(await left.boundingBox()).toEqual(arrow);
     for (const [key, id] of [['personas', '#PersonaManagement'], ['characters', '#right-nav-panel']]) {
         const button = page.locator('[data-rn-manager-duplicate="' + key + '"]');
         await expect(button).toBeInViewport({ ratio: 1 });
@@ -3134,7 +3219,10 @@ for (const compact of [false, true]) {
         await expect(page.locator('.homeArt img:only-child')).toHaveAttribute('src', /Beyond-the-Gates/);
         const combinations = compact ? [null] : [null, '#rn-collapse', '#rn-toggle-top', '#rn-collapse'];
         for (const toggle of combinations) {
-            if (toggle) await page.locator(toggle).click();
+            if (toggle) {
+                await page.mouse.move(14, 14);
+                await page.locator(toggle).click();
+            }
             await page.evaluate(() => {
                 document.querySelector('.welcomePanel').dispatchEvent(new PointerEvent('pointermove', {
                     pointerType: 'mouse', clientX: 24, clientY: 32,

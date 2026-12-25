@@ -4,7 +4,7 @@
 
 #chlo-damon {
     --damon-filter: var(--chlo-filter-override, blur(var(--blur)) saturate(115%));
-    --ww: min(var(--width, 380px), var(--room, 100dvw), 100dvw - 20px);
+    --ww: min(var(--width, 380px), 100dvw - 20px);
     --height: calc(100dvh - max(36px, var(--topBarBlockSize, 40px)) - 24px);
     --mw-accent: var(--pearl);
     --mw-line: color-mix(in srgb, var(--ink) 21%, transparent);

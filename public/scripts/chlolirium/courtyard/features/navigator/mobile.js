@@ -280,6 +280,9 @@ export function mountMobileNavigator(items, managers) {
     };
     bindPull(brand, pull);
     bindPull(edge, pull);
+    tray.addEventListener('click', event => {
+        if (event.target.closest('#chlo-damon .mini')) setControls(false);
+    }, { signal });
     brand.onclick = () => onJournal() ? launch('.homeBrand') : setControls(tray.inert);
     edge.onclick = () => retract(!banner.inert);
     menu.onclick = showMenu;

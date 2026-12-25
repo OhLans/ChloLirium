@@ -1,7 +1,7 @@
 import { createFrameTask } from './frame-task.js';
 
 /** Pass activate when the whole panel is a draggable button that also accepts taps. */
-export function bindFloatingPanelDrag(panel, { move, commit, activate }) {
+export function bindFloatingPanelDrag(panel, { move, commit, activate, canDrag = () => true }) {
     const header = activate ? panel : panel.querySelector('header');
     const handle = activate ? panel : header.querySelector('[data-action="move"]');
     let drag, dragged = false;
@@ -10,7 +10,7 @@ export function bindFloatingPanelDrag(panel, { move, commit, activate }) {
     });
 
     header.addEventListener('pointerdown', event => {
-        if (drag || !event.isPrimary || event.button !== 0) return;
+        if (drag || !event.isPrimary || event.button !== 0 || !canDrag()) return;
         const control = event.target.closest('button');
         if (control && control !== handle) return;
         const { x, y } = panel.getBoundingClientRect();
@@ -30,7 +30,7 @@ export function bindFloatingPanelDrag(panel, { move, commit, activate }) {
     });
     if (activate) handle.addEventListener('click', event => {
         // Pointer capture can deliver a click after a drag. Keyboard activation has no click count.
-        if (!dragged || event.detail === 0) activate();
+        if (!dragged || event.detail === 0 || !canDrag()) activate();
     });
 
     function finish(event) {
@@ -45,7 +45,7 @@ export function bindFloatingPanelDrag(panel, { move, commit, activate }) {
     handle.addEventListener('keydown', event => {
         const step = event.shiftKey ? 30 : 8;
         const shift = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
-        if (!shift) return;
+        if (!shift || !canDrag()) return;
         event.preventDefault();
         const { x, y } = panel.getBoundingClientRect();
         commit(move(x + shift[0], y + shift[1]));

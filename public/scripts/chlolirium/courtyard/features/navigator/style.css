@@ -10,6 +10,8 @@
 
     /* Larger portrait buttons used in the left manager section. */
     --rn-manager-size: 42px;
+    --rn-manager-gap: 8px;
+    --rn-rail-reserve: 46px;
 
     --rn-line: color-mix(in srgb, var(--SmartThemeBodyColor, #ddd) 5%, transparent);
     --rn-text: var(--SmartThemeBodyColor, #ddd);
@@ -35,7 +37,7 @@
         align-items: center;
         gap: 0;
         box-sizing: border-box;
-        padding: 0 5px 46px;
+        padding: 0 5px var(--rn-rail-reserve);
         color: var(--rn-text);
         background-color: var(--rn-surface);
         border-right: 1px solid var(--chlo-glass-seam);
@@ -242,7 +244,7 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        margin-top: 8px;
+        margin-top: var(--rn-manager-gap);
     }
 
     .rn-manager-divider {
@@ -258,7 +260,7 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 8px;
+        gap: var(--rn-manager-gap);
     }
 
     .rn-manager-duplicate {
@@ -747,7 +749,8 @@
     }
 
     body.rn-collapsed #rn-manager-duplicates {
-        transform: translate(var(--rn-rail), calc(100cqh - 100% - 14px));
+        /* Reclaim the space reserved for the expanded rail's bottom switch. */
+        transform: translate(var(--rn-rail), calc(100cqh - 100% + var(--rn-rail-reserve) - var(--rn-manager-gap) - 6px));
     }
 
     body.rn-collapsed #rn-manager-duplicates .rn-manager-divider { visibility: hidden; }
@@ -796,6 +799,15 @@
     }
 
     #rn-collapse { bottom: 6px; left: 6px; }
+    body.rn-collapsed #rn-collapse {
+        bottom: calc(6px + 2 * (var(--rn-manager-size) + var(--rn-manager-gap)));
+    }
+    @media (hover: hover) {
+        #rn-shell .rn-edge-switch[aria-expanded="false"]:not(.rn-edge-near, :focus-visible) {
+            opacity: 0;
+            pointer-events: none;
+        }
+    }
     #rn-toggle-top { top: 0; right: 4px; height: var(--rn-top); }
     #rn-shell #rn-toggle-top { border-radius: 0 0 13px 13px; }
     body:has(#chat > .welcomePanel) #rn-shell {

@@ -1451,6 +1451,7 @@ export function initWorkspace() {
     });
     refreshNotice = observeChapter(reminder);
     eventSource.on(event_types.CHAT_CHANGED, () => {
+        damon?.fit();
         current?.controller.abort();
         agent?.clear();
         chapterView?.abort();

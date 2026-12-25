@@ -84,6 +84,7 @@ body.rivelle-navigator-icons-enabled :is(
 
 body.rivelle-navigator-icons-enabled :is(
     #chlo-damon-button .drawer-icon,
+    #chlo-damon-action > i,
     [data-rn-key="damon"] .rn-native-visual,
     .cm-links [data-tool="damon"] > i,
     .homePrivate > i,
