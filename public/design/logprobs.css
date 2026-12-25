@@ -26,7 +26,7 @@
 }
 
 .logprobs_panel_title {
-    font-weight: bold;
+    font-weight: var(--chlo-heading-weight);
 }
 
 .logprobs_panel_controls {
@@ -104,7 +104,7 @@
 
 .logprobs_top_candidate.selected {
     background-color: rgba(0, 255, 0, 0.2);
-    font-weight: bold;
+    font-weight: var(--chlo-heading-weight);
 }
 
 .logprobs_top_candidate:not([disabled]):hover {

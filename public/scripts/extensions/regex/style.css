@@ -311,7 +311,7 @@
     padding: 2px 5px;
     text-align: left;
     color: inherit;
-    font-weight: 600;
+    font-weight: var(--chlo-heading-weight);
     background: none;
     border: 0;
     border-radius: 6px;

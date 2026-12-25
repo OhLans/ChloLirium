@@ -719,7 +719,7 @@ body.chlo-phone #chat > .welcomePanel {
                 .homeCardName {
                     width: 100%;
                     text-align: center;
-                    font: 500 14px/1.5 ChloDM, var(--mainFontFamily);
+                    font: var(--chlo-text-weight) 14px/1.5 ChloDM, var(--mainFontFamily);
                     text-shadow: 0 1px 5px #000;
                 }
                 .homeResize, .homeQuote { display: none; }
@@ -735,7 +735,7 @@ body.chlo-phone #chat > .welcomePanel {
             min-height: 40px;
             height: auto;
             padding-inline: 16px;
-            font: 500 14px/1.25 ChloDM, var(--mainFontFamily);
+            font: var(--chlo-text-weight) 14px/1.25 ChloDM, var(--mainFontFamily);
             span { display: inline; }
         }
         button.homeCharacters { order: -1; }

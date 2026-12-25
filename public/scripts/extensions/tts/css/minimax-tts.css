@@ -19,7 +19,7 @@
 }
 
 .minimax-custom-item-name {
-    font-weight: bold;
+    font-weight: var(--chlo-text-weight);
 }
 
 .minimax-custom-item-details {

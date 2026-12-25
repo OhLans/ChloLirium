@@ -243,7 +243,7 @@ import {
     formatInstructModeStoryString,
     getInstructStoppingSequences,
 } from './scripts/instruct-mode.js';
-import { initLocales, t } from './scripts/i18n.js';
+import { initLocales, t, translate } from './scripts/i18n.js';
 import { getFriendlyTokenizerName, getTokenCount, getTokenCountAsync, initTokenizers, saveTokenCache } from './scripts/tokenizers.js';
 import {
     user_avatar,
@@ -264,7 +264,7 @@ import { appendFileContent, hasPendingFileAttachment, populateFileAttachment, de
 import { getPresetManager, initPresetManager } from './scripts/preset-manager.js';
 import { evaluateMacros, getLastMessageId, initMacros } from './scripts/macros.js';
 import { currentUser, setUserControls } from './scripts/user.js';
-import { POPUP_RESULT, POPUP_TYPE, Popup, callGenericPopup, fixToastrForDialogs } from './scripts/popup.js';
+import { POPUP_RESULT, POPUP_TYPE, Popup, PopupUtils, callGenericPopup, fixToastrForDialogs } from './scripts/popup.js';
 import { renderTemplate, renderTemplateAsync } from './scripts/templates.js';
 import { initScrapers } from './scripts/scrapers.js';
 import { initCustomSelectedSamplers, validateDisabledSamplers } from './scripts/samplerSelect.js';
@@ -1570,12 +1570,14 @@ export async function deleteMessage(id, swipeDeletionIndex = undefined, askConfi
     if (askConfirmation) {
         const keepOnlyResult = POPUP_RESULT.CUSTOM2;
         const customButtons = [];
-        if (canDeleteSwipe) customButtons.push({ text: t`Delete Message`, result: POPUP_RESULT.CUSTOM1 });
+        const deleteLabel = translate('Delete message', 'Delete Message');
+        if (canDeleteSwipe) customButtons.push({ text: deleteLabel, result: POPUP_RESULT.CUSTOM1 });
         if (canKeepOnlyCurrentSwipe(message)) customButtons.push({ text: t`Keep only this swipe`, result: keepOnlyResult });
-        const result = await callGenericPopup(t`Are you sure you want to delete this message?`, POPUP_TYPE.CONFIRM, null, {
+        const question = canDeleteSwipe ? t`Delete message or swipe?` : translate('Delete this message?', 'Are you sure you want to delete this message?');
+        const result = await callGenericPopup(question, POPUP_TYPE.CONFIRM, null, {
             destructive: true,
-            okButton: canDeleteSwipe ? t`Delete Swipe` : t`Delete Message`,
-            cancelButton: 'Cancel',
+            okButton: canDeleteSwipe ? translate('Delete swipe', 'Delete Swipe') : deleteLabel,
+            cancelButton: t`Cancel`,
             customButtons,
         });
         if (!result || chat[id] !== message) {
@@ -9195,6 +9197,9 @@ export function callPopup(text, type, inputValue = '', { okButton, rows, wide, w
     $dialoguePopupOk.text(getOkButtonText());
     $dialoguePopupInput.toggle(popup_type === 'input').val(inputValue).attr('rows', rows ?? 1);
     $dialoguePopupText.empty().append(text);
+    $dialoguePopup.toggleClass('popup-compact', !wide && !wider && !large && !allowHorizontalScrolling && !allowVerticalScrolling
+        && (popup_type === 'confirm' || (popup_type === 'input' && (rows ?? 1) === 1))
+        && typeof text === 'string' && PopupUtils.hasSimpleContent($dialoguePopupText[0]));
     $shadowPopup.addClass('open');
 
     if (popup_type == 'input') {

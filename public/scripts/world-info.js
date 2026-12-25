@@ -21,7 +21,7 @@ import { SlashCommandClosure } from './slash-commands/SlashCommandClosure.js';
 import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from './popup.js';
 import { StructuredCloneMap } from './util/StructuredCloneMap.js';
 import { renderTemplateAsync } from './templates.js';
-import { t } from './i18n.js';
+import { t, translate } from './i18n.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { initLorebookDrawer, refreshLorebookLibrary, refreshChatLorebook, showLorebookEntriesTab, updateLorebookEntryList, createLorebookRow, mountLorebookEntry, dismissLorebookEntry, renderEntryDividers } from './chlolirium/lorebooks/drawer.js';
 import { releaseEntryDividerAnchor } from './chlolirium/lorebooks/entry-dividers.js';
@@ -2752,7 +2752,7 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
 
         // Use the current name as default input, then ask user for the name
         const tempName = getFreeWorldName(worldName);
-        const finalName = await Popup.show.input('Create a new World Info?', 'Enter a name for the new file:', tempName);
+        const finalName = await Popup.show.input(t`Name the lorebook copy`, null, tempName, { okButton: t`Duplicate` });
 
         if (finalName) {
             await saveWorldInfo(finalName, await loadEditorBook(name), true, { checkResponse: true });
@@ -4698,7 +4698,7 @@ export async function saveWorldInfo(name, data, immediately = false, options = {
 
 async function renameWorldInfo(name) {
     const oldName = name;
-    const newName = await Popup.show.input('Rename World Info', 'Enter a new name:', oldName);
+    const newName = await Popup.show.input(translate('Rename lorebook', 'Rename World Info'), null, oldName, { okButton: t`Rename` });
 
     if (oldName === newName || !newName) {
         console.debug('World info rename cancelled');
@@ -6724,7 +6724,7 @@ export function initWorldInfo() {
 
     $('#world_create_button').on('click', async () => {
         const tempName = getFreeWorldName();
-        const finalName = await Popup.show.input(t`Create a new World Info`, t`Enter a name for the new file:`, tempName);
+        const finalName = await Popup.show.input(translate('Name your lorebook', 'Create a new World Info'), null, tempName, { okButton: t`Create` });
 
         if (finalName) {
             await createNewWorldInfo(finalName, { interactive: true });

@@ -122,7 +122,9 @@
 }
 :is(#chlo-workspace, #damon-settings, #chlo-damon) .mw-scroll > * { margin: 0 0 10px; }
 :is(#chlo-workspace, #damon-settings, #chlo-damon) .mw-scroll :is(p, .mw-me, .mw-box) { line-height: 1.48; white-space: pre-wrap; }
-:is(#chlo-workspace, #damon-settings, #chlo-damon) .mw-scroll h4 { font-weight: 600; margin-block: 8px; }
+:is(#chlo-workspace, #damon-settings, #chlo-damon) :is(.mw-card, .mw-box, .sm-progress, .sm-savings) > strong,
+:is(#chlo-workspace, #damon-settings, #chlo-damon) strong.mw-accent { font-weight: var(--chlo-heading-weight); }
+:is(#chlo-workspace, #damon-settings, #chlo-damon) .mw-scroll h4 { font-weight: var(--chlo-heading-weight); margin-block: 8px; }
 #chlo-workspace .chlo-recall-results > li + li { margin-top: 8px; }
 :is(#chlo-workspace, #damon-settings) .mw-scroll .mw-card { margin-bottom: 10px; }
 :is(#chlo-workspace, #damon-settings) .mw-scroll .mw-card > :first-child,
@@ -164,7 +166,7 @@
 :is(#chlo-workspace, #damon-settings, #chlo-damon) .mw-scroll summary {
     min-height: 40px;
     padding-inline-start: 0;
-    font-weight: 600;
+    font-weight: var(--chlo-heading-weight);
     list-style: none;
 }
 :is(#chlo-workspace, #damon-settings, #chlo-damon) summary::-webkit-details-marker { display: none; }
@@ -193,7 +195,7 @@
     font-size: .81em;
     white-space: nowrap;
 }
-#chlo-workspace .mw-index-state[data-state=attention] { opacity: 1; font-weight: 600; }
+#chlo-workspace .mw-index-state[data-state=attention] { opacity: 1; font-weight: var(--chlo-heading-weight); }
 #chlo-workspace .mw-index-state i { color: var(--mw-accent); }
 :is(#chlo-workspace, #damon-settings, #chlo-damon) .mw-row:has(.mw-index-state) > .fa-chevron-right { display: none; }
 :is(#chlo-workspace, #damon-settings, #chlo-damon) .mw-scroll details > small { line-height: 1.45; margin-bottom: 6px; }
@@ -206,7 +208,7 @@
 :is(#chlo-workspace, #damon-settings, #chlo-damon) .mw-scroll .mw-answer p { white-space: normal; }
 :is(#chlo-workspace, #damon-settings, #chlo-damon) .mw-answer :is(h1, h2, h3, h4, h5, h6) {
     font-size: 1em;
-    font-weight: 650;
+    font-weight: var(--chlo-heading-weight);
     line-height: 1.35;
     border: 0;
     padding: 0;
@@ -296,7 +298,7 @@
     border-radius: 8px;
     background: color-mix(in srgb, var(--settings-accent) 16%, transparent);
 }
-:is(#chlo-workspace, #damon-tool-list) .mw-row > span { min-width: 0; font-weight: 600; font-size: 1.04em; }
+:is(#chlo-workspace, #damon-tool-list) .mw-row > span { min-width: 0; font-weight: var(--chlo-text-weight); font-size: 1.04em; }
 #chlo-workspace .mw-row small { font-weight: 400; }
 #chlo-workspace .mw-row > small:not(.mw-index-state) { max-width: 45%; }
 :is(#chlo-workspace, #damon-settings, #chlo-damon) button i, :is(#chlo-workspace, #damon-settings, #chlo-damon) .mw-accent { color: var(--mw-accent); }
@@ -329,7 +331,7 @@
     background: color-mix(in srgb, var(--settings-accent) 22%, transparent);
 }
 :is(#chlo-workspace, #damon-settings) .chlo-settings-scroll > .mw-card > label:not(.mw-check),
-#chlo-workspace .mw-flashbacks .mw-card > label:not(.mw-check) { font-weight: 600; }
+#chlo-workspace .mw-flashbacks .mw-card > label:not(.mw-check) { font-weight: var(--chlo-text-weight); }
 :is(#chlo-workspace, #damon-settings) .mw-card .text_pole { font-weight: 400; }
 #chlo-workspace progress { width: 100%; height: 7px; accent-color: var(--mw-accent); }
 :is(#chlo-workspace, #damon-settings, #chlo-damon) .mw-scroll hr { border: 0; border-top: 1px solid var(--mw-line); margin: 18px 0; }

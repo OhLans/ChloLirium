@@ -89,7 +89,7 @@
 
 .dataMaidCategoryName {
     flex: 3;
-    font-weight: bold;
+    font-weight: var(--chlo-heading-weight);
     font-size: 1.1em;
 }
 

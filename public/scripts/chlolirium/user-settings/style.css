@@ -229,7 +229,7 @@
 }
 
 .chlo-settings-link { padding: 7px 6px; background: none; border: 0; border-bottom: 1px solid var(--settings-line); border-radius: 0; }
-.chlo-settings-link strong { font-size: .94em; font-weight: 500; }
+.chlo-settings-link strong { font-size: .94em; font-weight: var(--chlo-text-weight); }
 .chlo-settings-page > *, .chlo-settings-page input, .chlo-settings-page select, .chlo-settings-page textarea { min-width: 0; }
 .chlo-settings-page .flex-container { max-width: 100%; }
 .chlo-settings-page #CustomCSS-block { margin-top: 8px; }
@@ -316,7 +316,7 @@
     border: 0;
     color: inherit;
     font-size: .9em;
-    font-weight: 650;
+    font-weight: var(--chlo-heading-weight);
 }
 
 .chlo-appearance-fold-body {
@@ -400,7 +400,7 @@
 .chlo-appearance-character-theme > label {
     overflow-wrap: anywhere;
     font-size: .9em;
-    font-weight: 650;
+    font-weight: var(--chlo-text-weight);
 }
 
 #user-settings-block .chlo-appearance-theme-fields select {
@@ -458,7 +458,7 @@
     .theme-setting-container { padding-block: 0; }
     .theme-setting-container label, .atelier-row > small, .atelier-row > span {
         font-size: .95em;
-        font-weight: 500;
+        font-weight: var(--chlo-text-weight);
         color: inherit;
         opacity: 1;
     }
@@ -776,11 +776,11 @@ dialog.chlo-art-editor .chlo-art-color > input[type="color"] {
 .atelier { container-type: inline-size; }
 .atelier-editing {
     color: var(--settings-accent);
-    strong { font-size: .96em; font-weight: 600; }
+    strong { font-size: .96em; font-weight: var(--chlo-text-weight); }
 }
 .atelier-section > .chlo-appearance-summary {
     min-height: 46px;
-    font-weight: 550;
+    font-weight: var(--chlo-heading-weight);
     padding-inline: 14px;
 }
 .atelier-section[open] > .chlo-appearance-summary { color: var(--settings-accent); }

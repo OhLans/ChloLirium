@@ -16,7 +16,10 @@ body.chlo-phone {
     --cm-soft: color-mix(in srgb, var(--SmartThemeBodyColor) 7%, transparent);
     --cm-pick: color-mix(in srgb, var(--cm-accent) 20%, transparent);
     --cm-width: min(490px, max(82dvw, min(320px, 100dvw - 46px)));
-    &:is(.rcp-character-list-active, :has(#WorldInfo.openDrawer)) {
+    /* The list can stay selected while its drawer is closed. Keep its extra
+       width local so the next settings panel uses the normal phone width. */
+    &.rcp-character-list-active #right-nav-panel,
+    & #WorldInfo {
         --cm-width: min(520px, 100dvw - max(36px, 10dvw));
     }
     --cm-offset: 0px;
@@ -245,6 +248,7 @@ body.chlo-phone {
             > button .chlo-regex-icon::before { width: 1em; height: 1em; }
             strong {
                 display: block;
+                font-weight: var(--chlo-heading-weight);
                 border-top: 1px solid var(--cm-line);
                 margin-top: 10px;
                 padding: 14px 5px 5px;

@@ -573,7 +573,7 @@ body.chlo-phone #chat .mes {
             &::after {
                 content: attr(title);
                 margin-inline-start: 8px;
-                font: 500 14px/1.3 ChloDM, var(--mainFontFamily);
+                font: var(--chlo-text-weight) 14px/1.3 ChloDM, var(--mainFontFamily);
                 white-space: normal;
             }
         }

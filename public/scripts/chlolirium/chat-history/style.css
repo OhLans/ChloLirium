@@ -138,7 +138,7 @@ body:not(.chlo-phone):has(#chlo-toolbar-native-slot:not([hidden])) #select_chat_
 .chlo-history-title .select_chat_block_filename {
     flex: 1;
     min-width: 0;
-    font-weight: 650;
+    font-weight: var(--chlo-text-weight);
     overflow-wrap: anywhere;
 }
 

@@ -179,6 +179,7 @@ body {
     background-size: cover;
     font-family: var(--mainFontFamily);
     font-size: var(--mainFontSize);
+    font-weight: var(--chlo-text-weight);
     color: var(--SmartThemeBodyColor);
     overflow: hidden;
     color-scheme: only light;
@@ -442,7 +443,7 @@ input[type='checkbox']:focus-visible {
 .mes_bias {
     display: block;
     font-size: calc(var(--mainFontSize) - 0.1rem);
-    font-weight: 500;
+    font-weight: var(--chlo-text-weight);
     color: var(--SmartThemeQuoteColor);
 }
 
@@ -648,7 +649,7 @@ input[type='checkbox']:focus-visible {
     cursor: default;
     opacity: 0.7;
     font-size: calc(var(--mainFontSize) * 0.9);
-    font-weight: 600;
+    font-weight: var(--chlo-text-weight);
     text-align: center;
 }
 
@@ -1334,11 +1335,11 @@ body .panelControlBar {
 
 .chlo-message-meta > .mesIDDisplay {
     min-width: 1.8em;
-    font-weight: 650;
+    font-weight: var(--chlo-text-weight);
 }
 
 .chlo-message-meta > .tokenCounterDisplay {
-    font-weight: 500;
+    font-weight: var(--chlo-text-weight);
 }
 
 body.no-mesIDDisplay.no-tokenCount .chlo-message-meta,
@@ -1637,7 +1638,7 @@ body.hideAllSwipeButtons .swipeRightBlock > :is(.swipe_left, .swipe_right) {
 
 .mes_text,
 .mes_reasoning {
-    font-weight: 500;
+    font-weight: var(--chlo-text-weight);
     line-height: calc(var(--mainFontSize) + .5rem);
     max-width: 100%;
     overflow-wrap: anywhere;
@@ -2339,7 +2340,7 @@ body[data-stscript-style] .hljs.language-stscript {
         >.head>.name,
         >.name {
             flex: 1 1 auto;
-            font-weight: bold;
+            font-weight: var(--chlo-heading-weight);
             color: var(--ac-color-text);
             cursor: help;
 
@@ -2810,7 +2811,7 @@ select.text_pole {
     align-items: center;
     justify-content: center;
     content: "No injections";
-    font-weight: bolder;
+    font-weight: var(--chlo-text-weight);
     width: 100%;
     height: 100%;
     opacity: 0.8;
@@ -3085,7 +3086,7 @@ input[type="file"] {
 }
 
 #extension_floating_counter {
-    font-weight: 600;
+    font-weight: var(--chlo-text-weight);
     color: var(--SmartThemeQuoteColor);
 }
 
@@ -3357,12 +3358,6 @@ input[type=search]:focus::-webkit-search-cancel-button {
     font-size: 20px;
 }
 
-/*applies to char list and mes_text char display name*/
-
-.ch_name {
-    font-weight: bolder;
-}
-
 .character_name_block {
     display: flex;
     align-items: baseline;
@@ -3402,6 +3397,7 @@ input[type=search]:focus::-webkit-search-cancel-button {
 }
 
 .mes_block .ch_name {
+    font-weight: var(--chlo-heading-weight);
     max-width: 100%;
     min-height: 22px;
     align-items: center;
@@ -3582,7 +3578,7 @@ input[type=search]:focus::-webkit-search-cancel-button {
     padding: 5px;
     margin-right: 5px;
     border-radius: 5px;
-    font-weight: 500;
+    font-weight: var(--chlo-text-weight);
     color: var(--SmartThemeQuoteColor);
     border: 1px solid var(--SmartThemeBorderColor);
     border-radius: 10px;
@@ -5187,7 +5183,7 @@ body:not(.caption) .mes_img_caption {
 }
 
 .mes_img_swipe_counter {
-    font-weight: 600;
+    font-weight: var(--chlo-text-weight);
     filter: drop-shadow(2px 4px 6px black);
     cursor: default;
 }
@@ -5655,7 +5651,7 @@ body:not(.movingUI) .drawer-content.maximized {
     align-items: center;
     justify-content: center;
     content: "No items";
-    font-weight: bolder;
+    font-weight: var(--chlo-text-weight);
     width: 100%;
     height: 100%;
     opacity: 0.8;
@@ -5683,7 +5679,7 @@ body:not(.movingUI) .drawer-content.maximized {
     align-items: center;
     justify-content: center;
     content: "No items";
-    font-weight: bolder;
+    font-weight: var(--chlo-text-weight);
     width: 100%;
     height: 100%;
     opacity: 0.8;
@@ -5896,7 +5892,7 @@ body:not(.movingUI) .drawer-content.maximized {
 .paginationjs-nav {
     padding: 2px;
     font-size: calc(var(--mainFontSize) * .8);
-    font-weight: bold;
+    font-weight: var(--chlo-text-weight);
     width: auto;
 }
 
@@ -5919,7 +5915,7 @@ body:not(.movingUI) .drawer-content.maximized {
 #show_more_messages {
     text-align: center;
     margin: 10px auto;
-    font-weight: 500;
+    font-weight: var(--chlo-text-weight);
     order: -1;
     cursor: pointer;
     padding: 0.5em 1em;
@@ -6093,7 +6089,7 @@ body:not(.movingUI) .drawer-content.maximized {
 
 .model-title {
     font-size: calc(var(--mainFontSize) * 0.95);
-    font-weight: bold;
+    font-weight: var(--chlo-heading-weight);
     overflow: hidden;
 }
 
@@ -6282,7 +6278,7 @@ body:not(.movingUI) .drawer-content.maximized {
 }
 
 .nanogpt-credits-popup div:nth-of-type(even) {
-    font-weight: 600;
+    font-weight: var(--chlo-text-weight);
     overflow-wrap: anywhere;
 }
 

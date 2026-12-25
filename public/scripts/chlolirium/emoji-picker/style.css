@@ -81,7 +81,7 @@
     padding-inline: 3px 0;
     margin-bottom: 5px;
     font-size: 15px;
-    font-weight: 650;
+    font-weight: var(--chlo-heading-weight);
 }
 
 #chlo-emoji-panel button {
@@ -229,7 +229,7 @@
     padding-inline: 3px;
     color: var(--chlo-emoji-muted);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: var(--chlo-text-weight);
     line-height: 20px;
     flex: 0 0 auto;
 }

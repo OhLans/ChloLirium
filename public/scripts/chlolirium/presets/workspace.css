@@ -40,7 +40,7 @@ body.chlo-phone #top-settings-holder #left-nav-panel.chlo-preset-panel {
 #left-nav-panel.chlo-preset-panel .chlo-preset-drag { grid-column: 1; grid-row: 1 / 3; align-self: center; font: 22px/1 var(--mainFontFamily); cursor: grab; opacity: .65; }
 #left-nav-panel.chlo-preset-panel .chlo-preset-cover { grid-area: 1 / 2 / 3; align-self: center; width: 48px; height: 58px; }
 #left-nav-panel.chlo-preset-panel .chlo-preset-open { grid-column: 3; }
-#left-nav-panel.chlo-preset-panel .chlo-preset-name { font: 500 max(16px, var(--mainFontSize))/1.35 var(--mainFontFamily); }
+#left-nav-panel.chlo-preset-panel .chlo-preset-name { font: var(--chlo-text-weight) max(16px, var(--mainFontSize))/1.35 var(--mainFontFamily); }
 #left-nav-panel.chlo-preset-panel .chlo-preset-card-footer { grid-column: 3; flex-wrap: wrap; gap: 5px; }
 #left-nav-panel.chlo-preset-panel #openai-tab-content-prompts > .range-block:has(> #completion_prompt_manager),
 #left-nav-panel.chlo-preset-panel #completion_prompt_manager > .range-block { display: block; height: auto; min-width: 0; margin: 0; }
@@ -50,7 +50,7 @@ body.chlo-phone #top-settings-holder #left-nav-panel.chlo-preset-panel {
 #left-nav-panel.chlo-preset-panel #completion_prompt_manager_popup_edit > .completion_prompt_manager_popup_entry,
 #left-nav-panel.chlo-preset-panel #completion_prompt_manager_popup_edit .completion_prompt_manager_popup_entry_form { width: 100%; min-width: 0; }
 #left-nav-panel.chlo-preset-panel #completion_prompt_manager_popup_edit > h3 { display: none; }
-#left-nav-panel.chlo-preset-panel .chlo-block-heading { display: block; margin: 0 0 8px; font: 500 23px/1.35 Georgia, serif; overflow-wrap: anywhere; }
+#left-nav-panel.chlo-preset-panel .chlo-block-heading { display: block; margin: 0 0 8px; font: var(--chlo-heading-weight) 23px/1.35 Georgia, serif; overflow-wrap: anywhere; }
 #left-nav-panel.chlo-preset-panel .chlo-block-action-label { display: inline; font: 14px/1.4 var(--mainFontFamily); margin-inline-start: 7px; }
 #left-nav-panel.chlo-preset-panel #completion_prompt_manager_popup_entry_form_prompt { min-height: clamp(220px, 37dvh, 440px); line-height: 1.65; padding: 12px; }
 #left-nav-panel.chlo-preset-panel #completion_prompt_manager_popup .completion_prompt_manager_popup_entry_form_footer { position: static; padding: 10px 0 0; background: none; flex-wrap: wrap; gap: 8px; }
@@ -59,7 +59,7 @@ body.chlo-phone #top-settings-holder #left-nav-panel.chlo-preset-panel {
 #left-nav-panel.chlo-preset-panel #chlo-preset-editor-header { display: grid; gap: 7px; margin: 0 0 4px; }
 #left-nav-panel.chlo-preset-panel #openai-tab-content-prompts:has(#completion_prompt_manager_popup.openDrawer) #chlo-preset-editor-header { display: none; }
 .chlo-prompt-caption { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-#left-nav-panel.chlo-preset-panel #chlo-preset-editor-title { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 max(14px, var(--mainFontSize))/1.35 var(--mainFontFamily); opacity: .78; }
+#left-nav-panel.chlo-preset-panel #chlo-preset-editor-title { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--chlo-heading-weight) max(14px, var(--mainFontSize))/1.35 var(--mainFontFamily); opacity: .78; }
 .chlo-prompt-active-view { flex: none; font-size: 12px; opacity: .78; }
 #left-nav-panel.chlo-preset-panel .chlo-block-navigation { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: stretch; gap: 6px; min-width: 0; }
 #left-nav-panel.chlo-preset-panel .chlo-library-navigation { grid-template-columns: minmax(0, 1fr) auto; }

@@ -1,6 +1,8 @@
 /* Theme & Colors owns the source values. Keep the display preferences
    separate so switching modes never changes a swatch or a saved preset. */
 :root {
+    --chlo-text-weight: 400;
+    --chlo-heading-weight: 500;
     --chlo-glass-seam: color-mix(in srgb, var(--SmartThemeBodyColor, #ddd) 3%, transparent);
     --chlo-panel-tint: var(--SmartThemeBlurTintColor);
     --chlo-menu-line: color-mix(in srgb, var(--SmartThemeBodyColor) 21%, transparent);
@@ -41,7 +43,7 @@
         transparent 40%, color-mix(in srgb, var(--chlo-menu-accent) 4%, transparent));
     --chlo-float-shadow: inset 0 1px 0 color-mix(in srgb, var(--SmartThemeBodyColor) 16%, transparent),
         0 12px 38px rgb(0 0 0 / 24%), 0 2px 6px rgb(0 0 0 / 12%);
-    --chlo-title-font: 700 1.65em/1.1 AtelierGaramond, Georgia, serif;
+    --chlo-title-font: var(--chlo-text-weight) 1.65em/1.1 AtelierGaramond, Georgia, serif;
     /* Tint the solid panel base so even pale accents keep the theme text legible. */
     --chlo-action: color-mix(in srgb, rgb(from var(--chlo-menu-accent) r g b / 1) 22%, var(--chlo-float-base));
     --chlo-action-ink: var(--SmartThemeBodyColor);

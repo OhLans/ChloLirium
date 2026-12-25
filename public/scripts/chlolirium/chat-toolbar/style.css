@@ -130,7 +130,7 @@ body:has(#chlo-toolbar-native-slot:not([hidden])) #extensionSideBar {
     white-space: nowrap;
     text-overflow: ellipsis;
     overflow: hidden;
-    font-weight: 600;
+    font-weight: var(--chlo-text-weight);
 }
 
 #extensionSideBar .chatNameContainer small { flex: none; opacity: .75; }
@@ -331,7 +331,7 @@ body:has(#sheld > #extensionTopBar.chlo-chat-toolbar) #sheld {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 650;
+    font-weight: var(--chlo-heading-weight);
 }
 
 .chlo-toolbar-host #rn-chat-subtitle {

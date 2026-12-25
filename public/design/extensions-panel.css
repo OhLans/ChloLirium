@@ -28,7 +28,7 @@
 }
 
 .extensions_info .extension_enabled {
-    font-weight: bold;
+    font-weight: var(--chlo-text-weight);
 }
 
 .extensions_info .extension_disabled {

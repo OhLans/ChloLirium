@@ -47,7 +47,7 @@
 .chlo-preset-controls h2,
 .chlo-preset-controls h3 {
     margin: 0;
-    font: 600 1.25em Georgia, serif;
+    font: var(--chlo-heading-weight) 1.25em Georgia, serif;
 }
 
 .chlo-preset-controls h3 { margin: 8px 0; font-size: 1.1em; }
@@ -320,7 +320,7 @@
 .chlo-preset-overview h3 span:last-child {
     min-inline-size: 1.72em;
     padding: 2px 6px;
-    font: 600 .8em/1.3 var(--mainFontFamily, sans-serif);
+    font: var(--chlo-text-weight) .8em/1.3 var(--mainFontFamily, sans-serif);
     border-radius: 20px;
     background-color: var(--overview-line);
 }
@@ -374,7 +374,7 @@
         align-items: center;
         flex-basis: 100%;
         font-style: normal;
-        font-weight: 600;
+        font-weight: var(--chlo-text-weight);
         margin-block-end: 1px;
     }
 

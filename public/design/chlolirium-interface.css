@@ -20,6 +20,21 @@
 @import url('../scripts/chlolirium/presets/workspace.css');
 @import url('chlolirium-submenus.css');
 
+/* Built-in controls also use native headings and bold tags for labels.
+   Keep these defaults local to the UI so authored rich text retains emphasis. */
+:where(.drawer-content, .inline-drawer, .chlo-settings-header, .draggable, dialog,
+    #chlo-mobile, #chlo-workspace, #damon-settings, #chlo-damon, .chlo-tracker,
+    .welcomePanel, #dialogue_popup, #bulk_tag_popup) :where(h1, h2, h3, h4, h5, h6, th) {
+    font-weight: var(--chlo-heading-weight);
+}
+
+:where(button, .menu_button, .inline-drawer-header, .range-block-title, .title_restorable,
+    .standoutHeader, .chlo-settings-header, .chlo-settings-link, .chlo-settings-category,
+    .chlo-appearance-summary, .chlo-parameter-card-copy, .chlo-tracker-heading,
+    .chlo-history-title, .mw-row, .checkbox_label) :where(b, strong) {
+    font-weight: inherit;
+}
+
 #chlo-theme-settings,
 #chlo-identity-settings {
     min-width: 0;

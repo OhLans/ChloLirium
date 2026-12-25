@@ -90,7 +90,7 @@
    ----------------------------------------------------------------------------- */
 
 .macroBrowser .macro-category-header {
-    font-weight: bold;
+    font-weight: var(--chlo-heading-weight);
     padding: 0.75em 0.5em 0.25em;
     margin-top: 0.5em;
     border-bottom: 1px solid var(--SmartThemeBorderColor);
@@ -222,7 +222,7 @@
 }
 
 .macro-details .macro-details-label {
-    font-weight: bold;
+    font-weight: var(--chlo-text-weight);
     font-size: 0.85em;
     opacity: 0.8;
     margin-bottom: 0.25em;
@@ -266,7 +266,7 @@
 
 .macro-details .macro-arg-name {
     font-family: var(--monoFontFamily);
-    font-weight: bold;
+    font-weight: var(--chlo-text-weight);
     color: var(--SmartThemeQuoteColor);
 }
 
@@ -512,7 +512,7 @@
     display: inline-block;
     background: linear-gradient(135deg, #f0ad4e, #ec971f);
     color: #000;
-    font-weight: bold;
+    font-weight: var(--chlo-text-weight);
     font-size: 0.75em;
     padding: 0.15em 0.5em;
     border-radius: 3px;

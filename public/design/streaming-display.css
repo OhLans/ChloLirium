@@ -34,7 +34,7 @@
 
 /* Header label with animated activity indicator */
 .streaming-display-label {
-    font-weight: 600;
+    font-weight: var(--chlo-text-weight);
     font-size: 0.95em;
     color: var(--SmartThemeBodyColor);
     display: flex;
@@ -170,7 +170,7 @@
 
 .streaming-display-reasoning-label {
     font-size: 0.8em;
-    font-weight: 600;
+    font-weight: var(--chlo-text-weight);
     opacity: 0.5;
     margin-bottom: 4px;
     letter-spacing: 0.03em;

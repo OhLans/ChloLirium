@@ -31,7 +31,7 @@
 
 .chlo-connection-profile-heading label,
 #rm_api_block label[for="chat_completion_source"] {
-    font-weight: 600;
+    font-weight: var(--chlo-text-weight);
 }
 
 #rm_api_block .chlo-connection-scroll select,
@@ -93,7 +93,7 @@
     list-style: none;
     cursor: pointer;
     padding-block: 8px;
-    font-weight: 600;
+    font-weight: var(--chlo-heading-weight);
 }
 
 .chlo-connection-details > summary::-webkit-details-marker {

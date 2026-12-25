@@ -175,7 +175,7 @@
   display: none;
 }
 .list-group .list-group-item.ctx-header {
-  font-weight: bold;
+  font-weight: var(--chlo-heading-weight);
   cursor: default;
 }
 .ctx-item + .ctx-header {
@@ -212,7 +212,7 @@
   gap: 1em;
 }
 #qr--settings .qr--head > .qr--title {
-  font-weight: bold;
+  font-weight: var(--chlo-heading-weight);
 }
 #qr--settings .qr--head > .qr--actions {
   display: flex;
@@ -587,7 +587,7 @@
 .popup:has(#qr--modalEditor) .popup-content > #qr--modalEditor > #qr--main > .qr--labels > .label .qr--modal-switcherList .qr--modal-switcherItem.qr--current .qr--label,
 .popup:has(#qr--modalEditor) .popup-content > #qr--modalEditor > #qr--main > .qr--labels > label .qr--modal-switcherList .qr--modal-switcherItem.qr--current .qr--id,
 .popup:has(#qr--modalEditor) .popup-content > #qr--modalEditor > #qr--main > .qr--labels > .label .qr--modal-switcherList .qr--modal-switcherItem.qr--current .qr--id {
-  font-weight: bold;
+  font-weight: var(--chlo-heading-weight);
 }
 .popup:has(#qr--modalEditor) .popup-content > #qr--modalEditor > #qr--main > .qr--labels > label .qr--modal-switcherList .qr--label,
 .popup:has(#qr--modalEditor) .popup-content > #qr--modalEditor > #qr--main > .qr--labels > .label .qr--modal-switcherList .qr--label {
@@ -895,7 +895,7 @@
 }
 .popup:has(#qr--modalEditor) .popup-content > #qr--modalEditor #qr--modal-debugState .qr--scope .qr--title {
   grid-column: 1 / 4;
-  font-weight: bold;
+  font-weight: var(--chlo-heading-weight);
   font-family: var(--mainFontFamily);
   background-color: var(--black50a);
   padding: 0.25em;
@@ -996,7 +996,7 @@
 }
 .popup:has(#qr--modalEditor) .popup-content > #qr--modalEditor #qr--modal-debugState .qr--stack .qr--title {
   grid-column: 1 / 3;
-  font-weight: bold;
+  font-weight: var(--chlo-heading-weight);
   font-family: var(--mainFontFamily);
   background-color: var(--black50a);
   padding: 0.25em;
@@ -1057,7 +1057,7 @@
   content: 'Transfer';
   height: 0;
   overflow: hidden;
-  font-weight: bold;
+  font-weight: var(--chlo-heading-weight);
 }
 .popup:has(.qr--transferModal) .qr--copy {
   display: flex;
@@ -1072,10 +1072,10 @@
   content: 'Copy';
   height: 0;
   overflow: hidden;
-  font-weight: bold;
+  font-weight: var(--chlo-heading-weight);
 }
 .popup:has(.qr--transferModal):has(.qr--transferSelect:focus) .popup-button-ok {
-  font-weight: bold;
+  font-weight: var(--chlo-heading-weight);
   box-shadow: 0 0 10px;
 }
 .popup:has(.qr--transferModal):has(.qr--transferSelect:focus).qr--isCopy .popup-button-ok {
@@ -1083,6 +1083,6 @@
   box-shadow: 0 0 0;
 }
 .popup:has(.qr--transferModal):has(.qr--transferSelect:focus).qr--isCopy .qr--copy {
-  font-weight: bold;
+  font-weight: var(--chlo-heading-weight);
   box-shadow: 0 0 10px;
 }

@@ -70,12 +70,12 @@
 
 .chlo-tracker h2 {
     margin: 0;
-    font: 600 1.12em Georgia, serif;
+    font: var(--chlo-text-weight) 1.12em Georgia, serif;
 }
 
 .chlo-tracker .chlo-tracker-heading p {
     margin: 2px 0;
-    font-weight: 600;
+    font-weight: var(--chlo-text-weight);
 }
 
 .chlo-tracker small {
@@ -211,7 +211,7 @@
 }
 
 .chlo-tracker-timeline time {
-    font-weight: 600;
+    font-weight: var(--chlo-text-weight);
     display: block;
 }
 
@@ -271,7 +271,7 @@
     padding: 0;
     border: 0;
     font-size: .94em;
-    font-weight: 600;
+    font-weight: var(--chlo-heading-weight);
     letter-spacing: normal;
 }
 

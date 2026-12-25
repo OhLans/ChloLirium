@@ -8,7 +8,7 @@
     align-items: center;
     justify-content: center;
     content: "No data";
-    font-weight: bolder;
+    font-weight: var(--chlo-text-weight);
     width: 100%;
     height: 100%;
     opacity: 0.8;

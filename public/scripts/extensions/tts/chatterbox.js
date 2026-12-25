@@ -159,7 +159,7 @@ class ChatterboxTtsProvider {
                 margin: 0;
             }
             .chatterbox-settings-container .status-indicator {
-                font-weight: bold;
+                font-weight: var(--chlo-heading-weight);
             }
             #chatterbox-status.ready { color: #4CAF50; }
             #chatterbox-status.offline { color: #f44336; }

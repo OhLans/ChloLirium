@@ -433,6 +433,7 @@
 
 .chlo-qr-assignment > strong {
     grid-area: title;
+    font-weight: var(--chlo-text-weight);
     overflow-wrap: anywhere;
 }
 
@@ -583,7 +584,7 @@ body.reduced-motion #chlo-qr-detail { transition: none; }
 #chlo-qr-detail .chlo-qr-primary {
     background: color-mix(in srgb, var(--settings-accent) 35%, transparent);
     border-color: var(--settings-accent);
-    font-weight: 600;
+    font-weight: var(--chlo-text-weight);
 }
 #chlo-qr-detail .chlo-qr-primary:hover { background-color: color-mix(in srgb, var(--settings-accent) 48%, transparent); }
 .chlo-qr-save { justify-content: flex-end; gap: 10px; padding-block: 13px; }
@@ -598,7 +599,7 @@ body.reduced-motion #chlo-qr-detail { transition: none; }
     justify-content: space-between;
     gap: 10px;
 }
-.chlo-qr-line strong { font-size: 1.12em; }
+.chlo-qr-line strong { font-size: 1.12em; font-weight: var(--chlo-heading-weight); }
 .chlo-qr-section {
     margin: 12px 0;
     padding-top: 15px;
@@ -825,7 +826,7 @@ body.reduced-motion #chlo-qr-detail { transition: none; }
     padding: 6px;
     overflow-wrap: anywhere;
 }
-.chlo-qr-dropdown strong { display: block; padding: 6px 10px 10px; }
+.chlo-qr-dropdown strong { display: block; padding: 6px 10px 10px; font-weight: var(--chlo-heading-weight); }
 .chlo-qr-dropdown > div { display: flex; }
 .chlo-qr-dropdown button { flex: 1; padding: 7px 10px; min-height: 35px; text-align: start; }
 .chlo-qr-dropdown button + button { flex: none; }

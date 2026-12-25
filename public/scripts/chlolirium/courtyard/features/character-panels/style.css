@@ -333,7 +333,7 @@ body.charListGrid.rivelle-character-panels #right-nav-panel[data-card-shape="squ
         text-align: start;
         text-wrap: wrap;
         font-size: .9em;
-        font-weight: 600;
+        font-weight: var(--chlo-text-weight);
     }
 }
 
@@ -462,7 +462,7 @@ body.rivelle-character-panels #rm_ch_create_block.rcp-editor-mode #form_create {
     background: transparent !important;
     color: var(--SmartThemeBodyColor, #ddd) !important;
     font-size: 1.02rem !important;
-    font-weight: 700 !important;
+    font-weight: var(--chlo-heading-weight) !important;
 }
 
 #rcp-name-slot .extension_token_counter {
@@ -484,7 +484,7 @@ body.rivelle-character-panels #rm_ch_create_block.rcp-editor-mode #form_create {
     flex: 1;
     min-width: 0;
     font-size: 1.03rem;
-    font-weight: 650;
+    font-weight: var(--chlo-heading-weight);
     overflow-wrap: anywhere;
 }
 #rcp-create-submit-slot:empty, .rcp-create-submit-hidden, #rcp-character-name[hidden] { display: none !important; }
@@ -800,7 +800,7 @@ body.rivelle-character-panels #rm_ch_create_block .extension_token_counter {
 .rcp-advanced-title {
     min-width: 0;
     font-size: .78rem;
-    font-weight: 600;
+    font-weight: var(--chlo-heading-weight);
     opacity: .88;
 }
 

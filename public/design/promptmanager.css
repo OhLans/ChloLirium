@@ -265,7 +265,7 @@
 }
 
 #completion_prompt_manager .completion_prompt_manager_important a {
-    font-weight: 600;
+    font-weight: var(--chlo-heading-weight);
 }
 
 #completion_prompt_manager #completion_prompt_manager_list .completion_prompt_manager_prompt .completion_prompt_manager_prompt_name .fa-solid.prompt-manager-overridden {

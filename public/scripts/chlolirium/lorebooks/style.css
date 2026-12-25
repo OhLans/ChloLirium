@@ -45,7 +45,7 @@ body.chlo-phone #top-settings-holder #WorldInfo.chlo-lorebooks {
             border-radius: 10px;
             line-height: 1.35;
         }
-        .chlo-lore-row-title { font-weight: 600; }
+        .chlo-lore-row-title { font-weight: var(--chlo-text-weight); }
         .chlo-lore-row-summary { display: block; font-size: 12px; opacity: .76; overflow-wrap: anywhere; }
     }
     #world_popup:has(#chlo-lore-reorder[aria-pressed="true"]) .chlo-lore-entry-row:has(.chlo-lore-step) {
@@ -190,7 +190,7 @@ body.chlo-phone #top-settings-holder #WorldInfo.chlo-lorebooks {
 
 .chlo-lore-card > summary {
     cursor: pointer;
-    font-weight: 600;
+    font-weight: var(--chlo-heading-weight);
 }
 
 .chlo-lore-card[open] > summary { margin-block-end: 8px; }
@@ -253,7 +253,7 @@ body.chlo-phone #top-settings-holder #WorldInfo.chlo-lorebooks {
     padding-inline: 6px 20px;
     border-color: transparent;
     background-color: transparent;
-    font-weight: 600;
+    font-weight: var(--chlo-text-weight);
 }
 
 #WorldInfo .chlo-lore-entry-tools > #world_editor_select:hover,
@@ -411,7 +411,7 @@ body.chlo-phone #top-settings-holder #WorldInfo.chlo-lorebooks {
     min-width: 0;
     overflow-wrap: anywhere;
     font-size: 1.04em;
-    font-weight: 600;
+    font-weight: var(--chlo-text-weight);
 }
 
 .chlo-lore-divider {
@@ -435,7 +435,7 @@ body.chlo-phone #top-settings-holder #WorldInfo.chlo-lorebooks {
     min-width: 0;
     overflow-wrap: anywhere;
     font-size: .9em;
-    font-weight: 650;
+    font-weight: var(--chlo-heading-weight);
 }
 
 .chlo-lore-divider .chlo-lore-tool { flex: none; }
@@ -738,7 +738,7 @@ body.chlo-phone #top-settings-holder #WorldInfo.chlo-lorebooks {
 
 #WorldInfo .chlo-lore-rule-group h4 {
     font-size: .86em;
-    font-weight: 650;
+    font-weight: var(--chlo-heading-weight);
 }
 
 .chlo-lore-rule-grid,

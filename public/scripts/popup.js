@@ -41,7 +41,7 @@ export const POPUP_RESULT = {
  * @typedef {object} PopupOptions
  * @property {string|boolean?} [okButton=null] - Custom text for the OK button. A set text will always show the button. `true` or `false` to explicitly show or hide the button. `null` will leave the behavior and display of the button unchanged, based on the popup type.
  * @property {string|boolean?} [cancelButton=null] - Custom text for the Cancel button. A set text will always show the button. `true` or `false` to explicitly show or hide the button. `null` will leave the behavior and display of the button unchanged, based on the popup type.
- * @property {boolean} [compact=false] - Use the smaller utility window style.
+ * @property {boolean} [compact] - Override the compact layout used for simple confirmations and single-line prompts.
  * @property {boolean} [destructive=false] - Mark the affirmative action as destructive. Defaults to Delete and Cancel.
  * @property {number?} [rows=1] - The number of rows for the input field
  * @property {string?} [placeholder=null] - Placeholder text for the main interactive element (input field for INPUT type). For other popup types, use tooltip for additional hints or to describe content elements.
@@ -199,7 +199,7 @@ export class Popup {
     constructor(content, type, inputValue = '', {
         okButton = null,
         cancelButton = null,
-        compact = false,
+        compact,
         destructive = false,
         rows = 1,
         placeholder = null,
@@ -264,7 +264,6 @@ export class Popup {
         this.cropImage = this.dlg.querySelector('.popup-crop-image');
 
         this.dlg.setAttribute('data-id', this.id);
-        if (compact) this.dlg.classList.add('popup-compact');
         if (destructive) {
             this.dlg.classList.add('popup-destructive');
             okButton ??= t`Delete`;
@@ -578,10 +577,29 @@ export class Popup {
             heading.textContent = this.content.textContent;
             this.content.replaceChildren(heading);
         }
+        // Keep custom forms, previews and multi-line editors at their requested size.
+        const simplePrompt = (type === POPUP_TYPE.CONFIRM || (type === POPUP_TYPE.INPUT && this.mainInput.rows === 1))
+            && !wide && !wider && !large && !transparent && !allowHorizontalScrolling && !allowVerticalScrolling
+            && !customInputs?.length && typeof content === 'string'
+            && PopupUtils.hasSimpleContent(this.content);
+        if (compact ?? simplePrompt) {
+            this.dlg.classList.add('popup-compact');
+            // Secondary choices come first, followed by Cancel and the primary
+            // action in keyboard order. Respect explicitly appended buttons.
+            if (destructive && customButtons?.length && customButtons.length <= 2
+                && this.cancelButton === this.buttonControls.lastElementChild && okButton !== false && cancelButton !== false) {
+                this.buttonControls.append(this.okButton);
+                this.buttonControls.classList.add('popup-choice-grid');
+            }
+        }
         const title = this.content.querySelector(':scope > :is(h2,h3):first-child');
         if (title instanceof HTMLElement) {
             title.id ||= 'popup-title-' + this.id;
             this.dlg.setAttribute('aria-labelledby', title.id);
+            if (type === POPUP_TYPE.INPUT) this.mainInput.setAttribute('aria-labelledby', title.id);
+            if (this.content.childElementCount === 1 && this.content.textContent.trim() === title.textContent.trim()) {
+                this.content.classList.add('popup-title-only');
+            }
             if (destructive) {
                 const icon = document.createElement('i');
                 icon.className = 'fa-solid fa-trash-can';
@@ -955,6 +973,11 @@ export class Popup {
 }
 
 export class PopupUtils {
+    /** @param {Element} container Rendered prompt in a native or legacy dialog. */
+    static hasSimpleContent(container) {
+        return !container.querySelector(':not(h2, h3, p, br, span, strong, b, em, i, small, code, a)');
+    }
+
     /**
      * Builds popup content with header and text below
      *

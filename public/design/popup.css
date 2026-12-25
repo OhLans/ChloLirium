@@ -312,7 +312,7 @@ dialog.chlo-art-editor > header h2 {
 dialog.chlo-art-editor footer button:last-child {
     --chlo-menu-button-fill: var(--chlo-action);
     background: var(--chlo-menu-button-fill);
-    font-weight: 600;
+    font-weight: var(--chlo-text-weight);
     color: var(--chlo-action-ink);
 }
 
@@ -331,9 +331,9 @@ dialog.chlo-art-editor button:focus-visible {
     outline-offset: -4px;
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 1000px), (pointer: coarse) {
     .popup .popup-controls .menu_button { min-height: 44px; padding-inline: 12px; }
-    .popup .popup-input, .popup .popup-inputs .text_pole { font-size: max(16px, 1em); }
+    .popup .popup-input, .popup .popup-inputs .text_pole, #dialogue_popup_input { font-size: max(16px, 1em); }
 }
 
 .popup.popup-with-close .popup-button-close {
@@ -353,23 +353,70 @@ dialog.chlo-art-editor button:focus-visible {
 .popup-with-close .popup-content > :is(h2,h3):first-child { padding-inline-end: 36px; }
 .popup-with-close .popup-button-close:hover { background: var(--chlo-menu-hover); }
 
-dialog.popup.popup-compact { width: 430px; border-radius: 16px; }
-.popup.popup-compact .popup-content > h3:first-child {
-    font: 600 1.16em/1.35 var(--mainFontFamily);
+dialog.popup.popup-compact,
+#dialogue_popup.popup-compact {
+    width: max(390px, 24em);
+    max-width: calc(100dvw - 24px);
+    padding: 16px 17px;
+    border-radius: 16px;
 }
 
-.popup:is(.popup-compact, .popup-destructive) .popup-content > h3:first-child {
+.popup:is(.popup-compact, .popup-destructive) .popup-content > :is(h2,h3):first-child {
     border: 0;
     padding-inline-start: 0;
 }
 .popup-content > h3 > i:first-child { margin-inline-end: 10px; font-size: .88em; }
+.popup.popup-compact .popup-content > :is(h2,h3):first-child {
+    font-size: 1.53em;
+    margin-bottom: 8px !important;
+    text-wrap: balance;
+}
+.popup.popup-compact .popup-title-only > :is(h2,h3):first-child { margin-bottom: 0 !important; }
+.popup-compact .popup-content > h3 > i:first-child { color: var(--chlo-menu-accent); font-size: .83em; }
+.popup-compact.popup-with-close .popup-button-close { top: 8px; inset-inline-end: 8px; }
+.popup.popup-compact .popup-input {
+    flex-shrink: 0;
+    min-height: 36px;
+    margin: 12px 0 0;
+    padding: 6px 10px;
+}
+.popup-compact .popup-controls { margin-top: 12px; }
+.popup-compact.popup-destructive .popup-controls { margin-top: 15px; }
+.popup-compact .popup-controls .menu_button { border-radius: 8px; }
+.popup-compact .popup-choice-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    align-items: stretch;
+}
+.popup-compact .popup-choice-grid .menu_button {
+    padding-inline: 8px;
+    text-align: center;
+    text-wrap: balance;
+}
+.popup-choice-grid .popup-button-custom:first-child:nth-last-child(3) { grid-column: 1 / -1; }
+
+@media (max-width: 1000px), (pointer: coarse) {
+    dialog.popup.popup-compact,
+    #dialogue_popup.popup-compact { padding: 13px; }
+    .popup-compact.popup-with-close .popup-button-close {
+        width: 44px;
+        height: 44px;
+        top: 5px;
+        inset-inline-end: 5px;
+    }
+    .popup.popup-compact .popup-input,
+    #dialogue_popup.popup-compact :is(.menu_button, #dialogue_popup_input) { min-height: 44px; }
+}
+
+/* On short screens with a keyboard, let the whole prompt scroll together. */
+@media (max-height: 300px) {
+    .popup.popup-compact .popup-body { overflow-y: auto; overscroll-behavior: contain; }
+    .popup.popup-compact .popup-content { flex-shrink: 0; }
+    .popup.popup-compact .popup-controls { max-height: none; }
+}
 .popup-compact .popup-content > label { display: grid; gap: 7px; }
 .popup-compact .popup-content > label > select { width: 100%; }
-.popup-compact .popup-controls, .popup-destructive .popup-controls {
-    border-top: 1px solid var(--chlo-menu-line);
-    padding-top: 14px;
-}
-.popup-compact .popup-controls .popup-button-cancel { border-color: var(--chlo-menu-line); }
 .popup-compact .popup-number-row {
     display: flex;
     align-items: center;

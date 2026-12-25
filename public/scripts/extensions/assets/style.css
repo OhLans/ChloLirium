@@ -52,7 +52,7 @@
 }
 
 .assets-list-div .asset-block span:first-of-type {
-    font-weight: bold;
+    font-weight: var(--chlo-text-weight);
 }
 
 .asset-download-button {
@@ -69,7 +69,7 @@
 }
 
 .asset-download-button-text {
-    font: bold 20px "Quicksand", san-serif;
+    font: var(--chlo-text-weight) 20px "Quicksand", san-serif;
     color: #ffffff;
     transition: all var(--animation-duration-2x);
 }
@@ -143,7 +143,7 @@
 
 .characterAssetName {
     font-size: 1.2em;
-    font-weight: bold;
+    font-weight: var(--chlo-text-weight);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -201,7 +201,7 @@
 }
 
 .asset-name>b {
-    font-weight: 600;
+    font-weight: var(--chlo-text-weight);
 }
 
 div:is(.assets-list-extensions-official, .assets-list-extensions-community):has(.assets-list-extensions:empty) {

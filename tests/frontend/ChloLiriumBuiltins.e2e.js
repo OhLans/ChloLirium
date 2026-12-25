@@ -795,6 +795,53 @@ test('Glass dialogs keep compact inputs, focus and blur in sync with the theme',
     await page.keyboard.press('Escape');
 });
 
+test('compact prompts leave space for editors and keep long confirmations readable on phones', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const dialog = page.locator('dialog.popup[open]');
+    const close = async () => {
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+    };
+    for (const options of [{ rows: 6 }, { compact: false }, { wide: true }]) {
+        await page.evaluate(async opts => {
+            const { Popup } = await import('/scripts/popup.js');
+            void Popup.show.input('Edit notes', null, '', opts);
+        }, options);
+        await expect(dialog).toBeVisible();
+        await expect(dialog).not.toHaveClass(/popup-compact/);
+        expect((await dialog.boundingBox()).width).toBeGreaterThanOrEqual(500);
+        await close();
+    }
+    await page.evaluate(async () => {
+        const { Popup } = await import('/scripts/popup.js');
+        void Popup.show.confirm('Edit notes', '<label>Notes<textarea></textarea></label>');
+    });
+    await expect(dialog.locator('label textarea')).toBeVisible();
+    await expect(dialog).not.toHaveClass(/popup-compact/);
+    await close();
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.evaluate(async () => {
+        const { Popup } = await import('/scripts/popup.js');
+        void Popup.show.input('Rename lorebook', null, 'Notes');
+    });
+    const input = dialog.getByRole('textbox', { name: 'Rename lorebook' });
+    await expect(input).toBeFocused();
+    await expect(input).toHaveCSS('font-size', '16px');
+    expect((await input.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await expect(dialog).toBeInViewport({ ratio: .99 });
+    await close();
+    await page.evaluate(async () => {
+        const { Popup } = await import('/scripts/popup.js');
+        void Popup.show.confirm('Remove entries?', 'A long description of each selected entry. '.repeat(60), { destructive: true });
+    });
+    await expect(dialog).toHaveClass(/popup-compact/);
+    await expect(dialog.locator('h3')).toBeInViewport();
+    await expect(dialog.locator('.popup-button-cancel')).toBeFocused();
+    await expect(dialog.locator('.popup-button-ok')).toBeInViewport({ ratio: .99 });
+    expect(await dialog.locator('.popup-content').evaluate(el => el.scrollHeight > el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true);
+    await close();
+});
+
 test('stacked confirmations soften the chat once and leave Damon and dialog text sharp', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 950 });
     await openDefaultChat(page);
@@ -839,6 +886,7 @@ test('stacked confirmations soften the chat once and leave Damon and dialog text
         void callPopup('Continue?', 'confirm');
     });
     await expect.poll(layer).toEqual(soft);
+    await expect(page.locator('#dialogue_popup')).toHaveClass(/popup-compact/);
     await page.locator('#dialogue_popup_cancel').click();
     await expect(page.locator('#shadow_popup')).toBeHidden();
     await expect.poll(layer).toBeNull();
@@ -3165,7 +3213,14 @@ test('Lorebooks uses a docked library, compact entries, and a split editor with 
     expect(await importInput.evaluate(input => input.id)).toBe('world_import_file');
     await library.getByRole('button', { name: 'New book' }).click();
     const newBook = page.locator('dialog[open]');
-    await expect(newBook).toContainText('Create a new World Info');
+    await expect(drawer.locator('h3').first()).toHaveCSS('font-weight', '500');
+    await expect(library.locator('.chlo-lore-book-title').first()).toHaveCSS('font-weight', '400');
+    await expect(newBook).toHaveAccessibleName('Name your lorebook');
+    await expect(newBook).toHaveCSS('width', '390px');
+    await expect(newBook.locator('h3')).toHaveCSS('font-weight', '400');
+    await expect(newBook.getByRole('textbox', { name: 'Name your lorebook' })).toBeFocused();
+    await expect(newBook.locator('.popup-button-ok')).toHaveText('Create');
+    await expect(newBook.locator('.popup-button-ok')).toHaveCSS('font-weight', '400');
     await expect(newBook.locator('.popup-button-ok')).toHaveCSS('color', await newBook.evaluate(el => getComputedStyle(el).color));
     await newBook.locator('.popup-button-cancel').click();
     await expect(newBook).toHaveCount(0);
@@ -3624,6 +3679,7 @@ test('native chat toolbar fits on mobile and swipe cleanup preserves the display
             chat.push(message);
             await addOneMessage(message);
         };
+        await add('**Earlier**', 0);
         await add('Older', 1);
         await add('Latest', 1);
         return { oldId: chat.length - 2, id: chat.length - 1 };
@@ -3636,10 +3692,31 @@ test('native chat toolbar fits on mobile and swipe cleanup preserves the display
     expect(frame.x + frame.width).toBeLessThanOrEqual(401);
     await dismissTool(page);
 
-    await page.evaluate(async (id) => {
+    const latestMessage = page.locator('#chat .last_mes');
+    await expect(latestMessage.locator('.name_text')).toHaveCSS('font-weight', '500');
+    await expect(latestMessage.locator('.mes_text')).toHaveCSS('font-weight', '400');
+    await expect(page.locator('#chat .mes_text strong').filter({ hasText: 'Earlier' })).toHaveCSS('font-weight', '700');
+    const openDelete = () => page.evaluate(async (id) => {
         const { deleteMessage } = await import('/script.js');
         window.swipeCleanupTest = deleteMessage(id, 1, true);
     }, details.id);
+    await openDelete();
+    const dialog = page.getByRole('dialog', { name: 'Delete message or swipe?' });
+    const choices = dialog.locator('.popup-choice-grid .menu_button');
+    await expect(choices).toHaveText(['Delete message', 'Keep only this swipe', 'Cancel', 'Delete swipe']);
+    await expect(dialog.locator('.popup-button-cancel')).toBeFocused();
+    await expect(dialog.locator('.popup-button-ok')).toHaveCSS('font-weight', '400');
+    await page.keyboard.press('Enter');
+    await expect(dialog).toHaveCount(0);
+    await openDelete();
+    for (const [width, height] of [[1440, 900], [320, 568], [400, 865]]) {
+        await page.setViewportSize({ width, height });
+        await expect(dialog).toBeInViewport({ ratio: .99 });
+        await expect.poll(() => choices.evaluateAll(buttons => buttons.length === 4 && buttons.every(button =>
+            button.offsetHeight >= (innerWidth <= 1000 ? 44 : 36) && button.scrollWidth <= button.clientWidth + 1)
+            && buttons[0].offsetTop === buttons[1].offsetTop && buttons[2].offsetTop === buttons[3].offsetTop
+            && buttons[2].offsetTop > buttons[0].offsetTop)).toBe(true);
+    }
     await page.getByRole('button', { name: 'Keep only this swipe' }).click();
     const outcome = await page.evaluate(async ({ id, oldId }) => {
         await window.swipeCleanupTest;

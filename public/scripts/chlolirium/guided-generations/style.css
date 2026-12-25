@@ -131,7 +131,7 @@ dialog.gg-popup::backdrop {
 }
 
 .gg-option-title {
-    font-weight: 500;
+    font-weight: var(--chlo-text-weight);
 }
 
 .gg-suboptions {
@@ -267,7 +267,7 @@ dialog.gg-popup::backdrop {
 .gg-corrections-info {
     flex: 1;
     text-align: center;
-    font-weight: 500;
+    font-weight: var(--chlo-text-weight);
 }
 
 .gg-button {
@@ -275,7 +275,7 @@ dialog.gg-popup::backdrop {
     border-radius: 5px;
     border: none;
     cursor: pointer;
-    font-weight: 500;
+    font-weight: var(--chlo-text-weight);
     transition: opacity 0.2s ease;
 }
 
@@ -319,7 +319,7 @@ dialog.gg-popup::backdrop {
     color: var(--SmartThemeBodyColor);
     font-family: inherit;
     text-align: center;
-    font-weight: bold;
+    font-weight: var(--chlo-text-weight);
 }
 
 .gg-fun-button:hover {
@@ -378,7 +378,7 @@ dialog.gg-popup::backdrop {
 .situational-tracker-details summary,
 .custom-situational-tracker-details summary {
     cursor: pointer;
-    font-weight: bold;
+    font-weight: var(--chlo-heading-weight);
     color: var(--SmartThemeBodyColor);
     user-select: none;
     padding: 0;
@@ -765,7 +765,7 @@ body.square-avatars .gg-group-picker-avatar {
     padding-inline: 3px;
     min-inline-size: 14px;
     border-radius: 10px;
-    font: 600 11px/15px var(--mainFontFamily);
+    font: var(--chlo-text-weight) 11px/15px var(--mainFontFamily);
     font-variant-numeric: tabular-nums;
     background: var(--chlo-panel-tint);
     color: var(--SmartThemeBodyColor);
@@ -834,7 +834,7 @@ body.square-avatars .gg-group-picker-avatar {
 .chlo-gg-menus legend {
     color: var(--gg-accent);
     padding-inline: 4px;
-    font-weight: 600;
+    font-weight: var(--chlo-heading-weight);
 }
 
 .chlo-gg-menus .chlo-gg-field {

@@ -356,7 +356,7 @@ body.reduced-motion #chlo-damon * { animation: none !important; transition: none
 #chlo-damon.open .mail svg { width: 20px; height: 20px; }
 #chlo-damon .mail .unread-count {
     position: absolute; top: 0; right: -3px; border-radius: 12px; padding: 0 4px;
-    font: 700 11px/16px system-ui, sans-serif; min-width: 16px;
+    font: var(--chlo-heading-weight) 11px/16px system-ui, sans-serif; min-width: 16px;
     color: #271b19; background: var(--pearl); box-shadow: 0 0 0 1px var(--glass); text-shadow: none;
 }
 @keyframes damon-arrival { from { transform: scale(.75); opacity: .45; } }

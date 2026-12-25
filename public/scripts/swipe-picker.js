@@ -1,6 +1,6 @@
 import { branchChat } from './bookmarks.js';
 import { SWIPE_DIRECTION, SWIPE_SOURCE } from './constants.js';
-import { t } from './i18n.js';
+import { t, translate } from './i18n.js';
 import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from './popup.js';
 import { power_user } from './power-user.js';
 import { isMobile } from './RossAscends-mods.js';
@@ -208,9 +208,9 @@ async function openSwipePicker(messageId) {
                             : Math.min(selectedSwipeId, message.swipes.length - 2);
 
                     if (power_user.confirm_message_delete) {
-                        const result = await callGenericPopup(t`Are you sure you want to delete swipe #${index + 1}?`, POPUP_TYPE.CONFIRM, null, {
+                        const result = await callGenericPopup(t`Delete swipe #${index + 1}?`, POPUP_TYPE.CONFIRM, null, {
                             destructive: true,
-                            okButton: t`Delete Swipe`,
+                            okButton: translate('Delete swipe', 'Delete Swipe'),
                             cancelButton: t`Cancel`,
                         });
 

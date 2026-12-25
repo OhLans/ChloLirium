@@ -133,7 +133,7 @@ label[for="xdc-char_color_override"] b {
     border-radius: 0px !important;
     letter-spacing: 1px;
     display: inline-block;
-    font-weight: bold;
+    font-weight: var(--chlo-text-weight);
     border: none;
 }
 
@@ -356,7 +356,7 @@ body.tidestyle {
             border: 1.5px solid var(--customThemeColor);
 
             > .mfc--treeText {
-                font-weight: bold;
+                font-weight: var(--chlo-heading-weight);
             }
         }
     }
@@ -506,7 +506,7 @@ body.bubblechat .qvink_memory_display {
 #xdc-char_color_override,
 #xdc-persona_color_override {
     label {
-        font-weight: 600;
+        font-weight: var(--chlo-text-weight);
         letter-spacing: 0.8px;
     }
 }

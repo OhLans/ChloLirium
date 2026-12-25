@@ -64,7 +64,7 @@
 #world_popup_entries_list:empty::before {
     content: 'No entries found.';
     font-size: calc(var(--mainFontSize) + .1rem);
-    font-weight: bolder;
+    font-weight: var(--chlo-text-weight);
     width: 100%;
     height: 100%;
     display: flex;

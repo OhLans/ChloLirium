@@ -112,7 +112,6 @@ input[type='checkbox'] {
 a {
     color: var(--customThemeColor);
     transition: all 0.5s ease;
-    font-weight: bold;
 
     &:hover {
         color: var(--customThemeColor2);
@@ -173,7 +172,7 @@ h3 {
 h4 {
     letter-spacing: 0.8px;
     margin-top: 10px;
-    font-weight: 500;
+    font-weight: var(--chlo-heading-weight);
 }
 
 /* General Title 普通標題 */
@@ -190,7 +189,7 @@ h4 {
     align-items: center;
     border: 0;
     border-bottom: 1.25px solid var(--SmartThemeBodyColor);
-    font-weight: 600;
+    font-weight: var(--chlo-heading-weight);
 
     h3 {
         margin: unset;
@@ -200,7 +199,7 @@ h4 {
 }
 .range-block-title {
     margin: 3px 0;
-    font-weight: 600;
+    font-weight: var(--chlo-text-weight);
 }
 
 /* --- Lists 列表樣式 --- */
@@ -365,7 +364,7 @@ input[type='checkbox'] {
     margin: 5px 0;
     padding: 10px;
     border-radius: 10px;
-    font-weight: 500;
+    font-weight: var(--chlo-heading-weight);
     transition: all 0.5s ease;
     background: var(--customBgColor2);
     border: 1px solid var(--SmartThemeBorderColor);
@@ -478,7 +477,7 @@ input[type='checkbox'] {
     padding: 8px 16px;
     border-radius: 0.8px;
     color: var(--SmartThemeBodyColor);
-    font-weight: 500;
+    font-weight: var(--chlo-text-weight);
     font-size: 14px;
     letter-spacing: 1px;
     transition: all 0.5s ease;
@@ -1146,7 +1145,6 @@ body.hushstyle #chat .mes:not(.smallSysMes) {
     a {
         color: var(--customThemeColor);
         transition: all 0.8s ease;
-        font-weight: bold;
         padding-bottom: 1.5px;
         border-bottom: 1px solid var(--customThemeColor);
 
@@ -1578,10 +1576,6 @@ body.ripplestyle {
 }
 .options-content {
     font-size: calc(var(--mainFontSize) * 1);
-
-    a {
-        font-weight: 500;
-    }
     hr {
         margin: 5px 0;
     }
@@ -1674,7 +1668,7 @@ body.waifuMode {
         align-items: center;
         border: 0;
         border-bottom: 1.25px solid var(--SmartThemeBodyColor);
-        font-weight: 500;
+        font-weight: var(--chlo-heading-weight);
     }
 
     .fillLeft .scrollableInner {
@@ -1807,7 +1801,7 @@ body.waifuMode {
         margin: 5px 0;
         padding: 5px 10px;
         border-radius: 10px !important;
-        font-weight: 500;
+        font-weight: var(--chlo-heading-weight);
         background: var(--customBgColor1);
         transition: all 0.5s ease;
         border: 0px solid var(--SmartThemeBodyColor);
@@ -1836,7 +1830,7 @@ body.waifuMode {
         padding: 5px 10px;
         border-radius: 0;
         border: 0;
-        font-weight: 500;
+        font-weight: var(--chlo-heading-weight);
         background: none;
 
         &:hover {
@@ -1996,7 +1990,7 @@ span.select2.select2-container {
 
 /* Background Image Preview Title 背景圖片預覽標題 */
 .BGSampleTitle {
-    font-weight: 600;
+    font-weight: var(--chlo-text-weight);
     background-color: transparent;
     padding: 5px 10px;
     font-style: italic;
@@ -2107,7 +2101,7 @@ span.select2.select2-container {
     .inline-drawer-toggle.inline-drawer-header {
         padding: 5px 10px !important;
         border-radius: 10px;
-        font-weight: 500;
+        font-weight: var(--chlo-heading-weight);
         background: var(--customBgColor2) !important;
         border: 1px solid transparent;
         transition: all 0.5s ease;
@@ -2219,7 +2213,7 @@ body.big-avatars #HotSwapWrapper .hotswap.avatars_inline {
 
     h2 {
         font-size: calc(var(--mainFontSize) * 1.1);
-        font-weight: 600;
+        font-weight: var(--chlo-heading-weight);
     }
 }
 
