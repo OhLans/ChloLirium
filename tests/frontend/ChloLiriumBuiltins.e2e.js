@@ -766,6 +766,11 @@ test('Glass dialogs keep compact inputs, focus and blur in sync with the theme',
     await settings.click();
     const dialog = page.locator('dialog.popup-compact[open]');
     await expect(dialog).toHaveCSS('backdrop-filter', 'blur(14px)');
+    const backdrop = () => dialog.evaluate(el => {
+        const style = getComputedStyle(el, '::backdrop');
+        return [style.backdropFilter, style.backgroundColor];
+    });
+    await expect.poll(backdrop).toEqual(['none', 'rgba(0, 0, 0, 0.25)']);
     const save = dialog.getByRole('button', { name: 'Save', exact: true });
     await expect(save).toBeFocused();
     const fill = () => save.evaluate(el => getComputedStyle(el).backgroundColor);
@@ -781,7 +786,7 @@ test('Glass dialogs keep compact inputs, focus and blur in sync with the theme',
     await expect(save).toBeInViewport({ ratio: 1 });
     await page.evaluate(() => document.body.classList.add('no-blur'));
     await expect(dialog).toHaveCSS('backdrop-filter', 'none');
-    await expect.poll(() => dialog.evaluate(el => getComputedStyle(el, '::backdrop').backdropFilter)).toBe('none');
+    await expect.poll(backdrop).toEqual(['none', 'rgba(0, 0, 0, 0.25)']);
     await dialog.locator('.popup-button-close').click();
     await expect(dialog).toHaveCount(0);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -4661,10 +4666,17 @@ test.describe('iPhone lorebook filter editor', () => {
         const remove = menu.getByRole('button', { name: 'Delete book' });
         await remove.scrollIntoViewIfNeeded();
         await expect(remove).toBeInViewport({ ratio: .99 });
+        const accent = 'rgb(193, 169, 169)';
+        await page.evaluate(color => document.documentElement.style.setProperty('--customThemeColor', color), accent);
+        await expect(remove).toHaveCSS('color', accent);
         await remove.tap();
         const dialog = page.getByRole('dialog', { name: 'Delete lorebook?' });
         await expect(dialog).toContainText('City notes');
-        await expect(dialog.getByRole('button', { name: 'Delete lorebook' })).toBeVisible();
+        const confirm = dialog.getByRole('button', { name: 'Delete lorebook' });
+        await expect(confirm).toBeVisible();
+        await expect(confirm).toHaveCSS('color', await dialog.evaluate(el => getComputedStyle(el).color));
+        await expect(confirm).toHaveCSS('border-top-color', accent);
+        await expect.poll(() => dialog.evaluate(el => getComputedStyle(el, '::backdrop').backdropFilter)).toBe('none');
         await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
         await page.keyboard.press('Enter');
         await expect(dialog).toHaveCount(0);

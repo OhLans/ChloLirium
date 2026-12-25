@@ -45,8 +45,6 @@
     /* Tint the solid panel base so even pale accents keep the theme text legible. */
     --chlo-action: color-mix(in srgb, rgb(from var(--chlo-menu-accent) r g b / 1) 22%, var(--chlo-float-base));
     --chlo-action-ink: var(--SmartThemeBodyColor);
-    --chlo-danger-text: color-mix(in srgb, #f36964 60%, var(--SmartThemeBodyColor));
-    --chlo-danger: color-mix(in srgb, #a23d35 72%, var(--chlo-float-base));
 }
 
 body.no-blur {

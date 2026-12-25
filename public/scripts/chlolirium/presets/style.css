@@ -79,7 +79,10 @@
 #left-nav-panel .chlo-preset-card-footer { grid-column: 1 / -1; display: flex; align-items: center; justify-content: end; gap: 10px; }
 #left-nav-panel .chlo-preset-card-buttons { display: flex; flex-wrap: wrap; justify-content: end; gap: 5px; }
 #left-nav-panel .chlo-preset-card-footer .menu_button { display: flex; gap: 8px; align-items: center; min-height: 32px; padding: 5px 10px; margin: 0; border-radius: 8px; font-size: 13px; }
-#left-nav-panel .chlo-preset-card-footer .chlo-preset-delete:hover { background-color: var(--crimson-hover); }
+#left-nav-panel .chlo-preset-card-footer .chlo-preset-delete:is(:hover, :focus-visible) {
+    --chlo-menu-button-fill: var(--chlo-menu-selected);
+    background-color: var(--chlo-menu-button-fill);
+}
 #left-nav-panel .chlo-preset-active { margin-inline-end: auto; font-size: 11px; opacity: .75; text-transform: uppercase; letter-spacing: .08em; }
 .popup.chlo-preset-image-popup {
     box-sizing: border-box;

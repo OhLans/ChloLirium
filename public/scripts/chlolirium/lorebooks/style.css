@@ -330,7 +330,7 @@ body.chlo-phone #top-settings-holder #WorldInfo.chlo-lorebooks {
 }
 .chlo-lore-tools-body i { width: 1.1em; text-align: center; }
 .chlo-lore-tools-body #world_popup_delete {
-    color: var(--chlo-danger-text);
+    color: var(--chlo-menu-accent);
 }
 
 @media (max-width: 1000px) {

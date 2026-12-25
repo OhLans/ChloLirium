@@ -54,7 +54,7 @@
 }
 
 #character_context_menu ul li #character_context_menu_delete {
-    color: var(--chlo-danger-text);
+    color: var(--chlo-menu-accent);
 }
 
 #character_context_menu ul {
@@ -77,8 +77,6 @@
 }
 
 #bulk_tag_shadow_popup {
-    backdrop-filter: var(--chlo-panel-filter);
-    -webkit-backdrop-filter: var(--chlo-panel-filter);
     background-color: var(--black30a);
     position: absolute;
     width: 100%;

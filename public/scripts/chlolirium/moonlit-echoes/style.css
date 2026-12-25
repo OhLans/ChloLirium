@@ -450,19 +450,11 @@ input[type='checkbox'] {
 /* Confirm Button 確認按鈕 */
 #dialogue_popup_ok {
     min-width: fit-content;
-    color: #fff;
     letter-spacing: 0.8px;
-    background-color: var(--customBgColor1);
-    border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent) !important;
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent);
     padding: 5px 20px;
     border-radius: 8px;
     transition: all 0.5s ease;
-
-&:hover {
-        background-color: color-mix(in srgb, var(--customThemeColor) 50%, transparent) !important;
-        border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 50%, transparent) !important;
-        transition: all 0.5s ease;
-    }
 }
 
 /* Default Button 預設按鈕 */

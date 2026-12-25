@@ -191,13 +191,11 @@ dialog.gg-popup .gg-popup-content,
     color: var(--SmartThemeBodyColor);
 }
 
+/* Dim the app without filtering its text. Frost stays on the panel above. */
 dialog.popup[open]::backdrop,
 dialog.chlo-art-editor::backdrop,
-dialog:is(.chlo-memory-drawer, .chlo-chat-editor, .chlo-recall-drawer, .gg-popup):modal::backdrop,
-#shadow_popup {
+dialog:is(.chlo-memory-drawer, .chlo-chat-editor, .chlo-recall-drawer, .gg-popup):modal::backdrop {
     background: rgb(0 0 0 / 25%);
-    -webkit-backdrop-filter: var(--chlo-filter-override, blur(min(2px, var(--SmartThemeBlurStrength) * .2)));
-    backdrop-filter: var(--chlo-filter-override, blur(min(2px, var(--SmartThemeBlurStrength) * .2)));
 }
 
 .popup .popup-content > :is(h2,h3):first-child,
@@ -297,8 +295,7 @@ dialog.chlo-art-editor footer button:last-child {
 }
 
 .popup.popup-destructive .popup-controls .menu_button.popup-button-ok {
-    --chlo-menu-button-fill: var(--chlo-danger);
-    color: white;
+    border-color: var(--chlo-menu-accent);
 }
 
 .popup .popup-controls .menu_button.popup-button-ok:hover,

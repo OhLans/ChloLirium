@@ -3702,12 +3702,13 @@ grammarly-extension {
 
 .red_button,
 .redWarningBG {
-    background-color: var(--crimson70a) !important;
+    --chlo-menu-button-fill: var(--chlo-action);
+    background-color: var(--chlo-menu-button-fill) !important;
 }
 
 .red_button:hover,
 .redWarningBG:hover {
-    background-color: var(--fullred) !important;
+    --chlo-menu-button-fill: var(--chlo-menu-selected);
 }
 
 #result_info {
@@ -3827,15 +3828,19 @@ grammarly-extension {
 
 #bulk_tag_popup_reset,
 #bulk_tag_popup_remove_mutual,
-#dialogue_popup_ok {
-    background-color: var(--crimson70a);
+#dialogue_popup_ok,
+#dialogue_del_mes_ok {
+    --chlo-menu-button-fill: var(--chlo-action);
+    background-color: var(--chlo-menu-button-fill);
+    color: var(--chlo-action-ink);
     cursor: pointer;
 }
 
 #bulk_tag_popup_reset:hover,
 #bulk_tag_popup_remove_mutual:hover,
-#dialogue_popup_ok:hover {
-    background-color: var(--crimson-hover);
+#dialogue_popup_ok:hover,
+#dialogue_del_mes_ok:hover {
+    border-color: var(--chlo-menu-accent);
 }
 
 #bulk_tags_avatars_block {
@@ -3862,13 +3867,7 @@ grammarly-extension {
     height: min-content;
 }
 
-#dialogue_del_mes_ok {
-    /*changes background of OK button in the deletion menu*/
-    display: inline-block;
-    background-color: var(--crimson70a);
-    cursor: pointer;
-}
-
+#dialogue_del_mes_ok,
 #dialogue_del_mes_cancel {
     display: inline-block;
     cursor: pointer;
@@ -3907,8 +3906,6 @@ grammarly-extension {
 }
 
 #shadow_popup {
-    backdrop-filter: var(--chlo-panel-filter);
-    -webkit-backdrop-filter: var(--chlo-panel-filter);
     background-color: var(--black30a);
     display: none;
     opacity: 0.0;
@@ -4764,8 +4761,8 @@ h5 {
 
 
 .PastChat_cross:not(.disabled):hover {
-    color: red;
-    filter: drop-shadow(0 0 2px red);
+    color: var(--chlo-menu-accent);
+    filter: drop-shadow(0 0 2px currentColor);
     -webkit-animation: infinite-spinning 1s ease-out 0s infinite normal;
     animation: infinite-spinning 1s ease-out 0s infinite normal;
 }

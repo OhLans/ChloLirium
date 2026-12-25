@@ -289,8 +289,8 @@
 
 .chlo-qr-item > .chlo-qr-trash:is(:hover, :focus-visible),
 #chlo-qr-delete:enabled {
-    color: color-mix(in srgb, currentColor 50%, #ee7070);
-    background: color-mix(in srgb, #ee7070 10%, transparent);
+    color: var(--chlo-menu-accent);
+    background: var(--chlo-menu-selected);
 }
 
 .chlo-qr-icon[aria-expanded="true"] i {
