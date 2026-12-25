@@ -359,6 +359,28 @@ the chat and review it again.
   backdrop blur throughout the interface, including chat. To clear menus
   and bars while keeping chat blur, leave it off and set **Menu blur** to 0.
 
+## Mobile Interface
+
+Open **User Settings → Interface → Mobile Interface** below **Speaker Styles**.
+You can set up the phone layout on a computer. On a phone, the **Mobile
+Interface** shortcut in Chat Interface opens the same page. The phone layout
+applies at widths up to 1000 CSS pixels.
+
+- **General** controls scrollbars and swipe gestures. Swipe gestures are
+  saved with your account.
+- **Chat appearance** follows the desktop style by default. Turn off **Follow
+  desktop style** to choose a phone style, including Muse, and surface.
+  Turning it back on clears both phone choices. You can also adjust the
+  default phone panel blur and put message details next to the name.
+- **Artwork** sets default Echo and Ripple portrait sizes and can hide the
+  Echo illustration. Specific style and chat overrides still take priority.
+- **Composer** adds space below the input. **Quick Replies** sets the row
+  limit and places shortcuts above or below the input.
+
+Use **Save** for theme changes. The standard mobile composer works with older
+themes regardless of their compact input or tablet layout flags. Desktop input
+spacing stays under **Chat Interface → Size & Spacing → Composer**.
+
 ## Chat appearance
 
 Open the existing wand next to the message input and choose **Chat appearance**.

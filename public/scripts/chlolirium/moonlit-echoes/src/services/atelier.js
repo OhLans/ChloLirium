@@ -20,9 +20,9 @@ export function chatSurfaceForStyle(appearance, style) {
 
 // A legacy style can override the native surface until the user picks a
 // different one. Navigation needs only this choice, never the artwork.
-export function activeSurface(settings) {
-    const style = activeStyle(settings);
-    if (phoneLayout?.matches && settings.chat_appearance?.phoneStyle && style !== 2 && settings.chat_appearance.phoneSurface) {
+export function activeSurface(settings, phone = phoneLayout?.matches) {
+    const style = activeStyle(settings, phone);
+    if (phone && settings.chat_appearance?.phoneStyle && style !== 2 && settings.chat_appearance.phoneSurface) {
         return settings.chat_appearance.phoneSurface;
     }
     const legacy = settings.chat_atelier?.styles?.[style]?.surface;

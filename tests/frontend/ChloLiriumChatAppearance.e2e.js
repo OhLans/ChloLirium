@@ -488,7 +488,7 @@ test('Speaker Styles opens below Chat Interface without a chat and search reveal
     await drawer.getByRole('button', { name: /^Interface / }).click();
     const overview = drawer.locator('[data-settings-page="interface"]');
     const titles = await overview.locator('.chlo-settings-category strong').allTextContents();
-    expect(titles.slice(1, 3)).toEqual(['Chat Interface', 'Speaker Styles']);
+    expect(titles.slice(1, 5)).toEqual(['Chat Interface', 'Speaker Styles', 'Mobile Interface', 'Story Tracker']);
     await overview.getByRole('button', { name: /^Speaker Styles/ }).click();
     await expect(drawer.getByRole('heading', { name: 'Speaker Styles' })).toBeVisible();
     await expect(panel.getByRole('button', { name: 'Character', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -1128,6 +1128,123 @@ test('Phone composer grows around its draft and keeps Stop reachable while gener
     expect(await form.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThan(2);
 });
 
+test('Desktop input spacing adds to the chosen gap only above the mobile breakpoint', async ({ page }) => {
+    await seedConversation(page);
+    const drawer = await openInterfaceSettings(page, /^Chat Interface/);
+    await drawer.getByRole('button', { name: 'Cards', exact: true }).click();
+    await expandAppearance(drawer, 'Layout');
+    const spacing = drawer.locator('#cts-checkbox-increaseDesktopInputSpacing');
+    const gap = () => page.locator('#form_sheld').evaluate(node => parseFloat(getComputedStyle(node).marginBottom));
+    const desktop = await gap();
+    await spacing.check();
+    await expect.poll(gap).toBe(desktop + 5);
+    await page.setViewportSize({ width: 1000, height: 844 });
+    await expect(page.locator('body')).toHaveClass(/chlo-phone/);
+    const phone = await gap();
+    await spacing.uncheck();
+    await expect.poll(gap).toBe(phone);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect.poll(gap).toBe(desktop);
+});
+
+test('Mobile Interface edits phone defaults on desktop and restores them across reload and resize', async ({ page }) => {
+    await seedConversation(page, true);
+    const drawer = await openInterfaceSettings(page, /^Mobile Interface /);
+    const mobile = drawer.locator('[data-settings-page="appearance-mobile"]');
+    await expect(mobile).toBeVisible();
+    await expect(mobile.locator('summary')).toHaveText(['General', 'Chat appearance', 'Artwork', 'Composer', 'Quick Replies']);
+    await expect(drawer.locator('#compact_input_area, #cts-checkbox-enableMobile-send_form, #cts-checkbox-fixTabletMenuLayout')).toHaveCount(0);
+    await expect(drawer.locator('[data-settings-page="appearance-chat"] #cts-checkbox-increaseDesktopInputSpacing')).toHaveCount(1);
+    const follow = mobile.locator('#atelier-follow-desktop');
+    const style = mobile.getByLabel('Mobile chat style');
+    const surface = mobile.getByLabel('Mobile chat surface');
+    const body = page.locator('body');
+    await expect(follow).toBeChecked();
+    await expect(style).toBeDisabled();
+    await expect(surface).toBeDisabled();
+    await expect(mobile.locator('#cts-slider-mobileSheldBlurStrength')).toBeVisible();
+    await follow.uncheck();
+    await style.selectOption('Muse');
+    await surface.selectOption('Cards');
+    await style.selectOption('Document');
+    await expect(surface).toBeDisabled();
+    await expect(surface).toHaveValue('canvas');
+    await style.selectOption('Muse');
+    await expect(surface).toHaveValue('cards');
+    await expect(drawer.locator('#chat_display')).toHaveValue('3');
+    await expect(body).toHaveClass(/echostyle/);
+    await expect(body).toHaveAttribute('data-chat-surface', 'canvas');
+    await mobile.getByText('Quick Replies', { exact: true }).click();
+    await mobile.locator('#cts-mobileQRsBarHeight').selectOption('3');
+    await mobile.getByText('Composer', { exact: true }).click();
+    await mobile.locator('#cts-checkbox-increaseMobileInputSpacing').check();
+    await mobile.getByText('Artwork', { exact: true }).click();
+    await mobile.locator('#cts-custom-EchoAvatarMobileWidth').fill('22%');
+    await mobile.locator('#cts-custom-EchoAvatarMobileWidth').blur();
+    const saved = await saveAppearance(page);
+    expect(saved.chat_display).toBe(3);
+    expect(saved.chat_appearance).toMatchObject({ phoneStyle: 9, phoneSurface: 'cards' });
+    expect(saved.chlo_appearance).toMatchObject({ 'custom-EchoAvatarMobileWidth': '22%', mobileQRsBarHeight: '3', increaseMobileInputSpacing: true });
+    await page.reload();
+    await waitReady(page);
+    await seedConversation(page);
+    await expect(body).toHaveClass(/echostyle/);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(body).toHaveClass(/musestyle/);
+    await expect(body).toHaveAttribute('data-chat-surface', 'cards');
+    await expect(page.locator('#send_form')).toHaveCSS('padding-bottom', '23px');
+    await page.setViewportSize({ width: 1200, height: 850 });
+    await expect(body).toHaveClass(/echostyle/);
+    await expect(body).toHaveAttribute('data-chat-surface', 'canvas');
+    await expect(page.locator('#send_form')).not.toHaveCSS('padding-bottom', '23px');
+});
+
+test('Mobile Interface keeps panel padding, message spacing and the composer stable on narrow screens', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seedConversation(page);
+    const drawer = await openInterfaceSettings(page, /^Mobile Interface /);
+    const mobile = drawer.locator('[data-settings-page="appearance-mobile"]');
+    await expect(mobile.locator('#gestures-checkbox')).toBeVisible();
+    const scrollbars = mobile.locator('#cts-checkbox-enableMobile-hidden_scrollbar');
+    const characters = page.locator('#rm_print_characters_block');
+    await scrollbars.uncheck();
+    const padding = await characters.evaluate(node => getComputedStyle(node).padding);
+    await scrollbars.check();
+    await expect(page.locator('#chat')).toHaveCSS('scrollbar-width', 'none');
+    await expect(characters).toHaveCSS('padding', padding);
+    await mobile.locator('#atelier-follow-desktop').uncheck();
+    const style = mobile.getByLabel('Mobile chat style');
+    await style.selectOption('Whisper');
+    await expect(page.locator('body')).toHaveClass(/whisperstyle/);
+    const message = page.locator('#chat .mes').last();
+    const top = await message.evaluate(node => getComputedStyle(node).paddingTop);
+    await mobile.locator('#cts-checkbox-inlineMobileMeta').check();
+    await expect(message).toHaveCSS('padding-top', top);
+    await expect(message.locator('.chlo-message-identity > .alignItemsBaseline')).toHaveCSS('display', 'contents');
+    await style.selectOption('Echo');
+    await expect(message.locator('.chlo-message-identity')).toHaveCSS('flex-direction', 'row');
+    await mobile.locator('#cts-checkbox-inlineMobileMeta').uncheck();
+    await expect(message.locator('.chlo-message-identity')).toHaveCSS('flex-direction', 'column-reverse');
+    await mobile.getByText('Quick Replies', { exact: true }).click();
+    const below = mobile.locator('#cts-checkbox-moveQRsBelowInputMobile');
+    await below.uncheck();
+    const shortcuts = page.locator('#chlo-composer-shortcuts');
+    const input = page.locator('#nonQRFormItems');
+    await expect(shortcuts).not.toHaveCSS('order', '3');
+    await below.check();
+    await expect(shortcuts).toHaveCSS('order', '3');
+    await expect(input).toHaveCSS('order', '2');
+    await mobile.getByText('Artwork', { exact: true }).click();
+    await mobile.getByText('Composer', { exact: true }).click();
+    for (const width of [320, 390, 820, 1000]) {
+        await page.setViewportSize({ width, height: 844 });
+        await expect(input).toHaveCSS('display', 'grid');
+        expect(await mobile.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        expect(await mobile.locator('input, select').evaluateAll(fields => fields.every(field =>
+            field.getBoundingClientRect().right <= field.closest('details').getBoundingClientRect().right))).toBe(true);
+    }
+});
+
 test('Muse stays on the phone and follows explicit theme saving across reloads', async ({ page }) => {
     await seedConversation(page, true);
     const drawer = await openAppearance(page);
@@ -1184,6 +1301,7 @@ test('Muse stays on the phone and follows explicit theme saving across reloads',
     await page.setViewportSize({ width: 375, height: 850 });
     await expect(body).toHaveClass(/musestyle/);
     await openAppearance(page);
+    await drawer.getByRole('button', { name: 'Mobile Interface', exact: true }).click();
     await follow.check();
     await expect(body).toHaveClass(/echostyle/);
     expect((await saveAppearance(page)).chat_appearance).not.toHaveProperty('phoneStyle');

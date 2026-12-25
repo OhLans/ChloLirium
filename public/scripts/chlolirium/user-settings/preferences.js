@@ -85,7 +85,6 @@ function populateChat(pages) {
     selectRow(swipes, 'image_overswipe', 'When swiping past the last image');
     renamedSwitches(swipes, {
         'swipes-checkbox': 'Show swipe arrows',
-        'gestures-checkbox': 'Swipe gestures on mobile',
     });
 
     const replies = group(pages['chat-history'], 'Message display');

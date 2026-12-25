@@ -3,7 +3,7 @@ import { setChatRenderWindow } from './util/chat-render-window.js';
 import { appearanceOnlyKey, isThemeObject, readThemeImport, resolveThemeAppearance, themeAppearanceKey, themeDisplayName } from './chlolirium/user-settings/theme-data.js';
 import { applyCharacterGrid } from './chlolirium/courtyard/features/character-panels/toolbar.js';
 import { activeStyle, museStyle, phoneLayout } from './chlolirium/moonlit-echoes/src/services/atelier.js';
-import { applyChatAppearance, chatStyleClasses, normalizeChatAppearance, resolveChatStyle, selectChatStyle } from './chlolirium/moonlit-echoes/src/services/chat-controls.js';
+import { applyChatAppearance, chatStyleClasses, normalizeChatAppearance, resolveChatStyle, selectChatStyle, selectChatSurface } from './chlolirium/moonlit-echoes/src/services/chat-controls.js';
 import { settingsKey as moonlitSettingsKey } from './chlolirium/moonlit-echoes/src/services/settings-service.js';
 import { getToolbarPlacement, setToolbarPlacement, toolbarPlacementKey } from './chlolirium/chat-toolbar/placement.js';
 import { applyIdentityAppearance, identityAppearanceSnapshot } from './chlolirium/identity-switch/index.js';
@@ -611,11 +611,6 @@ function switchReducedMotion() {
     $('body').toggleClass('reduced-motion', reduced);
 }
 
-function switchCompactInputArea() {
-    $('#send_form').toggleClass('compact', power_user.compact_input_area);
-    $('#compact_input_area').prop('checked', power_user.compact_input_area);
-}
-
 function switchQuickComposerActions() {
     $('#quick_continue').prop('checked', power_user.quick_continue);
     $('#quick_impersonate').prop('checked', power_user.quick_impersonate);
@@ -1133,8 +1128,20 @@ function applyAvatarStyle() {
 }
 
 export function setFollowDesktop(follow) {
-    selectChatStyle(power_user, follow ? null : activeStyle(power_user));
+    setPhoneChatStyle(follow ? null : activeStyle(power_user, true));
+}
+
+// The phone settings page is also available on desktop. Preview changes
+// through the active layout while targeting only the phone override.
+export function setPhoneChatStyle(value) {
+    selectChatStyle(power_user, value, true);
     applyChatDisplay();
+}
+
+export function setPhoneChatSurface(surface) {
+    if (power_user.chat_appearance.phoneStyle && selectChatSurface(power_user, surface, true)) {
+        applyChatAppearance(power_user);
+    }
 }
 
 function applyChatDisplay() {
@@ -1463,11 +1470,7 @@ const themeProperties = [
         action: switchReducedMotion,
     },
     {
-        key: 'compact_input_area',
-        action: () => {
-            $('#compact_input_area').prop('checked', power_user.compact_input_area);
-            switchCompactInputArea();
-        },
+        key: 'compact_input_area', // Preserve the saved value for older themes.
     },
     {
         key: 'show_swipe_num_all_messages',
@@ -1946,7 +1949,6 @@ export async function loadPowerUserSettings(settings, data) {
 
     $(`#character_sort_order option[data-order="${power_user.sort_order}"][data-field="${power_user.sort_field}"]`).prop('selected', true);
     switchReducedMotion();
-    switchCompactInputArea();
     reloadMarkdownProcessor();
     await loadInstructMode(data);
     await loadContextSettings();
@@ -4142,12 +4144,6 @@ jQuery(() => {
     $('#reduced_motion').on('input', function () {
         power_user.reduced_motion = !!$(this).prop('checked');
         switchReducedMotion();
-        saveSettingsDebounced();
-    });
-
-    $('#compact_input_area').on('input', function () {
-        power_user.compact_input_area = !!$(this).prop('checked');
-        switchCompactInputArea();
         saveSettingsDebounced();
     });
 

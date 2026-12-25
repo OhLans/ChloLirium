@@ -458,6 +458,29 @@
 .chlo-appearance-page .checkbox-container label { margin-bottom: 0; }
 .chlo-appearance-page .checkbox_label { min-height: 29px; }
 
+#user-settings-block [data-settings-page="appearance-mobile"] {
+    .theme-setting-container { padding-block: 0; }
+    .theme-setting-container label, .atelier-row > small, .atelier-row > span {
+        font-size: .95em;
+        font-weight: 500;
+        color: inherit;
+        opacity: 1;
+    }
+    .atelier-row { min-height: 36px; margin: 0; }
+    .atelier-row select:disabled { opacity: .6; }
+    .chlo-mobile-art .theme-setting-container:has(> input[type="text"]) {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        > label { flex: 1; margin: 0; }
+        > input { flex: 0 0 35%; min-width: 0 !important; }
+    }
+    [data-appearance-setting="mobileQRsBarHeight"] select {
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+}
+
 #user-settings-block [data-settings-page="appearance-colors"] {
     .checkbox_label {
         align-items: center;
@@ -860,10 +883,7 @@ dialog.chlo-art-editor .chlo-art-crop.icon {
         transform: scaleX(var(--chlo-art-flip)) scale(var(--chlo-art-zoom));
     }
 }
-body[data-chat-surface="canvas"] #user-settings-block :is(
-    [data-appearance-setting="sheldBlurStrength"],
-    [data-appearance-setting="mobileSheldBlurStrength"]
-) {
+body[data-chat-surface="canvas"] #user-settings-block [data-appearance-setting="sheldBlurStrength"] {
     display: none !important;
 }
 .atelier-diagram {

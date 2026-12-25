@@ -84,10 +84,10 @@ export function normalizeChatAppearance(value, style, legacyHide) {
 
 /** Both the surface buttons and style selector use the same navigation path.
  * Older themes may still have a style-level surface that takes precedence. */
-export function selectChatSurface(settings, surface) {
-    const style = activeStyle(settings);
-    if (!surfaces.includes(surface) || !chatSurfaceChoices.includes(style) || activeSurface(settings) === surface) return false;
-    if (phoneLayout?.matches && settings.chat_appearance.phoneStyle) {
+export function selectChatSurface(settings, surface, phone = phoneLayout?.matches) {
+    const style = activeStyle(settings, phone);
+    if (!surfaces.includes(surface) || !chatSurfaceChoices.includes(style) || activeSurface(settings, phone) === surface) return false;
+    if (phone && settings.chat_appearance.phoneStyle) {
         settings.chat_appearance.phoneSurface = surface;
         return true;
     }
@@ -99,8 +99,8 @@ export function selectChatSurface(settings, surface) {
 
 /** Carry the current surface only for explicit style switches. Loading a theme
  * still restores its saved choice. Document temporarily renders on Canvas. */
-export function selectChatStyle(settings, value) {
-    if (phoneLayout?.matches) {
+export function selectChatStyle(settings, value, phone = phoneLayout?.matches) {
+    if (phone) {
         const appearance = settings.chat_appearance;
         if (value === null) {
             delete appearance.phoneStyle;
@@ -108,9 +108,9 @@ export function selectChatStyle(settings, value) {
         } else {
             // Document renders on Canvas, but switching away returns to the
             // previous surface without touching any desktop style's choice.
-            appearance.phoneSurface = activeStyle(settings) === 2
+            appearance.phoneSurface = activeStyle(settings, phone) === 2
                 ? appearance.phoneSurface ?? appearance.surfaceBeforeDocument ?? 'canvas'
-                : activeSurface(settings);
+                : activeSurface(settings, phone);
             appearance.phoneStyle = value === museStyle ? value : resolveChatStyle(value);
         }
         return;
@@ -118,13 +118,13 @@ export function selectChatStyle(settings, value) {
     const style = resolveChatStyle(value);
     if (settings.chat_display === style) return;
     const appearance = settings.chat_appearance;
-    const surface = settings.chat_display === 2 ? appearance.surfaceBeforeDocument ?? 'canvas' : activeSurface(settings);
+    const surface = settings.chat_display === 2 ? appearance.surfaceBeforeDocument ?? 'canvas' : activeSurface(settings, phone);
     settings.chat_display = style;
     if (style === 2) {
         appearance.surfaceBeforeDocument = surface;
     } else {
         delete appearance.surfaceBeforeDocument;
-        selectChatSurface(settings, surface);
+        selectChatSurface(settings, surface, phone);
     }
 }
 

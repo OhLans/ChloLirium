@@ -1,5 +1,5 @@
 import { eventSource, event_types } from '../../../script.js';
-import { power_user as prefs, setFollowDesktop } from '../../power-user.js';
+import { power_user as prefs } from '../../power-user.js';
 import { activeStyle, phoneLayout, canvasLimits, fonts, limits } from '../moonlit-echoes/src/services/atelier.js';
 import { panelFields, textColors } from '../moonlit-echoes/src/services/chat-colors.js';
 import { mountReadingRibbon, chapterName } from './reading-ribbon.js';
@@ -12,7 +12,7 @@ function setText(node, text) {
     if (node.textContent !== text) node.textContent = text;
 }
 
-export function mountAtelier(root, fold) {
+export function mountAtelier(root, fold, mobileLink) {
     mountReadingRibbon();
     const updates = [];
     const panel = element('div', 'atelier');
@@ -21,18 +21,9 @@ export function mountAtelier(root, fold) {
     panel.append(top);
     selectRow(top, 'chat_display', 'Chat style');
     addStylePreview(document.getElementById('chat_display'));
-    const followRow = element('label', 'atelier-row');
-    const followDesktop = element('input');
-    followDesktop.type = 'checkbox';
-    followDesktop.id = 'atelier-follow-desktop';
-    followDesktop.addEventListener('change', () => setFollowDesktop(followDesktop.checked));
-    followRow.append(element('span', '', 'Follow desktop style'), followDesktop);
-    top.append(followRow);
-    bindAppearance(() => {
-        followRow.hidden = !phoneLayout.matches;
-        followDesktop.checked = !prefs.chat_appearance?.phoneStyle;
-    });
     addChatSurfaceControl(top);
+    top.append(mobileLink);
+    bindAppearance(() => { mobileLink.hidden = !phoneLayout.matches; });
     const heading = element('div', 'atelier-row atelier-editing');
     const target = element('strong');
     target.setAttribute('aria-live', 'polite');

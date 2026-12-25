@@ -3282,6 +3282,63 @@ body.rounded-avatars #sheld, body.big-avatars #sheld { --avatar-corner: 18%; }
     clip-path: inset(calc(50% - 50% / var(--icon-scale, 1)) round var(--avatar-corner, 50%));
 }
 
+/* Mobile Input Field */
+@media screen and (max-width: 1000px) {
+    /* Keep the native input and extension hooks in one grid.
+       The first line is stable even when the tray is expanded. */
+    #sheld #send_form {
+        padding: 5px 7px;
+        --bottomFormBlockSize: clamp(35px, 10vw, 42px);
+    }
+    #send_form #nonQRFormItems {
+        display: grid;
+        grid-template-columns: repeat(8, minmax(0, 1fr));
+        align-items: end;
+        justify-items: center;
+        row-gap: 4px;
+        column-gap: 0;
+        padding: 0;
+    }
+    #send_form #nonQRFormItems :is(#leftSendForm, #rightSendForm) {
+        display: contents;
+    }
+    #send_form #nonQRFormItems #send_textarea {
+        grid-area: 1 / 2 / 2 / -3;
+        box-sizing: border-box;
+        width: 100%;
+        padding: 9px 4px;
+        line-height: 22px;
+        font-size: 16px;
+        margin: 0;
+        text-align: start;
+    }
+    #nonQRFormItems:has(#qr_toggle_button[hidden]) #send_textarea { grid-column-start: 1 !important; }
+    body:not([data-generating]) #nonQRFormItems:has(#send_but.displayNone) #send_textarea {
+        grid-column-end: -2 !important;
+    }
+    #nonQRFormItems #qr_toggle_button { grid-area: 1 / 1; }
+    #nonQRFormItems #extensionsMenuButton { grid-area: 1 / -3; }
+    body:not([data-generating]) #nonQRFormItems:has(#send_but.displayNone) #extensionsMenuButton { grid-column: -2; }
+    #nonQRFormItems :is(#send_but, #mes_stop) { grid-area: 1 / -2; }
+    #nonQRFormItems #mes_stop[style*="flex"] ~ #send_but { display: none !important; }
+    #nonQRFormItems #mes_stop {
+        width: var(--bottomFormBlockSize);
+        height: var(--bottomFormBlockSize);
+        padding: 0;
+        align-items: center;
+        justify-content: center;
+    }
+    #nonQRFormItems :is(#leftSendForm, #rightSendForm) > * {
+        max-width: 100%;
+        align-self: center;
+        font-size: 17px;
+    }
+    #nonQRFormItems:has(#qr_toggle_button:not([hidden])[aria-expanded="false"])
+    :is(#leftSendForm, #rightSendForm) > :is(#options_button, #quickPersona, #chlo-chat-media-button, #addEmojiButton, #mes_impersonate, #mes_continue) {
+        display: none !important;
+    }
+}
+
 /* The phone composer keeps its end caps as the input and shortcut tray grow. */
 body.chlo-phone[data-chat-surface] #sheld:not(:has(> #chat > .welcomePanel)) > #form_sheld {
     max-width: calc(100% - 2 * max(var(--cm-left), var(--cm-right))) !important;

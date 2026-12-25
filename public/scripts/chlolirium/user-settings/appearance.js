@@ -6,6 +6,7 @@ import { mountTrackerAppearanceControls } from '../story-tracker/appearance.js';
 import { mountArtControls } from './chat-art-editor.js';
 import { attachAtelier, bindDisplayControls } from './atelier-state.js';
 import { mountAtelier } from './atelier.js';
+import { mountMobileInterface } from './mobile.js';
 import { addInheritance, addChatWindowControls, addMessageBadgeControls } from './chat-appearance.js';
 import { byId, button, check, element, group, icon, labelInput, move, nativeRange, selectRow } from './components.js';
 import { themeDisplayName } from './theme-data.js';
@@ -14,8 +15,9 @@ export const appearancePages = [
     ['appearance-colors', 'Theme & Colors', 'Themes, navigation, notifications, and interface colors', 'palette'],
     ['appearance-interface', 'Chat Interface', 'Chat style, colors, and layout', 'comment'],
     ['speaker-styles', 'Speaker Styles', 'Character and persona names, fonts, effects, colors and CSS', 'wand-magic-sparkles'],
+    ['appearance-mobile', 'Mobile Interface', 'Phone layout, artwork, and shortcuts', 'mobile-screen-button'],
     ['appearance-tracker', 'Story Tracker', 'Colors, opacity, and blur', 'clock-rotate-left'],
-    ['appearance-advanced', 'Advanced Appearance', 'Mobile, fine tuning, and CSS', 'sliders'],
+    ['appearance-advanced', 'Advanced Appearance', 'Menus, windows, and CSS', 'sliders'],
     ['appearance-chat', 'Chat & Text'],
     ['appearance-css', 'CSS & Snippets'],
 ];
@@ -325,7 +327,10 @@ export function populateAppearance(pages, navRow, navigate) {
     tracker.append(trackerControls);
     mountTrackerAppearanceControls(trackerControls);
 
-    const { SpeakerLinks, ColorDefaults, Artwork, Reading, Background, Layout: layout, Details } = mountAtelier(chat, fold);
+    const mobileLink = navRow('Mobile Interface', () => navigate('appearance-mobile'));
+    mobileLink.dataset.settingsSearch = 'ignore';
+    const { SpeakerLinks, ColorDefaults, Artwork, Reading, Background, Layout: layout, Details } = mountAtelier(chat, fold, mobileLink);
+    mountMobileInterface(pages['appearance-mobile'], fold, add);
     editableColor(ColorDefaults, take('sheldBackgroundColor'), 'Chat panel');
     nativeColor(ColorDefaults, 'user-mes-blur-tint-color-picker', 'Your message tint');
     nativeColor(ColorDefaults, 'bot-mes-blur-tint-color-picker', 'Character message tint');
@@ -389,13 +394,12 @@ export function populateAppearance(pages, navRow, navigate) {
     layout.querySelector('.atelier-diagram').after(size);
     const composer = group(layout, 'Composer');
     addChatWindowControls(size, composer, () => nativeRange(size, 'chat_width_slider', 'Chat width'));
-    move(composer, check('compact_input_area'));
+    add(composer, 'increaseDesktopInputSpacing', 'Extra desktop input spacing');
     group(layout, 'Top Info Bar · all styles').append(toolbarPlacementSetting());
     const wallpaper = themeDefaults(Background, 'Theme wallpaper defaults');
     add(wallpaper, 'customCSS-bg-opacity', 'Default wallpaper opacity');
     add(wallpaper, 'customCSS-bg-blur', 'Default wallpaper blur');
     add(ColorDefaults, 'sheldBlurStrength', 'Default chat panel blur');
-    add(ColorDefaults, 'mobileSheldBlurStrength', 'Mobile chat panel blur');
 
     const cssLink = navRow('CSS & Snippets', () => navigate('appearance-css'), 'Custom styles and reusable rules', 'code');
     cssLink.dataset.settingsSearch = 'ignore';
@@ -403,8 +407,6 @@ export function populateAppearance(pages, navRow, navigate) {
     const behavior = fold(advanced, 'Menus & windows').body;
     move(behavior, byId('movingUIModeCheckBlock')?.parentElement, byId('MovingUI-presets-block'));
     addByCategory(behavior, 'theme-extras');
-    const device = fold(advanced, 'Mobile & tablet options').body;
-    addByCategory(device, 'mobile-global-settings', 'mobile-detailed-settings');
     const other = fold(advanced, 'Other appearance options').body;
     other.id = 'chlo-appearance-more';
     nativeRange(other, 'shadow_width', 'Text shadow width');

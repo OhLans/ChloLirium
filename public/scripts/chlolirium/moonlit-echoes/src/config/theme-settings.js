@@ -780,81 +780,8 @@ export const themeCustomSettings = [
                 *::-webkit-scrollbar {
                     display: none !important;
                 }
-
-                .scrollableInner,
-                #form_create,
-                #rm_print_characters_block,
-                #extensionSideBar #extensionSideBarContainer {
-                    padding: 0 !important;
-                }
             }
         `,
-    },
-    {
-        'type': 'checkbox',
-        'varId': 'enableMobile-send_form',
-        'displayText': t`Enable New Mobile Input Field`,
-        'default': true,
-        'category': 'mobile-global-settings',
-        'description': t`A message input field designed for mobile, providing a wider input box`,
-        'cssBlock': `
-            /* Mobile Input Field */
-            @media screen and (max-width: 1000px) {
-                /* Keep the native input and extension hooks in one grid.
-                   The first line is stable even when the tray is expanded. */
-                #sheld #send_form {
-                    padding: 5px 7px;
-                    --bottomFormBlockSize: clamp(35px, 10vw, 42px);
-                }
-                #send_form #nonQRFormItems {
-                    display: grid;
-                    grid-template-columns: repeat(8, minmax(0, 1fr));
-                    align-items: end;
-                    justify-items: center;
-                    row-gap: 4px;
-                    column-gap: 0;
-                    padding: 0;
-                }
-                #send_form #nonQRFormItems :is(#leftSendForm, #rightSendForm) {
-                    display: contents;
-                }
-                #send_form #nonQRFormItems #send_textarea {
-                    grid-area: 1 / 2 / 2 / -3;
-                    box-sizing: border-box;
-                    width: 100%;
-                    padding: 9px 4px;
-                    line-height: 22px;
-                    font-size: 16px;
-                    margin: 0;
-                    text-align: start;
-                }
-                #nonQRFormItems:has(#qr_toggle_button[hidden]) #send_textarea { grid-column-start: 1 !important; }
-                #nonQRFormItems:not(:has(#send_but:not(.displayNone), #mes_stop[style*="flex"])) #send_textarea {
-                    grid-column-end: -2 !important;
-                }
-                #nonQRFormItems #qr_toggle_button { grid-area: 1 / 1; }
-                #nonQRFormItems #extensionsMenuButton { grid-area: 1 / -3; }
-                #nonQRFormItems:not(:has(#send_but:not(.displayNone), #mes_stop[style*="flex"])) #extensionsMenuButton { grid-column: -2; }
-                #nonQRFormItems :is(#send_but, #mes_stop) { grid-area: 1 / -2; }
-                #nonQRFormItems:has(#mes_stop[style*="flex"]) #send_but { display: none !important; }
-                #nonQRFormItems #mes_stop {
-                    width: var(--bottomFormBlockSize);
-                    height: var(--bottomFormBlockSize);
-                    padding: 0;
-                    align-items: center;
-                    justify-content: center;
-                }
-                #nonQRFormItems :is(#leftSendForm, #rightSendForm) > * {
-                    max-width: 100%;
-                    align-self: center;
-                    font-size: 17px;
-                }
-                #nonQRFormItems:has(#qr_toggle_button:not([hidden])[aria-expanded="false"])
-                :is(#leftSendForm, #rightSendForm) > :is(#options_button, #quickPersona, #chlo-chat-media-button, #addEmojiButton, #mes_impersonate, #mes_continue) {
-                    display: none !important;
-                }
-            }
-    `,
     },
     {
         'type': 'checkbox',
@@ -864,17 +791,28 @@ export const themeCustomSettings = [
         'category': 'mobile-global-settings',
         'description': t`Show character names, timestamps, and model icons in one line on mobile`,
         'cssBlock': `
-        @media (max-width: 1000px) {
-            body:not(.echostyle) .name_text {
-                width: unset !important;
-            }
-            body.whisperstyle:not(.big-avatars) #chat {
-                .mes {
-                    padding-top: 75px !important;
+            @media (max-width: 1000px) {
+                #sheld #chat .mes:not(.smallSysMes) .ch_name > .chlo-message-identity {
+                    flex-wrap: wrap;
+                    align-items: baseline;
+                    gap: 2px 6px;
+                }
+                #sheld #chat .chlo-message-identity > .alignItemsBaseline {
+                    display: contents;
+                }
+                #sheld #chat .chlo-message-identity .name_text {
+                    width: auto !important;
+                    max-width: 100%;
+                    overflow-wrap: anywhere;
+                }
+                body.echostyle #sheld #chat .mes .ch_name > .chlo-message-identity {
+                    flex-direction: row;
+                }
+                body.echostyle #sheld #chat .mes[is_user="true"] .ch_name > .chlo-message-identity {
+                    flex-direction: row-reverse;
                 }
             }
-        }
-    `,
+        `,
     },
     {
         'type': 'checkbox',
@@ -896,33 +834,18 @@ export const themeCustomSettings = [
         'varId': 'increaseDesktopInputSpacing',
         'displayText': t`Increase Chat Input Field Spacing on Desktop & Tablet`,
         'default': false,
-        'category': 'mobile-global-settings',
+        'category': 'desktop',
         'description': t`Add extra bottom margin to chat input fields on larger screens (tablets and desktops)`,
         'cssBlock': `
-            #form_sheld {
-                margin-bottom: 5px;
+            @media (width > 1000px) {
+                body[data-chat-surface] #sheld > #form_sheld {
+                    --chlo-extra-input-spacing: 5px;
+                    margin-block-end: calc(var(--chlo-detached-gap, 0px) + var(--chlo-extra-input-spacing));
 
-                @media only screen and (min-width: 1024px) and (-webkit-min-device-pixel-ratio: 2) and (pointer: fine) {
-                    margin-bottom: 22.5px;
+                    @media (min-width: 1024px) and (-webkit-min-device-pixel-ratio: 2) and (pointer: fine) {
+                        --chlo-extra-input-spacing: 22.5px;
+                    }
                 }
-            }
-        `,
-    },
-    {
-        'type': 'checkbox',
-        'varId': 'fixTabletMenuLayout',
-        'displayText': t`Fix Tablet Menu Layout`,
-        'default': false,
-        'category': 'mobile-global-settings',
-        'description': t`Optimized for tablet users to prevent menu layout issues. Note: Tablet support in SillyTavern is currently limited and may not address all issues`,
-        'cssBlock': `
-            .drawer-content {
-                top: -3px !important;
-            }
-            .fillLeft,
-            .fillRight {
-                width: 100dvw !important;
-                min-width: 100dvw !important;
             }
         `,
     },
@@ -960,7 +883,7 @@ export const themeCustomSettings = [
         'cssBlock': `
             /* Mobile QR position adjustment */
             @media screen and (max-width: 1000px) {
-                #send_form.compact {
+                #sheld #send_form {
                     flex-direction: column;
                 }
 
