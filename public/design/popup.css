@@ -191,11 +191,33 @@ dialog.gg-popup .gg-popup-content,
     color: var(--SmartThemeBodyColor);
 }
 
-/* Dim the app without filtering its text. Frost stays on the panel above. */
+/* Keep dimming above all panels, including any earlier dialogs. */
 dialog.popup[open]::backdrop,
 dialog.chlo-art-editor::backdrop,
 dialog:is(.chlo-memory-drawer, .chlo-chat-editor, .chlo-recall-drawer, .gg-popup):modal::backdrop {
     background: rgb(0 0 0 / 25%);
+}
+
+#shadow_popup.open {
+    display: block;
+}
+
+/* One viewport-sized layer inside the transcript keeps the composer, floating
+   panels and stacked dialogs sharp. Blend a 1px blur because some renderers
+   round smaller radii down to zero. */
+body:has(
+    > dialog:modal:not([hidden], .transparent_dialogue_popup, .qr--hide),
+    > #bulk_tag_shadow_popup,
+    #shadow_popup.open
+) > #sheld > #chat:not(:has(> .welcomePanel))::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    pointer-events: none;
+    opacity: min(.55, var(--blurStrength) * .055);
+    -webkit-backdrop-filter: var(--chlo-filter-override, blur(1px));
+    backdrop-filter: var(--chlo-filter-override, blur(1px));
 }
 
 .popup .popup-content > :is(h2,h3):first-child,

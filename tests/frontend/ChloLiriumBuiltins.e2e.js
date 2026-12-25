@@ -795,6 +795,55 @@ test('Glass dialogs keep compact inputs, focus and blur in sync with the theme',
     await page.keyboard.press('Escape');
 });
 
+test('stacked confirmations soften the chat once and leave Damon and dialog text sharp', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 950 });
+    await openDefaultChat(page);
+    await page.evaluate(async () => {
+        document.documentElement.style.setProperty('--blurStrength', '10');
+        document.body.classList.remove('no-blur');
+        await (await import('/scripts/chlolirium/memory/index.js')).openDamon();
+    });
+    const damon = page.locator('#chlo-damon .widget');
+    await expect(damon).toBeVisible();
+    const glass = await damon.evaluate(el => getComputedStyle(el).backdropFilter);
+    const layer = () => page.locator('#chat').evaluate(el => {
+        const style = getComputedStyle(el, '::after');
+        if (style.content === 'none' || style.backdropFilter === 'none') return null;
+        return [style.backdropFilter, style.opacity, style.pointerEvents];
+    });
+    const confirm = () => page.evaluate(async () => {
+        const { Popup } = await import('/scripts/popup.js');
+        void Popup.show.confirm('Confirm changes', 'Continue?');
+    });
+    const dialogs = page.locator('dialog.popup:modal');
+    const soft = ['blur(1px)', '0.55', 'none'];
+    expect(await layer()).toBeNull();
+    await confirm();
+    await expect.poll(layer).toEqual(soft);
+    await confirm();
+    await expect(dialogs).toHaveCount(2);
+    await expect.poll(layer).toEqual(soft);
+    await expect(damon).toHaveCSS('backdrop-filter', glass);
+    expect(await dialogs.evaluateAll(nodes => nodes.map(el => getComputedStyle(el, '::backdrop').backdropFilter))).toEqual(['none', 'none']);
+    await page.keyboard.press('Escape');
+    await expect(dialogs).toHaveCount(1);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(layer).toEqual(soft);
+    await page.evaluate(() => document.body.classList.add('no-blur'));
+    await expect.poll(layer).toBeNull();
+    await page.keyboard.press('Escape');
+    await expect(dialogs).toHaveCount(0);
+    await page.evaluate(async () => {
+        document.body.classList.remove('no-blur');
+        const { callPopup } = await import('/script.js');
+        void callPopup('Continue?', 'confirm');
+    });
+    await expect.poll(layer).toEqual(soft);
+    await page.locator('#dialogue_popup_cancel').click();
+    await expect(page.locator('#shadow_popup')).toBeHidden();
+    await expect.poll(layer).toBeNull();
+});
+
 test('model menus share the current theme and the connection status sits beside Test Message', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.route('**/api/settings/save', route => route.fulfill({ status: 200 }));

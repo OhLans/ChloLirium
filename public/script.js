@@ -9195,7 +9195,7 @@ export function callPopup(text, type, inputValue = '', { okButton, rows, wide, w
     $dialoguePopupOk.text(getOkButtonText());
     $dialoguePopupInput.toggle(popup_type === 'input').val(inputValue).attr('rows', rows ?? 1);
     $dialoguePopupText.empty().append(text);
-    $shadowPopup.css('display', 'block');
+    $shadowPopup.addClass('open');
 
     if (popup_type == 'input') {
         $dialoguePopupInput.trigger('focus');
@@ -11366,7 +11366,7 @@ jQuery(async function () {
         });
         setTimeout(function () {
             if (dialogueCloseStop) return;
-            $('#shadow_popup').css('display', 'none');
+            $('#shadow_popup').removeClass('open');
             $('#dialogue_popup').removeClass('large_dialogue_popup');
             $('#dialogue_popup').removeClass('wide_dialogue_popup');
         }, animation_duration);
@@ -11392,7 +11392,7 @@ jQuery(async function () {
         });
         setTimeout(function () {
             if (dialogueCloseStop) return;
-            $('#shadow_popup').css('display', 'none');
+            $('#shadow_popup').removeClass('open');
             $('#dialogue_popup').removeClass('large_dialogue_popup');
         }, animation_duration);
 
