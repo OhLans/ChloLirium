@@ -3108,7 +3108,13 @@ test('Journal opens a selected saved conversation, follows renames and keeps pin
     await card.locator('.homeEdit').click();
     const choice = home.getByLabel('Open conversation');
     await choice.selectOption({ label: file });
-    await home.locator('.homeSave').click();
+    // A pale accent can match the lettering. The fill must still include the panel tint.
+    const textColor = await home.evaluate(el => getComputedStyle(el).color);
+    await page.evaluate(color => document.documentElement.style.setProperty('--customThemeColor', color), textColor);
+    const save = home.locator('.homeSave');
+    await expect(save).toHaveCSS('color', textColor);
+    await expect(save).not.toHaveCSS('background-color', textColor);
+    await save.click();
     await page.evaluate(async ({ file, renamed }) => {
         const app = await import('/script.js');
         const id = app.characters.findIndex(c => c.avatar === 'qa-card.png');
@@ -3774,6 +3780,7 @@ test('Echo and Ripple keep the preview fade on both portrait edges after flippin
         // A square portrait ends before the bottom of the editor grid.
         await turn.evaluate(node => node.style.setProperty('--mes-art-ratio', '1'));
         await drawer.getByRole('button', { name: 'Portraits', exact: true }).click();
+        await expect(editor.getByRole('button', { name: 'Save' })).toHaveCSS('color', await editor.evaluate(el => getComputedStyle(el).color));
         if (speaker === 'persona') await editor.getByRole('button', { name: 'Persona', exact: true }).click();
         const outer = style === 'Echo' ? ['0px', '10px', '10px', '0px'] : ['16px', '0px', '0px', '16px'];
         expect(await corners(portrait)).toEqual(outer);

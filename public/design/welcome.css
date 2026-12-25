@@ -187,7 +187,7 @@ body #sheld:has(> #chat > .welcomePanel) {
         min-width: 0;
     }
     button:focus-visible { outline: 2px solid var(--home-secondary); outline-offset: 2px; }
-    button:not(.homeGlass, .homeOpen, .homeBrand, .recentChatInfo, .recentChatsTitle, .welcomeAssistant *):hover { background-color: var(--home-hover); }
+    button:not(.homeGlass, .homeOpen, .homeBrand, .homeSave, .recentChatInfo, .recentChatsTitle, .welcomeAssistant *):hover { background-color: var(--home-hover); }
     .homeGlass, button.homeGlass {
         border: 1px solid var(--home-line);
         background: var(--home-base);
@@ -237,11 +237,6 @@ body #sheld:has(> #chat > .welcomePanel) {
         .fa-chevron-down { font-size: 12px; }
     }
     .homeTools { display: flex; padding: 4px; }
-    button.homeSave {
-        background: var(--home-accent) !important;
-        color: lab(from var(--home-accent) calc(max(0, sign(50 - l)) * 100) 0 0);
-        box-shadow: 0 1px 9px var(--home-shadow);
-    }
     button.homeAdd, button.homeShow, button.showRecentChats { width: 47px; height: 47px; font-size: 19px; }
     .homeStage {
         position: absolute;
@@ -556,6 +551,7 @@ body #sheld:has(> #chat > .welcomePanel) {
         border-radius: 9px;
         background: var(--chlo-action);
         color: var(--chlo-action-ink);
+        box-shadow: 0 1px 9px var(--home-shadow);
     }
     #homeMenu > button, button.homeOption {
         width: 100%;

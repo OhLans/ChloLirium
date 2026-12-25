@@ -42,9 +42,9 @@
     --chlo-float-shadow: inset 0 1px 0 color-mix(in srgb, var(--SmartThemeBodyColor) 16%, transparent),
         0 12px 38px rgb(0 0 0 / 24%), 0 2px 6px rgb(0 0 0 / 12%);
     --chlo-title-font: 700 1.65em/1.1 AtelierGaramond, Georgia, serif;
-    --chlo-action: color-mix(in srgb, rgb(from var(--chlo-menu-accent) r g b / 1) 84%, var(--SmartThemeBodyColor));
-    /* Choose dark or light lettering from the accent's perceptual lightness. */
-    --chlo-action-ink: oklch(from var(--chlo-action) clamp(.12, calc((.59 - l) * 100), 1) 0 0);
+    /* Tint the solid panel base so even pale accents keep the theme text legible. */
+    --chlo-action: color-mix(in srgb, rgb(from var(--chlo-menu-accent) r g b / 1) 22%, var(--chlo-float-base));
+    --chlo-action-ink: var(--SmartThemeBodyColor);
     --chlo-danger-text: color-mix(in srgb, #f36964 60%, var(--SmartThemeBodyColor));
     --chlo-danger: color-mix(in srgb, #a23d35 72%, var(--chlo-float-base));
 }

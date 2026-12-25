@@ -3112,6 +3112,7 @@ test('Lorebooks uses a docked library, compact entries, and a split editor with 
     await library.getByRole('button', { name: 'New book' }).click();
     const newBook = page.locator('dialog[open]');
     await expect(newBook).toContainText('Create a new World Info');
+    await expect(newBook.locator('.popup-button-ok')).toHaveCSS('color', await newBook.evaluate(el => getComputedStyle(el).color));
     await newBook.locator('.popup-button-cancel').click();
     await expect(newBook).toHaveCount(0);
     await library.getByRole('searchbox', { name: 'Find a lorebook' }).fill('city');
