@@ -1147,12 +1147,94 @@ test('Desktop input spacing adds to the chosen gap only above the mobile breakpo
     await expect.poll(gap).toBe(desktop);
 });
 
+test('Reading Mode restores the mobile visibility choices and preserves live swipes', async ({ page }) => {
+    await seedConversation(page, true);
+    const drawer = await openInterfaceSettings(page, /^Mobile Interface /);
+    const mobile = drawer.locator('[data-settings-page="appearance-mobile"]');
+    await mobile.getByText('Message visibility', { exact: true }).click();
+    await mobile.getByLabel('Hide token counts').check();
+    expect((await saveAppearance(page)).chat_appearance.phoneHidden).toEqual(['tokens']);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await waitReady(page);
+    const lastId = await seedConversation(page, true);
+    await page.evaluate(() => document.body.classList.add('swipeAllMessages'));
+    const last = page.locator('#chat .mes.last_mes');
+    const older = page.locator('#chat .mes[mesid="' + (lastId - 2) + '"] .swipes-counter');
+    const tokens = last.locator('.tokenCounterDisplay');
+    const number = last.locator('.mesIDDisplay');
+    const actions = last.locator('.mes_buttons');
+    const controls = page.locator('#chlo-mobile');
+    const reading = controls.locator('.cm-reading');
+    const options = controls.locator('#cm-message-visibility');
+    await expect(tokens).toBeHidden();
+    await expect(number).toBeVisible();
+    await expect(actions).toBeVisible();
+    await expect(older).toBeVisible();
+    await controls.locator('.cm-brand').click();
+    await controls.locator('.cm-visibility').click();
+    await expect(options.getByLabel('Hide token counts')).toBeChecked();
+    await options.getByLabel('Hide message numbers').check();
+    await expect(number).toBeHidden();
+    await expect(mobile.getByLabel('Hide message numbers')).toBeChecked();
+    await reading.click();
+    await expect(reading).toHaveAttribute('aria-pressed', 'true');
+    await expect(options.locator('input:checked')).toHaveCount(4);
+    await expect(tokens).toBeHidden();
+    await expect(actions).toBeHidden();
+    await expect(older).toBeHidden();
+    expect((await saveAppearance(page)).chat_appearance.phoneHidden).toEqual(['tokens', 'numbers']);
+    await controls.locator('.cm-brand').click();
+    for (const selector of ['.swipes-counter', '.swipe_left', '.swipe_right']) {
+        await expect(last.locator(selector)).toBeVisible();
+    }
+    await last.locator('.swipe_right').click();
+    await expect(last.locator('.mes_text')).toHaveText('The lamp never went out.');
+    await expect(last.locator('.swipes-counter')).toHaveText('2/2');
+    await page.waitForFunction(async () => (await import('/script.js')).isSwipingAllowed());
+    await last.locator('.mes_text').dispatchEvent('swiped-right');
+    await expect(last.locator('.swipes-counter')).toHaveText('1/2');
+    await last.locator('.swipes-counter').click();
+    const picker = page.locator('dialog.swipe_picker_popup[open]');
+    await expect(picker.locator('.swipe_picker_block')).toHaveCount(2);
+    await page.keyboard.press('Escape');
+    await expect(picker).toBeHidden();
+    await controls.locator('.cm-brand').click();
+    await reading.click();
+    await expect(tokens).toBeHidden();
+    await expect(number).toBeHidden();
+    await expect(older).toBeVisible();
+    await expect(actions).toBeVisible();
+    await controls.locator('.cm-visibility').click();
+    await options.getByLabel('Hide past swipe counters').check();
+    await expect(older).toBeHidden();
+    await expect(last.locator('.swipes-counter')).toBeVisible();
+    await expect(actions).toBeVisible();
+    await options.getByLabel('Hide message actions').check();
+    await expect(actions).toBeHidden();
+    await controls.locator('.cm-brand').click();
+    // When the next reply arrives, the previous footer should disappear on its own.
+    await page.evaluate(async () => {
+        const app = await import('/script.js');
+        const reply = structuredClone(app.chat.at(-1));
+        app.chat.push(reply);
+        app.addOneMessage(reply);
+        app.showSwipeButtons();
+    });
+    const former = page.locator('#chat .mes[mesid="' + lastId + '"] .swipes-counter');
+    await expect(former).toBeHidden();
+    await expect(last.locator('.swipes-counter')).toBeVisible();
+    await expect(last.locator('.swipe_right')).toBeVisible();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const control of [tokens, number, actions, older, former]) await expect(control).toBeVisible();
+});
+
 test('Mobile Interface edits phone defaults on desktop and restores them across reload and resize', async ({ page }) => {
     await seedConversation(page, true);
     const drawer = await openInterfaceSettings(page, /^Mobile Interface /);
     const mobile = drawer.locator('[data-settings-page="appearance-mobile"]');
     await expect(mobile).toBeVisible();
-    await expect(mobile.locator('summary')).toHaveText(['General', 'Chat appearance', 'Artwork', 'Composer', 'Quick Replies']);
+    await expect(mobile.locator('summary')).toHaveText(['General', 'Chat appearance', 'Message visibility', 'Artwork', 'Composer', 'Quick Replies']);
     await expect(drawer.locator('#compact_input_area, #cts-checkbox-enableMobile-send_form, #cts-checkbox-fixTabletMenuLayout')).toHaveCount(0);
     await expect(drawer.locator('[data-settings-page="appearance-chat"] #cts-checkbox-increaseDesktopInputSpacing')).toHaveCount(1);
     const follow = mobile.locator('#atelier-follow-desktop');

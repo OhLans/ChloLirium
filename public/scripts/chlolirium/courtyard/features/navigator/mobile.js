@@ -1,4 +1,6 @@
 import { switchDrawer } from '../../../drawers.js';
+import { bindMobileTracker, openTracker } from '../../../story-tracker/index.js';
+import { mountMessageVisibility } from '../../../user-settings/message-visibility.js';
 
 const labels = {
     api: 'Connections', aiconfig: 'Presets', backgrounds: 'Wallpapers', formatting: 'Formatting',
@@ -64,7 +66,21 @@ export function mountMobileNavigator(items, managers) {
         <button type="button" class="cm-dismiss" aria-label="Dismiss panel" hidden></button>
         <div class="cm-top">
             <div id="cm-banner">
-                <section id="chlo-toolbar-mobile-slot" class="chlo-toolbar-host" aria-label="Chat controls" inert></section>
+                <section id="chlo-toolbar-mobile-slot" class="chlo-toolbar-host" aria-label="Chat controls" inert>
+                    <div class="cm-tools">
+                        <button type="button" class="cm-reading" aria-pressed="false" aria-label="Reading Mode">
+                            <i class="fa-solid fa-book-open" aria-hidden="true"></i>Reading
+                        </button>
+                        <button type="button" class="cm-visibility" aria-expanded="false" aria-controls="cm-message-visibility">
+                            <i class="fa-solid fa-eye" aria-hidden="true"></i>Visibility
+                        </button>
+                        <button type="button" class="cm-tracker" aria-label="Story Tracker" aria-expanded="false" aria-controls="cm-tracker-slot">
+                            <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Tracker
+                        </button>
+                    </div>
+                    <div id="cm-message-visibility" role="group" aria-label="Message visibility" hidden></div>
+                    <div id="cm-tracker-slot" hidden></div>
+                </section>
                 <div class="cm-header">
                     <button type="button" class="cm-menu" aria-label="Open menu" aria-controls="cm-sidebar" aria-expanded="false">
                         <i class="fa-solid fa-bars" aria-hidden="true"></i>
@@ -89,6 +105,8 @@ export function mountMobileNavigator(items, managers) {
     const menu = get('.cm-menu'), brand = get('.cm-brand'), banner = get('#cm-banner');
     const tray = get('#chlo-toolbar-mobile-slot'), edge = get('.cm-edge');
     const side = get('#cm-sidebar'), links = get('.cm-links'), shade = get('.cm-dismiss');
+    const visibility = get('.cm-visibility'), visibilityPanel = get('#cm-message-visibility');
+    const trackerButton = get('.cm-tracker'), trackerSlot = get('#cm-tracker-slot');
     let activeDrawer = false;
     let sectionLink = null;
     const panelSelector = '#top-settings-holder > .drawer > .drawer-content, #chlo-workspace, #damon-settings, #select_chat_popup, #extensionSideBar';
@@ -138,7 +156,18 @@ export function mountMobileNavigator(items, managers) {
         syncDrawer();
     }
 
+    function showDetail(panel) {
+        if (panel !== trackerSlot) tracker.hide();
+        for (const [toggle, target] of [[visibility, visibilityPanel], [trackerButton, trackerSlot]]) {
+            target.hidden = target !== panel;
+            toggle.setAttribute('aria-expanded', String(target === panel));
+        }
+        tray.scrollTop = 0;
+    }
+
     function setControls(open) {
+        if (!open) showDetail(null);
+        else tracker.status();
         if (!open && (!tray.inert || media.matches)) {
             find('#extensionTopBarToggleConnectionProfiles[aria-expanded=true]')?.click();
         }
@@ -243,6 +272,7 @@ export function mountMobileNavigator(items, managers) {
     }
 
     function chatChanged() {
+        if (!media.matches || !onJournal()) tracker.resize();
         if (media.matches) {
             if (onJournal()) retract(false);
             else close();
@@ -252,6 +282,33 @@ export function mountMobileNavigator(items, managers) {
 
     const controller = new AbortController();
     const { signal } = controller;
+    mountMessageVisibility(visibilityPanel, get('.cm-reading'), signal);
+    visibility.onclick = () => showDetail(visibilityPanel.hidden ? visibilityPanel : null);
+    trackerButton.onclick = () => {
+        if (!trackerSlot.hidden) showDetail(null);
+        else void openTracker().catch(() => {
+            if (!trackerSlot.hidden) showDetail(null);
+            toastr.error('Couldn’t open Story Tracker.');
+        });
+    };
+    const tracker = bindMobileTracker({
+        slot: trackerSlot, toggle: trackerButton, signal,
+        available: () => media.matches && !onJournal(),
+        reveal: () => {
+            if (banner.inert) retract(false);
+            if (!side.inert || sectionLink) close();
+            setControls(true);
+            showDetail(trackerSlot);
+        },
+        dismiss,
+    });
+    // The drawer can grow with the tracker, font size or landscape layout.
+    // The two portrait buttons are outside the header and share its offset.
+    const measure = new ResizeObserver(() => {
+        if (media.matches) document.body.style.setProperty('--cm-controls', tray.offsetHeight + 'px');
+    });
+    measure.observe(tray);
+
     // Showing Damon leaves settings for the widget, unlike the section's X.
     find('#damon-settings')?.addEventListener('click', event => {
         if (sectionLink && event.target.closest('[data-damon="toggle"]')) close();
@@ -295,6 +352,8 @@ export function mountMobileNavigator(items, managers) {
         chatChanged,
         destroy() {
             controller.abort();
+            measure.disconnect();
+            document.body.style.removeProperty('--cm-controls');
             panels.disconnect();
             journalMenu.disconnect();
             host.remove();

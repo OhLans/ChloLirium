@@ -20,7 +20,7 @@ body.chlo-phone {
         --cm-width: min(520px, 100dvw - max(36px, 10dvw));
     }
     --cm-offset: 0px;
-    --cm-controls: 148px;
+    --cm-controls: 194px;
 
     &:has(#chlo-mobile.cm-open) { --cm-offset: var(--cm-controls); }
     &.cm-retracted {
@@ -92,7 +92,7 @@ body.chlo-phone {
         font: 14px/1.3 ChloDM, var(--mainFontFamily);
         color: var(--SmartThemeBodyColor);
         &, & * { box-sizing: border-box; }
-        button {
+        button:not(:where(#chlo-tracker *)) {
             display: flex;
             align-items: center;
             justify-content: center;
@@ -110,7 +110,7 @@ body.chlo-phone {
             margin: 0;
         }
         button:focus-visible { outline: 2px solid var(--cm-accent); outline-offset: -2px; }
-        button:active, button[aria-pressed=true] { background: var(--cm-pick); }
+        button:not(:where(#chlo-tracker *)):active, button[aria-pressed=true] { background: var(--cm-pick); }
         .cm-dismiss {
             position: fixed;
             inset: 0;
@@ -132,14 +132,19 @@ body.chlo-phone {
         }
         .cm-home-label { display: none; }
         .cm-top {
-            transform: translateY(calc(var(--cm-offset) - var(--cm-controls)));
+            transform: translateY(calc(-100% + var(--cm-safe) + var(--cm-bar) + var(--cm-offset)));
             transition: transform var(--cm-duration) ease;
             background: var(--chlo-top-bar-tint, var(--cm-surface));
         }
-        &.cm-open .cm-top { border-radius: 0 0 20px 20px; }
+        &.cm-open .cm-top { transform: translateY(0); border-radius: 0 0 20px 20px; }
         #chlo-toolbar-mobile-slot {
             box-sizing: border-box;
-            height: var(--cm-controls);
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            max-height: calc(100dvh - var(--cm-bar) - var(--cm-safe) - 60px);
+            overflow-y: auto;
+            overscroll-behavior: contain;
             max-width: 580px;
             padding: 6px var(--cm-right) 5px var(--cm-left);
             margin: auto;
@@ -251,14 +256,126 @@ body.chlo-phone {
     &.cm-drawer #chlo-mobile .cm-dismiss { z-index: 2999; }
 }
 
+/* Short screens need the space occupied by the chat-management buttons.
+   Keep the tools and the selected panel within reach in landscape. */
+@media (max-height: 550px) {
+    body.chlo-phone #chlo-mobile #chlo-toolbar-mobile-slot:has(> :is(#cm-tracker-slot, #cm-message-visibility):not([hidden])) {
+        > #extensionTopBar { display: none !important; }
+        .cm-tools > button, .cm-tools #chlo-damon .mini {
+            flex-direction: row;
+            min-height: 44px;
+        }
+    }
+}
+
 @media (max-height: 450px) {
     body.chlo-phone {
         --cm-bar: 58px;
-        --cm-controls: 134px;
         #chlo-mobile .cm-brand img { display: none; }
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
     body.chlo-phone { --cm-duration: 0s; }
+}
+
+/* Hide only the selected decorations. Keep live edit controls, the current
+   swipe picker and both native gesture targets in the message tree. */
+body.chlo-phone #chat {
+    &.cm-hide-tokens .chlo-message-meta > .tokenCounterDisplay,
+    &.cm-hide-numbers .chlo-message-meta > .mesIDDisplay,
+    &.cm-hide-actions .mes .ch_name > .mes_buttons,
+    &.cm-hide-swipes .mes:not(.last_mes) .chlo-message-footer {
+        display: none !important;
+    }
+    &.cm-hide-tokens.cm-hide-numbers .chlo-message-meta,
+    &.cm-hide-tokens .chlo-message-meta:not(:has(> .mesIDDisplay:not(:empty))),
+    &.cm-hide-numbers .chlo-message-meta:not(:has(> .tokenCounterDisplay:not(:empty))) {
+        display: none !important;
+    }
+}
+body.chlo-phone.no-mesIDDisplay #chat.cm-hide-tokens .chlo-message-meta,
+body.chlo-phone.no-tokenCount #chat.cm-hide-numbers .chlo-message-meta {
+    display: none !important;
+}
+
+body.chlo-phone #chlo-mobile .cm-tools {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 4px;
+    flex: none;
+    > button {
+        position: relative;
+        min-height: 54px;
+        padding-inline: 1px;
+        flex-direction: column;
+        font-size: 12px;
+        gap: 5px;
+        background: var(--cm-soft);
+        i { color: var(--cm-accent); font-size: 16px; }
+        &:is([aria-expanded=true], [aria-pressed=true], :active) {
+            background: var(--cm-pick);
+            box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cm-accent) 45%, transparent);
+        }
+    }
+    .cm-tracker::after {
+        content: "";
+        position: absolute;
+        inset: 8px 9px auto auto;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--cm-line);
+    }
+    .cm-tracker[data-state=active]::after { background: var(--tracker-sent); }
+    .cm-tracker[data-state=busy]::after { background: var(--cm-accent); }
+    #chlo-damon {
+        position: static;
+        min-width: 0;
+        color: inherit;
+        font: inherit;
+    }
+    #chlo-damon .mini {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        height: 100%;
+        min-height: 54px;
+        gap: 3px;
+        background: var(--cm-soft);
+        color: inherit;
+        border: 0;
+        border-radius: 12px;
+        padding: 2px 0;
+        cursor: pointer;
+        touch-action: manipulation;
+        box-shadow: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        &::after, .damon-mark, .mail svg { display: none; }
+        .mini-image { width: 24px; height: 24px; }
+        [data-name] { max-width: 100%; font: inherit; font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        .mail { position: absolute; top: 3px; right: 7px; width: auto; height: auto; }
+    }
+}
+
+body.chlo-phone #cm-message-visibility {
+    --settings-line: var(--cm-line);
+    --settings-accent: var(--cm-accent);
+    flex: none;
+    padding-inline: 12px;
+    border-radius: 14px;
+    background: var(--cm-soft);
+    label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 0;
+        min-height: 44px;
+        cursor: pointer;
+    }
+    label + label { border-top: 1px solid var(--cm-line); }
 }

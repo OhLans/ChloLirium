@@ -207,9 +207,10 @@ async function reply(page, text, stream = false) {
 
 async function tracker(page) {
     await page.locator('#extensionsMenuButton').click();
-    await page.getByRole('button', { name: 'Story Tracker', exact: true }).click();
-    const panel = page.getByRole('region', { name: 'Story Tracker' });
+    await page.locator('#extensionsMenu').getByRole('button', { name: 'Story Tracker', exact: true }).click();
+    const panel = page.locator('#chlo-tracker');
     await expect(panel).toBeVisible();
+    await expect(panel).toHaveAccessibleName('Story Tracker');
     return panel;
 }
 
@@ -558,6 +559,21 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     const phone = viewport.width === 390;
     test.describe(`${phone ? 'phone' : 'desktop'}`, () => {
         test.use({ viewport, hasTouch: phone, isMobile: phone });
+
+        async function fold(panel) {
+            await panel.getByRole('button', { name: phone ? 'Close Story Tracker' : 'Collapse Story Tracker' }).click();
+        }
+
+        async function unfold(page, panel) {
+            if (phone) {
+                await page.locator('.cm-brand').tap();
+                await page.locator('.cm-tracker').tap();
+                await expect(panel).toBeVisible();
+            } else {
+                await panel.getByRole('button', { name: 'Expand Story Tracker' }).click();
+            }
+        }
+
         test('edits and restores Story Tracker agent prompts through Extensions', async ({ page }) => {
             const panel = await tracker(page);
             const close = panel.getByRole('button', { name: 'Close Story Tracker' });
@@ -745,10 +761,12 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await reply(page, 'Other scene: wait by the door.', phone);
             expect(latestWriter()).toContain(privateThought);
             await expect(status).toContainText('Reviewed through message #4.');
-            await panel.getByRole('button', { name: 'Collapse Story Tracker' }).click();
+            await fold(panel);
             const swipe = async direction => {
+                if (phone && await panel.isVisible()) await fold(panel);
                 await page.waitForFunction(async () => (await import('/script.js')).isSwipingAllowed());
                 await last.locator('.swipe_' + direction).click();
+                if (phone) await unfold(page, panel);
             };
             await swipe('right');
             await expect(last.locator('.mes_text')).toContainText(swipeReplies[0].text);
@@ -830,7 +848,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             }
             const characters = panel.getByRole('tab', { name: 'Characters' });
             await characters.click();
-            await panel.getByRole('button', { name: 'Collapse Story Tracker' }).click();
+            await fold(panel);
             await page.evaluate(async () => {
                 const script = await import('/script.js');
                 const { oai_settings } = await import('/scripts/openai.js');
@@ -843,14 +861,16 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             const clock = panel.locator('[data-part=clock]');
             const indicator = panel.locator('[data-part=delivery]');
             const swipe = async direction => {
+                if (phone && await panel.isVisible()) await fold(panel);
                 await page.waitForFunction(async () => (await import('/script.js')).isSwipingAllowed());
                 await last.locator('.swipe_' + direction).click();
+                if (phone) await unfold(page, panel);
             };
             const reviewCount = () => requests.filter(request => request.all.includes(reviewInstruction)).length;
             const thoughtRetryCount = () => requests.filter(request => request.all.includes(thoughtRetryInstruction)).length;
             const assertReview = async (reply, time) => {
                 await expect(clock).toContainText(time);
-                await panel.getByRole('button', { name: 'Expand Story Tracker' }).click();
+                if (!phone) await unfold(page, panel);
                 await expect(characters).toHaveAttribute('aria-selected', 'true');
                 for (const section of ['thoughts', 'bonds']) {
                     const detail = panel.locator(`details[data-section="${section}"]`);
@@ -860,7 +880,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                 await expect(panel.getByRole('meter', { name: 'Archivist / Visitor Spark' })).toHaveAttribute('value', String(reply.spark));
                 await expect(panel.getByRole('meter', { name: 'Archivist / Visitor Grudge' })).toHaveAttribute('value', String(reply.grudge));
                 await expect(panel.getByText('The bell rang.', { exact: true })).toHaveCount(0);
-                await panel.getByRole('button', { name: 'Collapse Story Tracker' }).click();
+                await fold(panel);
             };
             await expect(last.locator('.mes_text')).toContainText(original);
             await swipe('right');
@@ -920,6 +940,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                 await script.saveChatConditional();
                 await script.eventSource.emit(script.event_types.MESSAGE_EDITED, script.chat.length - 1);
             }, appendedReply);
+            if (phone) await unfold(page, panel);
             await expect(clock).toContainText('09:35');
             if (!phone) {
                 await expect.poll(async () => JSON.parse(await readFile(path.join(userRoot, 'settings.json'), 'utf8'))
@@ -931,36 +952,44 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             }
         });
 
-        test('keeps the empty tracker usable after dragging and reopening', async ({ page }) => {
+        test('keeps the empty tracker usable after reopening in the phone tray or dragging on desktop', async ({ page }) => {
             const panel = await tracker(page);
-            await expect(panel).toHaveCSS('position', 'fixed');
-            const original = await panel.boundingBox();
-            const title = await panel.getByRole('heading', { name: 'Story Tracker' }).boundingBox();
-            const start = { x: title.x + title.width / 2, y: title.y + title.height / 2 };
-            const end = { x: 2, y: viewport.height - 2 };
-            if (phone) {
-                const session = await page.context().newCDPSession(page);
-                await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
-                await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] });
-                await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-                await session.detach();
-            } else {
-                await page.mouse.move(start.x, start.y);
-                await page.mouse.down();
-                await page.mouse.move(end.x, end.y, { steps: 6 });
-                await page.mouse.up();
-            }
-            const moved = await panel.boundingBox();
-            const rail = await page.locator('#rn-left-rail').boundingBox();
-            expect(moved.x).toBeGreaterThanOrEqual(rail ? rail.x + rail.width : 0);
-            expect(moved.y).toBeGreaterThan(original.y);
-            expect(moved.height).toBe(original.height);
-            expect(moved.y + moved.height).toBeLessThanOrEqual(viewport.height);
-
             const close = panel.getByRole('button', { name: 'Close Story Tracker' });
             const collapse = panel.getByRole('button', { name: 'Collapse Story Tracker' });
-            const [closeIcon, collapseIcon] = await Promise.all([close.locator('i').boundingBox(), collapse.locator('i').boundingBox()]);
-            expect(closeIcon.y + closeIcon.height / 2).toBeCloseTo(collapseIcon.y + collapseIcon.height / 2);
+            await expect(panel).toHaveCSS('position', phone ? 'static' : 'fixed');
+            let moved;
+            if (phone) {
+                const controls = page.locator('#chlo-mobile');
+                const trackerButton = controls.locator('.cm-tracker');
+                await expect(controls.locator('#cm-tracker-slot #chlo-tracker')).toBeVisible();
+                await expect(trackerButton).toHaveAttribute('aria-expanded', 'true');
+                await expect(collapse).toBeHidden();
+                await controls.locator('.cm-visibility').tap();
+                await expect(panel).toBeHidden();
+                await expect(controls.locator('#cm-message-visibility')).toBeVisible();
+                await trackerButton.tap();
+                await expect(panel).toBeVisible();
+                await expect(controls.locator('#cm-message-visibility')).toBeHidden();
+                await page.touchscreen.tap(155, 640);
+                await expect(panel).toBeHidden();
+                await unfold(page, panel);
+                await expect(page.locator('#chlo-tracker')).toHaveCount(1);
+            } else {
+                const original = await panel.boundingBox();
+                const title = await panel.getByRole('heading', { name: 'Story Tracker' }).boundingBox();
+                await page.mouse.move(title.x + title.width / 2, title.y + title.height / 2);
+                await page.mouse.down();
+                await page.mouse.move(2, viewport.height - 2, { steps: 6 });
+                await page.mouse.up();
+                moved = await panel.boundingBox();
+                const rail = await page.locator('#rn-left-rail').boundingBox();
+                expect(moved.x).toBeGreaterThanOrEqual(rail ? rail.x + rail.width : 0);
+                expect(moved.y).toBeGreaterThan(original.y);
+                expect(moved.height).toBe(original.height);
+                expect(moved.y + moved.height).toBeLessThanOrEqual(viewport.height);
+                const [closeIcon, collapseIcon] = await Promise.all([close.locator('i').boundingBox(), collapse.locator('i').boundingBox()]);
+                expect(closeIcon.y + closeIcon.height / 2).toBeCloseTo(collapseIcon.y + collapseIcon.height / 2);
+            }
             await close.click();
             const settings = await trackerSettings(page);
             const appearance = settings.locator('[data-part=appearance]');
@@ -982,13 +1011,13 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await close.click();
             await tracker(page);
             await expect(panel.getByText('Appearance', { exact: true })).toHaveCount(0);
-            expect(await panel.boundingBox()).toEqual(moved);
+            if (!phone) expect(await panel.boundingBox()).toEqual(moved);
 
             const chooser = page.waitForEvent('filechooser');
             await panel.getByRole('button', { name: 'Import timeline' }).press('Enter');
             await chooser;
 
-            await expect.poll(async () => JSON.parse(await readFile(path.join(userRoot, 'settings.json'), 'utf8'))
+            if (!phone) await expect.poll(async () => JSON.parse(await readFile(path.join(userRoot, 'settings.json'), 'utf8'))
                 .extension_settings.chloStoryTracker?.appearance?.y).toBe(moved.y);
             await page.route('**/story-tracker/style.css', async route => {
                 await delay(400);
@@ -997,8 +1026,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await page.reload();
             await openChat(page, 'Current story');
             await tracker(page);
-            await expect(panel).toHaveCSS('position', 'fixed');
-            expect(await panel.boundingBox()).toEqual(moved);
+            await expect(panel).toHaveCSS('position', phone ? 'static' : 'fixed');
+            if (!phone) expect(await panel.boundingBox()).toEqual(moved);
         });
 
         test('imports a pinned clock, rechecks edited replies, and injects only relevant flashbacks in the linked chat', async ({ page }) => {
@@ -1009,6 +1038,15 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await panel.locator('[name=import]').setInputFiles({ name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(seed)) });
             await expect(panel.locator('[data-part=clock]')).toContainText('09:00');
             await expect(panel.getByText('First meeting.')).toBeVisible();
+            if (phone) {
+                await expect(page.locator('.cm-tracker')).toHaveAttribute('data-state', 'active');
+                await page.setViewportSize({ width: 780, height: 375 });
+                await expect(page.locator('#extensionTopBar')).toBeHidden();
+                await expect(panel).toBeInViewport({ ratio: 0.99 });
+                await expect(panel.getByText('First meeting.')).toBeInViewport();
+                await page.setViewportSize(viewport);
+                await expect(page.locator('#extensionTopBar')).toBeVisible();
+            }
             const views = panel.getByRole('tablist', { name: 'Tracker views' });
             const timeline = views.getByRole('tab', { name: 'Timeline' });
             const characters = views.getByRole('tab', { name: 'Characters' });
@@ -1038,9 +1076,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             expect(dateBox.width).toBeCloseTo(timeBox.width, 0);
 
             await settings.getByRole('button', { name: 'Open Tracker' }).click();
-            await panel.getByRole('button', { name: 'Collapse Story Tracker' }).click();
+            await fold(panel);
             await expect(panel.getByText('First meeting.')).toBeHidden();
-            await panel.getByRole('button', { name: 'Expand Story Tracker' }).click();
+            await unfold(page, panel);
 
             await reply(page, 'Tell me about the stolen lunch.');
             expect(latestWriter()).toContain('Story Tracker: current continuity');
@@ -1094,6 +1132,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await reply(page, 'Other scene: hello.');
             expect(latestWriter()).not.toContain('Story Tracker: current continuity');
             await openChat(page, 'Next chapter');
+            if (phone) await unfold(page, panel);
             await expect(panel.getByRole('button', { name: 'Continue in this chat' })).toBeVisible();
             await panel.getByRole('button', { name: 'Continue in this chat' }).click();
             await expect(panel.locator('[data-part=clock]')).toContainText('09:20');

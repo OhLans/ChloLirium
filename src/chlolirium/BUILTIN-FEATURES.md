@@ -244,9 +244,12 @@ and rechecks edits or swipes since tracking began in this chat. Changing
 chapters does not advance the story time. In the new chat, choose the
 earlier timeline and **Continue in this chat**.
 
-Drag the clock widget or move it with the handle's arrow keys. Collapse it
-to the story date. Use the gear for tint, opacity, blur, accent and the stat
-bar colors. Your transcript and original Lorebooks are not edited.
+On desktop, drag the clock widget or use the handle's arrow keys. Collapse
+it to the story date. On phones, **Chat controls → Tracker** opens the same
+timeline and character views inside the header. Scroll within the tracker
+to read longer timelines or see all the relationship meters. Tap the chat
+to return to reading. Automatic tracking continues while the tray is closed.
+You can adjust the colors and glass under **Interface → Story Tracker**.
 
 ## Recall
 
@@ -372,6 +375,12 @@ applies at widths up to 1000 CSS pixels.
   desktop style** to choose a phone style, including Muse, and surface.
   Turning it back on clears both phone choices. You can also adjust the
   default phone panel blur and put message details next to the name.
+- **Message visibility** lets you hide token counts, message numbers, the
+  menu and pencil, and past swipe counters independently. The latest reply
+  keeps its usual swipe controls. **Chat controls → Visibility** shows the
+  same switches. Tap **Reading** to hide all four temporarily. Tap it again
+  to restore your previous choices. Changing a switch while Reading Mode is
+  active exits the mode and keeps the combination you see.
 - **Artwork** sets default Echo and Ripple portrait sizes and can hide the
   Echo illustration. Specific style and chat overrides still take priority.
 - **Composer** adds space below the input. **Quick Replies** sets the row

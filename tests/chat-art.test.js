@@ -15,6 +15,14 @@ test('style ids stay stable and old Flat settings resolve to Hush', () => {
     expect(chatSurfaceForStyle(legacy, 8)).toBe('cards');
 });
 
+test('mobile visibility accepts only individual controls and leaves older themes unchanged', () => {
+    expect(normalizeChatAppearance({}, 3)).not.toHaveProperty('phoneHidden');
+    expect(normalizeChatAppearance({ phoneHidden: 'tokens' }, 3)).not.toHaveProperty('phoneHidden');
+    const saved = normalizeChatAppearance({ phoneHidden: ['swipes', 'tokens', 'tokens', 'reading', 'other'] }, 3);
+    expect(saved.phoneHidden).toEqual(['tokens', 'swipes']);
+    expect(normalizeChatAppearance(JSON.parse(JSON.stringify(saved)), 5).phoneHidden).toEqual(saved.phoneHidden);
+});
+
 test('fresh settings enable glass, with independent Canvas choices for illustrated layouts', () => {
     const { power_user: power } = JSON.parse(readFileSync(new URL('../default/content/settings.json', import.meta.url), 'utf8'));
     expect(power.fast_ui_mode).toBe(false);

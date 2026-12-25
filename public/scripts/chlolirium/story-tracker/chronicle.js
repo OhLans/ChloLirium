@@ -78,7 +78,7 @@ export function trackerReviewEnabled(options = trackerOptions()) {
     return options.enabled && (timeline || cast || thoughts || bonds);
 }
 
-function trackerAutoEnabled(story, options) {
+export function trackerAutoEnabled(story, options) {
     return !!story && story.automatic !== false && trackerReviewEnabled(options);
 }
 

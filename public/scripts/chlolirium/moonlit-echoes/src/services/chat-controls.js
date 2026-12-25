@@ -19,6 +19,13 @@ export const chatSizeControls = {
     inputGap: { min: 0, max: 36, fallback: 16, suffix: 'px' },
 };
 
+export const phoneMessageOptions = {
+    tokens: 'Hide token counts',
+    numbers: 'Hide message numbers',
+    actions: 'Hide message actions',
+    swipes: 'Hide past swipe counters',
+};
+
 export const messageControlRanges = {
     opacity: { min: 0, max: 100, fallback: 93, suffix: '%' },
     fadeIn: { min: 0, max: 1500, step: 25, fallback: 150, suffix: ' ms' },
@@ -71,6 +78,9 @@ export function normalizeChatAppearance(value, style, legacyHide) {
     if (Number.isInteger(saved?.phoneStyle) && saved.phoneStyle > 0 && saved.phoneStyle <= museStyle) {
         appearance.phoneStyle = saved.phoneStyle;
         if (surfaces.includes(saved.phoneSurface)) appearance.phoneSurface = saved.phoneSurface;
+    }
+    if (Array.isArray(saved?.phoneHidden)) {
+        appearance.phoneHidden = Object.keys(phoneMessageOptions).filter(key => saved.phoneHidden.includes(key));
     }
     if (saved?.atelier) appearance.atelier = cleanLook(saved.atelier);
     appearance.messageControls = normalizeMessageControls(saved?.messageControls);

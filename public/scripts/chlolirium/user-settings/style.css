@@ -676,7 +676,7 @@ dialog.chlo-art-editor {
 .atelier-value output { min-width: 40px; text-align: end; }
 .atelier-value .atelier-inherit { min-width: 30px; min-height: 30px; padding: 3px 6px; font-size: .8em; background: transparent; border: 0; }
 #user-settings-block .atelier-row > select { width: 46%; min-width: 0; margin: 0; }
-#user-settings-block .atelier-row input[type="checkbox"] {
+:is(#user-settings-block, #cm-message-visibility) .atelier-row input[type="checkbox"] {
     /* Moonlit checkboxes are round, centered and vertically offset. A
        switch needs a fixed track and a thumb with two distinct endpoints. */
     appearance: none;
@@ -699,7 +699,7 @@ dialog.chlo-art-editor {
     outline: none;
     transition: background-color .15s ease;
 }
-#user-settings-block .atelier-row input[type="checkbox"]::before {
+:is(#user-settings-block, #cm-message-visibility) .atelier-row input[type="checkbox"]::before {
     content: "";
     position: absolute;
     inset: 2px auto auto 2px;
@@ -712,16 +712,16 @@ dialog.chlo-art-editor {
     opacity: .85;
     box-shadow: none;
 }
-#user-settings-block .atelier-row input[type="checkbox"]:checked {
+:is(#user-settings-block, #cm-message-visibility) .atelier-row input[type="checkbox"]:checked {
     background-color: color-mix(in srgb, var(--settings-accent) 52%, transparent) !important;
 }
-#user-settings-block .atelier-row input[type="checkbox"]:checked::before {
+:is(#user-settings-block, #cm-message-visibility) .atelier-row input[type="checkbox"]:checked::before {
     transform: translateX(16px);
     opacity: 1;
 }
 @media (prefers-reduced-motion: reduce) {
-    #user-settings-block .atelier-row input[type="checkbox"],
-    #user-settings-block .atelier-row input[type="checkbox"]::before { transition: none; }
+    :is(#user-settings-block, #cm-message-visibility) .atelier-row input[type="checkbox"],
+    :is(#user-settings-block, #cm-message-visibility) .atelier-row input[type="checkbox"]::before { transition: none; }
 }
 #user-settings-block :is(.atelier, .chlo-speaker-settings) input[type="color"],
 dialog.chlo-art-editor .chlo-art-color > input[type="color"] {
@@ -740,7 +740,7 @@ dialog.chlo-art-editor .chlo-art-color > input[type="color"] {
     &::-webkit-color-swatch { border: 0; border-radius: 4px; }
     &::-moz-color-swatch { border: 0; border-radius: 4px; }
 }
-#user-settings-block .atelier-row > input:is([type="checkbox"], [type="color"]):focus-visible {
+:is(#user-settings-block, #cm-message-visibility) .atelier-row > input:is([type="checkbox"], [type="color"]):focus-visible {
     outline: 2px solid var(--settings-accent);
     outline-offset: 3px;
 }

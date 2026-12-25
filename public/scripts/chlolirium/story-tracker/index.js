@@ -5,13 +5,14 @@ import { download } from '../../utils.js';
 import { bindFloatingPanelDrag } from '../../util/floating-panel.js';
 import { changeTrackerAppearance, mountTrackerAppearanceControls, trackerAppearance, trackerEvents } from './appearance.js';
 import { addTimeline, availableTimelines, changeTrackerOptions, continueTimeline, correctTimelineClock, detachTimeline, exportTimeline,
-    projectStory, setTrackerAgentPrompt, trackerFeedback, trackerOptions, trackerReviewEnabled, trackerSession, trackerStory,
+    projectStory, setTrackerAgentPrompt, trackerAutoEnabled, trackerFeedback, trackerOptions, trackerReviewEnabled, trackerSession, trackerStory,
     updateStoryNow, updateTimelineSettings } from './chronicle.js';
 import { calendarDays, maxBondScore, trackerFormat } from './model.js';
 import { trackerAgentPrompts, trackerAgentPromptText, trackerAgentResponseFormat } from './prompts.js';
 
 let widget, mounting, settingsPanel, stylesheet, shownStory, settingsStory, frame;
-let drag;
+let drag, phoneDock;
+const docked = () => widget && widget.parentElement === phoneDock?.slot;
 const displayDate = date => date.split('-').reverse().join('.');
 
 const part = name => widget.querySelector('[data-part="' + name + '"]');
@@ -41,7 +42,7 @@ function position(x, y) {
 }
 
 function clampPosition() {
-    if (widget.hidden) return;
+    if (widget.hidden || docked()) return;
     const { x, y } = drag.point ?? trackerAppearance();
     if (Number.isFinite(x) && Number.isFinite(y)) position(x, y);
     else Object.assign(widget.style, { left: '', top: '', right: '' });
@@ -79,6 +80,54 @@ function setCollapsed(folded) {
 function closeTracker() {
     widget.hidden = true;
     drag.cancel();
+    if (docked()) phoneDock.dismiss();
+}
+
+// The phone tray borrows the same live view. A phone session never writes
+// the desktop position, collapsed state or the visibility of the desktop widget.
+export function bindMobileTracker(dock) {
+    phoneDock = dock;
+    const { slot, toggle, signal } = dock;
+    let desktopOpen = false;
+    function status() {
+        if (!dock.available()) return;
+        const story = trackerStory();
+        const options = trackerOptions();
+        const active = trackerAutoEnabled(story, options);
+        const busy = story && trackerFeedback(story).busy;
+        toggle.dataset.state = busy ? 'busy' : active ? 'active' : 'idle';
+        toggle.title = busy ? 'Reviewing the story' : active ? 'Tracking this chat' : 'Story Tracker';
+        toggle.style.setProperty('--tracker-sent', trackerAppearance().sent);
+    }
+    function hide() {
+        if (docked()) widget.hidden = true;
+    }
+    function resize() {
+        if (!widget || dock.available() === docked()) return;
+        drag.cancel();
+        if (!docked()) {
+            desktopOpen = !widget.hidden;
+            widget.hidden = true;
+            slot.append(widget);
+        } else {
+            document.body.append(widget);
+            widget.hidden = !desktopOpen;
+            setCollapsed(!!trackerAppearance().folded);
+            render();
+            clampPosition();
+        }
+    }
+    trackerEvents.addEventListener('change', status, { signal });
+    trackerEvents.addEventListener('appearance', status, { signal });
+    signal.addEventListener('abort', () => {
+        if (docked()) {
+            widget.hidden = true;
+            document.body.append(widget);
+        }
+        phoneDock = null;
+    });
+    status();
+    return { hide, resize, status };
 }
 
 function renderDelivery(story, delivery, enabled, hasFeatures) {
@@ -246,7 +295,7 @@ function render() {
 }
 
 function installDrag() {
-    drag = bindFloatingPanelDrag(widget, { move: position, commit: changeTrackerAppearance });
+    drag = bindFloatingPanelDrag(widget, { move: position, commit: changeTrackerAppearance, canDrag: () => !docked() });
     window.addEventListener('resize', () => {
         if (!frame) frame = requestAnimationFrame(() => { frame = null; clampPosition(); });
     });
@@ -295,7 +344,7 @@ function bind() {
         }
     });
     widget.addEventListener('keydown', e => {
-        if (e.key === 'Escape') closeTracker();
+        if (e.key === 'Escape' && !docked()) closeTracker();
     });
     field('import').addEventListener('change', async e => {
         const file = e.target.files[0];
@@ -476,10 +525,19 @@ async function mount() {
 }
 
 export async function openTracker() {
+    const dock = phoneDock?.available() ? phoneDock : null;
+    dock?.reveal();
     mounting ??= mount().catch(err => { mounting = undefined; throw err; });
     await mounting;
+    // A slow first load must not reopen a dismissed tray or replace Visibility.
+    if (dock && (dock !== phoneDock || dock.slot.hidden || !dock.available())) return;
+    const phone = phoneDock?.available();
+    if (phone) {
+        if (!dock) phoneDock.reveal();
+        if (!docked()) phoneDock.slot.append(widget);
+    } else if (docked()) document.body.append(widget);
     widget.hidden = false;
-    setCollapsed(!!trackerAppearance().folded);
+    setCollapsed(!phone && !!trackerAppearance().folded);
     render();
     clampPosition();
 }

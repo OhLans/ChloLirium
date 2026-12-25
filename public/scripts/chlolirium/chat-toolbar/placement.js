@@ -200,7 +200,8 @@ export function initToolbarPlacement({ bar, chat, identity, chapter, chatSelect,
             chapter.append(chatSelect);
             if (placement === 'floating') bar.prepend(handle);
             else handle.remove();
-            slot.append(bar);
+            if (placement === 'mobile') slot.prepend(bar);
+            else slot.append(bar);
             syncIdentity();
         }
         nativeSlot.hidden = bar.parentElement !== nativeSlot;

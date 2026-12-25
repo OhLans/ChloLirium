@@ -1,6 +1,7 @@
 import { power_user as prefs, setFollowDesktop, setPhoneChatStyle, setPhoneChatSurface } from '../../power-user.js';
 import { activeStyle, activeSurface, chatSurfaceChoices, museStyle, surfaces } from '../moonlit-echoes/src/services/atelier.js';
 import { bindAppearance } from './atelier-state.js';
+import { mountMessageVisibility } from './message-visibility.js';
 import { byId, check, element, labelInput } from './components.js';
 
 function phoneChoice(root, title, options, onChange) {
@@ -59,6 +60,8 @@ export function mountMobileInterface(root, fold, add) {
     phoneStyle(chat.body);
     add(chat.body, 'mobileSheldBlurStrength', 'Mobile chat panel blur');
     add(chat.body, 'inlineMobileMeta', 'Inline message details');
+
+    mountMessageVisibility(fold(root, 'Message visibility').body);
 
     const art = fold(root, 'Artwork', 'chlo-mobile-art').body;
     art.append(element('p', 'chlo-appearance-note', 'Style and chat overrides take priority over these defaults.'));

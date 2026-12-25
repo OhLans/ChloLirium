@@ -104,7 +104,7 @@ export function mountDamon(host, drawer, onOpen, onSection) {
         find('[data-damon=hide]').hidden = host.hidden || window.innerWidth > 1000 && !state.minimized;
         // The Journal uses its own menu, so it still needs a floating restore button.
         const dock = !host.hidden && state.minimized && window.innerWidth <= 1000 && !document.querySelector('#chat > .welcomePanel')
-            ? document.querySelector('#extensionTopBar .chlo-toolbar-trailing') : null;
+            ? document.querySelector('#chlo-toolbar-mobile-slot .cm-tools') : null;
         const parent = dock ?? floatingParent;
         if (host.parentElement !== parent) {
             miniDrag.cancel();

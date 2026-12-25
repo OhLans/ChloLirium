@@ -483,3 +483,52 @@
         background: rgb(from var(--tracker-tint) r g b / 1);
     }
 }
+
+/* Mobile browsers give native time inputs a different intrinsic height. */
+body.chlo-phone .chlo-tracker-clock-fields input {
+    height: max(40px, 2.5em);
+}
+
+/* The header owns placement on phones. Only the story page scrolls, so both
+   tabs and the date remain reachable with a long timeline. */
+#cm-tracker-slot {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    #chlo-tracker {
+        position: static;
+        width: 100%;
+        min-height: 0;
+        max-height: 46dvh;
+        border-radius: 15px;
+        box-shadow: none;
+        font-size: 14px;
+    }
+    .chlo-tracker-header {
+        touch-action: auto;
+        cursor: default;
+        padding: 6px 6px 6px 10px;
+    }
+    .chlo-tracker-dial { width: 40px; height: 40px; }
+    .chlo-tracker-heading small { display: block; max-height: 3.9em; overflow-y: auto; font-size: 12px; }
+    .chlo-tracker-heading h2 { font-size: 16px; }
+    .chlo-tracker-heading p { font-size: 13px; }
+    [data-action="move"], [data-action="collapse"] { display: none; }
+    [data-action="close"] { width: 42px; height: 42px; }
+    .chlo-tracker-status { max-height: 3.9em; overflow-y: auto; }
+    .chlo-tracker-status:empty { display: none; }
+    .chlo-tracker-page { padding: 0 8px 8px; }
+    .chlo-tracker-tabs { margin: 0 8px 6px; }
+    .chlo-tracker-tabs > button { min-height: 40px; }
+    :is(input, select) { font-size: 16px; }
+    @media (max-height: 550px) {
+        #chlo-tracker { max-height: none; }
+        .chlo-tracker-header { padding-block: 2px; }
+        .chlo-tracker-heading small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        /* On a short screen the tabs and status scroll with the story. */
+        .chlo-tracker-content { overflow-y: auto; overscroll-behavior: contain; }
+        .chlo-tracker-page { flex: none; overflow: visible; }
+        .chlo-tracker-status { max-height: none; }
+    }
+}
