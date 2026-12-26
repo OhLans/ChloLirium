@@ -940,7 +940,7 @@ function render(newReply = false) {
     if (!drawer.hidden && !statistics.hidden) showStatistics(statistics, session);
     else statistics.replaceChildren();
     if (!drawer.hidden && !find('[data-settings=connections]').hidden) showSection('connections');
-    renderProgress();
+    if (asking && !host.hidden) log.append(asking.bubble);
     form.querySelector('button[type=submit]').hidden = !!asking;
     form.querySelector('.stop').hidden = !asking;
     find('#damon-resume')?.remove();
@@ -963,7 +963,13 @@ function render(newReply = false) {
     else if (newReply && lastQuestion && log.clientHeight) {
         const { top, bottom } = lastQuestion.getBoundingClientRect();
         log.scrollTop += Math.max(top - 8, bottom - log.clientHeight / 2) - log.getBoundingClientRect().top;
-    } else log.scrollTop = log.scrollHeight;
+    } else {
+        log.scrollTop = log.scrollHeight;
+        if (asking && !log.hidden) {
+            const scroll = find('.widget .scroll');
+            scroll.scrollTop = scroll.scrollHeight;
+        }
+    }
     clear.hidden = form.hidden || !hasHistory(session);
     clear.disabled = !!asking || !!session?.applying;
     form.querySelector('button').disabled = !!asking || !!session?.savingDescriptions;
@@ -1116,35 +1122,36 @@ function resumePanel(session) {
     return panel;
 }
 
-// Repeated progress events should neither restart the dots nor announce the
-// same status again to a screen reader.
-function renderProgress() {
-    const status = find('#damon-progress');
-    status.hidden = !asking;
-    if (!asking) return status.replaceChildren();
-    if (status.textContent === asking.status + '…') return;
-    const dots = node('span', '…', 'damon-dots');
-    dots.setAttribute('aria-hidden', 'true');
-    status.replaceChildren(asking.status, dots);
-}
-
-// The live status stays above the conversation. Stop takes the place of Send
-// without interrupting the next draft or moving the text field.
+// The pending reply belongs only to the active job. Reuse its bubble on a
+// redraw and let the normal transcript replace it when the job finishes.
 function assistantJob() {
-    const name = damon.name();
-    const typing = name + ' is typing';
+    const header = replyHeader();
+    const dots = node('span', '', 'damon-dots');
+    dots.setAttribute('aria-hidden', 'true');
+    header.append(dots);
+    const typing = ' is typing…';
+    const detail = node('small', typing, 'sr-only');
+    const bubble = messageBubble(false, header, detail);
+    bubble.id = 'damon-progress';
+    bubble.setAttribute('role', 'status');
+    bubble.setAttribute('aria-atomic', 'true');
     const job = {
         controller: new AbortController(),
-        status: typing,
+        bubble,
         progress(message, state) {
             if (!message || asking !== job) return;
             const source = state?.source ?? message;
             const reading = /reading|sources|restoring|checking|using saved|running|combining/i.test(message);
-            job.status = !reading ? typing
-                : /lorebook|entries/i.test(source) ? name + ' is checking your lorebook'
-                    : /chapter|chat|scene|excerpts/i.test(source) ? name + ' is reading your chat'
-                        : name + ' is reviewing the details';
-            renderProgress();
+            const next = !reading ? typing
+                : /lorebook|entries/i.test(source) ? 'Checking your lorebook…'
+                    : /chapter|chat|scene|excerpts/i.test(source) ? 'Reading your chat…'
+                        : 'Reviewing the details…';
+            if (next === detail.textContent) return;
+            const log = bubble.parentElement;
+            const follow = log && log.scrollHeight - log.clientHeight - log.scrollTop <= 2;
+            detail.classList.toggle('sr-only', !reading);
+            detail.textContent = next;
+            if (follow) log.scrollTop = log.scrollHeight;
         },
     };
     return job;

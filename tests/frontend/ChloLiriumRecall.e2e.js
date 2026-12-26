@@ -931,7 +931,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await resume.click();
             await expect(host.locator('#damon-progress')).toBeVisible();
             await expect.poll(() => calls.length).toBe(2);
-            await expect(host.locator('#damon-progress')).toContainText(/Damon is (reading|reviewing)/);
+            await expect(host.locator('#damon-log #damon-progress small')).toHaveText(/Reading|Reviewing/);
             await expect(host.locator('#damon-log .from-user')).toHaveText(question);
             await host.getByRole('button', { name: 'Stop', exact: true }).click();
             await expect(input).toHaveValue(question);
@@ -2547,7 +2547,7 @@ for (const width of [1440, 390]) {
         expect(await stats.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     });
 
-    test('Damon pins the typing indicator during a plan reply at ' + width, async ({ page }) => {
+    test('Damon shows an incoming typing bubble during a plan reply at ' + width, async ({ page }) => {
         test.setTimeout(125_000);
         await page.setViewportSize({ width, height: 860 });
         await page.route('**/api/chatgpt-plan/models', route => route.fulfill({ json: { models: [{ id: 'example', name: 'Example', context: 64000 }] } }));
@@ -2566,7 +2566,8 @@ for (const width of [1440, 390]) {
             await syncAssistant(session, 'append', { reply: { question: 'Hello', answer: 'A long story. '.repeat(280) + 'How are you?', sources: [] } });
         });
         const panel = await openDamon(page);
-        const status = panel.locator('#damon-progress');
+        const log = panel.locator('#damon-log');
+        const status = log.locator('#damon-progress');
         const gallery = panel.locator('[data-damon=gallery]');
         await gallery.click();
         await expect(panel.locator('#damon-gallery')).toBeHidden();
@@ -2575,28 +2576,31 @@ for (const width of [1440, 390]) {
         await panel.getByLabel('Ask Damon').fill('A little tired. How about you?');
         await panel.getByLabel('Ask Damon').press('Enter');
         try {
-            await expect(status).toHaveText('Damon is typing…');
+            await expect(status).toContainText('Damon is typing…');
             await pending;
-            await expect(status).toBeInViewport({ ratio: 1 });
-            const dots = status.locator('.damon-dots');
+            await expect(panel.locator('.widget-head [role=status]')).toHaveCount(0);
+            await expect(log.locator('.from-user + #damon-progress.from-assistant:last-child')).toBeInViewport({ ratio: 1 });
+            await expect(status.locator('.mw-byline strong')).toContainText('Damon');
+            expect(await status.evaluate(el => getComputedStyle(el, '::before').backgroundImage)).not.toBe('none');
+            const dots = status.locator('.mw-byline strong + .damon-dots');
             await expect(dots).toBeVisible();
             await expect(dots).toHaveCSS('animation-name', 'damon-typing');
             await page.emulateMedia({ reducedMotion: 'reduce' });
             await expect(dots).toHaveCSS('animation-name', 'none');
             await gallery.click();
             await page.setViewportSize({ width, height: 400 });
-            const scroll = panel.locator('.scroll');
-            const top = await status.evaluate(el => el.getBoundingClientRect().top);
-            await scroll.evaluate(el => { el.scrollTop = el.scrollHeight; });
-            expect(await scroll.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
             await expect(status).toBeInViewport({ ratio: 1 });
-            expect(await status.evaluate(el => el.getBoundingClientRect().top)).toBeCloseTo(top, 0);
+            await log.evaluate(el => { el.scrollTop = 0; });
+            await expect(status).not.toBeInViewport();
+            await log.evaluate(el => { el.scrollTop = el.scrollHeight; });
+            await expect(status).toBeInViewport({ ratio: 1 });
             await expect(panel.getByRole('button', { name: 'Stop', exact: true })).toBeInViewport({ ratio: 1 });
         } finally {
             release();
         }
-        await expect(panel.locator('.mw-answer').last()).toHaveText('Here is my reply.');
-        await expect(status).toBeHidden();
+        await expect(log.locator('.from-user + .from-assistant .mw-answer').last()).toHaveText('Here is my reply.');
+        await expect(status).toHaveCount(0);
+        await expect(log.locator('.from-assistant')).toHaveCount(2);
         await expect(panel.getByLabel('Send to assistant')).toBeVisible();
     });
 
@@ -2633,10 +2637,11 @@ for (const width of [1440, 390]) {
             await expect.poll(() => calls.length).toBe(1);
             await expect(log.locator('.from-user')).toHaveText(question);
             await expect(log.locator('.from-user')).toBeInViewport({ ratio: 1 });
-            await expect(panel.locator('#damon-progress')).toHaveText('Damon is typing…');
-            await expect(panel.locator('#damon-progress')).toBeInViewport();
+            await expect(messages.last()).toHaveAttribute('id', 'damon-progress');
+            await expect(messages.last()).toContainText('Damon is typing…');
+            await expect(messages.last()).toBeInViewport();
             await expect(panel.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
-            await expect(messages).toHaveCount(2);
+            await expect(messages).toHaveCount(3);
             await expect(messages.first()).toContainText('three small boxes');
             await expect(slot).toBeHidden();
             await expect(log.locator('.mw-answer')).toHaveCount(0);

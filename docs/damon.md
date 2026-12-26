@@ -119,7 +119,7 @@ Open the current chapter, check the links in Memory and ask Damon for a read-onl
 
 Damon reads the selected material together when it fits. For larger tasks, Damon takes notes in order, combines them and can recheck up to eight original messages or entries in one extra pass. When a book needs to be split, ask for a specific edit separately after the review. Use the source links to check the original messages yourself.
 
-The top of the widget shows when Damon is typing or reading. Each completed exchange has a record in **Statistics**. **Stop** cancels the current request and restores your question. Calls already sent can still count toward provider usage.
+Three dots beside Damon’s name appear below your message while he types. If he checks a source, a brief note appears in that bubble. His reply replaces it. Each completed exchange has a record in **Statistics**. **Stop** cancels the current request and restores your question. Calls already sent can still count toward provider usage.
 
 Damon saves completed parts of one unfinished review per chat in your private assistant data. After a failure, a stop or a reload, open the same chat and expand **parts saved** to inspect the question and findings. Choose **Resume** to continue. Sending the same question also resumes it. Damon checks the original sources and model again before reusing notes. Keep the same sources and context. You can raise the total task budget if needed. Completed work still counts toward the task budget.
 

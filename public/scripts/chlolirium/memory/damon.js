@@ -42,6 +42,7 @@ export function mountDamon(host, drawer, onOpen, onSection) {
     const tailor = find('.tailor');
     const input = find('#mw-ask textarea');
     const log = find('#damon-log');
+    const scroll = find('.scroll');
     const galleryToggle = find('[data-damon=gallery]');
     const picker = find('[type=file]');
     const portraits = new Map();
@@ -121,13 +122,17 @@ export function mountDamon(host, drawer, onOpen, onSection) {
     // Keep the latest reply in view as the gallery slides back down, unless
     // the reader has scrolled up to an earlier passage.
     let previousHeight = 0;
-    new ResizeObserver(() => {
+    const followEnd = new ResizeObserver(() => {
         const height = log.clientHeight;
-        if (height && height < previousHeight && log.scrollHeight - previousHeight - log.scrollTop <= 1) {
-            log.scrollTop = log.scrollHeight;
+        if (height && log.scrollHeight - Math.max(height, previousHeight) - log.scrollTop <= 2) {
+            if (height < previousHeight) log.scrollTop = log.scrollHeight;
+            // A short viewport can make the gallery and chat scroll together.
+            if (log.lastElementChild?.id === 'damon-progress') scroll.scrollTop = scroll.scrollHeight;
         }
         previousHeight = height;
-    }).observe(log);
+    });
+    followEnd.observe(log);
+    followEnd.observe(scroll);
     window.addEventListener('resize', fit);
     function updateWand() {
         if (wand) wand.querySelector('span').textContent = (host.hidden ? 'Show ' : 'Hide ') + name();
@@ -205,7 +210,7 @@ export function mountDamon(host, drawer, onOpen, onSection) {
             log.scrollTop = reading && reading.first === log.firstChild ? reading.top : log.scrollHeight;
             reading = null;
         }
-        find('.scroll').scrollTop = 0;
+        scroll.scrollTop = 0;
     }
     function display(visible, minimized = false) {
         state.visible = visible;
