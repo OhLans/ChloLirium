@@ -117,6 +117,7 @@ body.chlo-phone #chlo-damon.open {
 #chlo-damon.open .widget-head, #chlo-damon.open [data-action=move], #chlo-damon.open .mini { cursor: grab; touch-action: none; user-select: none; }
 #chlo-damon.open .mini:active { cursor: grabbing; }
 #chlo-damon.open .mini > * { pointer-events: none; }
+/* Keep the title and request status clear of both scrollable regions. */
 #chlo-damon.open .widget-head { flex: none; }
 #chlo-damon.open .privacy { justify-self: center; padding: 3px 8px; }
 #chlo-damon.open .privacy svg:last-child { width: 15px; }
@@ -309,11 +310,30 @@ body.reduced-motion #chlo-damon * { animation: none !important; transition: none
 #chlo-damon .widget-head:has(#damon-progress:not([hidden])) .privacy { display: none; }
 #chlo-damon #damon-progress {
     grid-column: 1 / -1;
-    color: var(--pearl);
-    font-size: .88em;
+    color: var(--ink);
+    font-size: 1em;
     text-align: center;
     line-height: 1.5;
     overflow-wrap: anywhere;
+}
+#chlo-damon .damon-dots {
+    --dot: radial-gradient(circle, var(--pearl) 55%, transparent 70%);
+    display: inline-block;
+    width: 21px;
+    height: 12px;
+    margin-inline-start: 4px;
+    vertical-align: middle;
+    font-size: 0;
+    background: var(--dot) left center, var(--dot) center, var(--dot) right center;
+    background-repeat: no-repeat;
+    background-size: 5px 5px;
+    animation: damon-typing 1.3s ease-in-out infinite;
+}
+@keyframes damon-typing {
+    0%, 60%, 100% { background-position: left center, center, right center; }
+    15% { background-position: left top, center, right center; }
+    30% { background-position: left center, center top, right center; }
+    45% { background-position: left center, center, right top; }
 }
 #chlo-damon.open .send.stop svg { margin: 0; }
 #damon-statistics .mw-card { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
