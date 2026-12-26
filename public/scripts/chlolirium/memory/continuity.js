@@ -4,10 +4,11 @@ export const continuityQuestion = 'Check this chapter for lorebook continuity.';
 export const mergeQuestion = 'Fold the latest saved summary into Story so far.';
 export const flashQuestion = 'Check this chapter for a new flashback.';
 
-export function reviewIntent(question) {
-    if (question === mergeQuestion) return 'merge';
-    if (question === flashQuestion) return 'flash';
-    if (/^(?:(?:hey,? )?damon[,! ]+)?(?:please )?(?:run (?:a |the )?(?:lorebook )?continuity (?:check|review)|check (?:this |the |my )?(?:current )?(?:chapter for )?(?:lorebook )?continuity)(?: (?:for|in|against) (?:this|the current) chapter)?[.! ]*$/i.test(question)) return 'chapter';
+// These are button IDs. Typed messages always go through the conversation.
+export function reviewTool(kind) {
+    if (kind === 'merge') return 'merge';
+    if (kind === 'flash') return 'flash review';
+    if (kind === 'continuity') return 'continuity';
 }
 
 const valid = (s, limit) => typeof s === 'string' && !!s.trim() && s.length <= limit;

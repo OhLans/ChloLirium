@@ -1,58 +1,46 @@
-import { approvalChoice, capability, discussion, greeting, replyFocus, routineChange } from '../public/scripts/chlolirium/memory/conversation.js';
-import { keywords, questionTopic, sourcePlan, selectHistory } from '../public/scripts/chlolirium/memory/context-plan.js';
+import { approvalChoice, capability, discussion, routineChange } from '../public/scripts/chlolirium/memory/conversation.js';
+import { attachedTool, bookStoryRequest, chooseTool, conversationChoices, keywords, searchPhrase, sourcePlan, selectHistory } from '../public/scripts/chlolirium/memory/context-plan.js';
 
-test.each([
-    ['Good morning, Damon! :D', 'general'],
-    ['Hey, could you polish this paragraph?', 'general'],
-    ['How do I open the character panel?', 'general'],
-    ['What are our options for the interface?', 'general'],
-    ['What is the capital of Italy?', 'general'],
-    ['Привет, Дэймон!', 'general'],
-    ['Do I have automatic summaries enabled or just reminders?', 'settings'],
-    ['Set previous summaries to 2.', 'settings'],
-    ['How often should I be creating summaries?', 'settings'],
-    ['Какие у меня настройки памяти?', 'settings'],
-    ['What are we cooking?', 'general'],
-    ['What are we cooking in this scene?', 'story'],
-    ['What’s the weather like up there?', 'general'],
-    ['Can you see all the messages?', 'general'],
-    ['What changed since I last asked?', 'general'],
-    ['Does Sukuna know about this conversation?', 'story'],
-    ['Does the Archivist actually know about this?', 'story'],
-    ['Did Ryuken Sukuna tell Lee?', 'story'],
-    ['Когда он об этом узнал?', 'story'],
-    ['Draft my next reply in my persona’s voice.', 'story'],
-    ['Do you remember the lingonberry cookies?', 'story'],
-    ['What happened in messages 2–17?', 'story'],
-    ['Can you edit Gift to make it shorter?', 'excerpts'],
-])('classifies %s locally', (question, topic) => {
-    expect(questionTopic(question, { previous: 'story', hasBook: true })).toBe(topic);
+test('only explicit attachments, overrides or an offered model choice select a tool', () => {
+    const view = { panel: 'Presets' };
+    const options = { view, frontend: true };
+    const { tools, reads } = conversationChoices(options);
+    expect(attachedTool(options)).toBeUndefined();
+    expect(attachedTool({ target: { kind: 'setting' } })).toBe('appearance');
+    expect(attachedTool({ force: 'preset' })).toBe('preset');
+    expect(chooseTool({ answer: 'temperature' }, tools)).toBeUndefined();
+    expect(chooseTool({ tool: 'preset' }, tools)).toMatchObject({ tool: 'preset' });
+    expect(chooseTool({ tool: 'tracker' }, tools)).toBeUndefined();
+    expect(chooseTool({ tool: 'preset', lookup: 'read chat' }, tools)).toBeUndefined();
+    expect(chooseTool({ tool: '__proto__' }, tools)).toBeUndefined();
+    expect(chooseTool({ tool: 'extension', extension: 'unknown' }, tools)).toBeUndefined();
+    expect(chooseTool({ tool: 'extension', extension: 'memory', prompts: ['scene', null] }, tools))
+        .toMatchObject({ extension: 'memory', prompts: ['scene'] });
+    expect(reads).not.toContain('profiles');
+    expect(reads).not.toContain('recent scene');
+    const chapter = conversationChoices({ profiles: false, messages: 1, linked: 3 });
+    expect(chapter.reads).toContain('recent scene');
+    expect(chapter.reads).not.toContain('profiles');
+    expect(chapter.reads).toContain('linked excerpts');
+    expect(chapter.tools).toContain('tracker');
+    expect(conversationChoices({ restricted: true })).toEqual({ reads: [], tools: [] });
+    expect(conversationChoices({ restricted: true, review: true })).toEqual({ reads: [], tools: ['saved review'] });
+    expect(sourcePlan('tracker diagnostics')).toMatchObject({ trackerStatus: true, story: false });
+    expect(sourcePlan('tracker').story).toBe(true);
+    expect(sourcePlan('help').story).toBe(false);
 });
 
-test('attachments, tools and group messages have independent story requirements', () => {
-    const plan = (stage, question) => sourcePlan(stage, question, questionTopic(question), 'Group');
-    expect(plan('tool-books', 'Check this book for duplicates.').story).toBe(false);
-    expect(plan('tool-books', 'Does this entry contradict the last chapter?').story).toBe(true);
-    expect(plan('tool-writing', 'Translate this selection.').story).toBe(false);
-    expect(plan('tool-writing', 'Check continuity with earlier events.').story).toBe(true);
-    expect(plan('tool-frontend', 'Hello!').story).toBe(false);
-    expect(plan('tool-frontend', 'What happened in our chat?').story).toBe(true);
-    expect(plan('tool-tracker', 'Why isn’t my tracker updating?')).toMatchObject({ story: false, trackerStatus: true });
-    expect(sourcePlan('tool-tracker', 'Tell me more.', 'general', null, 'tracker-status')).toMatchObject({ story: false, trackerStatus: true });
-    expect(plan('tool-tracker', 'Check the cast against Chapter 3.').story).toBe(true);
-});
-
-test('Lorebook review keeps chapter labels separate from explicit transcript requests', () => {
-    const sources = question => sourcePlan('tool-books', question, questionTopic(question)).story;
+test('book contents do not imply access to chapters, only a deliberate comparison includes them', () => {
     const labels = 'Read the entries [CHAPTER 001] - Arrival and [Chapter #002] - Departure.';
-    expect(sources(labels)).toBe(false);
-    expect(sources(labels + ' For each chapter, preserve the promises and emotional detail of our story.')).toBe(false);
-    expect(sources('Shorten the chapter summaries in this Lorebook.')).toBe(false);
-    expect(sources(labels + ' Compare with our story.')).toBe(true);
-    expect(sources(labels + ' Check against all nine chapters.')).toBe(true);
-    expect(sources(labels + ' Compare with messages 20–35.')).toBe(true);
-    expect(sources('Does [Ch. 1] contradict Chapter 3?')).toBe(true);
-    expect(sources('Прочитай записи [ГЛАВА 001] и [ГЛАВА 002].')).toBe(false);
+    expect(bookStoryRequest(labels)).not.toMatch(/chapter/i);
+    const book = chooseTool({ tool: 'books' }, ['books', 'chapters']);
+    const mixed = chooseTool({ tool: 'books', scope: 'chapters' }, ['books', 'chapters']);
+    expect(sourcePlan(book.tool, book.scope).story).toBe(false);
+    expect(sourcePlan(mixed.tool, mixed.scope).story).toBe(true);
+    expect(chooseTool({ tool: 'preset', scope: 'chapters' }, ['preset'])).toBeUndefined();
+    expect(chooseTool({ tool: 'books', scope: 'chapters' }, ['books'])).toBeUndefined();
+    expect(searchPhrase({ query: ' the blue tin ' }, 'What about that?')).toBe('the blue tin');
+    expect(searchPhrase({ query: 'x'.repeat(241) }, 'Original')).toBe('Original');
 });
 
 test('common question words cannot make an unrelated lorebook entry relevant', () => {
@@ -61,21 +49,12 @@ test('common question words cannot make an unrelated lorebook entry relevant', (
     expect([...query]).toEqual(['blue', 'tin']);
 });
 
-test.each(['front end', 'frontend', 'front-end'])('a question about Damon and the %s needs no story evidence', term => {
-    const question = 'Damon, is there anything about the chat or the ' + term + ' that you don’t understand? Is there something you’re missing, failing to grasp, unable to remember, or perhaps something whose inner workings you don’t quite understand?';
-    const topic = questionTopic(question, { previous: 'story', hasBook: true });
-    expect(topic).toBe('general');
-    expect(sourcePlan('tool-frontend', question, topic, 'Group')).toMatchObject({ story: false, appHelp: true });
-});
-
 test('technical help and story recall stay separate, including after trimming', async () => {
-    const { rankMemories, recallQuestion, assistantQuestion } = await import('../public/scripts/chlolirium/memory/context-plan.js');
+    const { rankMemories } = await import('../public/scripts/chlolirium/memory/context-plan.js');
     const { describeRequest, guideFor } = await import('../public/scripts/chlolirium/memory/knowledge.js');
     const question = 'Do you remember what happened with those cookies?';
-    expect(assistantQuestion(question)).toBe(false);
-    expect(recallQuestion(question)).toBe(true);
-    expect(questionTopic(question)).toBe('story');
-    expect(questionTopic('How does your memory work in this chat?')).toBe('general');
+    expect(sourcePlan('recall').story).toBe(true);
+    expect(sourcePlan('help').appHelp).toBe(true);
     expect(guideFor('How does chapter retrieval work?')).toHaveProperty('Recall');
     const match = { title: 'The kitchen', text: 'She brought lingonberry cookies.' };
     expect(rankMemories([{ title: 'Remember', text: 'That incident happened before.' }, match], question)).toEqual([match]);
@@ -190,7 +169,6 @@ test('questions about a missing Damon message avoid the saved review and rolepla
     const { dialogueQuestion } = await import('../public/scripts/chlolirium/memory/context-plan.js');
     for (const q of ['Why did you miss my earlier message?', 'What did I say above the divider?', 'Ты видишь моё предыдущее сообщение?']) {
         expect(dialogueQuestion(q)).toBe(true);
-        expect(questionTopic(q)).toBe('general');
         expect(researchRequest(q, [{ reviewId: 'previous-review' }])).toBeUndefined();
     }
     expect(dialogueQuestion('Did you miss any story messages in chapter 3?')).toBe(false);
@@ -206,15 +184,14 @@ test('conversation intent is scoped to one request, including explicit holds', (
     expect(discussion('Move your widget to the left.')).toBe(false);
 });
 
-test('salutations and requests for a single reply have distinct source scopes', () => {
-    expect(greeting('How are you, Damon?')).toBe(true);
-    expect(greeting('Hey, Night Owl! How are you today? :D', 'Night Owl')).toBe(true);
-    expect(greeting('Привет, Дэймон!')).toBe(true);
-    expect(greeting('Hi! Can you check this chapter?')).toBe(false);
-    expect(replyFocus('Could you critique my last reply?')).toBe('user');
-    expect(replyFocus('What do you think of his latest message?')).toBe('character');
-    expect(replyFocus('Compare my last reply against the previous chapter.')).toBeUndefined();
-    expect(replyFocus('Why did your last reply use so many tokens?')).toBeUndefined();
+test('a model can ask for one turn without the broader story, only from a chat', () => {
+    const home = conversationChoices({ frontend: true });
+    const chapter = conversationChoices({ messages: 5 });
+    for (const tool of ['last reply', 'last user reply', 'last character reply']) {
+        expect(chooseTool({ tool }, home.tools)).toBeUndefined();
+        expect(chooseTool({ tool }, chapter.tools)).toMatchObject({ tool });
+        expect(sourcePlan(tool).story).toBe(false);
+    }
 });
 
 test('direct adjustments must match the request and all fields in the proposal', () => {

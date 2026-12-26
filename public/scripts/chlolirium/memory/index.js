@@ -18,7 +18,7 @@ import { reviewKey } from './research.js';
 import { renderAnswer } from './answer.js';
 import { approvalCard, showAgents, showRules } from './specialists.js';
 import { savedTurns } from './story-access.js';
-import { bindWorkspace, workspaceOptions, navigationButton } from './workspace.js';
+import { bindWorkspace, navigationButton } from './workspace.js';
 import { checkAssistant, sameOrigin, historyWasCleared, syncAssistant } from './assistant-state.js';
 import { sourceKey, sourceTitle } from './retrieval.js';
 import { showAssistantModel } from './chatgpt.js';
@@ -281,7 +281,7 @@ async function chapter() {
     const prefs = preferences(session);
     const summarize = prefs.book ? field(details, 'Save remaining messages to ' + prefs.book, 'checkbox', prefs.auto) : null;
     const status = node('small');
-    if (companion().continuity && !companion().quiet) details.append(button('Review chapter continuity', () => prepareReview(continuityQuestion)));
+    if (companion().continuity && !companion().quiet) details.append(button('Review chapter continuity', () => prepareReview(continuityQuestion, undefined, { review: 'continuity' })));
     details.append(status);
     actions.append(button('Cancel', closeDetails), button('Create & open chat', async el => {
         status.textContent = summarize?.checked ? 'Finishing the summary…' : 'Saving chapter…';
@@ -480,7 +480,7 @@ function proposalCard(session, item) {
     if (['specialist', 'rules'].includes(proposal.tool)) {
         approvalCard(card, session, proposal, consent => decide(session, item, consent));
     } else if (proposal.tool) {
-        toolCard(card, proposal, { apply, session, read: chapterTurns, signal: current.controller.signal, controls: agent, refine: prepareReview, guide: key => guideSetting(session, key) });
+        toolCard(card, proposal, { apply, session, read: chapterTurns, signal: current.controller.signal, controls: agent, refine: question => prepareReview(question, undefined, { force: 'flashback', replay: true }), guide: key => guideSetting(session, key) });
     } else if (proposal.widget) {
         card.append(node('strong', 'Review widget changes'));
         for (const [key, value] of Object.entries(proposal.widget)) {
@@ -845,7 +845,7 @@ function assistant({ session, index }, body) {
             const list = section(body, 'Suggested fixes · ' + item.issues.length);
             for (const [i, issue] of item.issues.entries()) {
                 list.append(node('p', (i + 1) + '. ' + issue.title));
-                if (issue.settings && item === history.at(-1) && !item.readOnly) list.append(button('Review fix ' + (i + 1), () => prepareReview('Fix issue ' + (i + 1))));
+                if (issue.settings && item === history.at(-1) && !item.readOnly) list.append(button('Review fix ' + (i + 1), () => prepareReview('Fix issue ' + (i + 1), undefined, { force: 'diagnostic' })));
             }
         }
         if (item.citations?.length) {
@@ -1157,7 +1157,7 @@ async function decide(session, item, consent) {
     }
 }
 
-async function send(event, request, reminder) {
+async function send(event, request, reminder, command) {
     event?.preventDefault();
     const input = form.querySelector('textarea');
     const question = request ?? input.value.trim();
@@ -1171,7 +1171,7 @@ async function send(event, request, reminder) {
     const { index, controller } = owner;
     // A quick reply belongs to the prompt, even if a separate draft already
     // has a selection, a tool or a pending routine attached to it.
-    const options = reminder ? { view: awareness.snapshot() } : workspaceOptions(awareness.snapshot(), question, agent.context());
+    const options = { ...(!reminder && agent.context()), ...command, view: awareness.snapshot() };
     if (reminder?.kind === 'flash') options.reminderId = reminder.id;
     checkAssistant(session);
     prompts.cancel();
@@ -1241,7 +1241,7 @@ async function recordChoice(session, reminder, question, answer) {
     }
 }
 
-function prepareReview(question, reminder) {
+function prepareReview(question, reminder, command = { review: reminder?.kind }) {
     if (busy() || !assistantReady(activeAssistant())) throw new Error('Wait for Damon to finish loading.');
     if (!reminder && form.querySelector('textarea').value.trim()) throw new Error('Finish your current question first.');
     const prompt = reminder?.kind === 'flash' ? 'Check only this passage against the Flashback Lorebook?' : question;
@@ -1249,7 +1249,7 @@ function prepareReview(question, reminder) {
     if (!reminder) agent.clear();
     if (visible()) close();
     if (host.hidden || host.querySelector('.widget').hidden) damon.open('history');
-    return send(null, question, reminder);
+    return send(null, question, reminder, command);
 }
 
 function bind() {

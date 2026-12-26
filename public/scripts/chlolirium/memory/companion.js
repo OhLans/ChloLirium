@@ -92,7 +92,7 @@ export function reminderSource(session, kind, expected, restoring = false) {
 }
 
 function reminderAnswer(question, session) {
-    if (session.frontend || !/^(?:hey,? )?(?:damon[,! ]+)?(?:(?:what|which) (?:past |earlier )?(?:scene|flashback|passage|message|memory|reminder|event)(?: (?:do you mean|was that|are you (?:referring to|talking about)))?|what (?:do you mean|triggered (?:that|this)(?: (?:notification|reminder))?)|why did you (?:flag|suggest) (?:that|this|it)|какую сцену|какая сцена|что за (?:сцена|фл[еэ]шб[еэ]к))[?!. ]*$/iu.test(question)) return;
+    if (session.frontend || !/^(?:hey,? )?(?:damon[,! ]+)?(?:(?:what|which) (?:past |earlier )?(?:scene|flashback|passage|message|memory|reminder|event)(?: (?:do you mean|was that|are you (?:referring to|talking about)))?|what triggered (?:that|this) (?:notification|reminder)|why did you (?:flag|suggest) (?:that|this|it)|какую сцену|какая сцена|что за (?:сцена|фл[еэ]шб[еэ]к))[?!. ]*$/iu.test(question)) return;
     const prefs = companion();
     if (prefs.quiet) return;
     const kinds = /flashback|memory|фл[еэ]шб/iu.test(question) ? ['flash'] : ['flash', 'continuity'];

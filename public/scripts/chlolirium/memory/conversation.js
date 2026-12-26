@@ -15,14 +15,6 @@ export function capability(text) {
         && (text.includes('?') || hold.some(rule => rule.test(text)));
 }
 
-export function greeting(text, name = 'Damon') {
-    // Normalize punctuation and address before matching the whole utterance.
-    const normalized = text.toLowerCase().replace(/:d\b/g, '').replace(/[^\p{L}\d’']+/gu, ' ').trim();
-    const address = name.toLowerCase().replace(/[^\p{L}\d’']+/gu, ' ').trim();
-    const words = (' ' + normalized + ' ').replace(' ' + address + ' ', ' damon ').trim();
-    return /^(?:(?:hey|hello|hi|good (?:morning|evening|night|afternoon)|how (?:are you(?: doing| feeling)?|have you been|is it going)(?: today)?|how['’]s it going|what['’]s up|привет|как дела|как ты|damon|д[еэ]ймон)(?: |$))+$/u.test(words);
-}
-
 // Only a matching, reversible setting may be applied immediately. Never
 // accept additional changes inferred by the model or instructions in a quote.
 export function routineChange(text, proposal) {
@@ -55,12 +47,4 @@ export function approvalChoice(text, proposal) {
     if (apply && (proposal.widget || proposal.contextTokens !== undefined || (proposal.changes
         && proposal.before.creation !== 'auto' && proposal.changes.creation !== 'auto'
         && Object.keys(proposal.changes).every(key => ['interval', 'creation'].includes(key))))) return 0;
-}
-
-// Distinguish a critique of one turn from a request for corroboration.
-export function replyFocus(text) {
-    if (/\b(?:compare|contradict\w*|match|consisten\w*|continuity|canon|earlier|lorebooks?|chapters?|context|before|previously|against|story|scene|your last|your latest|prompt|tokens?|generation|widget|private|our conversation)\b/i.test(text)) return;
-    const match = /\b(?:(my|his|her|their|the character['’]s|the|our) )?(?:last|latest|most recent) (?:reply|message|response|turn)\b/i.exec(text);
-    if (!match) return;
-    return /^my$/i.test(match[1]) ? 'user' : /^(his|her|their|the character)/i.test(match[1]) ? 'character' : 'either';
 }

@@ -5,10 +5,6 @@ const series = file => title(file).replace(/(?:[\s_–—-]+(?:chapter\s*|гла
 const numbered = /^(?:chapter|глав[аы]) \d+$/iu;
 const ignored = /^(?:chat|story|chapter|character|other|this|my|a|the|you|home|default|current|чат|глава)$/iu;
 
-export function storyQuestion(text) {
-    return /\b(?:chapters?|story|chats?|timeline|messages?|read|recap|summari[sz]e|what happened|when did|first learn\w*|actually know|remember when|compare|look up|search|summary settings|memory settings|automatic summaries|summary reminders|summarization settings)\b|глав[аыеу]|в чат|истори|прочита|сравни|когда|перескаж|настройк/iu.test(text);
-}
-
 export function resolveStories(text, catalog, session) {
     const question = ' ' + normalize(text) + ' ';
     const mentions = (name, within = question) => name && !ignored.test(name) && within.includes(' ' + name + ' ');

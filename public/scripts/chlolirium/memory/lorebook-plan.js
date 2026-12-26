@@ -14,15 +14,6 @@ const remove = /\b(delete|remove|clear|erase|purge|empty|wipe|clean (?:up|out))\
 const move = /\b(move|transfer|relocate|migrate|shift)\b|перенес|перемест/iu;
 const add = /\b(add|create|make|write|save|insert)\b|созда|добав/iu;
 const pin = /\b(references?|pin|include|incorporate|additional context|future summaries)\b|закреп|контекст/iu;
-const entry = /\b(lore\s?books?|memory books?|memories|entries|entry|summaries|arcs?)\b|лорбук|запис|воспоминани/iu;
-
-export function isOrganization(question) {
-    if (/\b(?:unpin|uncheck|from (?:my |the )?(?:additional |summary )?references)\b/i.test(question) && !move.test(question)) return false;
-    const target = entry.test(question) || /\bmove\s+(?:(?:the|both|two|my|all|these|\d+)\s+)*chapters?\b.*\b(?:to|into|from)\b/i.test(question);
-    if (target && (move.test(question) || remove.test(question))) return true;
-    return add.test(question) && /\b(?:lorebook entry|entry (?:in|to|for|into) (?:my |the )?.*book)\b|запись в лорбук/iu.test(question);
-}
-
 // Match complete names so a book called "An" isn't included by "change".
 export function namedBook(question, name) {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

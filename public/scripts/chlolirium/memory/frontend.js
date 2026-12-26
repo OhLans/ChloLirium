@@ -63,6 +63,10 @@ export async function applyAppearance({ before, patch }) {
 const ranges = { temp_openai: [0, 2], top_p_openai: [0, 1], freq_pen_openai: [-2, 2], pres_pen_openai: [-2, 2] };
 const current = () => oai_settings.preset_settings_openai;
 const preset = name => name === current() ? getChatCompletionPreset() : openai_settings[openai_setting_names[name]];
+export function samplerParameters() {
+    return Object.fromEntries(Object.keys(ranges).map(k => [k, oai_settings[k]]));
+}
+
 export function presetContext(question) {
     const names = Object.keys(openai_setting_names ?? {}).filter(n => n === current() || namedBook(question, n));
     if (names.length > 4) throw new Error('Name up to four presets to compare.');
@@ -70,7 +74,7 @@ export function presetContext(question) {
         const data = preset(name);
         return { name, order: data.prompt_order, blocks: (data.prompts ?? []).map(({ identifier, name, content, role, injection_depth, marker }) =>
             ({ identifier, name, content, role, injection_depth, marker })) };
-    }), parameters: Object.fromEntries(Object.keys(ranges).map(k => [k, oai_settings[k]])) };
+    }), parameters: samplerParameters() };
 }
 
 // Only copy prompt text and ordering. Never change a roleplay connection.

@@ -24,11 +24,12 @@ function estimate(text) {
 const categories = {
     'Private conversation': ['history'],
     'Preferences and rules': ['personalMemory', 'privateRules', 'replyStyle'],
+    'Generation settings': ['configuration', 'parameters'],
     'Persona and character': ['profiles'],
     'Current scene': ['recent', 'selectedMessage'],
     'Chapter passages': ['passages', 'reading', 'chapters', 'revisited', 'notes'],
     'Lorebooks': ['entries', 'contents', 'bookEntries', 'books', 'summary', 'referenceOptions', 'excerpts'],
-    'Technical guidance': ['guide', 'awareness', 'tools'],
+    'Technical guidance': ['guide', 'awareness', 'tools', 'availableReads', 'availableTools', 'extensionPrompts'],
 };
 
 function inputShares(content, prompt, tokens) {

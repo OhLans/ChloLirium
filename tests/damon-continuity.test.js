@@ -1,4 +1,4 @@
-import { reviewIntent, reviewFindings, applyFinding, continuityQuestion, flashQuestion, mergeQuestion, bookStamp } from '../public/scripts/chlolirium/memory/continuity.js';
+import { reviewTool, reviewFindings, applyFinding, continuityQuestion, bookStamp } from '../public/scripts/chlolirium/memory/continuity.js';
 import { researchRequest } from '../public/scripts/chlolirium/memory/research.js';
 import { assistantInstructions } from '../public/shared/story-memory.js';
 
@@ -11,11 +11,11 @@ const edit = { kind: 'edit', index: 4, target: 'main', uid: 0, before: 'agreed t
 const scene = { kind: 'flashback', index: 4, why: 'Earlier visit.', title: 'The key', era: 'Last spring', when: 'Someone finds a brass key', after: 'She lost the key in the grass.' };
 
 test('continuity entry points are narrow and the prompts are shared across connections', () => {
-    expect(reviewIntent(continuityQuestion)).toBe('chapter');
-    expect(reviewIntent('Please run a lorebook continuity check.')).toBe('chapter');
-    expect(reviewIntent(flashQuestion)).toBe('flash');
-    expect(reviewIntent(mergeQuestion)).toBe('merge');
-    expect(reviewIntent('What is continuity?')).toBeUndefined();
+    expect(reviewTool('continuity')).toBe('continuity');
+    expect(reviewTool('flash')).toBe('flash review');
+    expect(reviewTool('merge')).toBe('merge');
+    expect(reviewTool(continuityQuestion)).toBeUndefined();
+    expect(reviewTool('Please run a lorebook continuity check.')).toBeUndefined();
     expect(assistantInstructions('continuity')).toContain('before');
     expect(assistantInstructions('watch')).toContain('No actions');
 });

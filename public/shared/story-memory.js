@@ -89,6 +89,7 @@ export function assistantInstructions(stage) {
     const { role, trust, chapter, original, parts, token, references, organize, tools, settings, format } = instructions;
     const brief = 'Return JSON with "answer" and, only for an explicitly requested change, "proposal". Never claim a change was saved.';
     const task = toolInstruction(stage);
+    if (stage === 'tool-frontend') return [role, trust, task, 'Return JSON only. If choices are absent, answer directly.'].join('\n');
     if (stage === 'watch') {
         return [role, trust, 'Classify only newly supplied turns using nearby context and book excerpts. Return JSON {"answer":"","findings":[]} with at most ONE {"kind":"flashback" or "contradiction" or "event","why":"short concrete observation"}. For a flashback include the exact new message index as index and a verbatim continuous quote of at least two concrete past actions as quote. Skip passing reminders, character background, private reactions, and summaries. Flag a distinct earlier incident recalled in detail, a direct conflict with canon, or a completed milestone that actually changes an entry. Skip vague feelings, speculation, plans, banter, repetitions and routine developments. When unsure return no findings. No actions.'].join('\\n');
     }

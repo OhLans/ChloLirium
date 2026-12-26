@@ -12,46 +12,35 @@ const titles = { tracker: 'Story Tracker', memory: 'Story Memory', guided: 'Guid
 const guidedFlags = ['autoTriggerClothes', 'autoTriggerState', 'autoTriggerThinking', 'autoTriggerSeparatedThinking', 'persistentGuidesInChatlog'];
 const prompts = Object.keys(trackerAgentPrompts).filter(id => id !== 'flashbacks');
 
-export function extensionFor(question) {
-    if (/\bguided generations?\b/i.test(question)) return 'guided';
-    if (/\b(?:tracker|lavender milk|cast|bonds?|thoughts?|timeline)\b/i.test(question)) return 'tracker';
-    if (/\b(?:story memory|summar(?:y|ies)|consolidation)\b/i.test(question)) return 'memory';
-}
-
-// A focused request should not send unrelated prompts or use up the budget
-// on them. Keep the switches and limits that affect the requested prompt.
-function relevantPrompts(fields, question) {
-    const keys = Object.keys(fields).filter(key => typeof fields[key] === 'string');
-    const matches = keys.filter(key => {
-        if (key === 'scene') return /\b(?:scene|summary|summaries)\b/i.test(question);
-        if (key === 'arc') return /\b(?:arc|consolidation)\b/i.test(question);
-        const words = key.replace(/prompt/ig, '').replace(/([a-z])([A-Z])/g, '$1 $2').trim();
-        return words && new RegExp('\\b' + words + '\\b', 'i').test(question);
-    });
-    if (matches.length && !/\b(?:all|every) (?:\w+ )?prompts?\b/i.test(question)) {
-        for (const key of keys) if (!matches.includes(key)) delete fields[key];
-    }
-    return fields;
-}
+// Share names only during discovery. Values are read only for the chosen
+// extension, and prompt text only for requested fields.
+export const extensionPrompts = {
+    tracker: prompts.map(key => key + 'Prompt'),
+    memory: ['scene', 'arc'],
+    guided: PROMPT_SETTING_KEYS,
+};
 
 // Only these fields can leave the browser. Never enumerate extension_settings.
-export async function extensionSnapshot(id, question = '') {
+export async function extensionSnapshot(id, requested = 'all') {
+    const include = key => requested === 'all' || (Array.isArray(requested) && requested.includes(key));
     if (id === 'tracker') {
         const { enabled, includePreset, sendThoughts, features, agentPrompts } = trackerOptions();
         const fields = { enabled, includePreset, sendThoughts };
         for (const key of ['timeline', 'cast', 'thoughts', 'bonds']) fields[key + 'Enabled'] = features[key];
-        for (const key of prompts) fields[key + 'Prompt'] = trackerAgentPromptText(key, agentPrompts);
-        return relevantPrompts(fields, question);
+        for (const key of prompts) if (include(key + 'Prompt')) fields[key + 'Prompt'] = trackerAgentPromptText(key, agentPrompts);
+        return fields;
     }
     if (id === 'memory') {
         const settings = extension_settings.chloMemoryBooks ?? {};
-        return relevantPrompts({ maxTokens: settings.maxTokens ?? 4096, scene: await resolveMemoryPrompt('scene', settings), arc: await resolveMemoryPrompt('arc', settings) }, question);
+        const fields = { maxTokens: settings.maxTokens ?? 4096 };
+        for (const key of extensionPrompts.memory) if (include(key)) fields[key] = await resolveMemoryPrompt(key, settings);
+        return fields;
     }
     if (id === 'guided') {
         const settings = getGuidedSettings();
         const fields = Object.fromEntries(guidedFlags.map(key => [key, settings[key]]));
-        for (const key of PROMPT_SETTING_KEYS) fields[key] = await getPromptValue(key, '', { settings });
-        return relevantPrompts(fields, question);
+        for (const key of PROMPT_SETTING_KEYS) if (include(key)) fields[key] = await getPromptValue(key, '', { settings });
+        return fields;
     }
     throw new Error('Specify Story Tracker, Story Memory or Guided Generations.');
 }

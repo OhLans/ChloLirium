@@ -107,10 +107,6 @@ export function describeRequest(input) {
     });
 }
 
-export function knowledgeTopic(question) {
-    return /\b(?:how (?:does|do|can|is|are)|explain|where (?:is|are|can)|what (?:is|are))\b.*\b(?:the tracker|the story tracker|flashbacks?|chapter retrieval|swipes?|memory|lorebooks?|story memory|personal memory|prompt assembly|presets?|chlolirium)\b.*\b(?:work|works|configured|chosen|retrieved|stored|selected|activated|sent|used|triggered|mean|saved|retrieval)\b/i.test(question);
-}
-
 // Fit whole exchanges after accounting for the actual evidence, instructions
 // and receipt. Retry from the full transcript when the evidence changes.
 export async function fitDialogue(data, history, fits) {

@@ -276,20 +276,23 @@ test('coverage questions use even legacy receipts without inferring completion f
     expect(researchRequest('Ты прочитал все главы?', [previous]).answer).toContain('1 full chapter');
 });
 
-test('saved review follow-ups take priority over chapter parsing without intercepting fresh requests', () => {
+test('a no-read instruction limits sources and only explicit selections attach saved reviews', () => {
     const first = { reviewId: 'earlier', question: 'read', answer: 'one' };
     const recent = { reviewId: 'latest', question: 'review', answer: 'two' };
     const thread = [first, recent];
-    for (const q of ['Tell me more.', 'No rereads. Explain Chapter 7.', 'Explain your findings from Chapter 6.', 'Don’t re-read Chapters 6 through 9.',
-        'Using only your notes, compare Chapters 2 and 5.', 'Не перечитывай главы 2–5.', 'Why did you suggest that?']) {
-        expect(researchRequest(q, thread)?.item).toBe(recent);
+    for (const q of ['No rereads. Explain Chapter 7.', 'Don’t re-read Chapters 6 through 9.',
+        'Using only your notes, compare Chapters 2 and 5.', 'Не перечитывай главы 2–5.']) {
+        expect(researchRequest(q, thread)).toEqual({ restricted: true });
     }
     const selected = { target: { kind: 'review', key: 'earlier' } };
     expect(researchRequest('Which details matter?', thread, selected).item).toBe(first);
-    expect(researchRequest('Why?', [...thread, { followUpTo: 'earlier' }]).item).toBe(first);
+    // An unqualified follow-up now goes to the conversation first.
+    for (const q of ['Why?', 'Tell me more.', 'Explain your findings from Chapter 6.', 'Why did you suggest that?']) {
+        expect(researchRequest(q, [...thread, { followUpTo: 'earlier' }])).toBeUndefined();
+    }
     expect(researchRequest('Explain Chapter 9.', [], selected).answer).toContain('No sources were opened');
     expect(researchRequest('Tell me more.', [...thread, { answer: 'Unrelated' }])).toBeUndefined();
-    expect(researchRequest('Check Chapter 6 without rereading the book.', thread, { force: 'books' }).item).toBe(recent);
+    expect(researchRequest('Check Chapter 6 without rereading the book.', thread, { force: 'books' })).toEqual({ restricted: true });
     for (const q of ['Read all nine chapters.', 'Can you review Chapters 2 and 5?', 'Check your findings against the original chapters.',
         'Do not change anything, just read all nine chapters.', 'No edits. Read the chapters.',
         'Review the Orchard lorebook.', 'Read Chapter 2 again.', 'How do I change my theme?']) expect(researchRequest(q, thread)).toBeUndefined();

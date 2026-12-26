@@ -27,31 +27,25 @@ const noRead = [
     /\b(?:notes?|findings|saved results?|previous (?:analysis|answer|report)) only\b/i,
     /(?:без (?:повторного чтения|перечитывания)|не (?:надо |нужно )?(?:перечитыва|чита[йт]|читай|открыва|прочитыва)|только (?:по |из )?(?:замет|вывод|предыдущ))/iu,
 ];
-const follow = /\b(?:your|previous|last|earlier|above|saved|existing|those|these|that|this|prior) (?:\w+ ){0,2}(?:findings|notes|analysis|results?|report|recommendations?|suggestions?|conclusions?|review|assessment|answer|response)\b|\b(?:you (?:said|wrote|mentioned|suggested|recommended|found|concluded)|what you (?:said|found)|based on (?:that|this)|explain (?:point|item|number|that|this)|elaborate on|expand on|what did you mean|which (?:ones|of these|of those)|why did you|can you clarify|what about (?:point|item|number|the first|the second))\b|^(?:and |then )?(?:why|how so|tell me more|anything else|what else|go on|почему|подробнее)[?!. ]*$|(?:предыдущ|прошл)\p{L}* (?:анализ|ответ|вывод|замет|отч[её]т)/iu;
-const fresh = /\b(?:please |now |can you |could you |would you |^)(?:re[- ]?read|read|review|recheck|search|open|look up|check|compare|verify|inspect)\b|\b(?:read again|from scratch|fresh (?:review|read|analysis)|against (?:the |my )?(?:original|source|chapter|lorebook)|apply|delete|overwrite|save changes)\b/i;
-
 // Decide before catalog, transcript, search, book, tool or preference lookup.
-// An explicit prohibition also wins over automatic drawer context.
+// A prohibition can restrict the offered tools. It never selects a review.
 export function researchRequest(question, thread, options = {}) {
     const target = options.target?.kind === 'review' && options.target;
     const restricted = noRead.some(pattern => pattern.test(question));
     if (!target && !restricted && dialogueQuestion(question)) return;
     const status = coverage.some(pattern => pattern.test(question))
         || /\bhow many (?:model )?(?:requests|tokens) (?:were (?:used|made)|did (?:you|that|it|the review) (?:make|use|take|cost))\b/i.test(question);
-    if (!status && !restricted && !target && (options.target || options.force || options.share || options.routine)) return;
-    if (!target && !restricted && fresh.test(question) && !status) return;
+    if (!target && !status) return restricted ? { restricted: true } : undefined;
     const last = thread.at(-1);
     const key = target?.key || last?.followUpTo;
     let item = key ? thread.find(row => reviewKey(row) === key) : reviewKey(last) && last;
-    if (!key && !item && (restricted || status || /\b(?:previous|earlier|saved|prior)\b/i.test(question))) {
+    if (!key && !item && status) {
         item = thread.findLast(row => reviewKey(row));
     }
     if (status && !target && /\b(?:chapters?|story|reading (?:log|history|coverage))\b/i.test(question)
         && !item?.readings?.length && !item?.sources?.some(row => row.file)) {
         item = thread.findLast(row => row.readings?.length || row.sources?.some(ref => ref.file)) || item;
     }
-    if (!target && !restricted && !status && item?.bookFocus && !item.parts && !item.readings?.length) return;
-    if (!target && !restricted && !status && (!item || !follow.test(question))) return;
     if (!item) return { answer: 'I can’t find a saved review. No sources were opened. Select Ask about this review under a report to discuss it.' };
     if (status) return { item, answer: coverageAnswer(item, question, options.expectedFiles) };
     return { item };
@@ -69,7 +63,7 @@ function compactNumbers(numbers) {
 
 // Record actual payloads after successful calls. Titles and message pointers
 // suffice for inspection. Keep original text out of the execution record.
-export function recordActivity(input) {
+export function recordActivity(input, selection) {
     const chapters = new Map(), books = new Map();
     function message(row, excerpt = false) {
         const file = row.file || input.current;
@@ -94,7 +88,7 @@ export function recordActivity(input) {
         if (row.file) message(row);
         else entry(row.book, row);
     }
-    const label = input.revisited ? 'Checked originals' : input.stage === 'section' ? input.notes ? 'Combined notes' : 'Read section'
+    const label = selection ? 'Requested ' + selection : input.revisited ? 'Checked originals' : input.stage === 'section' ? input.notes ? 'Combined notes' : 'Read section'
         : input.stage === 'followup' ? 'Used saved findings' : input.notes ? 'Combined findings' : 'Answered';
     return {
         label,

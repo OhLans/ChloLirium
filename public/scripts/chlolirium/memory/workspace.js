@@ -2,8 +2,6 @@ import { characters, chat, name1, this_chid } from '../../../script.js';
 import { extensionNames, extension_settings, getExtensionManifest } from '../../extensions.js';
 import { world_names } from '../../world-info.js';
 import { oai_settings } from '../../openai.js';
-import { capability } from './conversation.js';
-import { assistantQuestion } from './context-plan.js';
 import { activeLorebook } from '../lorebooks/drawer.js';
 
 const panels = {
@@ -78,17 +76,10 @@ export function inspectFrontend(session) {
     return { drawers, extensions: extensionInventory(), agents: session.assistant.agents?.map(agent => agent.name) ?? [] };
 }
 
-export function frontendContext(session, question = '') {
-    const frontend = {
-        capabilities: ['Read chats', 'UI and extensions', 'Edit Lorebooks and presets', 'Tracker', 'Writing', 'Memory', 'Prompts', 'Agents', 'Routines'],
-        characters: characters.length, lorebooks: world_names.length, agents: session.assistant.agents?.map(agent => agent.name) ?? [],
-    };
-    if (/\b(?:extensions?|expansions?|plugins?|add-ons?)\b|расширени|плагин/iu.test(question)) frontend.extensions = extensionInventory();
-    if (/\b(?:on (?:my |the )?screen|looking at|open (?:panels?|drawers?)|controls?|switches|which (?:tab|panel|drawer)|what (?:do you|can you) see)\b|на экране/iu.test(question)) {
-        Object.assign(frontend, inspectFrontend(session));
-    }
-    if (/\b(?:list|which|what|show)\b.*\blorebooks\b/i.test(question)) frontend.books = [...world_names];
-    return frontend;
+// Only a small inventory goes with ordinary dialogue. Inspect actual controls
+// and lists only on a requested read.
+export function frontendContext(session) {
+    return { characters: characters.length, lorebooks: world_names.length, agents: session.assistant.agents?.length ?? 0 };
 }
 
 export function workspace(session) {
@@ -147,23 +138,6 @@ export function screenContext(view, session, target) {
         if (target.kind === 'preset' || target.kind === 'setting') screen.selectedControl = target.id?.slice(0, 100);
     }
     return screen;
-}
-
-export function workspaceOptions(view, question, options) {
-    const next = { ...options, view };
-    if (next.target || next.force || next.share || next.routine || capability(question) || assistantQuestion(question)) return next;
-    const here = /\b(?:this|these|it|here|current|selected|open|that)\b|эт(?:у|от|а|о|ой)|здесь/iu.test(question);
-    if (!here) return next;
-    const pointsAtBook = /\b(?:entry|entries|book|lorebook|keywords?|this one|this (?:do|mean)|is this here|fix (?:it|this))\b|запис/iu.test(question);
-    if (view.book && pointsAtBook) {
-        if (view.uid != null && !/\b(?:whole|entire|all entries|this (?:lore)?book)\b/i.test(question)) {
-            next.target = { kind: 'book', book: view.book, uid: view.uid, label: view.book + ' · #' + view.uid };
-        } else next.force = 'books';
-        next.book = view.book;
-    } else if (view.panel === 'Presets' && /\b(?:preset|prompt|generation|temperature|this setting)\b/i.test(question)) next.force = 'preset';
-    else if (view.panel === 'User settings' && /\b(?:setting|theme|interface|colour|color|appearance)\b/i.test(question)) next.force = 'appearance';
-    else if (view.tracker && /\b(?:cast|relationship|thought|duplicate|timeline|tracker)\b/i.test(question)) next.force = 'tracker';
-    return next;
 }
 
 export function bindWorkspace(host, active) {

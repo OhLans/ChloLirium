@@ -13,14 +13,14 @@ import { assistantSettings, settingProposal } from './assistant-settings.js';
 import { namedBook } from './lorebook-plan.js';
 import { bookChanges, bookNames, inspectBooks } from './book-editor.js';
 import { checkAssistant } from './assistant-state.js';
-import { extensionFor, extensionProposal, extensionSnapshot, applyExtension } from './extension-tools.js';
+import { extensionProposal, extensionSnapshot, applyExtension } from './extension-tools.js';
 import { specialistChange } from '../../../shared/damon-specialists.js';
 import { routingChoices } from './connection.js';
 import { selectedText, replaceSelection } from './targets.js';
 import { promptEvidence } from './evidence.js';
 import { appearance, reviewAppearance, applyAppearance, presetContext, presetReview, applyPreset } from './frontend.js';
 import { flashReview, saveFlash } from './replay.js';
-import { bookStoryRequest, continuesTopic } from './context-plan.js';
+import { bookStoryRequest } from './context-plan.js';
 import { chapterRequest } from './chapter-request.js';
 
 const routineKey = 'damon-routines';
@@ -49,49 +49,6 @@ export function editRoutine(original, replacement, move = 0) {
 }
 const normalize = text => text.trim().toLowerCase().replace(/^(?:run|start|execute)\s+(?:routine\s+)?|[.!]$/gu, '').trim();
 export const findRoutine = text => routines().find(row => normalize(row.name) === normalize(text));
-export function taskFor(question, target, previous) {
-    const request = question.replace(/\btracker agent prompts?\b/ig, 'tracker prompt');
-    if (/\b(?:delegate|delegation|one[- ]time (?:agent|specialist)|saved (?:agents?|specialists?))\b/i.test(request)
-        || /\b(?:create|design|use|make|propose|run|need|list|edit|update|change|remove|delete|manage|save|add|ask|build|show|start)\b.*\b(?:agents?|specialists?)\b/i.test(request)) return 'specialist';
-    if (/\b(?:extensions?|expansions?|plugins?|add-ons?)\b/i.test(request)
-        && !/\b(?:lorebooks?|entries|entry)\b/i.test(request)) return extensionFor(request) ? 'extension' : 'frontend';
-    if (/\b(?:configure|edit|adjust|change|set up|customize|turn on|turn off)\b.*\bstory (?:memory|tracker)\b/i.test(request)) return 'extension';
-    if (/\b(?:guided generations?|tracker (?:settings|prompts?|instructions)|(?:cast|thoughts?|timeline|bonds?|summary|consolidation) prompts?|story memory (?:settings|defaults|response limit|prompts?))\b/i.test(request)) return 'extension';
-    if (/\b(?:lavender milk|story tracker)\b/i.test(question) && /\b(?:investigat\w*|resurrect\w*|cast|duplicate\w*|relationship\w*|bonds?|thoughts?|gojo lee)\b/i.test(question)) return 'tracker';
-    if (previous === 'tracker' && /\b(?:permanent(?:ly)?|future updates|from now on)\b/i.test(question)) return 'tracker';
-    if (/\b(?:private|damon|assistant|behavio[u]?ral) rules?\b/i.test(question)) return 'rules';
-    if (/\b(?:your (?:rules|preferences)|remember (?:that|to|my|this)|from now on)\b/i.test(question)
-        && !/\b(?:tracker|routine|cast|lorebook|memor(?:y|ies)|summar\w*)\b/i.test(question)) return 'rules';
-    if (target?.kind === 'writing') return 'writing';
-    if (target?.kind === 'setting') return 'appearance';
-    if (previous === 'diagnostic' && /^(?:please )?(?:fix|apply|correct|resolve) (?:everything|all|issues?|\d+|the (?:first|second|third))\b/i.test(question)) return 'diagnostic';
-    if (target?.kind === 'book' && !/\bflashback/i.test(question)) return 'books';
-    if (target && ['tracker', 'preset'].includes(target.kind)) return target.kind;
-    if (!target && /^(?:what (?:is|are)|how (?:do|does|can)|explain)\b/i.test(question)
-        && /\b(?:lorebooks?|keywords?|dividers?|entries)\b/i.test(question)
-        && !/\b(?:my|this|these|selected|current|open|scan depth|injection depth|lorebook budget)\b/i.test(question)
-        && !world_names.some(name => namedBook(question, name))) return 'frontend';
-    if (/\b(?:teach|remember|save|create|define|add|update|run|make)\b.*\broutine\b/i.test(question)) return 'routine';
-    if (/\bprepare (?:the |my )?next chapter\b/i.test(question)) return 'prepare';
-    if (/\b(?:assign|route|model for|connection for|use .+ for (?:my )?(?:flashbacks|summaries|assistant))\b/i.test(question)) return 'routing';
-    if (/\b(?:accent colou?r|chat position|move (?:my |the )?chat|lorebook panel|character names?|glow|save .+ theme|injection depth|scan depth|lorebook budget|theme colou?r|interface colou?r)\b|цвет акцента/iu.test(question)) return 'appearance';
-    if (/\b(?:tracker|lavender milk)\b/i.test(question) && /\b(?:updating|stopped|broken|troubleshoot\w*|investigat\w*|diagnos\w*|why|fail\w*)\b/i.test(question)
-        || /трекер\p{L}*.*не (?:работает|обновляется)|не (?:работает|обновляется).*трекер/iu.test(question)) return 'tracker';
-    if (/\b(?:compare|cross[- ]?reference|check against)\b/i.test(question) && /\bchapters?\b/i.test(question)
-        && /\b(?:lorebooks?|entries|entry)\b/i.test(question) && world_names.some(name => namedBook(question, name))) return 'books';
-    if (/\b(?:investigat\w*|diagnos\w*|health check|audit|check)\b.*\b(?:memory system|memory(?! settings)|index|qdrant)\b|\b(?:check everything|health check|memory system)\b/i.test(question)) return 'diagnostic';
-    if (/\b(?:what was sent|inspect.*prompt|last (?:generation|prompt)|actual prompt|keeps? (?:bringing|mentioning|repeating)|activated|injected|outside (?:the )?context|extra tokens|prompt inspector|prompt history)\b/i.test(question)) return 'prompt';
-    if (/\bflashbacks?\b/i.test(question) && /\b(?:create|make|edit|rewrite|draft|test|refine|replay|cues?|instructions|generate|add)\b/i.test(question)) return 'flashback';
-    if (/\b(?:tracker|active cast|reconstruct (?:the )?timeline|relationship values|everyone.s thoughts|bonds?|missing NPCs?|sparks?)\b/i.test(question) && !/\bopen (?:the )?tracker\b/i.test(question)) return 'tracker';
-    if (/\b(?:presets?|temperature|top[_ -]?p|frequency penalty|presence penalty|prompt block|writing.style instructions|repetitive|instructions? that (?:encourage|make)|model.+dialogue for my persona)\b/i.test(question)) return 'preset';
-    if (/\b(?:lorebooks|entries|entry|lorebook|keywords?|dividers?)\b/i.test(question)
-        && /\b(?:merge|compare|deduplicate|expand|extend|update|rewrite|outdated|constant|conditional|organize|organise|activation|dividers?|keywords?|shorten|condense|correct|compress|modify|edit|reorder)\b/i.test(question)
-        && !/\b(?:which|could we|can we)\b.*\bshorten\b/i.test(question)) return 'books';
-    if (/\blorebooks\b.*\b(?:duplicates?|contradict\w*|inconsistent)\b/i.test(question)) return 'books';
-    if (/\bcompare\b/i.test(question) && world_names.filter(n => namedBook(question, n)).length >= 2) return 'books';
-    if (continuesTopic(question) && previous && !['frontend', 'prepare', 'writing', 'routine'].includes(previous)) return previous;
-}
-
 export function extendedRead(question, linked, current) {
     const files = [...linked.map(row => row.file).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), current];
     const last = question.match(/\b(?:last|latest|past) (one|two|three|four|five|\d+) chapters?\b/i);
@@ -172,14 +129,10 @@ export async function runTask(ctx) {
     const input = { question, stage: 'tool-' + task, history, target, mode, selectedMessage: messageTarget(target) };
     if (story && !ctx.requestedStory) input.current = session.file;
     const result = { task, sources: [] };
-    if (task === 'frontend' && session.group && story) {
-        input.current = session.group;
-        input.recent = storyMessages(chat).slice(-8);
-    }
     if (task === 'frontend' && ctx.appHelp) input.tools = ['Lorebooks', 'Presets', 'Interface', 'Story Tracker defaults', 'Guided Generations', 'Story Memory prompts', 'Personal memory', 'Tools → Routines', 'Rules', 'Agents'];
     if (task === 'extension') {
-        input.extension = result.extension = extensionFor(question) || previous?.extension;
-        input.extensionSettings = await extensionSnapshot(input.extension, question);
+        input.extension = result.extension = ctx.extension;
+        input.extensionSettings = await extensionSnapshot(input.extension, ctx.prompts ?? []);
     }
     if (task === 'specialist') {
         input.agents = session.assistant.agents ?? [];
@@ -214,8 +167,7 @@ export async function runTask(ctx) {
         }
     }
     if (task === 'books') {
-        const continuation = previous?.task === 'books' && previous.books && continuesTopic(question)
-            && !/\blorebooks?\b/i.test(question) && !world_names.some(n => namedBook(question, n));
+        const continuation = ctx.previousBooks && previous?.task === 'books' && previous.books;
         const focus = target?.kind === 'book' ? { ...target, book: target.book || settings.book } : continuation && previous.bookFocus;
         if (focus) result.bookFocus = { book: focus.book, uid: focus.uid };
         const names = focus ? [focus.book] : continuation ? previous.books : bookNames(question, book);
@@ -237,7 +189,7 @@ export async function runTask(ctx) {
     } else if (task === 'tracker') {
         input.tracker = trackerStory() && structuredClone(storySnapshot(trackerStory()));
         input.trackerRules = trackerStory()?.reviewRules ?? '';
-        if (/\b(?:investigat\w*|resurrect\w*|why|diagnos\w*|troubleshoot\w*|updating|stopped|broken|fail\w*)\b/i.test(question)) input.extensionSettings = await extensionSnapshot('tracker', question);
+        if (ctx.prompts) input.extensionSettings = await extensionSnapshot('tracker', ctx.prompts);
     }
     if (ctx.requestedStory) {
         const { readings, passages, settings } = ctx.requestedStory;
@@ -246,8 +198,8 @@ export async function runTask(ctx) {
         input.passages = passages;
         if (settings.length) input.savedSettings = settings;
     } else if (!session.frontend && story && ['books', 'writing', 'tracker', 'flashback'].includes(task)) {
-        const replay = task === 'flashback' && previous?.proposal?.tool === 'flashback' && /^Refine this flashback from the replay\./i.test(question)
-            ? previous.proposal : undefined;
+        const replay = task === 'flashback' && ctx.replay && previous?.proposal?.tool === 'flashback' ? previous.proposal : undefined;
+        if (ctx.replay && !replay) throw new Error('Reopen the original flashback before refining it.');
         const scope = task === 'books' ? bookStoryRequest(question) : question;
         const request = replay ? {} : chapterRequest(scope, session.file, linked);
         const files = request.files || (request.chapter ? [request.chapter] : extendedRead(scope, linked, session.file));
@@ -304,7 +256,7 @@ export async function runTask(ctx) {
             return issue;
         });
     }
-    const change = response.proposal;
+    const change = input.mode === 'ask' ? undefined : response.proposal;
     if (!change || input.mode === 'ask' || task === 'prepare') return result;
     if (task === 'diagnostic' && !/\b(fix|apply|correct|resolve|change|set)\b/i.test(question)) return result;
     checkAssistant(session);

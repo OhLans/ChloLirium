@@ -18,9 +18,13 @@ Ask “Do you remember what happened with those cookies?” to look for an eligi
 
 Damon follows you between Home, character chats and drawers. The button beside **Memory** shows where you are. Click it to see the available context and the sources used for the last reply. **Sources** under an answer opens the original evidence.
 
-You can leave a chapter open while asking about something else. Damon can answer directly and can also request evidence when your question needs it. **Available here** lists what you can ask about. **Last reply** lists the sources included in that request. **Question only** means no additional sources were included.
+You can leave a chapter or the Presets panel open while talking about something else. Damon starts with your private conversation, applicable preferences, rules and a short description of the current view. Your selected model can reply immediately, ask for a specific source or choose a tool. A word like “temperature” in an ordinary conversation no longer loads a preset. For a question about generation temperature, Damon can check just the numeric settings.
 
-- “How are you, Damon?” uses your private conversation, relevant saved preferences, private rules and basic workspace labels. A greeting skips fresh story reads, including previews from reminders. Earlier private replies can still quote story material.
+An ordinary answer takes one model request. Evidence and tool requests can add calls. They share the same task budget and appear together in **Statistics**. If a full preset exceeds the available space, Damon can see its numeric settings and an explanation of what was left out. Edits are disabled for that partial view.
+
+**Available here** lists what you can ask about. **Last reply** lists the sources included in that request. **Question only** means no additional sources were included.
+
+- “How are you, Damon?” uses your private conversation, relevant saved preferences, private rules and basic workspace labels. Damon is instructed to answer greetings directly. The first request leaves out fresh story text and reminder previews. Earlier private replies can still quote story material.
 - “What do you think of my last reply?” focuses on your latest story message. Ask for a comparison with earlier scenes or a Lorebook to bring in additional context.
 - Ask “Why isn’t my tracker updating?” to check update status. Ask “Check the active cast for missing NPCs” to compare tracker data with the story.
 - A standalone Lorebook review can read the entire requested book. In a Lorebook request, a title like `[CHAPTER 001]` identifies an entry. To include a transcript, ask “Compare the Lorebook entry [CHAPTER 001] with Chapter 3.” A focused story question looks for matching Lorebook excerpts and can return none.
@@ -29,7 +33,7 @@ You can leave a chapter open while asking about something else. Damon can answer
 - Try “Which extensions do I have?” or “Which controls are on my screen?” to inspect installed extensions and visible controls. “Where can I find Extensions?” adds an **Open Extensions** button. Damon can inspect labels, checkboxes and switches. Passwords and text fields stay out of this inspection. Share a draft through a selection.
 - From Home or another character chat, try “Read the Ryuken chapters and check when Sukuna first learned about Lee’s plans.” Name the character or saved title. Damon asks for clarification when several stories match. Use “Compare” to put two distinctly named stories side by side.
 - Open a Lorebook entry and ask “Does this entry contradict the last three chapters?” Damon reads the saved entry and the requested chapters of your active story. Save draft edits first. Right-clicking an object and choosing **Ask Damon** takes priority.
-- Ask about summary settings for a named chat to inspect saved values. Open that chat to change its settings, review its live tracker or use linked Memory tools. In an open group, a scene question can include the eight recent messages. Ask to read the entire group chat for the full transcript.
+- Ask about summary settings for a named chat to inspect saved values. Open that chat to change its settings, review its live tracker or use linked Memory tools. In an open group, a recent scene lookup can include excerpts from the last four messages. Ask to read the entire group chat for the full transcript.
 
 Your message appears as soon as you send it. Damon’s reply appears underneath. If you stop the request or it fails, your question returns to the composer when it’s empty. A draft you’ve started stays intact.
 
@@ -71,9 +75,9 @@ Choose **Mint**, **Olive**, **Gold** or **Rose** for your messages, or upload a 
 
 ### Choosing tools
 
-**Tools → Tool for next question** lets you choose a tool explicitly when a short follow-up could mean several things. Automatic tool selection works best with English requests.
+**Tools → Tool for next question** lets you choose a tool explicitly when a short follow-up could mean several things. Choosing a tool or attaching an item gives Damon that starting point directly. In automatic mode, he uses the conversation to decide what to check. For extension settings, Damon selects the extension and the prompt fields he needs. The initial request includes the names of those fields and leaves out their contents.
 
-Tell Damon what you want in your message. Each turn stands on its own.
+You can refer back to earlier replies. Approval applies only to the current request.
 
 - “Can you rewrite this Lorebook? Just asking.” invites an explanation. “Don’t do anything yet” keeps the request read-only.
 - “Show me two versions” gives you drafts for a selection. “Let’s go with the second option” replaces the selected text if the draft is still current. You send it yourself.
@@ -126,7 +130,7 @@ If only the final answer failed, the model can use the saved findings without re
 - Ask “Which chapters did you read?” to see the recorded coverage without spending model tokens. Damon counts full chapters separately from selected messages. Full coverage means the model received all eligible story messages. The record cannot show whether it noticed every detail.
 - Open **Review details → Reading history** to see which message numbers and Lorebook entries went into each successful request. **Saved findings** holds the section notes for reviews that needed multiple passes. The log and notes stay with their report until you clear the private conversation and are available across views.
 - Ask “Explain your findings about Chapter 6 without rereading the chapters.” For a specific earlier report, choose **Review details → Ask about this review**. The **Saved review only** chip applies to the next question. Remove it to return to ordinary requests.
-- You can discuss a completed review on any connection you select. A discussion uses at most one read-only model call. It uses the report, saved notes and shared conversation as space permits. If the context is too small for the report and notes together, Damon prioritizes the notes. If they still exceed the limit, increase the context or narrow the request. The findings describe the story at review time. Ask for a fresh read to check later changes.
+- You can discuss a completed review on any connection you select. Choosing **Ask about this review** uses one read-only model call. In ordinary conversation Damon can request a saved review in a second call. He uses the report, saved notes and shared conversation as space permits. If the context is too small for the report and notes together, Damon prioritizes the notes. If they still exceed the limit, increase the context or narrow the request. The findings describe the story at review time. Ask for a fresh read to check later changes.
 - Open **Citations** on a long list to see every verified message link, including links cited only in the section notes. Older reports retain their original source lists. Notes and links discarded by a previous version cannot be recovered from those reports.
 
 ## Personal memory
