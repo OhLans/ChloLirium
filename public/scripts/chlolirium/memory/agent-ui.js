@@ -1,4 +1,3 @@
-import { accountStorage } from '../../util/AccountStorage.js';
 import { bindTargets } from './targets.js';
 import { node, button, field, section, settingsCard } from './controls.js';
 import { routines, findRoutine, editRoutine } from './agent.js';
@@ -42,14 +41,10 @@ export function toolCard(card, p, { apply, session, read, signal, controls, refi
     card.append(button('Apply changes', () => apply(), true));
 }
 
-export function bindAgent(host, damon, { refresh, closePanel, busy, active }) {
-    const key = 'damon-permission';
-    let mode = accountStorage.getItem(key) === 'ask' ? 'ask' : 'review';
+export function bindAgent(host, damon, { closePanel, busy }) {
     const find = id => host.querySelector(id);
     const input = find('textarea#damon-input') || find('#mw-ask textarea');
     const strip = find('#damon-context');
-    const modes = host.querySelectorAll('[data-access]');
-    const access = document.getElementById('damon-mode');
     let target, queue, force, share = false, running = false;
     function fill(value) {
         if (input.value.trim() && input.value.trim() !== value) throw new Error('Finish your current question first.');
@@ -60,12 +55,6 @@ export function bindAgent(host, damon, { refresh, closePanel, busy, active }) {
         input.focus();
     }
     function sync() {
-        access.value = mode;
-        access.disabled = busy();
-        for (const b of modes) {
-            b.setAttribute('aria-pressed', String(mode === b.dataset.access));
-            b.disabled = busy();
-        }
         strip.replaceChildren();
         const chip = (title, action) => strip.append(button(title, () => { action(); sync(); }));
         if (target) chip(target.label.slice(0, 60) + ' ×', () => { target = null; });
@@ -169,15 +158,6 @@ export function bindAgent(host, damon, { refresh, closePanel, busy, active }) {
         }
     }
     find('#damon-memory').onclick = () => damon.settings('personal');
-    function setMode(next) {
-        if (busy()) return;
-        mode = next;
-        accountStorage.setItem(key, mode);
-        if (active()) active().access = mode;
-        refresh();
-    }
-    access.onchange = () => setMode(access.value);
-    for (const b of modes) b.onclick = () => setMode(b.dataset.access);
     const dismiss = bindTargets(host, selected => {
         if (busy() || !closePanel()) return;
         force = null;
@@ -188,7 +168,7 @@ export function bindAgent(host, damon, { refresh, closePanel, busy, active }) {
         input.focus();
     });
     sync();
-    return { sync, start, options, listRoutines, mode: () => mode, context: () => ({ target, share, force, routine: !!queue?.length }),
+    return { sync, start, options, listRoutines, context: () => ({ target, share, force, routine: !!queue?.length }),
         useReview(key, question) {
             if (busy() || queue?.length) throw new Error('Finish the current task before selecting a review.');
             target = { kind: 'review', key, label: 'Saved review only · ' + question };

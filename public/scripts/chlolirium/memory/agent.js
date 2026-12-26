@@ -80,7 +80,7 @@ export function taskFor(question, target, previous) {
     if (/\b(?:compare|cross[- ]?reference|check against)\b/i.test(question) && /\bchapters?\b/i.test(question)
         && /\b(?:lorebooks?|entries|entry)\b/i.test(question) && world_names.some(name => namedBook(question, name))) return 'books';
     if (/\b(?:investigat\w*|diagnos\w*|health check|audit|check)\b.*\b(?:memory system|memory(?! settings)|index|qdrant)\b|\b(?:check everything|health check|memory system)\b/i.test(question)) return 'diagnostic';
-    if (/\b(?:what was sent|inspect.*prompt|last (?:generation|prompt|reply)|actual prompt|keeps? (?:bringing|mentioning|repeating)|activated|injected|outside (?:the )?context|extra tokens|prompt inspector|prompt history)\b/i.test(question)) return 'prompt';
+    if (/\b(?:what was sent|inspect.*prompt|last (?:generation|prompt)|actual prompt|keeps? (?:bringing|mentioning|repeating)|activated|injected|outside (?:the )?context|extra tokens|prompt inspector|prompt history)\b/i.test(question)) return 'prompt';
     if (/\bflashbacks?\b/i.test(question) && /\b(?:create|make|edit|rewrite|draft|test|refine|replay|cues?|instructions|generate|add)\b/i.test(question)) return 'flashback';
     if (/\b(?:tracker|active cast|reconstruct (?:the )?timeline|relationship values|everyone.s thoughts|bonds?|missing NPCs?|sparks?)\b/i.test(question) && !/\bopen (?:the )?tracker\b/i.test(question)) return 'tracker';
     if (/\b(?:presets?|temperature|top[_ -]?p|frequency penalty|presence penalty|prompt block|writing.style instructions|repetitive|instructions? that (?:encourage|make)|model.+dialogue for my persona)\b/i.test(question)) return 'preset';

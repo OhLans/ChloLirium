@@ -9,9 +9,11 @@ import { trackerStory } from '../story-tracker/chronicle.js';
 import { observeConsolidation, observeSavedSummary, observeSummary, openAssistantSummary, openMemory } from '../memory-books/index.js';
 import { chatLabel, checkSession, nextChapter, observeChapter, preferences, storyIndex } from './story.js';
 import { settingLabels } from './assistant-settings.js';
+import { approvalChoice, discussion, routineChange } from './conversation.js';
 import { ask, applyProposal, chapterTurns, delegate } from './assistant.js';
 import { mountPersonal } from './personal-panel.js';
 import { mountDamon, messageBubble, widgetLabels } from './damon.js';
+import { showStatistics } from './statistics.js';
 import { reviewKey } from './research.js';
 import { renderAnswer } from './answer.js';
 import { approvalCard, showAgents, showRules } from './specialists.js';
@@ -615,12 +617,9 @@ function reviewDetails(body, item) {
     }
 }
 
-function replyHeader(receipt) {
+function replyHeader() {
     const header = node('div', '', 'mw-byline');
-    const provider = receipt?.provider === 'openrouter' ? 'OpenRouter' : receipt?.provider;
-    const label = receipt?.model || (receipt?.requested && 'Requested ' + receipt.requested);
-    const origin = [provider, label, reasoningLevels.get(receipt?.effort)].filter(Boolean).join(' · ');
-    header.append(node('strong', '✧  ' + damon.name(), 'mw-accent'), node('small', origin || 'Model not recorded'));
+    header.append(node('strong', '✧  ' + damon.name(), 'mw-accent'));
     return header;
 }
 
@@ -723,6 +722,7 @@ function showSection(section) {
         connections.replaceChildren();
         actions.replaceChildren();
     });
+    if (section !== 'statistics') find('#damon-statistics').replaceChildren();
     if (!section) return;
     if (!current || current.session && !sameRecallSession(current.session) || !current.session && recallSession()) {
         void load().catch(report);
@@ -730,6 +730,7 @@ function showSection(section) {
     }
     const session = activeAssistant();
     if (section === 'tools' && session?.assistant) agent.options(find('#damon-tool-list'), session);
+    if (section === 'statistics') showStatistics(find('#damon-statistics'), session);
     if (section === 'personal') personal.refresh();
     if (['agents', 'rules'].includes(section)) renderManagement(session, section);
     if (section !== 'connections') return;
@@ -810,7 +811,6 @@ function assistant({ session, index }, body) {
     if (!session.frontend && !index) return body.append(node('small', 'Reading chapters…'));
     if (!session.assistant) return body.append(node('small', session.loading ? 'Loading the assistant…' : 'Could not load the assistant. Reopen the widget to try again.'));
     const history = session.assistant.thread;
-    session.access = agent.mode();
     const count = session.visibleExchanges ?? 40;
     const visible = history.slice(-count);
     if (visible.length < history.length) body.append(button('Show earlier exchanges', () => {
@@ -827,64 +827,10 @@ function assistant({ session, index }, body) {
         previous = item.location;
         const local = item === session.outgoing || sameOrigin(session, item);
         prompts.transcript(body, item.reminders, local);
-        lastQuestion = messageBubble(true, item.question);
+        lastQuestion = messageBubble(true, item.choice || item.question);
         body.append(lastQuestion);
         if (item === session.outgoing) break;
-        body.append(messageBubble(false, replyHeader(item.receipt), renderAnswer(item)));
-        const usage = item.receipt?.usage;
-        if (usage) {
-            const info = section(body, usage.requests + (usage.requests === 1 ? ' request' : ' requests') + ' · ' +
-                (usage.estimated ? '≈' : '') + usage.tokens.toLocaleString() + ' tokens');
-            info.append(node('small', 'Context per request · ' + item.receipt.context.toLocaleString() +
-                (item.receipt.fallback ? ' (fallback)' : '')), node('small', 'Task budget · ' +
-                (usage.limit ? usage.limit.toLocaleString() : 'Unlimited')));
-            const { split } = usage;
-            if (split) {
-                const approx = split.estimated ? '≈' : '';
-                info.append(node('small', 'Input · ' + approx + split.input.toLocaleString()
-                    + '  /  Output · ' + approx + split.output.toLocaleString()));
-                const breakdown = section(info, 'Estimated input by source');
-                for (const [label, tokens] of Object.entries(split.shares)) {
-                    breakdown.append(node('small', label + ' · ≈' + tokens.toLocaleString()));
-                }
-                breakdown.append(node('small', 'Estimates use the size of each part of the request. Output includes reasoning when counted by the provider.'));
-            }
-            const scope = item.receipt.awareness;
-            if (scope) {
-                info.append(node('small', 'Private exchanges · ' + scope.exchangesIncluded + ' included, ' + scope.retainedExchanges + ' retained'));
-                if (scope.since) {
-                    const change = section(info, 'Since the previous request');
-                    const { changed, entered, left, baseline, rulesChanged, connectionChanged } = scope.since;
-                    if (baseline) change.append(node('small', baseline));
-                    const describe = value => String(value ?? 'None');
-                    const label = key => key[0].toUpperCase() + key.slice(1).replace(/[A-Z]/g, s => ' ' + s.toLowerCase());
-                    for (const [key, [before, now]] of Object.entries(changed ?? {})) {
-                        change.append(node('small', label(key) + ' · ' + describe(before) + ' → ' + describe(now)));
-                    }
-                    if (connectionChanged && !baseline) change.append(node('small', 'Damon connection changed'));
-                    if (rulesChanged) change.append(node('small', 'Voice or private rules changed'));
-                    if (changed && !Object.keys(changed).length && !rulesChanged && !connectionChanged) change.append(node('small', 'No observed screen or setting changes'));
-                    if (entered?.length) change.append(node('small', 'Entered context · #' + entered.join(', #')));
-                    if (left?.length) change.append(node('small', 'Left context · #' + left.join(', #')));
-                }
-                if (scope.historyPositions && scope.retainedExchanges) {
-                    const positions = numbers => numbers.map(n => '#' + n).join(', ');
-                    const trace = section(info, 'Conversation selection');
-                    trace.append(node('small', 'Numbered from the oldest exchange in the private log when you asked. Each number covers one question and answer.'));
-                    for (const change of scope.viewChanges ?? []) trace.append(node('small', change.view + ' from #' + change.from));
-                    trace.append(node('small', 'Included · ' + (positions(scope.historyPositions) || 'None')));
-                    const reasons = { scoped: 'Earlier memory setting', connection: 'Earlier connection filter',
-                        review: 'Earlier review filter', topic: 'Earlier topic filter', window: 'Earlier history limit', budget: 'Context limit' };
-                    for (const [reason, numbers] of Object.entries(scope.historyOmissions)) {
-                        trace.append(node('small', (reasons[reason] ?? reason) + ' · ' + positions(numbers)));
-                    }
-                }
-                if (item.receipt.matches?.length) info.append(node('small', 'Search matches · ' + item.receipt.matches.join(' · ')));
-                info.append(node('small', 'Linked chapters · ' + scope.linkedChapters + ' available. ' + scope.excerpts
-                    + ' excerpts and ' + scope.recentMessages + ' recent messages included.'));
-            }
-            if (item.parts && !item.readings?.length) info.append(node('small', 'Read in ' + item.parts + ' parts.'));
-        }
+        body.append(messageBubble(false, replyHeader(), renderAnswer(item)));
         reviewDetails(body, item);
         if (!local && !item.remote) continue;
         if (item.continuity && local) {
@@ -899,7 +845,7 @@ function assistant({ session, index }, body) {
             const list = section(body, 'Suggested fixes · ' + item.issues.length);
             for (const [i, issue] of item.issues.entries()) {
                 list.append(node('p', (i + 1) + '. ' + issue.title));
-                if (issue.settings && item === history.at(-1) && session.access !== 'ask') list.append(button('Review fix ' + (i + 1), () => prepareReview('Fix issue ' + (i + 1))));
+                if (issue.settings && item === history.at(-1) && !item.readOnly) list.append(button('Review fix ' + (i + 1), () => prepareReview('Fix issue ' + (i + 1))));
             }
         }
         if (item.citations?.length) {
@@ -925,7 +871,7 @@ function assistant({ session, index }, body) {
             const { progress, consolidation, draft, indexed, linked } = item.checklist;
             body.append(node('small', (indexed ?? '?') + ' of ' + linked + ' linked chapters indexed · current chapter is live'));
             body.append(node('small', progress.unsummarized + ' unsummarized · ' + (consolidation ?? []).map(c => c.available + '/' + c.required + (c.tier === 1 ? ' summaries' : ' arcs')).join(' · ')));
-            if (session.access !== 'ask' && item.task === 'prepare') {
+            if (!item.readOnly && item.task === 'prepare') {
                 const controls = node('div', '', 'mw-flex');
                 if (draft) controls.append(button('Draft missing summary · #' + draft.range.start + '–' + draft.range.end, async () => {
                     await syncAssistant(session, 'check');
@@ -968,14 +914,13 @@ function assistant({ session, index }, body) {
         }
         if (item.dismissed) body.append(node('small', 'Dismissed'));
         if (item.applied) body.append(node('small', item.delegated ? 'Run approved · ' + item.delegated : 'Changes applied'));
-        if (item === history.at(-1) && session.access !== 'ask' && item.proposal && !item.applied && !asking) body.append(proposalCard(session, item));
+        if (item === history.at(-1) && !item.readOnly && item.proposal && !item.applied && !asking) body.append(proposalCard(session, item));
     }
     return lastQuestion;
 }
 
 function render(newReply = false) {
     const session = activeAssistant();
-    if (session) session.access = agent.mode();
     agent?.sync();
     const index = current?.index;
     awareness?.update();
@@ -991,11 +936,17 @@ function render(newReply = false) {
     assistantOptions(session);
     agent.listRoutines(find('#damon-routine-list'));
     personal.render();
+    const statistics = find('#damon-statistics');
+    if (!drawer.hidden && !statistics.hidden) showStatistics(statistics, session);
+    else statistics.replaceChildren();
     if (!drawer.hidden && !find('[data-settings=connections]').hidden) showSection('connections');
-    find('#damon-progress')?.remove();
+    const status = find('#damon-progress');
+    status.hidden = !asking;
+    status.textContent = asking ? asking.status : '';
+    form.querySelector('button[type=submit]').hidden = !!asking;
+    form.querySelector('.stop').hidden = !asking;
     find('#damon-resume')?.remove();
-    if (asking) form.before(asking.panel);
-    else if (assistantReady(session) && session.assistant.reading) form.before(resumePanel(session));
+    if (!asking && assistantReady(session) && session.assistant.reading) form.before(resumePanel(session));
     form.hidden = !assistantReady(session);
     const hint = find('[data-damon-status]');
     hint.hidden = !form.hidden;
@@ -1117,7 +1068,7 @@ function renderManagement(session, section) {
     const panel = find('#damon-' + section);
     if (!assistantReady(session) || busy()) return panel.replaceChildren(node('small', 'Waiting for the assistant…'));
     const stage = async (question, proposal) => {
-        if (activeAssistant() !== session || busy() || session.access === 'ask') throw new Error('Switch to Review first.');
+        if (activeAssistant() !== session || busy()) throw new Error('Wait for the current request to finish.');
         checkAssistant(session);
         session.applying = true;
         try {
@@ -1134,7 +1085,7 @@ function renderManagement(session, section) {
 }
 
 function resumePanel(session) {
-    const { stamp, question, steps, total, access } = session.assistant.reading;
+    const { stamp, question, steps, total } = session.assistant.reading;
     const panel = node('div');
     panel.id = 'damon-resume';
     const count = Math.min(steps.length, total);
@@ -1150,7 +1101,6 @@ function resumePanel(session) {
         if (!available()) return;
         const input = form.querySelector('textarea');
         if (input.value.trim() && input.value.trim() !== question) throw new Error('Save or clear your other draft before resuming.');
-        if (session.access !== access) throw new Error('Switch to ' + access + ' mode to resume this review.');
         input.value = question;
         form.requestSubmit();
     }, true);
@@ -1168,40 +1118,33 @@ function resumePanel(session) {
     return panel;
 }
 
-// Keep progress and Stop reachable even when the conversation is collapsed.
-function assistantJob(initial) {
-    const controller = new AbortController();
-    const panel = node('div');
-    panel.id = 'damon-progress';
-    const status = node('span', initial);
-    status.setAttribute('role', 'status');
-    const source = node('small', '', 'damon-reading-source');
-    const usage = node('small');
-    const bar = node('progress');
-    bar.setAttribute('aria-label', 'Reading progress');
-    const stop = button('Stop', () => controller.abort());
-    panel.append(status, stop, source, usage, bar);
-    function progress(message, state) {
-        if (message) {
-            status.textContent = message;
-            source.textContent = source.title = state?.source ?? '';
-        }
-        if (state?.total) {
-            bar.max = state.total;
-            bar.value = state.done;
-        } else if (message) bar.removeAttribute('value');
-        if (state?.requests === 1 && !state.tokens && !bar.hasAttribute('value')) status.textContent = 'Waiting for the reply…';
-        if (state?.requests) usage.textContent = 'Request ' + state.requests + ' · ' + (state.estimated ? '≈' : '') +
-            state.tokens.toLocaleString() + (state.limit ? ' / ' + state.limit.toLocaleString() : '') + ' tokens used';
-    }
-    return { controller, panel, progress };
+// The live status stays above the conversation. Stop takes the place of Send
+// without interrupting the next draft or moving the text field.
+function assistantJob() {
+    const name = damon.name();
+    const typing = name + ' is typing…';
+    const job = {
+        controller: new AbortController(),
+        status: typing,
+        progress(message, state) {
+            if (!message || asking !== job) return;
+            const source = state?.source ?? message;
+            const reading = /reading|sources|restoring|checking|using saved|running|combining/i.test(message);
+            job.status = !reading ? typing
+                : /lorebook|entries/i.test(source) ? name + ' is checking your lorebook…'
+                    : /chapter|chat|scene|excerpts/i.test(source) ? name + ' is reading your chat…'
+                        : name + ' is reviewing the details…';
+            find('#damon-progress').textContent = job.status;
+        },
+    };
+    return job;
 }
 
 async function decide(session, item, consent) {
-    if (activeAssistant() !== session || busy() || session.access === 'ask' || session.assistant.thread.at(-1) !== item) return;
+    if (activeAssistant() !== session || busy() || item.readOnly || session.assistant.thread.at(-1) !== item) return;
     checkAssistant(session);
     const change = item.proposal.change;
-    const job = asking = assistantJob('Checking review…');
+    const job = asking = assistantJob();
     const signal = AbortSignal.any([session.signal, job.controller.signal]);
     render();
     try {
@@ -1226,52 +1169,84 @@ async function send(event, request, reminder) {
     }
     const owner = current;
     const { index, controller } = owner;
-    const options = workspaceOptions(awareness.snapshot(), question, agent.context());
+    // A quick reply belongs to the prompt, even if a separate draft already
+    // has a selection, a tool or a pending routine attached to it.
+    const options = reminder ? { view: awareness.snapshot() } : workspaceOptions(awareness.snapshot(), question, agent.context());
     if (reminder?.kind === 'flash') options.reminderId = reminder.id;
     checkAssistant(session);
     prompts.cancel();
-    const job = assistantJob('Asking ' + damon.name() + '…');
+    const job = assistantJob();
     const signal = AbortSignal.any([controller.signal, job.controller.signal]);
     const location = session.group || session.file || 'Home';
-    session.outgoing = { question, location, signal, reminders: request && !reminder ? [] : prompts.capture(reminder) };
+    session.outgoing = { question, choice: reminder?.label, location, signal, reminders: request && !reminder ? [] : prompts.capture(reminder) };
+    const checkpoint = session.assistant.reading;
+    session.access = discussion(question) || (checkpoint?.question === question && checkpoint.access === 'ask') ? 'ask' : 'review';
     asking = job;
-    input.value = '';
-    input.style.height = '';
+    if (!reminder) {
+        input.value = '';
+        input.style.height = '';
+    }
     damon.show('history');
     render();
     try {
+        const last = session.assistant.thread.at(-1);
+        const choice = !request && !options.target && !options.routine && session.access !== 'ask' && last && !last.applied && !last.readOnly
+            && sameOrigin(session, last) ? approvalChoice(question, last.proposal) : undefined;
+        if (choice !== undefined) {
+            await applyProposal(session, last, damon, choice);
+            const answer = last.proposal.tool === 'writing' ? 'Updated the draft in your composer.' : 'Changes applied.';
+            await syncAssistant(session, 'append', { reply: { question, answer, sources: [], readOnly: true, receipt: { provider: 'Local action' } } }, signal);
+            return;
+        }
         await ask(session, question, index, options.book || selectedBook(session), signal, job.progress, damon, options);
         signal.throwIfAborted();
-        agent.sent(question);
+        if (!reminder) agent.sent(question);
         const item = session.assistant.thread.at(-1);
-        const patch = item?.proposal;
-        const routine = patch?.widget || (patch?.changes && Object.keys(patch.changes).every(key => ['interval', 'creation'].includes(key))
-            && patch.changes.creation !== 'auto' && patch.before.creation !== 'auto');
-        if (session.access === 'act' && routine && /\b(set|turn|move|make|change|switch|remind|enable|disable|adjust|increase|reduce)\b/i.test(question)
-            && !/\?|\b(?:never|not|don.t|without|only explain|why|how|should|if|review|suggest|would|could)\b/i.test(question)) {
+        if (!request && !options.routine && !options.target && session.access !== 'ask' && !item?.readOnly && routineChange(question, item?.proposal)) {
             await applyProposal(session, item, damon);
         }
     } catch (error) {
-        if (current === owner) agent.pause();
+        if (!reminder && current === owner) agent.pause();
         if (session.outgoing && !request && current === owner && !input.value) input.value = question;
         throw error;
     } finally {
+        delete session.access;
         const saved = !session.outgoing;
         delete session.outgoing;
         if (current === owner) {
             asking = false;
             render(saved);
-            agent.advance(session.assistant.thread.at(-1));
+            if (!reminder) agent.advance(session.assistant.thread.at(-1));
+        }
+    }
+}
+
+// A reminder answer is part of the private transcript even when the action
+// needs no model. Do not send or clear a draft that is still in the composer.
+async function recordChoice(session, reminder, question, answer) {
+    if (busy() || session !== activeAssistant()) return false;
+    checkAssistant(session);
+    session.applying = true;
+    try {
+        const reply = { question, answer, localReply: true, readOnly: true, sources: [],
+            reminders: prompts.capture(reminder), receipt: { provider: 'Local reminder' } };
+        await syncAssistant(session, 'append', { reply }, session.signal);
+        return true;
+    } finally {
+        session.applying = false;
+        if (activeAssistant() === session) {
+            damon.show('history');
+            render(true);
         }
     }
 }
 
 function prepareReview(question, reminder) {
     if (busy() || !assistantReady(activeAssistant())) throw new Error('Wait for Damon to finish loading.');
-    if (form.querySelector('textarea').value.trim()) throw new Error('Finish your current question first.');
+    if (!reminder && form.querySelector('textarea').value.trim()) throw new Error('Finish your current question first.');
     const prompt = reminder?.kind === 'flash' ? 'Check only this passage against the Flashback Lorebook?' : question;
     if (!confirm(prompt + '\n\nSend this request to ' + damon.name() + '? This may use model tokens.')) return false;
-    agent.clear();
+    if (!reminder) agent.clear();
     if (visible()) close();
     if (host.hidden || host.querySelector('.widget').hidden) damon.open('history');
     return send(null, question, reminder);
@@ -1286,6 +1261,7 @@ function bind() {
     form = find('#mw-ask');
     personal = mountPersonal(find('#damon-personal'), find('#damon-memory'), activeAssistant);
     find('#damon-clear').onclick = () => clearConversation(activeAssistant()).catch(report);
+    form.querySelector('.stop').onclick = () => asking?.controller.abort();
     form.addEventListener('submit', event => send(event).catch(report));
     form.addEventListener('keydown', event => {
         if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.target.matches('textarea')) {
@@ -1308,10 +1284,10 @@ function bind() {
     find('[data-damon=history]').addEventListener('click', event => {
         if (event.currentTarget.getAttribute('aria-expanded') === 'false') void refreshHistory().catch(report);
     });
-    prompts = suggestions(host, activeAssistant, busy, prepareReview, damon.name);
+    prompts = suggestions(host, activeAssistant, busy, prepareReview, damon.name, recordChoice);
     observeSavedSummary((...args) => void prompts.summary(...args).catch(report));
     awareness = bindWorkspace(host, activeAssistant);
-    agent = bindAgent(host, damon, { refresh: render, active: activeAssistant,
+    agent = bindAgent(host, damon, {
         busy, closePanel: () => { if (visible()) close(); return !visible(); } });
     root.addEventListener('click', handleClick);
     host.addEventListener('click', handleClick);

@@ -22,8 +22,7 @@ function settingsPanel(group, settings, save) {
         corrections.disabled = !enabled.checked || mode.value === 'explicit';
         hint.textContent = !enabled.checked ? 'Learning and recall are paused. Saved entries stay here.'
             : mode.value === 'review' ? 'Review suggestions before Damon uses them.'
-                : (mode.value === 'auto' ? 'Save direct preferences automatically.' : 'Only learn when you say “Remember that…” or add an entry here.')
-                + ' In Ask mode, suggestions still need approval.';
+                : (mode.value === 'auto' ? 'Save direct preferences automatically.' : 'Only learn when you say “Remember that…” or add an entry here.');
     };
     enabled.onchange();
 }

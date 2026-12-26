@@ -69,7 +69,7 @@ export function destinations(session) {
 export function whereabouts(session, view) {
     const { character, persona, story, group, panel, section, book, uid } = view || {};
     return { character, persona, story, group, panel, section, book, uid, chapter: session.file,
-        access: session.access, lorebooks: destinations(session) };
+        lorebooks: destinations(session) };
 }
 
 // Bind the inbox item to a particular version of a turn. Never persist the
@@ -122,12 +122,11 @@ export function localAnswer(question, session, view, thread, dialogue = thread) 
             usage.requests + (usage.requests === 1 ? ' call.' : ' calls.'), ...largest, ...new Set([...consulted, ...sources])].join('\n');
     }
     if (/^(?:who are you|what (?:can you do|tools (?:can you use|do you have)|do you have access to|are you doing))(?: here| right now| in this chat)?[?!. ]*$/i.test(question)) {
-        const mode = session.access === 'ask' ? 'Ask mode is read-only.' : 'I’ll show you each continuity edit before saving it.';
-        return 'I’m your private assistant in ChloLirium. I can inspect open panels, find and read saved chats, expand a draft, check continuity, edit Lorebooks, help with extensions and create or run agents. ' + mode;
+        return 'I’m your private assistant in ChloLirium. I can inspect open panels, find and read saved chats, expand a draft, check continuity, edit Lorebooks, help with extensions and create or run agents. Tell me when you only want to discuss an idea. I’ll show you each continuity edit before saving it.';
     }
     if (/^(?:hey,? damon[,! ]+)?(?:where are (?:we|you|we at)(?: right now)?|(?:what|which) (?:character|chat|chapter|story|panel|lorebooks?|books?|mode) (?:am i|are (?:we|you)|is (?:open|active|linked)|are (?:linked|connected|active))(?: (?:in|on|using|working on|looking at|with|for this (?:story|chat)|right now|currently|now))*|what(?:'s| is) (?:my |the )?(?:current|active) (?:chat|story|chapter|character|mode|workspace))[?!. ]*$/i.test(question)) {
-        const { character, panel, chapter, lorebooks, access } = whereabouts(session, view);
-        const here = [session.frontend ? 'Home' : character, chapter, panel, access].filter(Boolean).join(' · ');
+        const { character, panel, chapter, lorebooks } = whereabouts(session, view);
+        const here = [session.frontend ? 'Home' : character, chapter, panel].filter(Boolean).join(' · ');
         return session.frontend ? here : here + '\nMain — ' + (lorebooks.main || 'unassigned')
             + '\nStory Memory — ' + (lorebooks.memory || 'unassigned') + '\nFlashbacks — ' + (lorebooks.flash || 'unassigned');
     }

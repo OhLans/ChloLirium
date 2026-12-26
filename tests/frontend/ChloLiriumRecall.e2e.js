@@ -299,9 +299,10 @@ test('assistant edits and summarization require approval, and stale summaries st
     await page.locator('#damon-settings [data-section=context]').click();
     await page.getByLabel('Assistant Lorebook').selectOption('Orchard');
     await page.locator('[data-damon=close]').click();
-    await panel.getByLabel('Ask Damon').fill('Can you edit Gift to make it shorter?');
+    await panel.getByLabel('Ask Damon').fill('Please edit Gift to make it shorter.');
     await panel.getByLabel('Send to assistant').click();
-    await expect(panel.locator('.mw-byline')).toContainText('OpenRouter · Requested qa/memory');
+    await expect(panel.locator('.mw-byline')).toContainText('Damon');
+    await checkReceipt(page, 'OpenRouter · Requested qa/memory');
     await panel.getByText('Review Lorebook edit').click();
     await expect(panel.locator('#mw-details')).toContainText(revised);
     expect((await read())[0].content).not.toBe(revised);
@@ -393,7 +394,6 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await general.getByText('Continuity', { exact: true }).click();
             await general.getByLabel('Main Lorebook for this chapter').selectOption('Orchard');
             await closeDamonSettings(page, device);
-            await panel.locator('[data-access=review]').click();
             await panel.getByLabel('Ask Damon').fill('Check this chapter for lorebook continuity.');
             const send = panel.getByLabel('Send to assistant');
             await send.click();
@@ -514,7 +514,6 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
                     ? [{ kind: 'edit', target: 'main', uid: '0', index: 'summary', before: original, after: original + ' They picked apples.', why: 'Completed.' }]
                     : [{ kind: 'flashback', title: 'The key', era: 'Last spring', when: 'A brass key', index: 0, why: 'Earlier visit.', after: 'Last spring. They lost a key.' }] };
             });
-            await panel.locator('[data-access=act]').click();
             const request = async question => {
                 await panel.getByLabel('Ask Damon').fill(question);
                 await panel.getByLabel('Send to assistant').click();
@@ -548,8 +547,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             expect(added.constant).toBe(false);
         });
 
-        test(device === 'phone' ? 'minimized Damon docks in Chat controls and restores the draft'
-            : 'minimized Damon moves without reopening and remembers its own position', async ({ page }) => {
+        test('minimized Damon preserves drafts and uses the correct position on restore', async ({ page }) => {
             const host = await openDamon(page, false);
             const minimize = host.getByLabel('Minimize assistant');
             const mini = host.getByLabel('Restore assistant');
@@ -898,7 +896,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             const save = async () => {
                 await settings.getByText('Save context').click();
                 await expect(settings.getByText('Context saved')).toBeVisible();
-                await settings.getByLabel('Close assistant settings').click();
+                await closeDamonSettings(page, device);
                 await expect(settings).toBeHidden();
             };
             await openDamonSettings(page);
@@ -920,9 +918,9 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await save();
             const resume = host.getByRole('button', { name: 'Resume', exact: true });
             await resume.click();
-            await expect(host.getByText('Reading part 2 of 2…')).toBeVisible();
+            await expect(host.locator('#damon-progress')).toBeVisible();
             await expect.poll(() => calls.length).toBe(2);
-            await expect(host.locator('#damon-progress')).toContainText('Chapter 03');
+            await expect(host.locator('#damon-progress')).toContainText(/Damon is (reading|reviewing)/);
             await expect(host.locator('#damon-log .from-user')).toHaveText(question);
             await host.getByRole('button', { name: 'Stop', exact: true }).click();
             await expect(input).toHaveValue(question);
@@ -938,14 +936,16 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             expect(await host.locator('#damon-resume').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
             await resume.click();
             await expect(host.locator('.mw-answer')).toHaveText('Verified result');
-            await expect(host.locator('.mw-byline')).toContainText('Very High');
+            await expect(host.locator('.mw-byline')).not.toContainText('Very High');
             expect(calls.map(call => call.stage)).toEqual(['section', 'section', 'section', 'synthesis', 'synthesis', 'synthesis']);
             expect(calls.at(-1).revisited).toMatchObject([{ file, index: 1 }]);
             await expect(host.getByRole('button', { name: 'Chapter 03 · #1', exact: true })).toBeVisible();
             await expect(host.getByText('Private note')).toHaveCount(0);
-            await host.getByText(/4 requests ·/).click();
-            await expect(host.getByText(/Context per request · 100.000/)).toBeVisible();
-            await expect(host.getByText('Task budget · Unlimited')).toBeVisible();
+            const stats = await statistics(page);
+            await expect(stats).toContainText('Very High');
+            await expect(stats.getByText(/4 requests ·/)).toBeVisible();
+            await expect(stats.getByText(/Context per request · 100.000/)).toBeVisible();
+            await expect(stats.getByText('Task budget · Unlimited')).toBeVisible();
             expect(requests).toHaveLength(0);
         });
 
@@ -1182,9 +1182,8 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await page.locator('#damon-settings [data-section=context]').click();
             await share.uncheck();
             await expect(share).toBeEnabled();
-            await page.locator('[data-damon=close]').click();
-            const byline = panel.locator('.mw-byline');
-            await expect(byline).toContainText('ChatGPT · example-actual');
+            await closeDamonSettings(page, device);
+            await checkReceipt(page, 'ChatGPT · example-actual');
             // A tab opened before model selection may save stale global preferences.
             await page.evaluate(async stale => {
                 const { getRequestHeaders } = await import('/script.js');
@@ -1195,7 +1194,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await openChat(page);
             await openDamon(page);
             await expect(picker).toHaveText('ChatGPT · Example');
-            await expect(byline).toContainText('ChatGPT · example-actual');
+            await checkReceipt(page, 'ChatGPT · example-actual');
             await input.fill(question);
             await panel.getByLabel('Send to assistant').click();
             await expect(page.getByText(/ChatGPT usage limit reached/)).toBeVisible();
@@ -1215,7 +1214,7 @@ for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['p
             await panel.getByLabel('Assistant connection').selectOption('');
             await panel.getByText('Use for all Damon conversations').click();
             await expect(picker).toHaveText('Current chat connection');
-            await expect(byline).toContainText('ChatGPT · example-actual');
+            await checkReceipt(page, 'ChatGPT · example-actual');
             // Another tab opts back in. Stop before a stale tab can send to the previous route.
             const chooseInOtherTab = plan => page.evaluate(async plan => {
                 const { recallSession } = await import('/scripts/chlolirium/recall/generation.js');
@@ -1855,6 +1854,7 @@ test('Memory and Damon keep the standard drawer width and slide without moving c
 
 async function openDamonSettings(page, section = 'general') {
     const drawer = page.locator('#damon-settings');
+    if (await page.locator('#damon-settings[hidden]').count()) await expect(drawer).toBeHidden();
     if (!await drawer.isVisible()) {
         await openTool(page, 'damon');
     }
@@ -1864,10 +1864,21 @@ async function openDamonSettings(page, section = 'general') {
     return drawer;
 }
 
+async function statistics(page) {
+    return (await openDamonSettings(page, 'statistics')).locator('#damon-statistics');
+}
+
+async function checkReceipt(page, text) {
+    await expect(await statistics(page)).toContainText(text);
+    await closeDamonSettings(page, page.viewportSize().width < 700 ? 'phone' : 'desktop');
+}
+
 async function closeDamonSettings(page, device) {
     await page.getByLabel('Close assistant settings').click();
+    await expect(page.locator('#damon-settings')).toBeHidden();
     // The phone returns to the sidebar when a section closes.
-    if (device === 'phone') await page.locator('#cm-sidebar').getByRole('button', { name: 'Close menu' }).tap();
+    const close = page.locator('#cm-sidebar:not([inert])').getByRole('button', { name: 'Close menu' });
+    if (device === 'phone' && await close.isVisible()) await close.click();
 }
 
 async function restoreDamon(page, host) {
@@ -2323,6 +2334,87 @@ async function agentFixture(page, respond) {
 }
 
 for (const width of [1440, 390]) {
+    test('Damon keeps quick replies local and retrieves evidence in stages at ' + width, async ({ page }) => {
+        test.setTimeout(150_000);
+        await page.setViewportSize({ width, height: 860 });
+        const { panel, ask, inputs } = await agentFixture(page, input => {
+            if (input.question.startsWith('How are you')) return { lookup: 'recent scene' };
+            if (input.question.startsWith('Can you rewrite')) return { proposal: { widget: { side: 'right' } } };
+            if (input.stage === 'widget') return { proposal: { widget: { side: 'right' } } };
+            if (input.question === 'Why is that happening?') {
+                if (!input.readResult) return { lookup: 'interface' };
+                if (input.readResult === 'interface') return { lookup: 'recent scene' };
+                if (input.readResult === 'recent scene') return { lookup: 'lorebook entries' };
+                return { answer: 'Compared the sources.', lookup: 'recent scene' };
+            }
+            return {};
+        });
+        await expect(panel.locator('[data-access]')).toHaveCount(0);
+        const drawer = await openDamonSettings(page);
+        await expect(drawer.getByLabel('Total task budget')).toHaveValue('unlimited');
+        await closeDamonSettings(page, width === 390 ? 'phone' : 'desktop');
+        const log = panel.locator('#damon-log');
+        const input = panel.getByLabel('Ask Damon');
+        const slot = panel.locator('#damon-suggestion');
+        await page.evaluate(async () => {
+            const ctx = SillyTavern.getContext();
+            ctx.chatMetadata.chloMemory = { flashbook: 'Orchard' };
+            ctx.chat.push({ name: 'Author', is_user: true, mes: 'I flashed back to the day of the storm. She opened the locked kitchen door and found three small boxes. I ran for the telephone and called my father. He arrived with the key just as the first window broke. The blue tin was missing.' });
+            await (await import('/script.js')).saveChatConditional();
+            await ctx.eventSource.emit(ctx.eventTypes.GENERATION_ENDED);
+        });
+        await expect(slot).toContainText('three small boxes');
+        await input.fill('My unfinished question');
+        await slot.getByText('Later', { exact: true }).click();
+        await expect(log.locator('.from-user')).toHaveText('Later');
+        await expect(input).toHaveValue('My unfinished question');
+        await expect(slot).toBeHidden();
+        expect(inputs).toHaveLength(0);
+        await page.reload();
+        await openChat(page);
+        await openDamon(page);
+        await expect(log.locator('.from-user')).toHaveText('Later');
+        await expect(log.locator('.damon-reminder')).toHaveCount(1);
+        await expect(slot).toBeHidden();
+        await openDamonSettings(page, 'context');
+        await drawer.getByLabel('Assistant Lorebook').selectOption('Orchard');
+        await closeDamonSettings(page, width === 390 ? 'phone' : 'desktop');
+        const hello = await ask('How are you, Damon?');
+        expect(inputs).toHaveLength(1);
+        expect(hello.history[0].question).toBe('Later');
+        expect(hello.availableReads).toBeUndefined();
+        expect(JSON.stringify(hello)).not.toMatch(/three small boxes|should we cook/);
+        const hold = await ask('Can you rewrite this lorebook? Don’t do anything yet, just asking.');
+        expect(hold.mode).toBe('ask');
+        expect(hold.books).toBeUndefined();
+        await expect(log.getByText('Apply to widget')).toHaveCount(0);
+        const reply = await ask('What do you think of my last reply?');
+        expect(reply.recent).toHaveLength(1);
+        expect(reply.recent[0].user).toBe(true);
+        expect(reply.profiles).toBeUndefined();
+        expect(reply.entries).toBeUndefined();
+        expect(JSON.stringify(reply)).not.toContain('should we cook');
+        await ask('Move your widget to the right.');
+        await expect(log.getByText('Changes applied')).toBeVisible();
+        await input.fill('Why is that happening?');
+        await panel.getByLabel('Send to assistant').click();
+        await expect(log).toContainText('Compared the sources.');
+        const barBottom = await page.evaluate(() => document.querySelector('#chlo-mobile .cm-edge')?.getBoundingClientRect().bottom ?? 0);
+        expect((await panel.boundingBox()).y).toBeGreaterThanOrEqual(barBottom - 1);
+        const steps = inputs.slice(4);
+        expect(steps.map(row => row.readResult)).toEqual([undefined, 'interface', 'recent scene', 'lorebook entries']);
+        expect(steps[0].recent).toBeUndefined();
+        expect(steps[1].awareness.frontend.drawers).toBeDefined();
+        expect(steps[2].recent.at(-1).text).toContain('three small boxes');
+        expect(steps[3].entries.some(row => row.title === 'Gift')).toBe(true);
+        await expect(log).not.toContainText('requests ·');
+        const stats = await statistics(page);
+        await expect(stats).toContainText('4 requests');
+        await stats.getByLabel('Exchange').selectOption('0');
+        await expect(stats).toContainText('No model request');
+        expect(await stats.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    });
+
     test('Damon keeps reminders and outgoing messages in conversation order at ' + width, async ({ page }) => {
         test.setTimeout(125_000);
         await page.setViewportSize({ width, height: 860 });
@@ -2356,6 +2448,9 @@ for (const width of [1440, 390]) {
             await expect.poll(() => calls.length).toBe(1);
             await expect(log.locator('.from-user')).toHaveText(question);
             await expect(log.locator('.from-user')).toBeInViewport({ ratio: 1 });
+            await expect(panel.locator('#damon-progress')).toHaveText('Damon is typing…');
+            await expect(panel.locator('#damon-progress')).toBeInViewport();
+            await expect(panel.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
             await expect(messages).toHaveCount(2);
             await expect(messages.first()).toContainText('three small boxes');
             await expect(slot).toBeHidden();
@@ -2375,21 +2470,25 @@ for (const width of [1440, 390]) {
         await expect(input).toHaveValue('My next draft');
         await expect(panel.getByText(/Possible scene from the past/)).toHaveCount(1);
         await log.getByText('Dismiss', { exact: true }).click();
-        await expect(log.getByText('Check flashback')).toHaveCount(0);
+        await expect(log.getByRole('button', { name: 'Check flashback' })).toHaveCount(0);
         await expect(messages.first()).toContainText('three small boxes');
+        await expect(messages.nth(3)).toHaveText('Dismiss');
+        await expect(input).toHaveValue('My next draft');
         await page.reload();
         await openChat(page);
         await openDamon(page);
-        await expect(messages).toHaveCount(3);
+        await expect(messages).toHaveCount(5);
         await expect(messages.first()).toContainText('Possible scene from the past');
         await expect(messages.first()).toContainText('three small boxes');
         await expect(messages.nth(1)).toHaveText(question);
-        await expect(messages.last()).toContainText('Here is my reply.');
-        await expect(panel.getByText('Check flashback')).toHaveCount(0);
+        await expect(messages.nth(2)).toContainText('Here is my reply.');
+        await expect(messages.nth(3)).toHaveText('Dismiss');
+        await expect(messages.last()).toContainText('I’ll leave this one alone.');
+        await expect(panel.getByRole('button', { name: 'Check flashback' })).toHaveCount(0);
         expect(calls).toHaveLength(1);
         const payload = JSON.parse(calls[0].messages.at(-1).content);
-        expect(payload.awareness.reminders[0].preview).toContain('three small boxes');
-        expect(payload.awareness.reminders[0].key).toBeUndefined();
+        expect(payload.awareness.reminders).toBeUndefined();
+        expect(JSON.stringify(payload)).not.toContain('three small boxes');
         expect(payload.passages).toBeUndefined();
     });
 
@@ -2479,24 +2578,22 @@ test('Damon offers eligible Memory plan routes for review, then rechecks them be
     expect(await assignment()).toBe(routeId);
 });
 
-test('Damon tools respect permissions, target a selection, and discard edits to stale drafts', async ({ page }) => {
-    const { ask, panel } = await agentFixture(page, () => ({ proposal: { variants: ['golden'] } }));
+test('Damon tools respect discussion requests, target a selection, and discard edits to stale drafts', async ({ page }) => {
+    const { ask, panel } = await agentFixture(page, input => ({ proposal: { variants: input.question.includes('two versions') ? ['golden', 'pink'] : ['golden'] } }));
     const composer = page.locator('#send_textarea');
     await composer.fill('A green apple');
     const attach = async () => {
-        await composer.evaluate(el => el.setSelectionRange(2, 7));
+        await composer.evaluate(el => el.setSelectionRange(2, el.value.lastIndexOf(' ')));
         await composer.dispatchEvent('contextmenu', { clientX: 250, clientY: 300 });
         await page.locator('#damon-target').click();
     };
     await attach();
-    await panel.locator('[data-access=ask]').click();
-    const first = await ask('Translate the selection.');
+    const first = await ask('Translate the selection. Don\'t change anything yet, just asking.');
     expect(first.selection).toBe('green');
     expect(first.recent).toBeUndefined();
     expect(first.profiles).toBeUndefined();
     expect(first.workspace).toBeUndefined();
     expect(first.mode).toBe('ask');
-    await panel.locator('[data-access=act]').click();
     await expect(panel.getByText('Replace selection')).toHaveCount(0);
     await attach();
     await ask('Rewrite it.');
@@ -2504,6 +2601,13 @@ test('Damon tools respect permissions, target a selection, and discard edits to 
     await panel.getByText('Replace selection').click();
     await expect(composer).toHaveValue('A golden apple');
     await expect(panel.getByText('Changes applied')).toBeVisible();
+    await attach();
+    await ask('Show me two versions.');
+    await expect(composer).toHaveValue('A golden apple');
+    await panel.getByLabel('Ask Damon').fill('Let’s go with the second option.');
+    await panel.getByLabel('Send to assistant').click();
+    await expect(composer).toHaveValue('A pink apple');
+    await expect(panel.locator('.mw-answer').last()).toContainText('Updated the draft');
     await attach();
     await ask('Rewrite it again.');
     await composer.fill('Keep this!');
@@ -2530,7 +2634,6 @@ test('Damon tools review book changes, retain the roleplay model and run a named
         if (input.stage === 'tool-routine') return { proposal: { routine: { name: 'Evening', steps: ['Check everything.', 'Prepare next chapter.'] } } };
         return { proposal: { settings: { interval: 35 } } };
     });
-    await panel.locator('[data-access=act]').click();
     const first = await ask('Edit keywords and add dividers to the Orchard lorebook.');
     expect(first.books[0].entries).toHaveLength(2);
     expect(JSON.parse(await readFile(file, 'utf8')).entries[0].key).toEqual(['blue tin']);
@@ -2715,7 +2818,7 @@ for (const width of [1440, 390]) {
         await openDamonSettings(page);
         await page.locator('#damon-settings [data-section=context]').click();
         await page.getByLabel('Assistant Lorebook').selectOption('Orchard');
-        await page.locator('[data-damon=close]').click();
+        await closeDamonSettings(page, width === 390 ? 'phone' : 'desktop');
         const story = await ask('Does the Archivist know about the blue tin?');
         expect(story.recent[0].text).toContain('should we cook');
         expect(story.entries.map(e => e.title)).toEqual(['Gift']);
@@ -2726,7 +2829,7 @@ for (const width of [1440, 390]) {
         });
         const hello = await ask('Good morning, Damon! :D');
         expect(hello.history).toEqual([{ question: story.question, answer: 'Agent result 1' }]);
-        expect(Object.keys(hello).sort()).toEqual(['availableReads', 'awareness', 'history', 'mode', 'question', 'stage']);
+        expect(Object.keys(hello).sort()).toEqual(['awareness', 'history', 'mode', 'question', 'stage']);
         expect(hello.awareness.historyOmissions).toEqual({});
         expect(hello.awareness.screen.story).toBe('Chapter 03');
         await expect(panel.getByLabel('Current context')).toHaveText('Chapter 03');
@@ -2735,6 +2838,7 @@ for (const width of [1440, 390]) {
         await panel.getByLabel('Current context').click();
         const color = await ask('Could you change my accent color?');
         expect(color.appearance).toBeDefined();
+        expect(color.mode).toBe('ask');
         expect(color.settings).toBeUndefined();
         expect(reads).toEqual([]);
         const review = await ask('Check the Orchard lorebook for duplicates.');
@@ -2861,9 +2965,10 @@ for (const width of [1440, 390]) {
         expect(audit.history[7].question).toContain('cooking');
         expect(JSON.stringify(audit)).not.toMatch(/should we cook|Orchard/);
         const log = panel.locator('#damon-log');
-        await log.getByText(/1 request ·/).last().click();
-        await log.getByText('Conversation selection', { exact: true }).last().click();
-        await expect(log.getByText('Included · #1, #2, #3, #4, #5, #6, #7, #8', { exact: true })).toBeVisible();
+        await expect(log).not.toContainText('Conversation selection');
+        const stats = await statistics(page);
+        await stats.getByText('Conversation selection', { exact: true }).click();
+        await expect(stats.getByText('Included · #1, #2, #3, #4, #5, #6, #7, #8', { exact: true })).toBeVisible();
     });
 }
 
@@ -3000,7 +3105,7 @@ test('Frontend Damon manages an idle agent locally on a phone without any model 
     expect(requests).toEqual([]);
 });
 
-test('Damon approvals gate saved and one-time agents even in Act mode and refuse recursive results', async ({ page }) => {
+test('Damon approvals gate saved and one-time agents and refuse recursive results', async ({ page }) => {
     const calls = [];
     const create = { action: 'create', name: 'Mira', instructions: 'Check the given sentence.', source: 'task', connection: 'memory' };
     const { ask, panel } = await agentFixture(page, input => {
@@ -3013,9 +3118,7 @@ test('Damon approvals gate saved and one-time agents even in Act mode and refuse
         return { proposal: { specialist: create } };
     });
     const approve = panel.getByRole('button', { name: 'Create agent' });
-    await panel.locator('[data-access=ask]').click();
-    await ask('Create an agent named Mira');
-    await panel.locator('[data-access=act]').click();
+    await ask('Can you create an agent named Mira? Just asking.');
     await expect(approve).toHaveCount(0);
     expect((await ask('Make an agent called Mira')).agents).toEqual([]);
     page.once('dialog', d => d.dismiss());
@@ -3367,9 +3470,10 @@ for (const width of [1440, 390]) {
         expect(JSON.stringify(info)).not.toMatch(/Private (?:persona|character|chapter)|Orchard/);
         expect(reads).toEqual([]);
         const log = panel.locator('#damon-log');
-        await log.getByText(/1 request ·/).first().click();
-        await log.getByText('Estimated input by source').click();
-        await expect(log).toContainText('Technical guidance');
+        const stats = await statistics(page);
+        await stats.getByText('Estimated input by source').click();
+        await expect(stats).toContainText('Technical guidance');
+        await closeDamonSettings(page, width === 390 ? 'phone' : 'desktop');
         const send = async text => {
             await panel.getByLabel('Ask Damon').fill(text);
             await panel.getByLabel('Send to assistant').click();
@@ -3395,7 +3499,8 @@ for (const width of [1440, 390]) {
         page.once('dialog', dialog => dialog.accept());
         await log.getByText('Check flashback').click();
         await expect(log).toContainText('Excerpt from #');
-        await expect(log.getByText('Check flashback')).toHaveCount(0);
+        await expect(log.locator('.from-user').last()).toHaveText('Check flashback');
+        await expect(log.getByRole('button', { name: 'Check flashback' })).toHaveCount(0);
         await expect(log.locator('.damon-reminder')).toHaveCount(1);
         expect(inputs.at(-1).passages).toHaveLength(1);
         expect(inputs.at(-1).history.at(-1).question).toBe('what scene?');
@@ -3410,7 +3515,7 @@ for (const width of [1440, 390]) {
         expect(inputs[3].passages.length).toBeLessThanOrEqual(3);
         expect(inputs[3].availableLookup).toBeUndefined();
         expect(inputs[3].profiles).toEqual([]);
-        await expect(log).toContainText('2 requests');
+        await checkReceipt(page, '2 requests');
         await page.evaluate(async () => {
             (await import('/scripts/chlolirium/memory/companion.js')).setCompanion({ verifyRecall: false });
         });
@@ -3437,7 +3542,7 @@ for (const width of [1440, 390]) {
         await slot.getByText('Check flashback').click();
         await expect(log.locator('.damon-reminder')).toHaveCount(2);
         await expect(log.locator('.damon-reminder').last()).toContainText('bakery');
-        await expect(log.getByText('Check flashback')).toHaveCount(0);
+        await expect(log.getByRole('button', { name: 'Check flashback' })).toHaveCount(0);
         await expect(slot).toBeHidden();
         expect(inputs).toHaveLength(6);
     });
@@ -3466,8 +3571,11 @@ test('Damon answers technical questions over the plan without exposing the activ
     expect(calls[0].awareness).toMatchObject({ recentMessages: 0, profiles: 0, excerpts: 0 });
     expect(calls[0].guide).toHaveProperty('Conversation');
     expect(JSON.stringify(calls[0])).not.toContain('should we cook');
-    await panel.getByText(/1 request · 1.255 tokens/).click();
-    await expect(panel.getByText(/Input · 1.211 .*Output · 44/)).toBeVisible();
+    await expect(panel).not.toContainText('1 request ·');
+    const stats = await statistics(page);
+    await expect(stats.getByText(/1 request · 1.255 tokens/)).toBeVisible();
+    await expect(stats.getByText(/Input · 1.211 .*Output · 44/)).toBeVisible();
+    await closeDamonSettings(page);
     await page.evaluate(async () => {
         const { syncAssistant } = await import('/scripts/chlolirium/memory/assistant-state.js');
         const home = { frontend: true, metadata: {} };
@@ -3603,7 +3711,7 @@ for (const width of [1440, 390]) {
         expect(inputs[3].availableReads).toContain('recent scene');
         expect(inputs[3].recent).toBeUndefined();
         expect(inputs[4].mode).toBe('ask');
-        expect(inputs[4].availableReads).toBeUndefined();
+        expect(inputs[4].availableReads).not.toContain('recent scene');
         expect(inputs[4].awareness.recentMessages).toBe(1);
         expect(inputs[4].recent[0].text).toContain('should we cook');
         await expect(panel.getByText('Unexpected')).toHaveCount(0);
@@ -3613,9 +3721,11 @@ for (const width of [1440, 390]) {
         expect(JSON.stringify(audit)).not.toContain('should we cook');
         expect(reads).toEqual([]);
         const log = panel.locator('#damon-log');
-        await log.getByText(/1 request ·/).nth(1).click();
-        await log.getByText('Since the previous request', { exact: true }).nth(1).click();
-        await expect(log.getByText('Context · auto → 32000')).toBeVisible();
+        await expect(log).not.toContainText('Since the previous request');
+        const stats = await statistics(page);
+        await stats.getByLabel('Exchange').selectOption('1');
+        await stats.getByText('Since the previous request', { exact: true }).click();
+        await expect(stats.getByText('Context · auto → 32000')).toBeVisible();
     });
 }
 

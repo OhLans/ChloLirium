@@ -29,6 +29,7 @@ import { asksForChat, listingChats, chatDirectory, readStories, storyRequest } f
 import { compareWithPrevious, describeRequest, fitDialogue, guideFor, knowledgeTopic } from './knowledge.js';
 import { narratedEvent } from './flashback-state.js';
 import { flashbackCandidates } from './flashbacks.js';
+import { capability, greeting, replyFocus } from './conversation.js';
 import { assistantQuestion, bookStoryRequest, privateQuestion, selectHistory, visibleReminders, recallQuestion, rankMemories, recallTerms, continuesTopic, keywords, questionTopic, sourcePlan } from './context-plan.js';
 import { chapterRequest, referenceRequest } from './chapter-request.js';
 import { recordActivity, researchRequest, reviewKey, reviewScope } from './research.js';
@@ -339,7 +340,7 @@ export async function applyProposal(session, item, widget, choice = 0) {
     if (!sameOrigin(session, item) || item.readOnly || session.assistant.thread.at(-1) !== item || item.applied) throw new Error('Review the most recent request.');
     const { proposal } = item;
     checkAssistant(session);
-    if (session.access === 'ask') throw new Error('Ask mode is read-only.');
+    if (session.access === 'ask') throw new Error('This request is discussion only.');
     if (['rules', 'specialist'].includes(proposal.tool)) throw new Error('Use the dedicated approval control.');
     if (proposal.tool) await applyTask(item, choice, session);
     else if (proposal.contextTokens !== undefined) {
@@ -362,7 +363,7 @@ function observeRequest(session, view, widget, target, receipt, scope, retrieval
     const style = widget.appearance();
     const current = {
         provider: receipt.provider, model: receipt.modelId ?? receipt.requested, reasoning: receipt.effort ?? 'default',
-        context: contextTokens || 'auto', taskBudget: taskTokens || 'unlimited', access: session.access,
+        context: contextTokens || 'auto', taskBudget: taskTokens || 'unlimited',
         descriptions: includeDescriptions, replyLength: prefs.length, quiet: prefs.quiet,
         personalMemory: session.personal?.settings?.enabled, memoryMode: session.personal?.settings?.mode,
         theme: ui.theme, chatPosition: ui.position, accent: ui.accent, lorebookWidth: ui.loreWidth,
@@ -372,7 +373,7 @@ function observeRequest(session, view, widget, target, receipt, scope, retrieval
     receipt.ruleStamp = sourceDigest([rules || '', prefs.voice]);
     const awareness = {
         ...scope, screen, frontend: frontendContext(session, session.outgoing?.question), reminders: visibleReminders(session.outgoing?.reminders), settings: current, view: screen.view, contextLimit: receipt.context,
-        taskBudget: current.taskBudget, linkedChapters, access: session.access, retrieval,
+        taskBudget: current.taskBudget, linkedChapters, retrieval,
     };
     const prior = session.assistant.thread.findLast(row => row.receipt?.usage);
     compareWithPrevious(awareness, receipt, prior, session.assistant.origin);
@@ -431,6 +432,12 @@ export async function ask(session, question, index, book, signal, progress, widg
         && localAnswer(question, session, options.view, thread);
     if (local) return syncAssistant(session, 'append', { reply: { question, answer: local, sources: [], readOnly: true,
         receipt: { provider: 'Local record', consulted: ['Current workspace'] } } }, signal);
+    const conversational = !options.target && !options.force && !options.share && !options.routine
+        && (greeting(question, widget.name()) || (capability(question) && taskFor(question) !== 'appearance'));
+    if (conversational) {
+        return withPersonalMemory(session, question, { ...options, force: 'frontend' }, signal, personal =>
+            answerQuestion(session, question, index, book, signal, progress, widget, { ...options, force: 'frontend', conversational }, personal));
+    }
     const intent = reviewIntent(question);
     if (intent && session.frontend) throw new Error('Open the character chapter to review it.');
     if (intent) return answerQuestion(session, question, index, book, signal, progress, widget, { intent, view: options.view, reminderId: options.reminderId }, () => ({}));
@@ -441,7 +448,7 @@ export async function ask(session, question, index, book, signal, progress, widg
         answerQuestion(session, question, index, book, signal, progress, widget, options, personal, direct));
 }
 
-async function answerQuestion(session, question, index, book, signal, progress, widget, { target, share = false, force, view, intent, reminderId }, personal, direct) {
+async function answerQuestion(session, question, index, book, signal, progress, widget, { target, share = false, force, view, intent, reminderId, conversational }, personal, direct) {
     const frontend = session.frontend;
     if (frontend && (share || ['tracker', 'message'].includes(target?.kind))) throw new Error('Open a character chat to use story data.');
     const settings = frontend ? {} : preferences(session);
@@ -469,11 +476,13 @@ async function answerQuestion(session, question, index, book, signal, progress, 
         if (named || (selected && !reviewBook.test(question))) task = 'books';
     }
     const review = automatic && !references && !task && reviewBook.test(question);
-    const topic = explain || listingChats(question) ? 'general' : target?.kind === 'message' || asksForChat(question) ? 'story' : questionTopic(question, {
-        previous: previous?.receipt?.topic, hasBook: !!book,
-        mentionsCharacter: !frontend && [name1, name2].some(name => name && !/^(?:you|user|me|I|Damon)$/i.test(name) && namedBook(question, name)),
-    });
-    const lookupAllowed = automatic && !task && !share && !review && !references;
+    const focus = automatic && !frontend && !share && !task && !review && !references && replyFocus(question);
+    const topic = conversational || explain || listingChats(question) ? 'general'
+        : focus || target?.kind === 'message' || asksForChat(question) ? 'story' : questionTopic(question, {
+            previous: previous?.receipt?.topic, hasBook: !!book,
+            mentionsCharacter: !frontend && [name1, name2].some(name => name && !/^(?:you|user|me|I|Damon)$/i.test(name) && namedBook(question, name)),
+        });
+    const lookupAllowed = automatic && !focus && !task && !share && !review && !references;
     const combined = ['books', 'writing'].includes(task) && /\b(?:chats?|chapters?)\b/i.test(bookStoryRequest(question));
     const selectedStory = lookupAllowed || combined
         ? await storyRequest(session, combined ? bookStoryRequest(question) : question, signal, combined ? 'story' : topic) : undefined;
@@ -492,7 +501,7 @@ async function answerQuestion(session, question, index, book, signal, progress, 
     }
     const settingsOnly = topic === 'settings';
     const request = remote ? { files: remote.selected.map(row => row.title) } : {};
-    if (!intent && !remote && !frontend && !task && !customize && !organize && !review && !references && topic === 'story') {
+    if (!focus && !intent && !remote && !frontend && !task && !customize && !organize && !review && !references && topic === 'story') {
         Object.assign(request, chapterRequest(question, session.file, linked));
         if (!request.files) {
             const files = extendedRead(question, linked, session.file);
@@ -513,17 +522,19 @@ async function answerQuestion(session, question, index, book, signal, progress, 
     receipt.topic = explain ? 'assistant' : historyTopic;
     const follow = continuesTopic(question);
     const dialogue = task === 'frontend' && topic === 'general' && !story && !target && !share;
-    const { history, scope } = selectHistory(session.assistant.thread);
+    const includePreviews = !conversational && !focus && (intent || reminderId || /\b(?:reminder|flashback|notification|suggestion|that scene)\b/i.test(question));
+    const { history, scope } = selectHistory(session.assistant.thread, !!includePreviews);
     const limits = await limitsFor(plan, profile, receipt, contextTokens, stage, signal);
     const privateRecall = explain && privateQuestion(question);
     const source = intent ? 'continuity review' : remote ? 'named story' : story ? 'story'
         : privateRecall ? 'private discussion only' : explain ? 'technical help only' : dialogue ? 'conversation' : stage;
     context.awareness = observeRequest(session, view, widget, target, receipt, scope, source, linked.length);
-    if (task === 'frontend' && listingChats(question)) context.savedChats = await chatDirectory(signal);
+    if (!includePreviews) delete context.awareness.reminders;
+    if (task === 'frontend' && !conversational && listingChats(question)) context.savedChats = await chatDirectory(signal);
     const pending = session.assistant.reading;
     const saved = pending?.question === question ? pending : undefined;
-    if (saved && (stage !== saved.stage || session.access !== saved.access)) {
-        throw new Error('Restore the original tool and permission mode to resume this review.');
+    if (saved && stage !== saved.stage) {
+        throw new Error('Restore the original tool to resume this review.');
     }
     const charge = taskBudget(session.assistant.taskTokens, getTokenCountAsync, signal, progress, saved?.usage);
     const send = async data => {
@@ -535,7 +546,10 @@ async function answerQuestion(session, question, index, book, signal, progress, 
             throw new Error('The Assistant model changed. Check the connection and ask again.');
         }
         const tokens = data.stage === 'section' ? limits.sectionTokens : limits.responseTokens;
-        return complete(plan, profile, data, receipt, signal, tokens, charge);
+        if (session.access === 'ask') data.mode = 'ask';
+        const result = await complete(plan, profile, data, receipt, signal, tokens, charge);
+        if (data.mode === 'ask') delete result.proposal;
+        return result;
     };
     // Promote the checkpoint to saved findings with the final reply.
     // Keep the activity from completed sections when resuming.
@@ -618,7 +632,7 @@ async function answerQuestion(session, question, index, book, signal, progress, 
         return syncAssistant(session, 'append', { finishedRead, reply: { question, answer: response.answer, receipt, sources: [],
             remote: selection, readings, citations, parts: response.parts, readOnly: true } }, signal);
     }
-    if (story && !selectedStory && task !== 'prompt') {
+    if (story && !focus && !selectedStory && task !== 'prompt') {
         context.workspace = { ...whereabouts(session, view), linkedChapters: linked.map(row => row.file) };
     } else if (appHelp && view?.panel) context.workspace = { panel: view.panel };
     if (explain || (task === 'frontend' && appHelp)) {
@@ -654,7 +668,6 @@ async function answerQuestion(session, question, index, book, signal, progress, 
     if (frontend) context.scope = 'Frontend';
     const dispatch = async data => {
         data.history = history;
-        if (session.access === 'ask') data.mode = 'ask';
         const remaining = session.assistant.taskTokens ? session.assistant.taskTokens - (receipt.usage?.tokens ?? 0)
             - limits.responseTokens - Math.ceil(assistantInstructions(data.stage).length / 3) - 80 : Infinity;
         await fitQuestion(data, remaining > 0 ? Math.min(limits.budget, remaining) : limits.budget);
@@ -667,75 +680,101 @@ async function answerQuestion(session, question, index, book, signal, progress, 
     const single = async data => {
         Object.assign(data, context);
         const available = [];
-        if (task === 'frontend') {
-            available.push('interface', 'saved chat titles', 'read chat', 'lorebooks');
-            if ((!frontend || session.group) && chat.length) available.push('recent scene');
+        if (task === 'frontend' && !conversational && !privateRecall && !target && !share) {
+            if (!data.awareness.frontend.drawers) available.push('interface');
+            if (!data.savedChats) available.push('saved chat titles');
+            available.push('read chat');
+            if (!data.awareness.frontend.books) available.push('lorebooks');
+            if ((!frontend || session.group) && chat.length && !data.recent?.length) available.push('recent scene');
             if (linked.length) available.push('linked excerpts');
-            if (!frontend) available.push('tracker status');
+            if (!frontend) {
+                available.push('tracker status');
+                if (book && world_names.includes(book)) available.push('lorebook entries');
+                if (includeDescriptions) available.push('profiles');
+            }
         }
-        if (available.length) data.availableReads = available;
-        let response = await dispatch(data);
-        if (!available.includes(response.lookup)) return response;
-        checkAssistant(session);
-        signal.throwIfAborted();
-        data.mode = 'ask';
-        // Let Damon resolve an unfamiliar title and open that chat in the
-        // same turn. Never carry the full directory into a chapter read.
-        if (response.lookup === 'saved chat titles') {
-            data.readResult = data.awareness.retrieval = response.lookup;
-            data.savedChats ??= await chatDirectory(signal);
-            data.availableReads = ['read chat'];
-            progress('Checking saved chat titles…', receipt.usage);
-            response = await dispatch(data);
-            if (response.lookup !== 'read chat') return { answer: response.answer };
+        // Each evidence source can be requested once per turn. Every pass is
+        // charged against the same budget and checked against the live session.
+        while (true) {
+            if (available.length) data.availableReads = [...available];
+            let response = await dispatch(data);
+            if (data.passages && extraSources.length) extraSources.length = data.passages.length;
+            if (!available.includes(response.lookup)) {
+                if (!data.readResult) return response;
+                return { answer: response.answer || 'I could not establish that from the available evidence.' };
+            }
             checkAssistant(session);
             signal.throwIfAborted();
-        }
-        delete data.availableReads;
-        data.readResult = data.awareness.retrieval = response.lookup;
-        if (response.lookup === 'interface') {
-            Object.assign(data.awareness.frontend, inspectFrontend(session));
-        } else if (response.lookup === 'lorebooks') {
-            data.awareness.frontend.books = [...world_names];
-        } else if (response.lookup === 'read chat') {
-            delete data.savedChats;
-            const title = typeof response.title === 'string' ? response.title.trim() : '';
-            const remote = title && await storyRequest(session, 'Read ' + title + ' chat', signal, 'story', title);
-            if (!remote?.selected?.length) {
-                if (title || (frontend && !session.group)) return { answer: remote?.clarify || 'Which saved chat should I read? Please include its title.' };
-                const file = session.file || session.group;
-                const { range } = chapterRequest(question, file, linked);
-                const turns = storyMessages(chat, range?.start, range?.end);
-                if (!turns.length) return { answer: 'There are no messages in that selection.' };
-                const passages = turns.map(row => ({ ...row, file }));
-                const readings = [{ file, digest: sourceDigest(turns), kind: range ? 'range' : 'chapter', count: turns.length,
-                    start: turns[0].index, end: turns.at(-1).index }];
-                extraRead = { passages, readings };
-            } else {
-                extraRead = { ...await readStories(remote, signal), remote };
+            data.mode = 'ask';
+            // Let Damon resolve an unfamiliar title and open that chat in the
+            // same turn. Never carry the full directory into a chapter read.
+            if (response.lookup === 'saved chat titles') {
+                data.readResult = data.awareness.retrieval = response.lookup;
+                data.savedChats ??= await chatDirectory(signal);
+                data.availableReads = ['read chat'];
+                progress('Checking saved chat titles…', receipt.usage);
+                response = await dispatch(data);
+                if (response.lookup !== 'read chat') return { answer: response.answer };
+                checkAssistant(session);
+                signal.throwIfAborted();
             }
-            const { readings, passages } = extraRead;
-            const reading = readings.map(({ file, count, kind, start, end }) => ({ file, count, kind, start, end }));
-            const result = await read({ ...data, history, stage: 'originals', reading, passages, chapters: reading.map(row => row.file) });
-            extraRead.citations = verifiedCitations(result, passages, readings);
-            return { answer: result.answer, parts: result.parts };
-        } else if (response.lookup === 'recent scene') {
-            data.recent = storyMessages(chat, Math.max(0, chat.length - 4))
-                .map(row => ({ ...row, text: row.text.slice(-1800) }));
-        } else if (response.lookup === 'linked excerpts') {
-            const extra = await lookup(session, linked, undefined, question, settings, signal);
-            data.passages = extra.passages.slice(0, 3).map(row => ({ ...row, text: row.text.slice(0, 1800) }));
-            extraSources.push(...extra.sources.slice(0, data.passages.length));
-        } else {
-            const timeline = trackerStory();
-            data.trackerStatus = { linked: !!timeline, automatic: !!timeline && timeline.automatic !== false,
-                reviews: timeline?.records.length ?? 0, reviewedThrough: timeline?.records.at(-1)?.end };
+            available.splice(available.indexOf(response.lookup), 1);
+            delete data.availableReads;
+            data.readResult = data.awareness.retrieval = response.lookup;
+            if (response.lookup === 'interface') {
+                Object.assign(data.awareness.frontend, inspectFrontend(session));
+            } else if (response.lookup === 'lorebooks') {
+                data.awareness.frontend.books = [...world_names];
+            } else if (response.lookup === 'profiles') {
+                data.profiles = activeDescriptions();
+            } else if (response.lookup === 'lorebook entries') {
+                data.selectedBook = book;
+                const subject = [question, ...(data.recent ?? []).map(row => row.text)].join(' ');
+                const entries = await relevantEntries(session, book, subject, signal);
+                data.entries = entries.map(({ uid, title, content }) => ({ uid, title, content: content.slice(0, 2500), truncated: content.length > 2500 }));
+            } else if (response.lookup === 'read chat') {
+                delete data.savedChats;
+                const title = typeof response.title === 'string' ? response.title.trim() : '';
+                const remote = title && await storyRequest(session, 'Read ' + title + ' chat', signal, 'story', title);
+                if (!remote?.selected?.length) {
+                    if (title || (frontend && !session.group)) return { answer: remote?.clarify || 'Which saved chat should I read? Please include its title.' };
+                    const file = session.file || session.group;
+                    const { range } = chapterRequest(question, file, linked);
+                    const turns = storyMessages(chat, range?.start, range?.end);
+                    if (!turns.length) return { answer: 'There are no messages in that selection.' };
+                    const passages = turns.map(row => ({ ...row, file }));
+                    const readings = [{ file, digest: sourceDigest(turns), kind: range ? 'range' : 'chapter', count: turns.length,
+                        start: turns[0].index, end: turns.at(-1).index }];
+                    extraRead = { passages, readings };
+                } else {
+                    extraRead = { ...await readStories(remote, signal), remote };
+                }
+                const { readings, passages } = extraRead;
+                const reading = readings.map(({ file, count, kind, start, end }) => ({ file, count, kind, start, end }));
+                const result = await read({ ...data, history, stage: 'originals', reading, passages, chapters: reading.map(row => row.file) });
+                extraRead.citations = verifiedCitations(result, passages, readings);
+                return { answer: result.answer, parts: result.parts };
+            } else if (response.lookup === 'recent scene') {
+                data.recent = storyMessages(chat, Math.max(0, chat.length - 4))
+                    .map(row => ({ ...row, text: row.text.slice(-1800) }));
+            } else if (response.lookup === 'linked excerpts') {
+                const extra = await lookup(session, linked, undefined, question, settings, signal);
+                data.passages = extra.passages.slice(0, 3).map(row => ({ ...row, text: row.text.slice(0, 1800) }));
+                extraSources.push(...extra.sources.slice(0, data.passages.length));
+            } else {
+                const timeline = trackerStory();
+                data.trackerStatus = { linked: !!timeline, automatic: !!timeline && timeline.automatic !== false,
+                    reviews: timeline?.records.length ?? 0, reviewedThrough: timeline?.records.at(-1)?.end };
+            }
+            progress('Checking ' + response.lookup + '…', receipt.usage);
         }
-        progress('Checking ' + response.lookup + '…', receipt.usage);
-        const answer = await dispatch(data);
-        if (data.passages) extraSources.length = data.passages.length;
-        return { answer: answer.answer || 'I could not establish that from the available evidence.' };
     };
+    if (focus) {
+        const row = storyMessages(chat).findLast(row => focus === 'either' || row.user === (focus === 'user'));
+        const response = row ? await single({ question, stage, recent: [row], current: session.file, mode: 'ask' })
+            : { answer: 'I can’t find a matching reply in this chat yet.' };
+        return syncAssistant(session, 'append', { reply: { question, answer: response.answer, receipt, sources: [], readOnly: true } }, signal);
+    }
     if (task) {
         const requestedStory = combined && selectedStory ? await readStories(selectedStory, signal) : undefined;
         const result = await runTask({ session, task, requestedStory, question, target, previous, linked, single, history, signal, book, settings, share, story, trackerStatus, appHelp,

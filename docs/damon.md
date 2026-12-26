@@ -8,19 +8,20 @@ Drag the minimized button by the portrait or name to park it anywhere on screen.
 
 ## What Damon can see
 
-Ask “How does your memory work?” or “How does the front end choose passages?” to use the built-in guide. These questions can include counts of linked chapters, saved and included exchanges, the access mode and relevant technical help. They skip biographies and chapter text. The same chronological conversation accompanies questions about the interface and questions about your story.
+Ask “How does your memory work?” or “How does the front end choose passages?” to use the built-in guide. These questions can include counts of linked chapters, saved and included exchanges and relevant technical help. They skip biographies and chapter text. The same chronological conversation accompanies questions about the interface and questions about your story.
 
-Expand the token count below a reply to see input, output and **Estimated input by source**. Estimates allocate input by serialized size. The total uses provider usage when available. A leading ≈ marks an estimate. A token count cannot tell you how much subscription capacity remains. Ask “How many tokens did you use?” for the last recorded task in this location.
+Open **Damon settings → Statistics** and choose an exchange to see input, output and **Estimated input by source**. Estimates allocate input by serialized size. The total uses provider usage when available. A leading ≈ marks an estimate. A token count cannot tell you how much subscription capacity remains. Ask “How many tokens did you use?” for the last recorded task in this location.
 
 Ask “Do you remember what happened with those cookies?” to look for an eligible saved scene. Damon checks matching titles, cues and text first. If those leave a gap, **General → Recall verification** allows up to one more model request using up to three excerpts from linked chapters for the same subject. This option starts enabled. The original task budget applies across both requests. Switching it off keeps the saved scene lookup. A search with no matching saved scene can still use the ordinary chapter search.
 
 ## One conversation
 
-Damon follows you between Home, character chats and drawers. The button between **Act** and **Memory** shows where you are. Click it to see the available context and the sources used for the last reply. **Sources** under an answer opens the original evidence.
+Damon follows you between Home, character chats and drawers. The button beside **Memory** shows where you are. Click it to see the available context and the sources used for the last reply. **Sources** under an answer opens the original evidence.
 
 You can leave a chapter open while asking about something else. Damon can answer directly and can also request evidence when your question needs it. **Available here** lists what you can ask about. **Last reply** lists the sources included in that request. **Question only** means no additional sources were included.
 
-- A greeting can use recent general conversation, saved preferences and private rules. A theme change uses interface settings. Neither needs the open scene.
+- “How are you, Damon?” uses your private conversation, relevant saved preferences, private rules and basic workspace labels. A greeting skips fresh story reads, including previews from reminders. Earlier private replies can still quote story material.
+- “What do you think of my last reply?” focuses on your latest story message. Ask for a comparison with earlier scenes or a Lorebook to bring in additional context.
 - Ask “Why isn’t my tracker updating?” to check update status. Ask “Check the active cast for missing NPCs” to compare tracker data with the story.
 - A standalone Lorebook review can read the entire requested book. In a Lorebook request, a title like `[CHAPTER 001]` identifies an entry. To include a transcript, ask “Compare the Lorebook entry [CHAPTER 001] with Chapter 3.” A focused story question looks for matching Lorebook excerpts and can return none.
 
@@ -32,17 +33,17 @@ You can leave a chapter open while asking about something else. Damon can answer
 
 Your message appears as soon as you send it. Damon’s reply appears underneath. If you stop the request or it fails, your question returns to the composer when it’s empty. A draft you’ve started stays intact.
 
-When you type a reply with reminders on screen, they appear above your question. Using a reminder’s review button includes just that reminder. The displayed text and preview are saved with the completed exchange. Dismissing a reminder or changing the original scene removes its actions and leaves the conversation intact. Saving the reminder adds no model request.
+When you type a reply with reminders on screen, they appear above your question. Using a reminder’s review button includes just that reminder. The displayed text and preview are saved with the completed exchange. Dismissing a reminder or changing the original scene removes its actions and leaves the conversation intact. Choosing **Later**, **Dismiss** or a review action adds the button label as your reply. Local acknowledgements cost no model tokens. A review that needs a model asks for confirmation first.
 
 The private conversation follows you through Home, individual chats and groups. A divider records a switch of view. A reminder and your reply share one exchange. A new exchange no longer evicts an old one. **Show earlier exchanges** loads older messages into the widget. When you open a chapter with older private messages, Damon adds them once at the beginning of the conversation. A previous Clear prevents this import. Switching chats keeps your draft and removes attachments and pending routines. A proposal can only be applied where it was made.
 
 Click the model in the widget to choose one connection and reasoning level for Damon. On upgrade, an existing Home choice takes priority, followed by a configured chat. Check this choice once. Roleplay and Story Memory retain their own models. Saved agents follow you between Home, character chats and groups. Chapter permissions, unfinished work and private rules stay with their original view.
 
-The conversation you can scroll through can be longer than a model request. Damon sends the newest complete question and answer pairs that fit, in order, to your selected connection. Changing models, providers, accounts or saved profiles keeps the conversation together. For example, when you switch from Astra to Claude, your first message to Claude includes earlier exchanges with Astra. Switching back includes Claude’s replies too. Previous answers can quote material from a book or story. Source attachments, tool instructions and detailed notes stay separate. Replies generated locally, such as the answer to “Where are we?”, also count as conversation. This includes memory requests, reminder previews, named reads, continuity checks and review discussions. Memory settings control separate background notes. A preference you typed can appear in the conversation even if you declined to save it. A specialist receives the transcript only when you choose the Damon conversation source.
+The conversation you can scroll through can be longer than a model request. Damon sends the newest complete question and answer pairs that fit, in order, to your selected connection. Changing models, providers, accounts or saved profiles keeps the conversation together. For example, when you switch from Astra to Claude, your first message to Claude includes earlier exchanges with Astra. Switching back includes Claude’s replies too. Previous answers can quote material from a book or story. Source attachments, tool instructions and detailed notes stay separate. Replies generated locally, such as the answer to “Where are we?”, also count as conversation. This includes memory requests, reminder replies, named reads, continuity checks and review discussions. Memory settings control separate background notes. A preference you typed can appear in the conversation even if you declined to save it. A specialist receives the transcript only when you choose the Damon conversation source.
 
-At send time Damon gets a short description of the current view, relevant labels and settings, along with a comparison to the previous recorded request. A label identifies an available source. Its text needs a separate read. He cannot see intervening activity that leaves no change at send time. For a conversational question he can answer immediately or request an extra read of an open panel, the chat directory, a transcript, Lorebook names, the recent scene, linked excerpts or tracker status. If he needs the title first, he can look it up and then read the chat in one turn. Each extra call uses the same task budget. Explicit reviews and chapter requests still have dedicated tools.
+At send time Damon gets a short description of the current view, relevant labels and settings, along with a comparison to the previous recorded request. A label identifies an available source. Its text needs a separate read. He cannot see intervening activity that leaves no change at send time. When a question needs more evidence, Damon can check open controls, chat titles, a transcript, Lorebook names, relevant entries in the selected book, the recent scene, enabled descriptions, linked excerpts or tracker status. He can cross-check several sources in one turn. Each source is offered once. If he needs the title first, he can look it up and then read the chat in one turn. Each extra call uses the same task budget. Explicit reviews and chapter requests still have dedicated tools.
 
-Expand the token count below a new reply. **Since the previous request** lists observed changes and the exchanges that entered or left the model context. **Conversation selection** lists the included exchanges and any omissions. Numbers start at #1 in the saved log before the request. Ranges include both ends. Comparisons start with the first compatible record. Earlier versions cannot provide missing receipts or recover previously discarded messages.
+Choose an exchange in **Statistics**. **Since the previous request** lists observed changes and the exchanges that entered or left the model context. **Conversation selection** lists the included exchanges and any omissions. Numbers start at #1 in the saved log before the request. Ranges include both ends. Comparisons start with the first compatible record. Earlier versions cannot provide missing receipts or recover previously discarded messages.
 
 A named lookup uses the requested original messages or settings and excludes the open story’s unrelated messages and tracker. Full chapters can take multiple model requests. Looking up a story leaves the active roleplay, saved links and automatic recall alone.
 
@@ -50,7 +51,8 @@ To start fresh, expand **Conversation** and click the trash icon beside the mode
 
 Use the moon in the sidebar to open Damon’s settings. The minus button on the right minimizes the widget.
 
-- **General** holds the name, permissions, private conversation history controls, context per request and total task budget.
+- **General** holds the name, private conversation history controls, context per request and total task budget.
+- **Statistics** shows the connection, usage and context behind each exchange. Looking at past usage makes no model calls.
 - **Connections** lists supported saved profiles and eligible ChatGPT models. You can also click the model in the widget to get here. **Use for all Damon conversations** saves the choice across Home and chats.
   - Choose **Reasoning effort** for supported ChatGPT models and click **Use for all Damon conversations**. **Provider default** leaves effort unspecified. **Very High** requests `xhigh`. The selection applies to every Damon request on that connection, including section reads. Higher effort may use more time and tokens. **Test connection** sends a short sample without your story.
   - Damon waits for ChatGPT to finish until you press **Stop**, disconnect or sign out. The provider can still end a request. Connection tests and Story Memory retain their own time limits.
@@ -71,11 +73,12 @@ Choose **Mint**, **Olive**, **Gold** or **Rose** for your messages, or upload a 
 
 **Tools → Tool for next question** lets you choose a tool explicitly when a short follow-up could mean several things. Automatic tool selection works best with English requests.
 
-| Mode | What happens |
-| --- | --- |
-| Ask | Read and explain. No edit proposals or automatic changes. |
-| Review | Inspect proposed changes before applying them. This is the default. |
-| Act | Damon may apply an explicit widget or reminder change directly. Other edits still require review. Reloading returns Act to Review. |
+Tell Damon what you want in your message. Each turn stands on its own.
+
+- “Can you rewrite this Lorebook? Just asking.” invites an explanation. “Don’t do anything yet” keeps the request read-only.
+- “Show me two versions” gives you drafts for a selection. “Let’s go with the second option” replaces the selected text if the draft is still current. You send it yourself.
+- “Move your widget to the left” or “Set reminders to every 35 messages” can take effect directly when the exact change matches. “Yes, apply those changes” can confirm the latest eligible widget, context or reminder proposal.
+- Review story edits, bulk changes, agent actions and other sensitive operations on their cards.
 
 Only the most recent proposal can be applied. Review the changes before sending another question. A bulk deletion needs a check in that review. Damon creates no extra backups. If the source changed, ask again.
 
@@ -83,7 +86,7 @@ Only the most recent proposal can be applied. Review the changes before sending 
 
 In a character chat, open **General → Continuity** to check the book assignments. Damon uses the character card’s Lorebook by default. You can choose a different main book for this chapter. Select the other two destinations in **Memory → Story Memory** and **Memory → Flashbacks**.
 
-1. Choose **Review** in the widget. Ask “Check this chapter for lorebook continuity.” You can also start a review from the next chapter preview.
+1. Ask “Check this chapter for lorebook continuity.” You can also start a review from the next chapter preview.
 2. Damon compares the current chapter with the main book and the configured flashback book. A long chapter can take several requests. A report based on condensed book entries stays read-only.
 3. Expand a suggestion to see the source message number, the reason and the exact passage. Edit the wording, choose **Later** to keep a draft, **Reject** to decline, or **Apply this change** to save that one change. Even in Act mode, every continuity edit needs a click. If the evidence changes, run a fresh review.
 
@@ -108,13 +111,13 @@ In **General**, choose both limits and click **Save context**. These settings ap
 - **Context per request** includes instructions, source material and room for the reply. **Auto** sizes it for the connection. **Maximum** uses the window reported by the model when available. If the size is unavailable, Damon labels the fallback in the receipt and uses 128,000 tokens for ChatGPT or the connection default otherwise. **Custom** accepts 4,096–128,000 tokens. A smaller reported window still applies.
 - **Total task budget** covers all model calls for one question. **Unlimited** leaves the number of tokens across those calls uncapped by Damon. Provider limits, timeouts and charges still apply. **Custom** takes at least 4,096 tokens. Damon checks estimated input and reserved reply space before each call. The count uses reported usage when available and estimates otherwise. Use this as a planning limit, not a billing guarantee.
 
-Open the current chapter, check the links in Memory and ask in **Ask** mode. For example, “Read all nine chapters and compare the flashbacks against the Orchard lorebook. Cite the chapter and message numbers. Give recommendations only.”
+Open the current chapter, check the links in Memory and ask Damon for a read-only comparison. For example, “Read all nine chapters and compare the flashbacks against the Orchard lorebook. Cite the chapter and message numbers. Give recommendations only.”
 
 Damon reads the selected material together when it fits. For larger tasks, Damon takes notes in order, combines them and can recheck up to eight original messages or entries in one extra pass. When a book needs to be split, ask for a specific edit separately after the review. Use the source links to check the original messages yourself.
 
-The widget shows the current part, source, request count and token use. **Stop** cancels the current request and restores your question. Calls already sent can still count toward provider usage.
+The top of the widget shows when Damon is typing or reading. Each completed exchange has a record in **Statistics**. **Stop** cancels the current request and restores your question. Calls already sent can still count toward provider usage.
 
-Damon saves completed parts of one unfinished review per chat in your private assistant data. After a failure, a stop or a reload, open the same chat and expand **parts saved** to inspect the question and findings. Choose **Resume** to continue. Sending the same question also resumes it. Damon checks the original sources and model again before reusing notes. Keep the same sources, context and permission mode. You can raise the total task budget if needed. Completed work still counts toward the task budget.
+Damon saves completed parts of one unfinished review per chat in your private assistant data. After a failure, a stop or a reload, open the same chat and expand **parts saved** to inspect the question and findings. Choose **Resume** to continue. Sending the same question also resumes it. Damon checks the original sources and model again before reusing notes. Keep the same sources and context. You can raise the total task budget if needed. Completed work still counts toward the task budget.
 
 If only the final answer failed, the model can use the saved findings without reading each chapter again. No retry runs automatically. **Discard** removes the unfinished review. When the answer is ready, Damon saves the original section notes with the report. Clearing the private conversation removes completed notes and unfinished reviews.
 
@@ -131,7 +134,7 @@ If only the final answer failed, the model can use the saved findings without re
 Try “Remember that I prefer light edits when polishing my prose.” Creating the suggestion uses no model call. Your message stays in the conversation and can go to the model on a later turn. A dot on **Memory** marks suggestions for review. Expand **Suggestions** to approve, edit or dismiss one. Use **Add memory** to enter a preference yourself.
 
 - **Ask first** is the default. Suggestions wait for approval before joining the saved preferences Damon uses.
-- **Automatic** saves recognized preferences. With the **Ask** permission, Damon still waits for approval.
+- **Automatic** saves recognized preferences. Requests for discussion only skip automatic learning.
 - **Explicit only** learns from direct requests such as “Remember that…” and “Запомни, что…”. Manual entries work in every mode.
 
 Learning recognizes short English and Russian statements such as “I prefer…” and repeated corrections with the same wording in recent private messages. It skips attachments, routines, specialist output and roleplay. It makes no extra model calls. You can disable repeated corrections separately. Turning off personal memory pauses both learning and recall.
@@ -144,7 +147,7 @@ Search, edit or forget individual entries, or check several and choose **Forget 
 
 ## Approving agents
 
-In **Review**, try “Propose an agent called Ada that checks a single Lorebook for contradictory dates.” Read the instructions, data source and connection. Click **Create agent** and confirm to save it. **Dismiss** discards the proposal. Edits and deletions also need confirmation. Act, routines and saved rules cannot grant consent.
+Try “Propose an agent called Ada that checks a single Lorebook for contradictory dates.” Read the instructions, data source and connection. Click **Create agent** and confirm to save it. **Dismiss** discards the proposal. Edits and deletions also need confirmation. Act, routines and saved rules cannot grant consent.
 
 A saved agent stays idle. Open **Agents → Ada**, enter a task and review it. For a temporary specialist use **New agent or one-time task → Review one-time delegation**. Every run requires separate confirmation. A one-time run leaves no saved agent.
 

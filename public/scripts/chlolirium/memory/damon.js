@@ -80,7 +80,9 @@ export function mountDamon(host, drawer, onOpen, onSection) {
             y: Math.min(window.innerHeight - height - 8, Math.max(top + 6, y ?? (window.innerHeight - height + top) / 2)),
         };
         host.style.left = point.x + 'px';
-        host.style.top = point.y + 'px';
+        // Use the live safe area even when the phone header is retracted or
+        // restored without a viewport resize. Keep the saved drag point intact.
+        host.style.top = 'clamp(var(--damon-top, 0px), ' + point.y + 'px, calc(100dvh - ' + (height + 8) + 'px - var(--cm-bottom, 0px)))';
         return point;
     }
     const drag = bindFloatingPanelDrag(widget, {

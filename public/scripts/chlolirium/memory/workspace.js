@@ -2,6 +2,7 @@ import { characters, chat, name1, this_chid } from '../../../script.js';
 import { extensionNames, extension_settings, getExtensionManifest } from '../../extensions.js';
 import { world_names } from '../../world-info.js';
 import { oai_settings } from '../../openai.js';
+import { capability } from './conversation.js';
 import { assistantQuestion } from './context-plan.js';
 import { activeLorebook } from '../lorebooks/drawer.js';
 
@@ -16,16 +17,18 @@ const panels = {
 export function destinationFor(question) {
     if (!/\b(?:take me to|navigate to|open|show me where|where (?:do i|can i|is|are)|how (?:do|can) i (?:open|find|access))\b/i.test(question)) return;
     if (/\b(?:entry|entries|chapter|chat|reading|review|messages?)\b/i.test(question)) return;
+    if (/\b(?:statistics|token usage|request stats)\b/i.test(question)) return 'statistics';
     if (/\bagents?\b/i.test(question)) return 'agents';
     return Object.entries(panels).find(([, name]) => question.toLowerCase().includes(name.toLowerCase()))?.[0];
 }
 
 export function navigationButton(item, widget) {
     const id = item.destination;
-    if (!id || (id !== 'agents' && !Object.hasOwn(panels, id))) return;
-    const label = id === 'agents' ? 'Agents' : panels[id];
+    const section = id === 'agents' || id === 'statistics';
+    if (!id || (!section && !Object.hasOwn(panels, id))) return;
+    const label = section ? id[0].toUpperCase() + id.slice(1) : panels[id];
     return { label: 'Open ' + label, open() {
-        if (id === 'agents') return widget.show('agents');
+        if (section) return widget.settings(id);
         const panel = document.getElementById(id);
         const toggle = panel?.closest('.drawer')?.querySelector('.drawer-toggle');
         if (!toggle) throw new Error('This panel is unavailable here.');
@@ -45,9 +48,9 @@ export function extensionInventory() {
     };
 }
 
-const visible = node => node.getClientRects().length && getComputedStyle(node).visibility === 'visible';
+const visible = node => !node.closest('[inert], [hidden], [aria-hidden=true]') && node.getClientRects().length && getComputedStyle(node).visibility === 'visible';
 const label = node => (node.getAttribute('aria-label') || node.title || '').trim().slice(0, 100);
-const drawerSelector = '.openDrawer, dialog[open], [role="dialog"], #chlo-workspace.open, #chlo-tracker:not([hidden]), #damon-settings:not([hidden])';
+const drawerSelector = '.openDrawer, dialog[open], [role="dialog"], #chlo-workspace.open, #chlo-tracker:not([hidden]), #damon-settings:not([hidden]), #cm-sidebar:not([inert]), #chlo-toolbar-mobile-slot:not([inert])';
 function openPanels() {
     return [...document.querySelectorAll(drawerSelector)].filter(visible);
 }
@@ -57,7 +60,7 @@ export function inspectFrontend(session) {
         const name = panels[panel.id] || label(panel) || panel.id || 'Dialog';
         const controls = [];
         const seen = new Set();
-        for (const node of panel.querySelectorAll('button, [role=button], [role=tab], [role=switch], input[type=checkbox], input[type=radio], input[type=range], select')) {
+        for (const node of panel.querySelectorAll('button, [role=button], [role=tab], [role=switch], input[type=checkbox], input[type=radio], input[type=range], select, [aria-expanded][aria-controls], a[role=menuitem]')) {
             if (node.closest(drawerSelector) !== panel || !visible(node)) continue;
             const title = label(node) || node.labels?.[0]?.firstChild?.nodeValue?.trim().slice(0, 80)
                 || (node.matches('button, [role=tab]') && !node.childElementCount && node.textContent.length <= 60 ? node.textContent.trim() : '');
@@ -148,7 +151,7 @@ export function screenContext(view, session, target) {
 
 export function workspaceOptions(view, question, options) {
     const next = { ...options, view };
-    if (next.target || next.force || next.share || next.routine || assistantQuestion(question)) return next;
+    if (next.target || next.force || next.share || next.routine || capability(question) || assistantQuestion(question)) return next;
     const here = /\b(?:this|these|it|here|current|selected|open|that)\b|эт(?:у|от|а|о|ой)|здесь/iu.test(question);
     if (!here) return next;
     const pointsAtBook = /\b(?:entry|entries|book|lorebook|keywords?|this one|this (?:do|mean)|is this here|fix (?:it|this))\b|запис/iu.test(question);

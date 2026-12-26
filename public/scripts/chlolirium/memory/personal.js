@@ -29,7 +29,7 @@ export async function withPersonalMemory(session, question, options, signal, sen
     const state = await requestPersonal(session, {}, signal);
     checkAssistant(session);
     const { target, share, force, routine } = options;
-    const direct = !target && !share && !force && !routine;
+    const direct = session.access !== 'ask' && !target && !share && !force && !routine;
     const { settings, revision } = state;
     const candidate = direct && preferenceCandidate(question, session.assistant.thread, settings);
     if (direct && !settings.enabled && preferenceCandidate(question, [], { enabled: true, mode: 'explicit' })?.explicit) {
@@ -37,11 +37,10 @@ export async function withPersonalMemory(session, question, options, signal, sen
     }
     const learn = async () => {
         if (candidate.category === 'story' && session.frontend) return 'Open a character chat to save a story-specific preference.';
-        const readOnly = session.access === 'ask';
-        const result = await requestPersonal(session, { action: 'learn', revision, readOnly, ...candidate }, signal);
+        const result = await requestPersonal(session, { action: 'learn', revision, ...candidate }, signal);
         if (result.duplicate === 'saved') return 'This preference is already saved in Memory.';
         if (result.duplicate === 'pending') return 'This suggestion is already waiting in Memory.';
-        return settings.mode === 'review' || readOnly ? 'Review this suggestion in Memory before I use it.' : 'Saved to personal memory.';
+        return settings.mode === 'review' ? 'Review this suggestion in Memory before I use it.' : 'Saved to personal memory.';
     };
     if (candidate?.explicit) {
         const answer = await learn();

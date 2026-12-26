@@ -10,6 +10,7 @@
         <button data-section="appearance">Appearance</button>
         <button data-section="agents">Agents</button>
         <button data-section="context">Context</button>
+        <button data-section="statistics">Statistics</button>
         <button data-section="tools">Tools</button>
         <button data-section="personal">Memory</button>
         <button data-section="rules">Rules</button>
@@ -17,14 +18,6 @@
     <section data-settings="general" class="chlo-settings-scroll mw-scroll">
         <div class="mw-card">
             <label>Assistant name<input class="text_pole" name="name" maxlength="32" type="text"></label>
-            <label>Permissions
-                <select class="text_pole" id="damon-mode">
-                    <option value="ask">Ask</option>
-                    <option value="review">Review</option>
-                    <option value="act">Act</option>
-                </select>
-            </label>
-            <small>Ask only reads. Review waits for approval. Act can apply explicit widget and reminder changes directly until reload. Overwrites and bulk changes always need review.</small>
         </div>
         <div id="damon-general" class="mw-card"></div>
         <button class="mw-btn" data-damon="hide" hidden>Hide widget</button>
@@ -89,6 +82,7 @@
 
         <input type="file" accept="image/gif,image/png,image/webp,image/jpeg,image/avif" hidden multiple>
     </section>
+    <section data-settings="statistics" class="chlo-settings-scroll mw-scroll" id="damon-statistics" hidden></section>
     <section data-settings="context" class="chlo-settings-scroll mw-scroll" id="damon-options" hidden></section>
     <section data-settings="tools" class="chlo-settings-scroll mw-scroll" hidden>
         <div id="damon-tool-list" class="mw-scroll"></div>

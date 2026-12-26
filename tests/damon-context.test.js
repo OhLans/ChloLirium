@@ -1,3 +1,4 @@
+import { approvalChoice, capability, discussion, greeting, replyFocus, routineChange } from '../public/scripts/chlolirium/memory/conversation.js';
 import { keywords, questionTopic, sourcePlan, selectHistory } from '../public/scripts/chlolirium/memory/context-plan.js';
 
 test.each([
@@ -194,4 +195,52 @@ test('questions about a missing Damon message avoid the saved review and rolepla
     }
     expect(dialogueQuestion('Did you miss any story messages in chapter 3?')).toBe(false);
     expect(researchRequest('Did you miss any story messages in chapter 3?', [])).toHaveProperty('answer');
+});
+
+test('conversation intent is scoped to one request, including explicit holds', () => {
+    expect(capability('Can you rewrite this Lorebook?')).toBe(true);
+    expect(discussion('Move your widget to the left. Don’t do anything yet, just asking.')).toBe(true);
+    expect(discussion('Could you change it? Don\'t make changes yet.')).toBe(true);
+    expect(discussion('Просто спрашиваю, пока ничего не делай.')).toBe(true);
+    expect(discussion('Show me two versions of the selection.')).toBe(false);
+    expect(discussion('Move your widget to the left.')).toBe(false);
+});
+
+test('salutations and requests for a single reply have distinct source scopes', () => {
+    expect(greeting('How are you, Damon?')).toBe(true);
+    expect(greeting('Hey, Night Owl! How are you today? :D', 'Night Owl')).toBe(true);
+    expect(greeting('Привет, Дэймон!')).toBe(true);
+    expect(greeting('Hi! Can you check this chapter?')).toBe(false);
+    expect(replyFocus('Could you critique my last reply?')).toBe('user');
+    expect(replyFocus('What do you think of his latest message?')).toBe('character');
+    expect(replyFocus('Compare my last reply against the previous chapter.')).toBeUndefined();
+    expect(replyFocus('Why did your last reply use so many tokens?')).toBeUndefined();
+});
+
+test('direct adjustments must match the request and all fields in the proposal', () => {
+    const move = 'Please move your widget to the left.';
+    expect(routineChange(move, { widget: { side: 'left' } })).toBe(true);
+    expect(routineChange(move, { widget: { side: 'right' } })).toBe(false);
+    expect(routineChange(move, { widget: { side: 'left', wear: 50 } })).toBe(false);
+    expect(routineChange('Preview this. ' + move, { widget: { side: 'left' } })).toBe(false);
+    expect(routineChange('Set reminders to every 35 messages.', { changes: { interval: 35 }, before: { creation: 'auto' } })).toBe(false);
+    expect(routineChange('Set reminders to every 35 messages.', { changes: { interval: 50 }, before: {} })).toBe(false);
+});
+
+test('typed approvals resolve a single known choice and cannot approve unrelated changes', () => {
+    const variants = { tool: 'writing', variants: ['golden', 'pink'] };
+    expect(approvalChoice('Let’s go with the second option.', variants)).toBe(1);
+    expect(approvalChoice('Use the fourth one.', variants)).toBeUndefined();
+    expect(approvalChoice('Yes, apply those changes.', variants)).toBeUndefined();
+    expect(approvalChoice('Yes, apply those changes.', { widget: { side: 'right' } })).toBe(0);
+    for (const proposal of [{ tool: 'rules' }, { tool: 'specialist' }, { plan: {} }, { changes: { creation: 'auto' }, before: {} }]) {
+        expect(approvalChoice('Yes, apply those changes.', proposal)).toBeUndefined();
+    }
+});
+
+test('an unrelated private request keeps quick replies and omits the original scene preview', () => {
+    const thread = [{ question: 'Review the chapter', choice: 'Review chapter', answer: 'Done.', reminders: [{ text: 'Ready?', preview: 'A piece of the story' }] }];
+    const { history } = selectHistory(thread, false);
+    expect(history).toEqual([{ question: 'Review chapter', answer: 'Done.', reminders: [{ text: 'Ready?' }] }]);
+    expect(thread[0].reminders[0].preview).toBe('A piece of the story');
 });

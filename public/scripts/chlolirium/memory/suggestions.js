@@ -76,7 +76,7 @@ export function companionSettings(parent, session, update) {
 
 // Save only reminder IDs, counts and fingerprints in the chapter’s local
 // inbox. The displayed message joins the private thread on a successful reply.
-export function suggestions(host, active, busy, prepare, name) {
+export function suggestions(host, active, busy, prepare, name, recordChoice) {
     const slot = host.querySelector('#damon-suggestion');
     const log = host.querySelector('#damon-log');
     const inbox = host.querySelector('#damon-inbox');
@@ -100,7 +100,7 @@ export function suggestions(host, active, busy, prepare, name) {
             flash: ['Check flashback', flashQuestion],
             continuity: ['Review chapter', continuityQuestion],
         }[kind];
-        return { metadata, id, text, label, action: () => prepare(question, { kind, id }) };
+        return { metadata, id, text, label, request: true, action: () => prepare(question, { kind, id, label }) };
     }
     const mergeText = size => 'That summary is about ' + size.toLocaleString() + ' tokens. Fold the essentials into Story so far?';
     const flashText = 'Possible scene from the past. Compare with similar flashbacks?';
@@ -220,13 +220,23 @@ export function suggestions(host, active, busy, prepare, name) {
                 refresh();
             }
             const controls = node('div', '', 'mw-flex');
+            const live = () => active() === session && !busy() && sameRecallSession(session) && queue.get(kind)?.id === id;
+            const respond = (question, answer) => live() && recordChoice(session, { kind, id }, question, answer);
             const run = button(label, async () => {
-                if (active() !== session || busy() || !sameRecallSession(session)) return;
-                if (await action() !== false) defer();
+                if (!live() || await action() === false) return;
+                // A model-backed action already saved its reply through send().
+                if (item.request || await respond(label, 'Let’s review it together.')) defer();
             }, true);
-            run.disabled = busy();
-            controls.append(run, button(later?.label || 'Later', later?.action || (() => defer(storyMessages(chat).length + prefs.snooze))),
-                button('Dismiss', () => defer()));
+            const snooze = button(later?.label || 'Later', async () => {
+                if (!await respond(later?.label || 'Later', 'Of course. I’ll remind you later.')) return;
+                if (later) await later.action();
+                else defer(storyMessages(chat).length + prefs.snooze);
+            });
+            const dismiss = button('Dismiss', async () => {
+                if (await respond('Dismiss', 'I’ll leave this one alone.')) defer();
+            });
+            for (const control of [run, snooze, dismiss]) control.disabled = busy();
+            controls.append(run, snooze, dismiss);
             const key = sourceDigest([kind, id, record.time]);
             const earlier = inline.get(key);
             if (earlier) {

@@ -106,7 +106,7 @@
     grid-auto-rows: 1fr;
     align-items: stretch;
 }
-#damon-settings .mw-pane > nav { grid-template-columns: .9fr 1.18fr 1.18fr .84fr; }
+#damon-settings .mw-pane > nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 /* The scrollbar lives in the same 16px inset as the tab bar. Measure the
    cards against the pane so overlay and classic scrollbars line up alike. */
 :is(#chlo-workspace, #damon-settings) .chlo-settings-scroll { padding-inline-end: 0; }
@@ -318,10 +318,11 @@
     overflow-wrap: anywhere;
 }
 /* A narrow chat margin can leave as little room as a phone. Give the
-   longer tab names a little more space while keeping the two rows aligned. */
+   longer tab names a little more space while keeping the rows aligned. */
 @container (max-width: 23em) {
     :is(#chlo-workspace, #damon-settings) .mw-pane > nav { gap: 2px; }
-    #damon-settings .mw-pane > nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #damon-settings .mw-pane > nav { grid-template-columns: .9fr 1.1fr 1.1fr; }
+    #damon-settings .mw-pane > nav button { font-size: clamp(12px, 4.1cqi, 1em); }
     :is(#chlo-workspace, #damon-settings) .mw-pane > nav button {
         padding-inline: 1px;
         font-size: clamp(.94em, 4.7cqi, 1em);

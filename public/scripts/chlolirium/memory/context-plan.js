@@ -25,7 +25,7 @@ const storyCues = [
 // An edit or translation needs the selection alone unless it also asks
 // for a continuity check. A book name or mention of a character isn't enough.
 export function comparesStory(question) {
-    return /\b(?:chapters?|ch\.\s*#?\d+|(?:our|this|the|current|previous) (?:story|chat|scene)|story events|(?:messages?|msgs?)\s*#?\d+|earlier events|previous events|continuity|canon|what happened|(?:last|previous|recent|original) (?:reply|messages?))\b|#\d+\s*[-–—]\s*#?\d+|глав[аеыу]|истори|событи|сообщени/iu.test(question);
+    return /\b(?:behavio[u]?r|actions?|dialogue)\b.*\b(?:contradict|match|consistent|fit)\b|\b(?:chapters?|ch\.\s*#?\d+|(?:our|this|the|current|previous) (?:story|chat|scene)|story events|(?:messages?|msgs?)\s*#?\d+|earlier events|previous events|continuity|canon|what happened|(?:last|previous|recent|original) (?:reply|messages?))\b|#\d+\s*[-–—]\s*#?\d+|глав[аеыу]|истори|событи|сообщени/iu.test(question);
 }
 
 // A chapter heading in a Lorebook is an entry label. Keep the original text
@@ -124,7 +124,7 @@ export function visibleReminders(reminders) {
     return reminders?.length ? reminders.map(({ text, preview }) => ({ text, preview })) : undefined;
 }
 
-export function selectHistory(rows) {
+export function selectHistory(rows, includePreviews = true) {
     const history = [], historyPositions = [], viewChanges = [];
     for (const [i, row] of rows.entries()) {
         const position = i + 1;
@@ -132,8 +132,8 @@ export function selectHistory(rows) {
             const view = !row.origin || row.origin === 'frontend' ? 'Home' : row.origin.startsWith('group:') ? 'Group' : 'Character chat';
             viewChanges.push({ from: position, view });
         }
-        const reminders = visibleReminders(row.reminders);
-        history.push({ ...(reminders && { reminders }), question: row.question, answer: row.answer });
+        const reminders = includePreviews ? visibleReminders(row.reminders) : row.reminders?.map(({ text }) => ({ text }));
+        history.push({ ...(reminders && { reminders }), question: row.choice || row.question, answer: row.answer });
         historyPositions.push(position);
     }
     return {

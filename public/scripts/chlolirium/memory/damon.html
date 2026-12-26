@@ -5,6 +5,7 @@
           <div class="sign"><span class="flourish"></span><button data-action="move" title="Drag or use arrow keys to move" data-name>Damon</button><span class="flourish"></span></div>
           <button class="icon" data-damon="min" title="Minimize assistant" aria-label="Minimize assistant"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
           <div class="privacy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>Private assistant</div>
+          <span id="damon-progress" role="status" aria-live="polite" hidden></span>
         </header>
         <div id="damon-gallery">
           <div class="cover">
@@ -33,11 +34,6 @@
       <div class="widget-foot">
         <div id="damon-suggestion" role="status" hidden></div>
         <div class="damon-tools">
-          <div role="group" aria-label="Assistant permissions">
-            <button type="button" data-access="ask" title="Read and explain only">Ask</button>
-            <button type="button" data-access="review" title="Review every change">Review</button>
-            <button type="button" data-access="act" title="Apply routine widget and reminder changes directly">Act</button>
-          </div>
           <button type="button" id="damon-view" aria-label="Current context" aria-controls="damon-view-info" aria-expanded="false">Home</button>
           <button type="button" id="damon-memory">Memory</button>
         </div>
@@ -46,7 +42,8 @@
         <small data-damon-status hidden></small>
         <form class="compose" id="mw-ask">
           <textarea rows="1" placeholder="Ask Damon…" aria-label="Ask Damon" maxlength="4000" required></textarea>
-          <button class="send" title="Send to assistant" aria-label="Send to assistant"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 3 3 10.1q-1 .4 0 .9l7.2 2.8 2.9 7.3q.5.8.9-.1L21.5 3l-11.3 10.8"/></svg></button>
+          <button type="submit" class="send" title="Send to assistant" aria-label="Send to assistant"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 3 3 10.1q-1 .4 0 .9l7.2 2.8 2.9 7.3q.5.8.9-.1L21.5 3l-11.3 10.8"/></svg></button>
+          <button class="send stop" type="button" title="Stop" aria-label="Stop" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></svg></button>
         </form>
       </div>
     </div>

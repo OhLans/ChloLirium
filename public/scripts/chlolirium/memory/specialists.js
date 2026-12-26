@@ -49,8 +49,6 @@ export function showAgents(panel, session, book, stage) {
     const rows = settings.agents ?? [];
     const intro = settingsCard(panel);
     intro.append(node('strong', 'Agents · All views'), node('small', 'Only you can approve creation and each run. Agents work on demand, without tools or background access.'));
-    const locked = session.access === 'ask';
-    if (locked) intro.append(node('small', 'Switch to Review to manage agents and delegate tasks.'));
     const choices = Object.entries(sources);
     const review = draft => {
         const change = specialistChange({ ...draft, book: book() }, rows, session.frontend);
@@ -87,11 +85,10 @@ export function showAgents(panel, session, book, stage) {
             container.append(button('Review one-time delegation', () => review({ ...draft(), action: 'once', task: task.value })));
         }
     }
-    if (!locked) editor(section(panel, 'New agent or one-time task'));
+    editor(section(panel, 'New agent or one-time task'));
     for (const agent of rows) {
         const part = section(panel, agent.name);
         description(part, agent);
-        if (locked) continue;
         const task = field(part, 'Task', 'textarea', '');
         task.rows = 3;
         task.maxLength = 4000;
@@ -108,18 +105,15 @@ export function showRules(panel, session, stage) {
     const value = field(rules, session.frontend ? 'Damon · Frontend rules' : 'Damon · This chat', 'textarea', before);
     value.maxLength = 6000;
     rules.append(node('small', 'Sent with private requests in this conversation. Clearing the conversation keeps your rules and saved agents.'));
-    value.readOnly = session.access === 'ask';
-    if (!value.readOnly) rules.append(button('Review private rules', () => stage('Change private rules', { tool: 'rules', change: { before, rules: value.value.trim() } }), true));
-    else rules.append(node('small', 'Switch to Review to edit rules.'));
+    rules.append(button('Review private rules', () => stage('Change private rules', { tool: 'rules', change: { before, rules: value.value.trim() } }), true));
     const story = !session.frontend && trackerStory();
     if (!story) return;
     const tracking = settingsCard(panel);
     const input = field(tracking, 'Story Tracker · ' + story.name, 'textarea', story.reviewRules ?? '');
     const original = input.value;
     input.maxLength = 6000;
-    input.readOnly = value.readOnly;
     tracking.append(node('small', 'Applies to future tracker reviews on this timeline, including continued chapters.'));
-    if (!input.readOnly) tracking.append(button('Review tracker rules', () => {
+    tracking.append(button('Review tracker rules', () => {
         if (trackerStory() !== story || (story.reviewRules ?? '') !== original) throw new Error('Reopen Rules to see the current timeline.');
         const rules = input.value.trim();
         return stage('Update tracker rules', { tool: 'tracker', title: 'Story Tracker · ' + story.name, patch: {}, rules, review: reviewedTracker({}, false, rules) });

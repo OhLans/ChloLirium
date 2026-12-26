@@ -68,7 +68,7 @@ export function reviewFindings(result, { books, main, flash, passages, summary, 
     if (questions) pieces.push(questions + (questions === 1 ? ' question' : ' questions'));
     if (invalid) pieces.push(invalid + ' unverified ' + (invalid === 1 ? 'suggestion withheld' : 'suggestions withheld'));
     let answer = pieces.length ? pieces.join(' · ') + '.' : 'I found no continuity changes to suggest.';
-    if (!editable && !limited && edits + flashes) answer += ' Read-only review. Run it in Review mode to prepare changes.';
+    if (!editable && !limited && edits + flashes) answer += ' Read-only review. Ask me to prepare changes when you’re ready.';
     return { rows, answer };
 }
 

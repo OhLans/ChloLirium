@@ -28,6 +28,7 @@ export async function syncAssistant(session, action, changes = {}, signal) {
     // Bind the optimistic row to this send only. Background tools can append
     // their own results, and a review may narrow its question before saving.
     const outgoing = action === 'append' && session.outgoing?.signal === signal ? session.outgoing : undefined;
+    if (outgoing?.choice) changes.reply.choice = outgoing.choice;
     if (outgoing?.reminders.length) changes.reply.reminders = outgoing.reminders;
     if (action === 'append' && session.access === 'ask') {
         delete changes.reply.proposal;
